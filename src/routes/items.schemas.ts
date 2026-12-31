@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { decimalInput, numericIdString } from '../middleware/validate.js';
+import { decimalInput, numericIdString, unitRatioInput } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { normalizeDecimalString } from '../lib/numericInput.js';
 import { ITEM_CODE_CHANGE_REASON_MAX } from '../lib/items/itemCodeChange.js';
@@ -42,6 +42,9 @@ const itemBodyFields = z.object({
   unit: z.string().trim().min(1, 'واحد اندازه گیری الزامی است'),
   /** v12: an edit gives an item in use (`itemUnitChange`) another unit only with this confirmation */
   confirm_unit_change: z.boolean().optional(),
+  /** v12 (request 7): a second unit and how many of it one `unit` holds; empty clears it, not sent keeps it */
+  second_unit: z.string().trim().max(50).nullish(),
+  second_unit_ratio: unitRatioInput.nullish(),
   category: z.string().optional(),
   image: z.string().optional(),
   thumbnail: z.string().optional(),

@@ -6,6 +6,7 @@ import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { knownCount, type ReadState } from '../../../lib/readState';
 import { ListStateRow } from '../../common/ListState';
 import { CodeText } from '../../common/CodeText';
+import { EnteredQuantity } from '../../common/UnitChoice';
 
 /** TD-080 (بخش ۳): جدول ریز اقلام سند در مودال جزئیات؛ v11 phase 6.3 (U3): amounts of a rial document in the display unit */
 export function InvoiceDetailsItemsTable({ selectedDocDetails, read }: { selectedDocDetails: InvoiceListDocument; read: ReadState }) {
@@ -52,7 +53,7 @@ export function InvoiceDetailsItemsTable({ selectedDocDetails, read }: { selecte
                       <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
                       <td className="p-2.5 font-mono text-[11px] text-slate-700" dir="ltr"><CodeText value={it.code} fallback="-" /></td>
                       <td className="p-2.5 font-bold text-slate-800">{it.name || `کالای کد ${formatPersianCode(it.item_id)}`}</td>
-                      <td className="p-2.5 text-center font-mono font-bold text-slate-800">{formatPersianNumber(qty)}</td>
+                      <td className="p-2.5 text-center font-mono font-bold text-slate-800">{formatPersianNumber(qty)}<EnteredQuantity line={it} /></td>
                       <td className="p-2.5 text-center text-slate-600">{it.unit || 'عدد'}</td>
                       <td className="p-2.5 text-left font-mono font-medium">{amounts.number(price)}</td>
                       <td className="p-2.5 text-left font-mono text-rose-600">{disc > 0 ? amounts.number(disc) : '-'}</td>

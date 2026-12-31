@@ -31,14 +31,21 @@ export interface StockImportRow {
   kind: StockImportKind;
   /** the item's code in the app (the Excel code, or the code the user mapped it to); the server finds the item by it */
   itemCode: string;
-  /** the quantity as decimal text, in the item's unit */
+  /** the quantity as decimal text, in `unit` */
   quantity: string;
+  /** v12 (request 7): «واحد», the unit of the quantity and the price: the item's own one, or its second one; empty is its own */
+  unit?: string | null;
   /** opening, purchase and production: the unit cost in rials, as decimal text */
   unitCost?: string | null;
   /** the warehouse (code) the stock enters or leaves; empty = the default warehouse */
   warehouse?: string | null;
   /** transfer only: the warehouse (code) the stock enters */
   toWarehouse?: string | null;
+  /**
+   * v12 (request 10), transfer only: an «انتقال» row, which is one document with the rows of its day, warehouses and slip number;
+   * without it («انتقال به نمایش») each row is a document of its own
+   */
+  together?: boolean;
   /** purchase only: the supplier */
   supplierId?: number | null;
   /** consumption only: the colleague who received the goods */
@@ -60,6 +67,9 @@ export interface StockImportRow {
   exchangeRate?: string | null;
   /** sale only: the sales file («پرونده» of «ارتباط با مشتری») this invoice closed, from the «شماره پرونده» column */
   leadId?: number | null;
+  /** request 23, sale only: the invoice is recorded with the mark «منتظر تأیید», and why; every line of one invoice shares them */
+  awaitingApproval?: boolean;
+  awaitingReason?: string;
   /** the Excel slip or invoice number (شماره فاکتور / شماره قبض), kept in the notes; rows of one slip share a document */
   slipRef?: string;
   description?: string;
@@ -179,7 +189,8 @@ export function chainedConversions<T extends { isoDate: string; itemId: number; 
 /**
  * Rows that become one document, as a hand entry would make them: a purchase per supplier, day, warehouse and slip; a
  * production receipt per day, warehouse and slip; a consumption or waste per day, warehouse, slip and recipient. Opening
- * rows and transfers have no shared document (each opening row is its own Kardex row; a transfer has one line). A sale is
+ * rows have no shared document (each is its own Kardex row), nor have «انتقال به نمایش» rows; «انتقال» rows are one transfer per
+ * day, source, destination and slip. A sale is
  * one invoice per Excel number (its lines must share the day and the customer); a return one per day, invoice and warehouse;
  * a conversion one per day and number, its two sides together.
  */
@@ -191,6 +202,7 @@ export function stockImportDocumentKey(isoDate: string, row: StockImportRow): st
     case 'production': return ['production', isoDate, wh, slip].join('|');
     case 'consumption': return ['consumption', isoDate, wh, slip, row.recipientPersonnelId ?? ''].join('|');
     case 'waste': return ['waste', isoDate, wh, slip].join('|');
+    case 'transfer': return row.together ? ['transfer', isoDate, wh, (row.toWarehouse ?? '').trim(), slip].join('|') : null;
     case 'conversion_out': case 'conversion_in': return ['conversion', isoDate, (row.invoiceRef ?? '').trim()].join('|');
     case 'sale': return ['sale', (row.invoiceRef ?? '').trim()].join('|');
     case 'return': return ['return', isoDate, (row.invoiceRef ?? '').trim(), wh].join('|');

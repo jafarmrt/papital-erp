@@ -1,7 +1,8 @@
-import { Printer, Trash2, Eye, CreditCard, GitBranch } from 'lucide-react';
+import { Printer, Trash2, Eye, CreditCard, GitBranch, BadgeCheck, Clock } from 'lucide-react';
 import { ActionMenu, type ActionMenuItem } from '../../ActionMenu';
 import type { InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import type { InvoiceListActions } from '../../../hooks/invoices/useInvoiceListActions';
+import { APPROVE_INVOICE_LABEL, MARK_AWAITING_LABEL, takesInvoiceApproval } from '../../../lib/transactions/invoiceApproval';
 import { documentVoidPermission, STOCK_DOCUMENT_VOID_PERMISSION } from '../../../lib/permissions/documentPermissions';
 
 interface InvoiceRowActionsProps {
@@ -13,7 +14,7 @@ interface InvoiceRowActionsProps {
 
 /** TD-080 (بخش ۳): ستون «عملیات» یک ردیف (تسویه سریع، جزئیات، چاپ، گردش‌کار، ابطال) */
 export function InvoiceRowActions({ doc, isCommercial, settlementStatus, actions }: InvoiceRowActionsProps) {
-  const { access, setSettlementDoc, handleOpenDetails, handlePrint, setWorkflowDoc, handleDeleteDoc } = actions;
+  const { access, setSettlementDoc, handleOpenDetails, handlePrint, setWorkflowDoc, setApprovalDoc, handleDeleteDoc } = actions;
   // v9.0.340 (TD-795): هر گزینه فقط با مجوز API خودش
   const menuItems: ActionMenuItem[] = [
     {
@@ -27,6 +28,14 @@ export function InvoiceRowActions({ doc, isCommercial, settlementStatus, actions
       label: 'چرخه تأییدات و گردش کار',
       icon: GitBranch,
       onClick: () => setWorkflowDoc(doc),
+    });
+  }
+  // v12 request 23: a final sales invoice waits for its own approval before its voucher is approved
+  if (access.approve && takesInvoiceApproval(doc)) {
+    menuItems.push({
+      label: doc.awaitingApproval ? APPROVE_INVOICE_LABEL : MARK_AWAITING_LABEL,
+      icon: doc.awaitingApproval ? BadgeCheck : Clock,
+      onClick: () => setApprovalDoc(doc),
     });
   }
   // v11 phase 6.1j (S7): a stock document is voided with «باطل کردن سند انبار», an invoice with «حذف فاکتور»

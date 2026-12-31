@@ -1,6 +1,7 @@
 import type { DbExecutor } from '../../../db/drizzle.js';
 import { ConflictError } from '../../../errors/customErrors.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../../lib/financialDecimal.js';
+import { settlementTargetKey } from '../../../lib/treasury/settlementAllocation.js';
 import { formatPersianNumber } from '../../../utils/persianNumber.js';
 import { FiscalPeriodService } from '../fiscalPeriod.service.js';
 
@@ -30,17 +31,16 @@ export async function assertSettlementOutsideClosedYears(tx: DbExecutor, change:
   );
 }
 
-/** The documents whose settled amount differs between two sets of parts (a direct link counts as one part) */
-export function changedSettlementDocuments(
-  before: ReadonlyArray<{ documentId: number; amount: DecimalValue }>,
-  after: ReadonlyArray<{ documentId: number; amount: DecimalValue }>,
-): number[] {
-  const sum = (parts: ReadonlyArray<{ documentId: number; amount: DecimalValue }>) => {
-    const out = new Map<number, FinancialDecimal>();
-    for (const p of parts) out.set(p.documentId, (out.get(p.documentId) ?? fin(0)).add(p.amount));
+type Placed = { documentId?: number | null; creditPurchaseId?: number | null; amount: DecimalValue };
+
+/** The documents and credit purchases whose settled amount differs between two sets of parts (a direct link counts as one part) */
+export function changedSettlementDocuments(before: readonly Placed[], after: readonly Placed[]): string[] {
+  const sum = (parts: readonly Placed[]) => {
+    const out = new Map<string, FinancialDecimal>();
+    for (const p of parts) out.set(settlementTargetKey(p), (out.get(settlementTargetKey(p)) ?? fin(0)).add(p.amount));
     return out;
   };
   const a = sum(before);
   const b = sum(after);
-  return [...new Set([...a.keys(), ...b.keys()])].filter(id => !(a.get(id) ?? fin(0)).equals(b.get(id) ?? fin(0)));
+  return [...new Set([...a.keys(), ...b.keys()])].filter(key => !(a.get(key) ?? fin(0)).equals(b.get(key) ?? fin(0)));
 }

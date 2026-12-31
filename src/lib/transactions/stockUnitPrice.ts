@@ -20,7 +20,7 @@ export function netLineUnitPrice(unitPrice: DecimalValue, quantity: DecimalValue
   const price = fin(unitPrice);
   const lineDiscount = fin(discount ?? 0);
   if (!qty.isPositive() || lineDiscount.isZero()) return price;
-  const net = qty.multiply(price).subtract(lineDiscount);
+  const net = qty.multiply(price).subtract(lineDiscount).round(4);
   // دقت میانی ۱۲ رقم: گرد کردن ۴ رقمی قیمت ارزی پیش از تسعیر، با نرخ بزرگ می‌شود (۰٫۰۰۰۰۵ دلار × ۶۰۰٬۰۰۰ = ۳۰ ریال در
   // هر واحد)؛ stockUnitPriceInIrr پس از تسعیر تا ۴ رقم گرد می‌کند و ستون پولی ریالی ۴ رقم نگه می‌دارد
   return net.isNegative() ? fin(0) : net.divide(qty, NET_UNIT_PRICE_SCALE);

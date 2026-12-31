@@ -21,6 +21,7 @@ export const RESUBMISSION_EXEMPT_ROUTES = new Map<string, string>([
   ['POST /api/documents/:id/purchase-costs/preview', 'writes nothing: it only says what a cost beside the price would change'],
   ['POST /api/items/:id/opening-corrections/preview', 'writes nothing: it only says what another price of the opening stock would change'],
   ['POST /api/items/unified-import/preview', 'writes nothing: it only says what the Excel file would change'],
+  ['POST /api/piecework/payrolls/month/preview', 'writes nothing: it only works out the payslips of a month'],
   ['POST /api/piecework/tasks/import-excel/preview', 'writes nothing: it only says what the Excel file would change'],
   ['POST /api/woocommerce/test-connection', 'writes nothing: it only calls the shop with the given or stored keys'],
 ]);
@@ -78,6 +79,7 @@ export const PLAIN_TRANSACTION_WRITES = new Map<string, { count: number; reason:
   ['src/services/woocommerce/wcAutoPush.service.ts', { count: 2, reason: 'a failure audit row and the automatic push toggle (a state, not a record)' }],
   ['src/services/woocommerce/wcImagePush.service.ts', { count: 1, reason: 'v11 phase 6.5: the worker records the cover each link was compared with (a state, not a record); no request key reaches it' }],
   ['src/services/woocommerce/wcCollectionPush.service.ts', { count: 2, reason: 'v11 phase 6.5: the worker records that an item without collections was compared, and claims the tags it is about to add (a state, not a record); no request key reaches it' }],
+  ['src/services/piecework/payrollMonthIssue.ts', { count: 1, reason: 'v12, request 22: the list of a month\'s payslips is worked out in one read-only snapshot and writes nothing' }],
   ['src/services/woocommerce/wcCatalog.service.ts', { count: 1, reason: 'rewrites the item links of one catalog reading; a resend writes the same links' }],
 ]);
 

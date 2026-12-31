@@ -6,7 +6,7 @@
  * `VOUCHER_HAS_SOURCE` است؛ اثر آن فقط با ابطال منشأ (و ثبت دوباره آن) تغییر می‌کند. پیش‌تر این کارها پذیرفته می‌شد و
  * دفتر از موجودی و سند منشأ جدا می‌افتاد (ناوردایی‌های I3 و I4).
  */
-export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense', 'purchase_correction', 'purchase_cost', 'purchase_cost_cancel', 'opening_correction', 'stock_value'] as const;
+export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense', 'credit_purchase', 'purchase_correction', 'purchase_cost', 'purchase_cost_cancel', 'opening_correction', 'stock_value'] as const;
 export type VoucherSourceKind = typeof VOUCHER_SOURCE_KINDS[number];
 
 export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
@@ -19,6 +19,8 @@ export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
   treasury_opening: 'مانده اول دوره حساب خزانه',
   // v11 (the 1405 replay, tool 4): an expense a colleague paid from their own pocket
   colleague_expense: 'هزینهٔ پرداختی همکار',
+  // v12 request 20: a purchase on credit that no warehouse receipt records
+  credit_purchase: 'خرید نسیه',
   // v12: a purchase price corrected after the receipt, or the cost of goods a count found; it is changed by the next correction and never voided
   purchase_correction: 'اصلاح بها',
   // v12: freight and the like, recorded on the page of the purchase and taken back there

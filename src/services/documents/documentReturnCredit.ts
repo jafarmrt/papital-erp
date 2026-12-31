@@ -17,7 +17,7 @@ export async function fetchReturnCredits(docIds: number[], db: DbExecutor): Prom
   if (docIds.length === 0) return credits;
   // ستون‌ها با نام جدول نوشته می‌شوند: Drizzle در select تک‌جدولی نام جدول را نمی‌نویسد و «id» زیرپرسش به سطر می‌خورد
   const lineNet = sql<string>`COALESCE((
-    SELECT SUM(di.quantity * di.unit_price - COALESCE(di.discount, 0))
+    SELECT ROUND(SUM(di.quantity * di.unit_price - COALESCE(di.discount, 0)), 4)
       FROM document_items di
      WHERE di.document_id = documents.id AND di.is_deleted = 0
   ), 0)::text`;

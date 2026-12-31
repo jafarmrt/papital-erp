@@ -50,6 +50,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
              WHEN EXISTS (SELECT 1 FROM treasury_transactions t WHERE t.voucher_id = x.id) THEN 'treasury'
              WHEN ${TREASURY_OPENING_SQL} THEN 'treasury_opening'
              WHEN EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id) THEN 'colleague_expense'
+             WHEN EXISTS (SELECT 1 FROM credit_purchases p WHERE p.voucher_id = x.id) THEN 'credit_purchase'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.cancels_id IS NOT NULL) THEN 'purchase_cost_cancel'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'cost') THEN 'purchase_cost'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'opening') THEN 'opening_correction'
@@ -64,6 +65,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
         OR EXISTS (SELECT 1 FROM treasury_transactions t WHERE t.voucher_id = x.id)
         OR ${TREASURY_OPENING_SQL}
         OR EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id)
+        OR EXISTS (SELECT 1 FROM credit_purchases p WHERE p.voucher_id = x.id)
         OR EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id)
         OR ${STOCK_VALUE_SQL}
      ORDER BY c.voucher_id, c.depth`);

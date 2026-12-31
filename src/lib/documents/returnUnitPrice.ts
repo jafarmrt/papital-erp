@@ -10,6 +10,11 @@ import { fin, type DecimalValue, type FinancialDecimal } from '../financialDecim
  * قیمتی که سرور می‌سنجد یکی باشد. این فایل به چیزی از سرور یا مرورگر وابسته نیست.
  */
 export const RETURN_UNIT_PRICE_SCALE = 4;
+/**
+ * v12 (request 7): the net price of a purchase keeps the ten decimals of the line column. A euro price written for a carton is
+ * a long number for one piece, and four decimals of it would part the return from the invoice in the cents.
+ */
+export const PURCHASE_RETURN_UNIT_PRICE_SCALE = 10;
 
 export interface ReturnSourceLine {
   itemId: number;
@@ -21,14 +26,14 @@ export interface ReturnSourceLine {
 export interface ReturnItemTerms {
   /** جمع مقدار کالا در فاکتور */
   quantity: FinancialDecimal;
-  /** قیمت خالص هر واحد، گرد به چهار رقم */
+  /** قیمت خالص هر واحد، گرد به چهار رقم (برگشت از خرید: ده رقم) */
   netUnitPrice: FinancialDecimal;
   /** v10.0.232 (TD-933): جمع خالص دقیق کالا در فاکتور (بی گرد کردن) */
   net: FinancialDecimal;
 }
 
 /** قیمت خالص هر واحد هر کالای فاکتور (به ترتیب نخستین ردیف هر کالا) */
-export function invoiceReturnTerms(lines: readonly ReturnSourceLine[]): Map<number, ReturnItemTerms> {
+export function invoiceReturnTerms(lines: readonly ReturnSourceLine[], places: number = RETURN_UNIT_PRICE_SCALE): Map<number, ReturnItemTerms> {
   const sums = new Map<number, { qty: FinancialDecimal; net: FinancialDecimal }>();
   for (const line of lines) {
     const qty = fin(line.quantity);
@@ -39,7 +44,7 @@ export function invoiceReturnTerms(lines: readonly ReturnSourceLine[]): Map<numb
   }
   const terms = new Map<number, ReturnItemTerms>();
   for (const [itemId, s] of sums) {
-    terms.set(itemId, { quantity: s.qty, netUnitPrice: s.net.divide(s.qty, RETURN_UNIT_PRICE_SCALE), net: s.net });
+    terms.set(itemId, { quantity: s.qty, netUnitPrice: s.net.divide(s.qty, places), net: s.net });
   }
   return terms;
 }

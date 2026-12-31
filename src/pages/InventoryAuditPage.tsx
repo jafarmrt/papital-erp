@@ -17,7 +17,7 @@ import { AuditDocumentDetailModal, TransferDocumentDetailModal } from '../compon
 
 // Modals
 import RunningKardexModal from '../components/RunningKardexModal';
-import WarehouseTransferModal from '../components/WarehouseTransferModal';
+import WarehouseTransferModal, { type TransferMode } from '../components/WarehouseTransferModal';
 import InventoryRebuildModal from '../components/InventoryRebuildModal';
 
 // Data (React Query)
@@ -48,7 +48,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
   const access = useInventoryAuditActionAccess();
 
   // Modal States
-  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferMode, setTransferMode] = useState<TransferMode | null>(null);
   const [showRebuildModal, setShowRebuildModal] = useState(false);
   const [rebuildTargetItemId, setRebuildTargetItemId] = useState<number | undefined>(undefined);
   const [kardexItemId, setKardexItemId] = useState<number | null>(null);
@@ -98,7 +98,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
           setRebuildTargetItemId(undefined);
           setShowRebuildModal(true);
         } : undefined}
-        onOpenTransfer={access.canTransfer ? () => setShowTransferModal(true) : undefined}
+        onOpenTransfer={access.canTransfer ? () => setTransferMode('transfer') : undefined}
       />
 
       {/* TAB CONTENT */}
@@ -150,6 +150,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
           errorMsg={sheet.errorMsg}
           successMsg={sheet.successMsg}
           handlePhysicalChange={sheet.handlePhysicalChange}
+          handleCountUnitChange={sheet.handleCountUnitChange}
           handleApplyCurrentStockAsPhysical={sheet.handleApplyCurrentStockAsPhysical}
           handleSubmitAudit={sheet.handleSubmitAudit}
         />
@@ -171,7 +172,8 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
           read={data.transfersRead}
           transfers={data.transfers}
           handleViewTransfer={setViewTransferId}
-          onOpenTransferModal={access.canTransfer ? () => setShowTransferModal(true) : undefined}
+          onOpenTransferModal={access.canTransfer ? () => setTransferMode('transfer') : undefined}
+          onReturnAll={access.canTransfer ? () => setTransferMode('returnAll') : undefined}
           onVoidTransfer={access.canVoidTransfer ? (t) => { void transferVoid.voidTransfer(t); } : undefined}
           voidingId={transferVoid.voidingId}
           pager={data.transfersPager}
@@ -192,11 +194,16 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
         />
       )}
 
-      {showTransferModal && (
+      {transferMode && (
         <WarehouseTransferModal
           isOpen={true}
-          onClose={() => setShowTransferModal(false)}
-          onSuccess={refreshAfterStockChange}
+          mode={transferMode}
+          onClose={() => setTransferMode(null)}
+          // v12 (request 10): the recorded transfer opens, with its print for the event
+          onSuccess={(transferDocId) => {
+            refreshAfterStockChange();
+            if (transferDocId) setViewTransferId(transferDocId);
+          }}
         />
       )}
 

@@ -1,3 +1,5 @@
+import { getStrategyCanonicalKey } from '../../utils/formatters.js';
+
 /**
  * v10.0.219 (OBS-R1-79): صفحه قیمت‌گذاری یک صفحه از کالاها را با قیمت‌های همان کالاها و فهرست‌های قیمت از سرور می‌خواند
  * (`GET /items/pricing-page`)؛ پیش‌تر همه کالاها (`limit=0`)، همه قیمت‌ها و همه تنظیمات جدا خوانده می‌شد و پالایش و
@@ -54,6 +56,21 @@ export interface PricingPage {
   page: number;
   limit: number;
   totalPages: number;
+}
+
+/** The sale prices of the goods of one document (`GET /items/prices/for-items?ids=`) */
+export interface ItemSalePrices {
+  /** the configured price lists, in their order */
+  strategies: string[];
+  prices: Record<number, PricingPagePrice[]>;
+}
+
+export const itemSalePricesUrl = (itemIds: readonly number[]): string => `/items/prices/for-items?ids=${itemIds.join(',')}`;
+
+/** The price of an item in one of the configured lists, or undefined */
+export function priceInList(prices: ItemSalePrices['prices'], itemId: number | undefined, title: string): PricingPagePrice | undefined {
+  const list = getStrategyCanonicalKey(title);
+  return itemId === undefined ? undefined : prices[itemId]?.find(price => getStrategyCanonicalKey(price.title) === list);
 }
 
 export function pricingPageUrl(q: PricingPageQuery): string {

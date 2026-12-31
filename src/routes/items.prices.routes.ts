@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { orm } from '../db/drizzle.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, decimalInput, storageDateParam } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, decimalInput, pickListIdsString, storageDateParam } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { PRICE_AMOUNT_MESSAGE, PRICE_CURRENCIES, PRICE_CURRENCY_MESSAGE, normalizePriceCurrency } from '../lib/items/priceInput.js';
 import { authorizePermission } from '../middleware/authorize.js';
@@ -14,7 +14,7 @@ import { formatPersianDate } from '../utils/dateUtils.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { priceListMatcher } from '../lib/items/excelPriceColumns.js';
 import { NotFoundError, ValidationError } from '../errors/customErrors.js';
-import { listPricingPage } from '../services/items/pricingPage.js';
+import { listPricingPage, salePricesOf } from '../services/items/pricingPage.js';
 import { PRICING_PAGE_MAX_LIMIT, PRICING_PAGE_SIZE, PRICING_PRICE_FILTERS } from '../lib/items/pricingPage.js';
 import { idempotency, idempotentTransaction } from '../middleware/idempotency.js';
 
@@ -114,10 +114,18 @@ router.get('/items/prices/all', authorizePermission(...READ_PERMISSIONS.itemPric
   res.json(Object.fromEntries(Map.groupBy(activePrices, p => Number(p.itemId))));
 }));
 
-const salePricesSchema = z.object({ params: z.object({ id: numericIdString }), query: z.object({ date: storageDateParam }) });
+const salePricesSchema = z.object({ query: z.object({ ids: pickListIdsString }) });
+
+// GET /items/prices/for-items?ids= (v12 request 10): the sale prices of the goods of one transfer, for its print
+router.get('/items/prices/for-items', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(salePricesSchema), asyncHandler(async (req, res) => {
+  const { ids } = req.query as unknown as { ids: number[] };
+  res.json(await salePricesOf(ids));
+}));
+
+const salePriceOptionsSchema = z.object({ params: z.object({ id: numericIdString }), query: z.object({ date: storageDateParam }) });
 
 // GET /items/:id/prices?date=: today's prices, or those of the day of a document (v12, request 25)
-router.get('/items/:id/prices', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(salePricesSchema), asyncHandler(async (req, res) => {
+router.get('/items/:id/prices', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(salePriceOptionsSchema), asyncHandler(async (req, res) => {
   const strategies = await ItemPricingService.getPricingStrategies();
   res.json(await salePriceOptions(orm, Number(req.params.id), strategies, req.query.date as string | undefined));
 }));

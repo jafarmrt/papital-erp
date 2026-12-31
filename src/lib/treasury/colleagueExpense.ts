@@ -2,8 +2,8 @@ import type { PettyCashLineInput } from './pettyCash';
 
 /**
  * v11 (the 1405 replay, tool 4): an expense a colleague paid for the company from their own pocket, shared by the server
- * and the treasury page. Its lines are a petty cash statement's (an expense or cost account, an amount, and optional
- * text), checked with the same rules (`pettyCashStatementError`).
+ * and the treasury page. Its lines are a petty cash statement's (an expense or cost account, or v12 request 20 a fixed asset,
+ * an amount, and optional text), checked with the same rules (`pettyCashStatementError`).
  */
 
 export interface ColleagueExpenseLine {
@@ -24,6 +24,8 @@ export interface ColleagueExpense {
   id: number;
   personnelId: number;
   personnelName: string;
+  /** v12 request 20: the supplier whose recorded debt the colleague paid, or null for an expense or equipment */
+  supplierName: string | null;
   date: string;
   description: string;
   total: number;

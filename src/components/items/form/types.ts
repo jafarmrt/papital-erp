@@ -22,6 +22,10 @@ export interface ItemFormData {
   category: string;
   type: 'product' | 'raw_material';
   unit: string;
+  /** v12 (request 7): a second unit for writing quantities, and its ratio as a number read from the larger unit's side */
+  second_unit: string;
+  second_unit_count: string;
+  main_unit_larger: boolean;
   current_stock: number;
   initial_cost: number;
   reorder_point: number;

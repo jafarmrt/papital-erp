@@ -191,6 +191,7 @@ export function useInventoryAuditQueries(activeTab: InventoryAuditTab, selectedL
 }
 
 export interface InventoryDocumentLine {
+  item_id?: number;
   code?: string;
   name?: string;
   unit?: string;
@@ -198,6 +199,8 @@ export interface InventoryDocumentLine {
   system_stock?: number | string;
   variance?: number | string;
   location?: string;
+  enteredQuantity?: number | null;
+  enteredUnit?: string | null;
 }
 
 export interface InventoryDocumentDetail {

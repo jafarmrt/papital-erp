@@ -129,6 +129,17 @@ export const pickListIdsString = z.string()
   .refine(v => v.split(',').every(withinPgInt), 'شناسه بزرگ‌تر از حد مجاز است')
   .transform(v => pickListIds(v.split(',')));
 
+/** v12 (request 7): how many second units one main unit holds, with more decimals than an amount (`RATIO_PLACES`); empty stays empty */
+export const unitRatioInput = z.union([z.number(), z.string()])
+  .transform(v => normalizeGroupedDecimalString(String(v)))
+  .refine(v => v === '' || /^\d{1,9}(\.\d{1,12})?$/.test(v), 'نسبت واحدها باید عددی بزرگ‌تر از صفر باشد');
+
+/** v12 (request 7): the second unit a quantity is written in, and the ratio of the two units the form showed */
+export const enteredUnitFields = {
+  enteredUnit: z.string().max(50).nullish(),
+  enteredRatio: unitRatioInput.nullish(),
+};
+
 /** v12: the items whose zero-price lines the user confirms as donated goods while a receipt or order is finalized */
 export const donatedItemIdsInput = z.array(z.number().int().positive()).max(500).optional();
 

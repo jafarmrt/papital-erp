@@ -14,8 +14,7 @@ import { idempotency } from '../../middleware/idempotency.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { voucherAuditChanges, voucherAuditSnapshot } from '../../services/accounting/accountingAudit.js';
-import { batchFinalizeMessage } from '../../lib/accounting/voucherBatch.js';
-import { toPersianDigits } from '../../utils/persianNumber.js';
+import { batchApproveMessage, batchFinalizeMessage } from '../../lib/accounting/voucherBatch.js';
 import {
   type ValidatedQuery,
   vouchersQuerySchema,
@@ -271,10 +270,7 @@ router.post('/accounting/vouchers/batch-approve', authorizePermission('accountin
     ipAddress: extractClientIp(req),
   });
 
-  const refusedNote = result.refused.length > 0
-    ? `؛ ${toPersianDigits(String(result.refused.length))} سند تأیید نشد: ${result.refused.slice(0, 3).map(r => r.reason).join('، ')}`
-    : '';
-  res.json({ message: `${toPersianDigits(String(result.approvedCount))} سند پیش‌نویس تأیید حسابداری شد${refusedNote}.`, ...result });
+  res.json({ message: batchApproveMessage(result), ...result });
 }));
 
 router.put('/accounting/vouchers/:id/status', authorizePermission('accounting.vouchers_approve'), idempotency({ scope: 'accounting' }), validate(setVoucherStatusSchema), asyncHandler(async (req, res) => {

@@ -130,7 +130,7 @@ export function StockImportPreview({ resolved, result, accepted, warehouseTitle,
                   {r.status === 'ready' && r.row.currency === 'EUR' && <span className="block text-slate-500">هر واحد {formatPersianPrice(r.row.unitPrice, 'EUR', 4)}</span>}
                 </td>
                 <td className="p-2 whitespace-nowrap" dir="ltr"><CodeText value={r.status === 'ready' ? r.row.itemCode : r.parsed.code} /></td>
-                <td className="p-2 font-bold whitespace-nowrap">{formatPersianCode(r.parsed.quantity)}</td>
+                <td className="p-2 font-bold whitespace-nowrap">{formatPersianCode(r.parsed.quantity)}{r.parsed.unitText && ` ${r.parsed.unitText}`}</td>
                 <td className="p-2">
                   {r.status === 'ready' ? warehouseTitle(r.row.warehouse) : r.parsed.warehouseName}
                   {r.status === 'ready' && r.row.kind === 'transfer' && ` ← ${warehouseTitle(r.row.toWarehouse)}`}

@@ -189,6 +189,29 @@ pre code,
     overflow: visible !important;
     margin: 0 !important;
   }
+  /* v12: the print window stands straight under the body (DocPrintModal), so the rest of the page takes no room and a long
+     document runs over as many pages as it needs, with its table heading on each */
+  body.printing-doc:has(> .doc-print-root) {
+    page: report;
+  }
+  body.printing-doc:has(> .doc-print-root) > :not(.doc-print-root) {
+    display: none !important;
+  }
+  body.printing-doc > .doc-print-root,
+  body.printing-doc > .doc-print-root > div,
+  body.printing-doc > .doc-print-root .doc-print-area {
+    display: block !important;
+    position: static !important;
+    max-width: none !important;
+    max-height: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+  body.printing-doc > .doc-print-root :is(tr, .doc-print-signatures) {
+    break-inside: avoid;
+  }
   aside, header {
     display: none !important;
   }

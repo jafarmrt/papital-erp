@@ -15,7 +15,7 @@ export interface ConversionImportLine {
   row: StockImportRow;
   itemId: number;
   isoDate: string;
-  quantity: string;
+  written: { quantity: string; enteredUnit?: string };
 }
 
 const titleOf = (line: ConversionImportLine) => `تبدیل شمارهٔ ${toPersianDigits(String(line.row.invoiceRef ?? ''))} در ${toPersianDigits(isoToJalaliDate(line.isoDate))}`;
@@ -37,7 +37,7 @@ export async function postImportedConversion(
   const refusal = conversionGroupRefusal(group, others);
   if (refusal) throw new ValidationError(refusal, undefined, 'HISTORY_IMPORT_CONVERSION_INCOMPLETE');
   const side = (wanted: 'out' | 'in') => group.filter(line => conversionSideOfKind(line.row.kind) === wanted)
-    .map(line => ({ itemId: line.itemId, quantity: line.quantity, location: (line.row.warehouse ?? '').trim() || null }));
+    .map(line => ({ itemId: line.itemId, ...line.written, location: (line.row.warehouse ?? '').trim() || null }));
   return ItemConversionService.record({
     date: group[0].isoDate,
     notes: stockImportNotes(group[0].row.invoiceRef, group.map(line => line.row.description)),
