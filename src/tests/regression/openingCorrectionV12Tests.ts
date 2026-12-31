@@ -1,10 +1,11 @@
 import type { TestCaseResult } from '../types.js';
-import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
+import { createHarness, type Harness, type ShouldRun } from '../security/workflowTestHarness.js';
 import type { OpeningCorrectionPreview, OpeningCorrectionSheet } from '../../lib/documents/openingCorrection.js';
 import type { OldOpeningList } from '../../lib/historyImport/oldOpening.js';
 import type { StockImportResult, StockImportRow } from '../../lib/historyImport/stockHistoryImport.js';
 import type { InventoryValueReport } from '../../lib/reports/inventoryValueReport.js';
 import { brief } from './documentEntryTests.js';
+import { inFiscalSandbox } from './fiscalClosingTests.js';
 import { accountCodes, expectThat, getOk, itemNow, setup, type Q } from './purchaseCorrectionV12Tests.js';
 import { runReservationCases } from './stockReservationTests.js';
 
@@ -21,8 +22,11 @@ export async function runOpeningCorrectionTests(shouldRun: ShouldRun): Promise<T
       'v12: an item that opened in two warehouses keeps the price of the other row; goods that come back later bring the corrected cost, and the item is not taken back as an old opening',
       ['opening_correction', 'inventory'], rowsCase],
     ['reg_opening_correction_refusals_v12',
-      'v12: another price of opening stock needs the permission, the version the user saw, a real price, an open day after the last movement and an approved item',
+      'v12: another price of opening stock needs the permission, the version the user saw, a real price, a day after the last movement and an approved item',
       ['opening_correction', 'permission', 'occ'], refusalsCase],
+    ['reg_opening_correction_locked_v12',
+      'v12: another price of opening stock is not dated on a locked day of the accounts, and is on the first open one',
+      ['opening_correction', 'lock'], (_h, wrong) => inFiscalSandbox(() => lockedCase(wrong))],
   ]);
 }
 
@@ -211,15 +215,26 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   await h.q(`DELETE FROM workflow_instances WHERE id = $1`, [instance.id]);
   await h.q(`DELETE FROM workflow_states WHERE id = $1`, [state.id]);
   await h.q(`DELETE FROM workflow_definitions WHERE id = $1`, [definition.id]);
+  return 'permission, version, reason, price, day, other rows and a waiting item refused';
+}
 
-  // a locked day: an item that has not moved since its opening could take it otherwise
-  const still = await s.item();
-  await importRows(h, [{ date: '1405-01-01', kind: 'opening', itemCode: await codeOfItem(h, still), quantity: '5', unitCost: '3000' }]);
-  await h.q(`UPDATE journal_vouchers SET status = 'approved' WHERE status = 'draft' AND is_deleted = 0`);
-  const lock = await h.get('/api/accounting/lock');
-  const locked = await h.put('/api/accounting/lock', { lockDate: '2026-04-30', version: Number((lock.body as { version?: number }).version ?? 1) });
-  if (locked.status >= 300) throw new Error(`the lock answered ${brief(locked)}`);
-  await refused('a correction on a locked day', '409 ACCOUNTS_LOCKED', correctOpening(h, still, 1_000, { date: '2026-04-30' }));
-  await refused('a correction on the first open day', '201', correctOpening(h, still, 1_000, { date: '2026-05-01' }));
-  return 'permission, version, reason, price, day, other rows, a waiting item and a locked day refused';
+/** in a schema of its own, so the lock holds no other test */
+async function lockedCase(wrong: string[]): Promise<string> {
+  const h = await createHarness();
+  try {
+    const s = await setup(h);
+    const item = await s.item();
+    await importRows(h, [{ date: '1405-01-01', kind: 'opening', itemCode: await codeOfItem(h, item), quantity: '5', unitCost: '3000' }]);
+    await h.q(`UPDATE journal_vouchers SET status = 'approved' WHERE status = 'draft' AND is_deleted = 0`);
+    const locked = await h.put('/api/accounting/lock', { lockDate: '2026-04-30', version: 1 });
+    if (locked.status >= 300) throw new Error(`the lock answered ${brief(locked)}`);
+    for (const [date, expected] of [['2026-04-30', '409 ACCOUNTS_LOCKED'], ['2026-05-01', '201']]) {
+      const res = await correctOpening(h, item, 1_000, { date });
+      const got = `${res.status} ${(res.body as { code?: string } | undefined)?.code ?? ''}`.trim();
+      if (got !== expected) wrong.push(`a correction on ${date} answered ${brief(res)}, expected ${expected}`);
+    }
+    return 'refused on the locked day, recorded on the day after it';
+  } finally {
+    await h.cleanup();
+  }
 }
