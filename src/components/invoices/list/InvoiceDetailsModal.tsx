@@ -1,5 +1,5 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { BadgePercent, Loader2, Paperclip, Printer, ShoppingCart, FileText, Truck, Undo2, X } from 'lucide-react';
+import { BadgePercent, Clock, Loader2, Paperclip, Printer, ShoppingCart, FileText, Truck, Undo2, X } from 'lucide-react';
 import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
 import { documentAttachmentWriters } from '../../../lib/attachments/recordAttachments';
@@ -19,6 +19,10 @@ import type { ReadState } from '../../../lib/readState';
 import { DialogLayer } from '../../common/DialogLayer';
 import { useAskBeforeLosing } from '../../../hooks/useAskBeforeClose';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
+import { MARK_AWAITING_LABEL, takesInvoiceApproval } from '../../../lib/transactions/invoiceApproval';
+import { SALES_FINALIZE_PERMISSION } from '../../../lib/permissions/documentPermissions';
+import { InvoiceApprovalModal } from '../approval/InvoiceApprovalModal';
+import { InvoiceApprovalPanel } from '../approval/InvoiceApprovalPanel';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
 import { PURCHASE_RETURN_TYPE } from '../../../lib/documents/purchaseReturn';
@@ -57,6 +61,9 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
   // v12: and its goods that go back to the supplier, a stock-out document of their own
   const mayReturn = useHasPermission(documentTypeRecordPermission(PURCHASE_RETURN_TYPE, 'final'));
   const [returnOpen, setReturnOpen] = useState(false);
+  // v12 request 23: a sales invoice waits for its own approval before its voucher is approved
+  const mayApprove = useHasPermission(SALES_FINALIZE_PERMISSION);
+  const [approvalOpen, setApprovalOpen] = useState(false);
   const isPurchase = selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
@@ -116,6 +123,11 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
                 ] : []),
               ].map(item => ({ ...item, disabled: saving || editing !== null }))} />
             )}
+            {mayApprove && takesInvoiceApproval(selectedDocDetails) && !selectedDocDetails.awaitingApproval && (
+              <ActionMenu title="کارهای بیشتر این فاکتور" items={[
+                { label: MARK_AWAITING_LABEL, icon: Clock, onClick: () => setApprovalOpen(true), disabled: saving || loading || editing !== null },
+              ]} />
+            )}
             <button disabled={saving}
               onClick={() => askFirst(() => printFromDetails(selectedDocDetails.id))}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
@@ -135,6 +147,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
         {/* Modal Body (Scrollable) */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {read.known && <ReadNotice read={read} title="جزئیات کامل این سند از سرور خوانده نشد" />}
+          <InvoiceApprovalPanel doc={selectedDocDetails} canApprove={mayApprove} disabled={saving || loading || editing !== null} onApprove={() => setApprovalOpen(true)} />
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
           <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'project')} onEditingChange={editProject} />
@@ -175,6 +188,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
           </button>
         </div>
       </div>
+      {approvalOpen && (
+        <InvoiceApprovalModal document={selectedDocDetails} onClose={() => setApprovalOpen(false)} onConflict={reload}
+          onDone={() => { setApprovalOpen(false); reload(); }} />
+      )}
       {correctionOpen && (
         <PriceCorrectionModal document={selectedDocDetails} onClose={() => setCorrectionOpen(false)}
           onRecorded={() => { setCorrectionOpen(false); loadData(); reload(); }} />

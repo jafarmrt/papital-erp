@@ -52,6 +52,8 @@ export interface ParsedStockRow {
   /** v12 colleague sales part B3: a euro line's «قیمت ارزی» (euros per unit) and «نرخ تسعیر» (rials per euro) */
   foreignPrice: string;
   rate: string;
+  /** request 23, sales sheet: «منتظر تأیید», a yes or the reason itself (`awaitingApproval.ts`) */
+  awaitingText: string;
 }
 
 const HEADERS = {
@@ -77,6 +79,7 @@ const HEADERS = {
   leadRef: ['شماره پرونده'],
   foreignPrice: ['قیمت ارزی'],
   rate: ['نرخ تسعیر'],
+  awaiting: ['منتظر تأیید', 'منتظر تایید'],
 } as const;
 
 export function detectStockSheet(header: readonly unknown[]): StockSheetShape | null {
@@ -134,6 +137,7 @@ export function parseStockSheet(sheet: string, rows: readonly (readonly unknown[
       leadRef: shape === 'sales' ? toEnglishDigits(cellText(at(row, HEADERS.leadRef))) : '',
       foreignPrice: shape === 'sales' ? amountText(at(row, HEADERS.foreignPrice)) : '',
       rate: shape === 'sales' ? amountText(at(row, HEADERS.rate)) : '',
+      awaitingText: shape === 'sales' ? cellText(at(row, HEADERS.awaiting)) : '',
     };
     if (out.date || out.code || out.quantity) parsed.push(out);
   });

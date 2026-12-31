@@ -22,6 +22,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   endDate: 'تاریخ پایان',
   dueDate: 'سررسید',
   validUntil: 'معتبر تا',
+  awaitingApproval: 'منتظر تأیید',
   amount: 'مبلغ',
   totalAmount: 'مبلغ کل',
   price: 'قیمت',

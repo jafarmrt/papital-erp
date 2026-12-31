@@ -6,6 +6,7 @@ import { InvoiceListFilters } from '../components/invoices/list/InvoiceListFilte
 import { InvoiceListTable } from '../components/invoices/list/InvoiceListTable';
 import { InvoiceListPagination } from '../components/invoices/list/InvoiceListPagination';
 import { InvoiceDetailsModal } from '../components/invoices/list/InvoiceDetailsModal';
+import { InvoiceApprovalModal } from '../components/invoices/approval/InvoiceApprovalModal';
 import { InvoiceWorkflowModal } from '../components/invoices/list/InvoiceWorkflowModal';
 import { useInvoiceListQuery } from '../hooks/invoices/useInvoiceListQuery';
 import { useDocumentDeepLink } from '../hooks/invoices/useDocumentDeepLink';
@@ -20,7 +21,7 @@ export default function InvoicesListPage() {
   const actions = useInvoiceListActions(query.loadData);
   const { loadData } = query;
   useDocumentDeepLink(actions.setSelectedDocDetails);
-  const { printedDoc, selectedDocDetails, workflowDoc, settlementDoc } = actions;
+  const { printedDoc, selectedDocDetails, workflowDoc, settlementDoc, approvalDoc } = actions;
 
   if (printedDoc) {
     return <InvoicePrintScreen printedDoc={printedDoc} setPrintedDoc={actions.setPrintedDoc} />;
@@ -72,6 +73,10 @@ export default function InvoicesListPage() {
       {/* Quick Workflow Action Modal */}
       {workflowDoc && (
         <InvoiceWorkflowModal workflowDoc={workflowDoc} setWorkflowDoc={actions.setWorkflowDoc} loadData={loadData} />
+      )}
+
+      {approvalDoc && (
+        <InvoiceApprovalModal key={approvalDoc.id} document={approvalDoc} onClose={() => actions.setApprovalDoc(null)} onDone={() => actions.setApprovalDoc(null)} />
       )}
 
       {/* Quick Invoice Settlement Modal */}

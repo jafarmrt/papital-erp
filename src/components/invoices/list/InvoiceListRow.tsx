@@ -9,6 +9,7 @@ import {
 import type { InvoiceListActions } from '../../../hooks/invoices/useInvoiceListActions';
 import { ProformaValidDay } from '../../documents/ProformaValidDay';
 import { DocumentDueDay } from '../../documents/DocumentDueDay';
+import { InvoiceAwaitingBadge } from '../approval/InvoiceApprovalPanel';
 import { InvoiceRowSettlementCell } from './InvoiceRowSettlementCell';
 import { InvoiceRowNotesCell } from './InvoiceRowNotesCell';
 import { InvoiceRowActions } from './InvoiceRowActions';
@@ -66,6 +67,7 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
             <CheckCircle2 size={10} /> نهایی
           </span>
         )}
+        {doc.awaitingApproval && <div className="mt-1"><InvoiceAwaitingBadge title={doc.awaitingApproval.reason || undefined} /></div>}
       </td>
 
       {/* Date */}

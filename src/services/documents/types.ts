@@ -1,5 +1,6 @@
 import type { SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
+import type { InvoiceApprovalRecord } from '../../lib/transactions/invoiceApproval.js';
 import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
 import type { EnteredAmounts } from '../inventory/enteredUnits.js';
 import type { ConversionSide } from '../../lib/documents/itemConversion.js';
@@ -29,6 +30,8 @@ export interface GetDocumentsFilter {
   statuses?: string[];
   /** v12: only the documents whose payment due day has passed and that still have an unpaid part */
   overdue?: boolean;
+  /** v12 request 23: only the sales invoices that wait for their own approval */
+  awaitingApproval?: boolean;
   /** v12: a further condition on the row of `documents`, given by a service (never from a request) */
   where?: SQL;
 }
@@ -217,6 +220,10 @@ export interface FormattedDocument {
   version?: number | null;
   /** v10.0.103 (TD-1197): پیش‌نویسی که آخرین گردش کارش رد شده است */
   workflowRejected?: boolean;
+  /** v12 request 23: the open mark «منتظر تأیید» of a sales invoice, null without one */
+  awaitingApproval?: InvoiceApprovalRecord | null;
+  /** v12 request 23: every mark and its approval, the oldest first; in the record of one document only */
+  approvals?: InvoiceApprovalRecord[];
   isDeleted?: number | null;
   projectId?: number | null;
   project_id?: number | null;

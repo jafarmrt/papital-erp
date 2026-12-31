@@ -559,7 +559,14 @@
       "idx": 79,
       "version": "7",
       "when": 1800363500000,
-      "tag": "0079_proforma_validity",
+      "tag": "0079_invoice_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1800373500000,
+      "tag": "0080_proforma_validity",
       "breakpoints": true
     }
   ]
