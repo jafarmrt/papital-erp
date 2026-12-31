@@ -12,6 +12,8 @@ export interface Customer {
   /** v12 colleague sales: the colleague or partner this party stands for, and the running account its invoices go to */
   personnelId?: number | null;
   runningAccount?: '' | 'colleague' | 'partner';
+  /** v12: after how many days its sales invoices are to be paid; null for none */
+  paymentDays?: number | null;
   id: number;
   name: string;
   code?: string;

@@ -1,7 +1,8 @@
 import { FileOutput, ShoppingCart, CreditCard, FileText } from 'lucide-react';
 import { knownCount, UNKNOWN_NUMBER, type ReadState } from '../../../lib/readState';
+import { ReadNotice } from '../../common/ListState';
 import { Money } from '../../Money';
-import type { InvoiceListSummary } from '../../../lib/invoices/invoiceListDocuments';
+import type { DocumentListSummary } from '../../../lib/documents/documentListSummary';
 import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
 
 /** v12: what of the documents of the card is unpaid after its due day; nothing when none is */
@@ -24,13 +25,15 @@ function TotalLines({ read, totals }: { read: ReadState; totals: Record<string, 
 }
 
 /** TD-080 (بخش ۳): کارت‌های خلاصه بالای لیست اسناد (مبالغ به تفکیک ارز) */
-export function InvoiceListKpiCards({ summaryMetrics, read }: { summaryMetrics: InvoiceListSummary; read: ReadState }) {
+export function InvoiceListKpiCards({ summaryMetrics, read }: { summaryMetrics: DocumentListSummary; read: ReadState }) {
   return (
+    <section aria-label="جمع همهٔ سندهای این فهرست" className="space-y-2">
+    <ReadNotice read={read} title="جمع‌های بالای فهرست از سرور خوانده نشد" />
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       {/* Sales Invoices Card */}
       <div className="bg-white border border-blue-100 rounded-2xl p-4 shadow-2xs flex items-center justify-between">
         <div>
-          <span className="text-[11px] text-slate-500 font-bold block mb-1">جمع فاکتورهای فروش همین صفحه</span>
+          <span className="text-[11px] text-slate-500 font-bold block mb-1">جمع فاکتورهای فروش</span>
           <div className="text-base font-black text-blue-900 font-mono">
             <TotalLines read={read} totals={summaryMetrics.salesTotals} />
           </div>
@@ -93,5 +96,7 @@ export function InvoiceListKpiCards({ summaryMetrics, read }: { summaryMetrics: 
         </div>
       </div>
     </div>
+    <p className="text-[11px] text-slate-500">این جمع‌ها از همهٔ سندهایی است که با صافی‌های بالای فهرست می‌خوانند، نه فقط همین صفحه.</p>
+    </section>
   );
 }

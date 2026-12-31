@@ -35,7 +35,7 @@ describe('documents list load error (TD-797)', () => {
     const reason = 'دسترسی غیرمجاز برای این عملیات';
     let refuse = true;
     fetchJson.mockImplementation((url: string) => {
-      if (url.startsWith('/documents?')) {
+      if (url.startsWith('/documents?') || url.startsWith('/documents/summary')) {
         return refuse
           ? Promise.reject(Object.assign(new Error(reason), { status: 403 }))
           : Promise.resolve({ data: [{ id: 1, type: 'invoice', status: 'final', ref_number: 'INV-1', date: '2026-10-01', currency: 'IRR', totalAmount: 100 }], total: 1, page: 1, totalPages: 1 });
@@ -43,7 +43,7 @@ describe('documents list load error (TD-797)', () => {
       return Promise.resolve([]);
     });
     renderPage();
-    expect(await screen.findByText(new RegExp(reason))).toBeTruthy();
+    expect(await screen.findAllByText(new RegExp(reason))).toHaveLength(2);
     expect(screen.getByText('فهرست اسناد از سرور خوانده نشد')).toBeTruthy();
     expect(screen.queryByText(EMPTY)).toBeNull();
     // full review, package 9: nor do the cards and the page bar count the documents that were not read as none
@@ -51,8 +51,9 @@ describe('documents list load error (TD-797)', () => {
     expect(screen.getByText('— فاکتور فروش نهایی')).toBeTruthy();
     expect(screen.getByText(/نمایش — از مجموع — سند/)).toBeTruthy();
 
+    // the totals are a read of their own, with a button of their own
     refuse = false;
-    fireEvent.click(screen.getByText('تلاش دوباره'));
+    for (const again of screen.getAllByText('تلاش دوباره')) fireEvent.click(again);
     expect(await screen.findByText('INV-۱')).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(new RegExp(reason))).toBeNull());
   });

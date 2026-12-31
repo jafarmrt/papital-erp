@@ -73,8 +73,10 @@ export interface CreateDocumentInput {
   partyId?: number | string | null;
   /** v10.1.37 (N-01, TD-1283): the personnel who receives a remittance (remittance only) */
   recipientPersonnelId?: number | string | null;
-  /** v12: the payment due day of a sales or purchase document, Jalali or ISO; empty for none */
+  /** v12: the payment due day of a sales or purchase document, Jalali or ISO; empty for none; not sent, a final sales invoice takes its customer's */
   dueDate?: string | null;
+  /** v12: the paper invoice number of a sales document; empty for none */
+  paperNumber?: string | null;
   user?: string;
   inOut?: 'in' | 'out';
   buyer_name?: string;
@@ -146,6 +148,8 @@ export interface UpdateDocumentInput {
   projectId?: number | string | null;
   /** v12: the payment due day (`null` or empty: none); not sent, the stored one stays */
   dueDate?: string | null;
+  /** v12: the paper invoice number (`null` or empty: none); not sent, the stored one stays */
+  paperNumber?: string | null;
   /** v9.0.336 (TD-778): طرف حساب (`null` یا رشته خالی: بی طرف حساب)؛ فرستاده نشود، با نام خریدار تازه دوباره یافته می‌شود */
   partyId?: number | string | null;
   expectedVersion?: number;
@@ -225,6 +229,8 @@ export interface FormattedDocument {
   project_id?: number | null;
   /** v12: the ISO day the document is to be paid by */
   dueDate?: string | null;
+  /** v12: the paper invoice number of a sales document */
+  paperNumber?: string | null;
   /** v12: the name of the project, in the record of one document only */
   projectCode?: string | null;
   projectTitle?: string | null;

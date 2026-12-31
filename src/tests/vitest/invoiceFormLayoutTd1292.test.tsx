@@ -109,7 +109,7 @@ describe('TD-1292 the sales invoice form is laid out like the other forms (optio
 
   it('the main button comes first in the bar and the edit badge offers one cancel', () => {
     const onCancel = vi.fn();
-    render(<form><InvoiceSubmitBar isEditing refNumber="PF-5" disabled={false} isSaving={false} onCancelEdit={onCancel} /></form>);
+    render(<form><InvoiceSubmitBar isEditing refNumber="PF-5" disabled={false} needs={null} isSaving={false} onCancelEdit={onCancel} /></form>);
     const buttons = screen.getAllByRole('button');
     expect(buttons[0].textContent).toBe(INVOICE_SUBMIT_TEXT.saveEdit);
     expect(buttons[0].getAttribute('type')).toBe('submit');
@@ -124,7 +124,7 @@ describe('TD-1292 the sales invoice form is laid out like the other forms (optio
       <InvoiceHeaderFields status="proforma" onStatusChange={() => undefined} finalDisabled={false} finalOptionNote="" currency="IRR"
         onCurrencyChange={() => undefined} exchangeRate={0} onExchangeRateChange={() => undefined} warehouses={[]} warehousesRead={READ_OK} location=""
         onLocationChange={() => undefined} multiWarehouseEdit={false} refNumber="PF-1" date="2026-10-18" onDateChange={() => undefined}
-        dueDate="" onDueDateChange={() => undefined} project={null} onProjectChange={() => undefined} />
+        dueDate="" onDueDateChange={() => undefined} dueDateFill={null} paperNumber="" onPaperNumberChange={() => undefined} project={null} onProjectChange={() => undefined} />
     );
     expect(screen.getByRole('status', { name: TEXT.warehouse })).toBeTruthy();
     const labelled = Array.from(document.querySelectorAll('label[for]')).map(l => document.getElementById(l.getAttribute('for') ?? ''));

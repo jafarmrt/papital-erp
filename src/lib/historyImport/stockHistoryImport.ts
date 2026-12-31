@@ -67,6 +67,8 @@ export interface StockImportRow {
   exchangeRate?: string | null;
   /** sale only: the sales file («پرونده» of «ارتباط با مشتری») this invoice closed, from the «شماره پرونده» column */
   leadId?: number | null;
+  /** sale only: the number printed on the paper invoice; the lines of one invoice name one or none */
+  paperNumber?: string;
   /** request 23, sale only: the invoice is recorded with the mark «منتظر تأیید», and why; every line of one invoice shares them */
   awaitingApproval?: boolean;
   awaitingReason?: string;
@@ -241,6 +243,9 @@ export const SALE_MIN_UNIT_PRICE_RIAL = 1000;
 
 export const SALE_PRICE_TOO_LOW_MESSAGE = (price: string) =>
   `قیمت واحد ${price} ریال برای فروش یک کالا بسیار کم است و احتمالاً به یورو یا هزار تومان نوشته شده؛ قیمت ریالی واحد را در ستون «قیمت» بنویسید.`;
+
+/** Why an Excel invoice waits whose lines name two paper invoices */
+export const PAPER_NUMBERS_DIFFER = 'ردیف‌های آن «شماره فاکتور کاغذی»های مختلف دارند؛ یک فاکتور یک شماره کاغذی دارد';
 
 export const SALE_EURO_POLICY_MESSAGE =
   'سیاست قیمتی این ردیف «قیمت یورویی» است؛ برای فاکتور یورویی ستون‌های «قیمت ارزی» (یورو برای هر واحد) و «نرخ تسعیر» (ریال برای هر یورو) را پر کنید، یا قیمت ریالی را در «قیمت» بنویسید و «سیاست قیمتی» را به ریالی تغییر دهید یا خالی بگذارید.';

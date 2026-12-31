@@ -110,7 +110,8 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   const [paysRial, setPaysRial] = useState<boolean>(false);
   const [date, setDate] = useState<string>(getTodayJalaliDate());
   // v8.0.26 (TD-278، تصمیم مالک محصول): تسویه با چک از «مدیریت چک‌های صیادی» ثبت می‌شود، نه از این فرم
-  const [method, setMethod] = useState<'pos' | 'bank_transfer' | 'cash'>('pos');
+  // v12: a bank transfer until the user picks another; what they picked stays for the next document while the page is open
+  const [method, setMethod] = useState<'pos' | 'bank_transfer' | 'cash'>('bank_transfer');
   const [trackingNumber, setTrackingNumber] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [createVoucher, setCreateVoucher] = useState<boolean>(true);

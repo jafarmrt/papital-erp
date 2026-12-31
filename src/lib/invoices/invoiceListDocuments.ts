@@ -8,14 +8,12 @@
 import { amountDecimalsOf } from '../currencyScale';
 import { fin } from '../financialDecimal';
 import { AWAITING_APPROVAL_FILTER, type InvoiceApprovalRecord } from '../transactions/invoiceApproval';
-import { isOverdue } from '../transactions/documentDueDate';
 import { CONVERSION_TITLE, CONVERSION_TYPE, valuedLines, type ConversionSide } from '../documents/itemConversion';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
 import { PURCHASE_RETURN_TYPE } from '../transactions/correctedRowTypes';
 import { isRialCurrency, type RialDisplay } from '../rialDisplay';
 import { formatPersianPrice } from '../../utils/persianNumber';
 import { formatCurrencyLabel } from '../../utils/formatters';
-import { getTodayIsoDate } from '../../utils/dateUtils';
 import type { SettlementAllocationView } from '../treasury/settlementAllocation';
 
 /** یک ردیف کالا در سند (پاسخ GET /documents/:id یا لیست) */
@@ -55,6 +53,8 @@ export interface InvoiceListDocument {
   buyer_city?: string | null;
   /** v12: the ISO day the document is to be paid by */
   dueDate?: string | null;
+  /** v12: the number printed on the paper invoice of a sales document */
+  paperNumber?: string | null;
   /** v12: the production project of a sales document; its name comes with the document's own record only */
   projectId?: number | null;
   projectCode?: string | null;
@@ -153,75 +153,6 @@ export function docAmountFormatOf(currency: string | null | undefined, rial: Ria
   if (isRialCurrency(currency)) return { number: rial.number, label: rial.label };
   const decimals = amountDecimalsOf(currency ?? undefined);
   return { number: amount => formatPersianPrice(amount, undefined, decimals), label: formatCurrencyLabel(currency ?? undefined) };
-}
-
-export interface InvoiceListSummary {
-  salesTotals: Record<string, number>;
-  salesCount: number;
-  purchaseTotals: Record<string, number>;
-  purchaseCount: number;
-  /** v12: what is still unpaid of these sales and purchases after their payment due day («سررسید گذشته») */
-  overdueSales: Record<string, number>;
-  overduePurchases: Record<string, number>;
-  proformaTotals: Record<string, number>;
-  proformaCount: number;
-  otherCount: number;
-}
-
-/**
- * کارت‌های خلاصه بالای صفحه — V9 Phase 3: گروه‌بندی مبالغ بر اساس ارز هر سند
- * (رفع جمع‌شدن ارزهای ناهمگون در یک عدد واحد با برچسب ثابت «ریال»)
- * v9.0.343 (TD-798، یافته B08-29): جمع هر کارت مبلغ قابل پرداخت (`documentPayableOf`: خالص + مالیات + هزینه خدمات)
- * است، همان رقمی که ردیف هر سند نشان می‌دهد؛ پیش‌تر فقط خالص اقلام جمع می‌شد.
- */
-export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso = getTodayIsoDate()): InvoiceListSummary {
-  const salesTotals: Record<string, number> = {};
-  let salesCount = 0;
-  const purchaseTotals: Record<string, number> = {};
-  let purchaseCount = 0;
-  const overdueSales: Record<string, number> = {};
-  const overduePurchases: Record<string, number> = {};
-  const proformaTotals: Record<string, number> = {};
-  let proformaCount = 0;
-  let otherCount = 0;
-
-  const addTo = (bucket: Record<string, number>, cur: string, amount: number) => {
-    bucket[cur] = fin(bucket[cur]).add(amount).toNumber();
-  };
-
-  for (const d of docs) {
-    const docAmount = documentPayableOf(d);
-    const cur = String(d.currency || 'IRR');
-    const overdueAmount = isOverdue(d, todayIso) ? Number(d.remainingAmount) : 0;
-
-    if (d.status === 'proforma' || d.type === 'proforma') {
-      addTo(proformaTotals, cur, docAmount);
-      proformaCount++;
-    } else if (d.type === 'invoice' && d.status !== 'draft') {
-      // v7.0.95 (TD-235 بند ۳): پیش‌نویس جزو «فاکتور فروش نهایی» شمرده نمی‌شود
-      addTo(salesTotals, cur, docAmount);
-      if (overdueAmount > 0) addTo(overdueSales, cur, overdueAmount);
-      salesCount++;
-    } else if (d.type === 'receipt' && d.status !== 'draft') {
-      addTo(purchaseTotals, cur, docAmount);
-      if (overdueAmount > 0) addTo(overduePurchases, cur, overdueAmount);
-      purchaseCount++;
-    } else {
-      otherCount++;
-    }
-  }
-
-  return {
-    salesTotals,
-    salesCount,
-    purchaseTotals,
-    purchaseCount,
-    overdueSales,
-    overduePurchases,
-    proformaTotals,
-    proformaCount,
-    otherCount
-  };
 }
 
 /**

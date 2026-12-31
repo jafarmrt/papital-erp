@@ -65,7 +65,7 @@ describe('list states of cheques and warehouses', () => {
   const header = (read: ReadState) => render(
     <InvoiceHeaderFields status="proforma" onStatusChange={nothing} finalDisabled={false} finalOptionNote="" currency="IRR" onCurrencyChange={nothing}
       exchangeRate={0} onExchangeRateChange={nothing} warehouses={[]} warehousesRead={read} location="" onLocationChange={nothing} multiWarehouseEdit={false}
-      refNumber="auto" date="2026-10-01" onDateChange={nothing} dueDate="" onDueDateChange={nothing} project={null} onProjectChange={nothing} />, { wrapper });
+      refNumber="auto" date="2026-10-01" onDateChange={nothing} dueDate="" onDueDateChange={nothing} dueDateFill={null} paperNumber="" onPaperNumberChange={nothing} project={null} onProjectChange={nothing} />, { wrapper });
 
   it('the invoice form names an unread list of warehouses, not «no warehouse is defined»', () => {
     header(readFailed());

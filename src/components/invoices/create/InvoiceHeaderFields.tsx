@@ -1,12 +1,14 @@
 import { useId } from 'react';
 import { FileText } from 'lucide-react';
-import { formatCurrencyLabel } from '../../../utils';
+import { formatCurrencyLabel, formatPersianNumber } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import { ExchangeRateField } from '../../documents/ExchangeRateField';
 import { DocumentDueDateInput } from '../../documents/DocumentDueDateInput';
 import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
 import { DUE_DATE_LABEL } from '../../../lib/transactions/documentDueDate';
+import { PAPER_NUMBER_LABEL, PAPER_NUMBER_MAX } from '../../../lib/transactions/paperNumber';
+import type { InvoiceDueDayFill } from '../../../hooks/invoices/useInvoiceDueDay';
 import type { InvoiceProject } from '../../../lib/invoices/invoiceForm';
 import { ListState } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
@@ -42,19 +44,25 @@ interface InvoiceHeaderFieldsProps {
   /** v12: the ISO day the buyer is to pay by, '' for none */
   dueDate: string;
   onDueDateChange: (iso: string) => void;
+  /** v12: the payment days of the customer that fill the due day, now or when the proforma becomes final */
+  dueDateFill: InvoiceDueDayFill;
+  /** v12: the number printed on the paper invoice, '' for none */
+  paperNumber: string;
+  onPaperNumberChange: (text: string) => void;
   project: InvoiceProject | null;
   onProjectChange: (project: InvoiceProject | null) => void;
 }
 
 /**
  * v10.2.4 (گزینه «ج»): بخش «مشخصات سند» فرم فاکتور و پیش‌فاکتور: وضعیت، ارز و نرخ، انبار خروج، شماره و تاریخ،
- * و از نسخهٔ ۱۲ مهلت پرداخت و پروژه‌ای که فروش از آن است (هر دو اختیاری).
+ * و از نسخهٔ ۱۲ مهلت پرداخت، شماره فاکتور کاغذی و پروژه‌ای که فروش از آن است (هر سه اختیاری).
  * روی گوشی یک ستون، روی رایانه سه ستون.
  */
 export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
   const id = useId();
   const { status, onStatusChange, finalDisabled, finalOptionNote, currency, onCurrencyChange, exchangeRate, onExchangeRateChange,
-    warehouses, warehousesRead, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, project, onProjectChange } = props;
+    warehouses, warehousesRead, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, dueDateFill,
+    paperNumber, onPaperNumberChange, project, onProjectChange } = props;
   return (
     <InvoiceFormSection icon={FileText} title="مشخصات سند">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -114,6 +122,19 @@ export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
           <label htmlFor={`${id}-due-date`} className={INVOICE_LABEL}>{DUE_DATE_LABEL} (اختیاری)</label>
           <DocumentDueDateInput id={`${id}-due-date`} value={dueDate} onChange={onDueDateChange} className={INVOICE_FIELD} />
           <p className="mt-1 text-[11px] text-slate-500">فاکتوری که تا این روز تسویه نشود، «سررسید گذشته» نشان داده می‌شود.</p>
+          {dueDateFill && (
+            <p className="mt-1 text-[11px] text-blue-700">
+              {dueDateFill.later
+                ? `اگر خالی بماند، هنگام قطعی شدن با مهلت این مشتری (${formatPersianNumber(dueDateFill.days ?? 0)} روز) پر می‌شود.`
+                : `از مهلت این مشتری (${formatPersianNumber(dueDateFill.days ?? 0)} روز) پر شده است و می‌توانید آن را عوض کنید.`}
+            </p>
+          )}
+        </div>
+        <div>
+          <label htmlFor={`${id}-paper-number`} className={INVOICE_LABEL}>{PAPER_NUMBER_LABEL} (اختیاری)</label>
+          <input id={`${id}-paper-number`} type="text" dir="ltr" value={paperNumber} maxLength={PAPER_NUMBER_MAX}
+            onChange={e => onPaperNumberChange(e.target.value)} className={INVOICE_FIELD} />
+          <p className="mt-1 text-[11px] text-slate-500">اگر فاکتور را روی کاغذ هم نوشته‌اید، شمارهٔ آن را وارد کنید تا با همان پیدا شود.</p>
         </div>
         <div>
           <label htmlFor={`${id}-project`} className={INVOICE_LABEL}>پروژه (اختیاری)</label>

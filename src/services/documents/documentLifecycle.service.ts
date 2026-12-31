@@ -35,7 +35,7 @@ import { draftLinesInMainUnit } from './enteredLines.js';
 import { stampDocumentRunningAccount, syncRunningAccountAfterFinalize } from './documentRunningAccount.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { assertTransferVoidKeepsReservations } from '../inventory/transferReservations.js';
-import { finalizeDayTarget, proformaInvoiceTarget } from './proformaInvoice.js';
+import { finalizeDayTarget, finalizedDueDate, proformaInvoiceTarget } from './proformaInvoice.js';
 import { recordFinalizeEvent } from './documentFinalizeEvents.js';
 import { assertLinkedOrderPriceApproved, lockLinkedRequisition, voidLinkedOrder } from './linkedOrderHooks.js';
 import { assertProductionReceiptNotFinalized, stockDirectionOf } from './documentRecordRule.js';
@@ -282,6 +282,7 @@ export class DocumentLifecycleService {
             vatPercent: finalVat.vatPercent,
             vatAmount: finalVat.vatAmount,
             exchangeRate: finalExchangeRate,
+            dueDate: await finalizedDueDate(tx, doc, targetType, finalDate),
             version: nextVersion(doc.version)
           }).where(eq(documents.id, id));
           // v11 phase 6.1t (review of M11): the VAT sent with the finalize does not drop a settled proforma below what

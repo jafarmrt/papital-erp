@@ -6,6 +6,7 @@ import {
   docAmountFormatOf, INVOICE_TYPE_BADGES, partyLabelOf, resolveInvoiceRowFigures,
   type InvoiceListDocument, type InvoiceTypeBadgeKind,
 } from '../../../lib/invoices/invoiceListDocuments';
+import { PAPER_NUMBER_LABEL } from '../../../lib/transactions/paperNumber';
 import type { InvoiceListActions } from '../../../hooks/invoices/useInvoiceListActions';
 import { DocumentDueDay } from '../../documents/DocumentDueDay';
 import { InvoiceAwaitingBadge } from '../approval/InvoiceApprovalPanel';
@@ -41,6 +42,11 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
         <span className="font-mono font-black text-slate-800 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 inline-block text-[11px]">
           {formatPersianCode(doc.ref_number)}
         </span>
+        {doc.paperNumber && (
+          <span className="mt-1 block text-[11px] text-slate-600" title={PAPER_NUMBER_LABEL}>
+            کاغذی: <span className="font-mono" dir="ltr">{formatPersianCode(doc.paperNumber)}</span>
+          </span>
+        )}
       </td>
 
       {/* Doc Type Badge */}
