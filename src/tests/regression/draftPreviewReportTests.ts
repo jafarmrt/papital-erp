@@ -44,6 +44,8 @@ export async function runDraftPreviewReportTests(shouldRun: ShouldRun): Promise<
     } catch (err) {
       results.push(makeTestCase({ ...base, passed: false, durationMs: Date.now() - tStart, error: err instanceof Error ? err.message : String(err) }));
     } finally {
+      // the vouchers stand in old years, and a fiscal year is not closed while an earlier one has an open voucher
+      await h?.q('UPDATE journal_vouchers SET is_deleted = 1 WHERE description = $1', [`ERP-TEST-MARKER D03 aging ${h.tag}`]);
       await h?.cleanup();
     }
   }
