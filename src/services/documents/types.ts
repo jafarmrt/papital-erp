@@ -1,6 +1,7 @@
 import type { SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
+import type { ConversionSide } from '../../lib/documents/itemConversion.js';
 
 export type DbClient = DbExecutor;
 
@@ -161,6 +162,8 @@ export interface FormattedDocumentItem {
   system_stock?: number;
   /** v12: the line is donated goods */
   donated?: boolean;
+  /** v12: the part of a conversion of goods the line belongs to */
+  conversionSide?: ConversionSide | null;
 }
 
 export interface FormattedDocument {
@@ -184,6 +187,8 @@ export interface FormattedDocument {
   buyer_address: string | null;
   currency: string | null;
   exchangeRate?: number | null;
+  /** v12: rials beside the cost of the consumed goods, on a conversion of goods */
+  conversionExtraCost?: number;
   /** v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش */
   returnOfDocumentId?: number | null;
   /** v12: the number of the invoice or receipt a return is of; only on one document, not in lists */

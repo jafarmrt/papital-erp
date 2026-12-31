@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, AlertCircle, CreditCard, Package, RefreshCw, FileText, Factory, Undo2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, AlertCircle, CreditCard, Package, RefreshCw, FileText, Factory, Undo2, Combine } from 'lucide-react';
 import { formatPersianNumber, formatPersianCode, formatPersianDate } from '../../../utils';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import {
@@ -23,6 +23,7 @@ const TYPE_BADGE_ICONS: Record<InvoiceTypeBadgeKind, ReactElement> = {
   purchase_return: <Undo2 size={13} className="shrink-0 text-orange-600" />,
   waste: <AlertCircle size={13} className="shrink-0 text-rose-600" />,
   production_receipt: <Factory size={13} className="shrink-0 text-teal-600" />,
+  conversion: <Combine size={13} className="shrink-0 text-cyan-600" />,
 };
 
 /** TD-080 (بخش ۳): یک ردیف جدول لیست اسناد */

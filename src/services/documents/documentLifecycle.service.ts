@@ -373,7 +373,7 @@ export class DocumentLifecycleService {
       await assertVoidHasNoReturns(tx, { id: doc.id, refNumber: doc.refNumber });
       // v8.0.6 (TD-265، تصمیم مالک محصول): ابطال سند ورودی‌ای که موجودی‌اش با خروجِ تاریخ‌دار بعدی مصرف شده رد می‌شود
       // (پیش از هر نوشتن)؛ پیش‌تر فقط موجودی لحظه ابطال سنجیده می‌شد و کاردکس به ترتیب تاریخ منفی می‌ماند
-      await assertVoidKeepsStockHistory(tx, { id: doc.id, refNumber: doc.refNumber });
+      await assertVoidKeepsStockHistory(tx, { id: doc.id, type: doc.type, refNumber: doc.refNumber });
       await assertVoidHasNoPriceCorrection(tx, { id: doc.id, type: doc.type, refNumber: doc.refNumber });
       // v12 request 18: the payment made before the goods of this receipt waits for its number again
       await releaseAdvancesOfReceipt(tx, { id: doc.id, refNumber: doc.refNumber }, { username: user, ...audit?.actor });

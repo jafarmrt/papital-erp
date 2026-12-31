@@ -5,7 +5,7 @@
  * «نیازمند سند دستی» می‌خواند و سند دستی اختلاف انبار را دو بار در ۷۰۱۲ می‌نشاند.
  */
 export const AUTOMATION_DOC_TYPES = [
-  'invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return', 'audit', 'transfer',
+  'invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return', 'conversion', 'audit', 'transfer',
 ] as const;
 export type AutomationDocType = typeof AUTOMATION_DOC_TYPES[number];
 
@@ -21,6 +21,7 @@ export const AUTOMATION_VOUCHER_RULES: Record<AutomationDocType, AutomationVouch
   waste: 'always',
   return: 'always',
   purchase_return: 'always',
+  conversion: 'always',
   audit: 'valued_difference',
   transfer: 'none',
 };
@@ -34,6 +35,7 @@ export const AUTOMATION_DOC_LABELS: Record<AutomationDocType, string> = {
   waste: 'سند ضایعات',
   return: 'مرجوعی فروش',
   purchase_return: 'برگشت از خرید',
+  conversion: 'تبدیل کالا',
   audit: 'سند انبارگردانی',
   transfer: 'حواله انتقال بین‌انباری',
 };
