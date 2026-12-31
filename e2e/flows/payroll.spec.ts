@@ -14,6 +14,7 @@ const TEXT = {
   payrollsTab: 'فیش‌های حقوقی و تسویه‌ها',
   newPayroll: 'صدور فیش حقوقی جدید',
   pickPersonnel: 'جست‌وجو و انتخاب پرسنل...',
+  customPeriod: 'بازهٔ دلخواه (بخشی از ماه)',
   startDate: 'انتخاب تاریخ شروع',
   endDate: 'انتخاب تاریخ پایان',
   issue: 'صدور فیش حقوقی پیش‌نویس',
@@ -122,7 +123,8 @@ test('issue a payslip from work logs, approve it and pay it from a bank account'
   await page.locator('button', { hasText: TEXT.pickPersonnel }).click();
   await page.keyboard.type(setup.personnelName);
   await page.locator('li', { hasText: setup.personnelName }).first().click();
-  // The Jalali pickers open on the current month: day 1, then today.
+  // A part of the current month, as it has not ended. The Jalali pickers open on it: day 1, then today.
+  await page.getByLabel(TEXT.customPeriod).check();
   await page.getByPlaceholder(TEXT.startDate).click();
   await page.locator('.rmdp-day-picker .rmdp-day:not(.rmdp-day-hidden):visible').getByText(DAY_ONE, { exact: true }).click();
   await page.getByPlaceholder(TEXT.endDate).click();
