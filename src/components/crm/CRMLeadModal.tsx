@@ -16,6 +16,7 @@ import { RialEquivalent } from '../common/RialEquivalent';
 import { isRialCurrency } from '../../lib/rialDisplay';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../../lib/permissions/pickListCap';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 
 interface LeadCustomer { id: number; name: string; contactName?: string | null; phone?: string | null }
 
@@ -320,7 +321,7 @@ export function CRMLeadModal({
               />
               {leadForm.estimatedValue > 0 && (
                 <p className="text-[11px] font-bold text-blue-600 mt-1">
-                  {formatPersianPrice(leadForm.estimatedValue)} {formatCurrencyLabel(leadForm.currency)}
+                  {formatPersianPrice(leadForm.estimatedValue, undefined, amountDecimalsOf(leadForm.currency))} {formatCurrencyLabel(leadForm.currency)}
                 </p>
               )}
               {isRialCurrency(leadForm.currency) && <RialEquivalent value={leadForm.estimatedValue} />}

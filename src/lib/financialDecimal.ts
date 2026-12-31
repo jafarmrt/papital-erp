@@ -154,9 +154,9 @@ export class FinancialDecimal {
   }
 
   /**
-   * Format with thousands separators for UI display.
+   * Format with thousands separators for UI display, with every decimal a money column holds.
    */
-  public toDisplayString(decimalPlaces: number = 2): string {
+  public toDisplayString(decimalPlaces: number = 4): string {
     const rounded = this.round(decimalPlaces).toString();
     const parts = rounded.split('.');
     const intWithCommas = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');

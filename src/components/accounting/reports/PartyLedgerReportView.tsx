@@ -15,6 +15,7 @@ import { readStateOf } from '../../../lib/readState';
 import { CodeText } from '../../common/CodeText';
 import { ReportPrintHeader } from '../../reports/ReportPrintHeader';
 import { periodText } from './FinancialPrintHeader';
+import { amountDecimalsOf } from '../../../lib/currencyScale';
 
 type PartyTypeFilter = 'all' | 'customer' | 'supplier' | 'personnel';
 type CurrencyFilter = 'all' | 'IRR' | 'USD' | 'EUR' | 'AED' | 'GBP';
@@ -64,6 +65,8 @@ export function PartyLedgerReportView({
   // Report data & loading
   const partyLedger = usePartyLedgerReport();
   const reportData = partyLedger.data;
+  // v12: a foreign statement keeps its decimals (12.345 euro was shown as 12)
+  const amount = (value: number) => formatPersianPrice(value, undefined, amountDecimalsOf(reportData?.currency));
   const shownCurrency = partyLedger.shownParams?.currency;
   const loadingReport = partyLedger.loading;
 
@@ -617,7 +620,7 @@ export function PartyLedgerReportView({
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-1">مانده ابتدای دوره</span>
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm font-black text-slate-900 dark:text-white font-mono">
-                    {formatPersianPrice(Math.abs(reportData.openingBalance))}
+                    {amount(Math.abs(reportData.openingBalance))}
                   </span>
                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                     reportData.openingBalanceType === 'بدهکار'
@@ -634,14 +637,14 @@ export function PartyLedgerReportView({
               <div className="p-3 bg-slate-50 dark:bg-slate-750/50 rounded-xl border border-slate-200/60 dark:border-slate-700">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-1">جمع گردش بدهکار</span>
                 <span className="text-sm font-black text-amber-600 dark:text-amber-400 font-mono">
-                  {formatPersianPrice(reportData.totalDebit)}
+                  {amount(reportData.totalDebit)}
                 </span>
               </div>
 
               <div className="p-3 bg-slate-50 dark:bg-slate-750/50 rounded-xl border border-slate-200/60 dark:border-slate-700">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-1">جمع گردش بستانکار</span>
                 <span className="text-sm font-black text-blue-600 dark:text-blue-400 font-mono">
-                  {formatPersianPrice(reportData.totalCredit)}
+                  {amount(reportData.totalCredit)}
                 </span>
               </div>
 
@@ -649,7 +652,7 @@ export function PartyLedgerReportView({
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-1">مانده انتهای دوره</span>
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm font-black text-slate-900 dark:text-white font-mono">
-                    {formatPersianPrice(Math.abs(reportData.finalBalance))}
+                    {amount(Math.abs(reportData.finalBalance))}
                   </span>
                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                     reportData.finalBalanceType === 'بدهکار'
@@ -720,13 +723,13 @@ export function PartyLedgerReportView({
                             {it.accountCode ? <><CodeText value={it.accountCode} /> - {it.accountName}</> : '—'}
                           </td>
                           <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-medium text-amber-700 dark:text-amber-400">
-                            {it.debit > 0 ? formatPersianPrice(it.debit) : '—'}
+                            {it.debit > 0 ? amount(it.debit) : '—'}
                           </td>
                           <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-medium text-blue-700 dark:text-blue-400">
-                            {it.credit > 0 ? formatPersianPrice(it.credit) : '—'}
+                            {it.credit > 0 ? amount(it.credit) : '—'}
                           </td>
                           <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-black text-slate-900 dark:text-white">
-                            {formatPersianPrice(Math.abs(it.runningBalance))}
+                            {amount(Math.abs(it.runningBalance))}
                           </td>
                           <td className="py-2 px-3 text-center">
                             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
@@ -750,13 +753,13 @@ export function PartyLedgerReportView({
                       جمع کل دوره مالی:
                     </td>
                     <td className="py-3 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono text-amber-700 dark:text-amber-400">
-                      {formatPersianPrice(reportData.totalDebit)}
+                      {amount(reportData.totalDebit)}
                     </td>
                     <td className="py-3 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono text-blue-700 dark:text-blue-400">
-                      {formatPersianPrice(reportData.totalCredit)}
+                      {amount(reportData.totalCredit)}
                     </td>
                     <td className="py-3 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono">
-                      {formatPersianPrice(Math.abs(reportData.finalBalance))}
+                      {amount(Math.abs(reportData.finalBalance))}
                     </td>
                     <td className="py-3 px-3 text-center">
                       <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${

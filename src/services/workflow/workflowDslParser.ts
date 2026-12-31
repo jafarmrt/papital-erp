@@ -223,6 +223,7 @@ export async function getEntityContext(entityType: string, entityId: string, txE
     if (jv) {
       context.voucherNumber = jv.voucherNumber;
       context.status = jv.status;
+      context.currency = jv.currency || 'IRR';
       context.totalDebit = Number(jv.totalDebit) || 0;
       context.totalCredit = Number(jv.totalCredit) || 0;
       context.amount = Number(jv.totalDebit) || 0;

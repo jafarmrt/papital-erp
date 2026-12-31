@@ -107,7 +107,8 @@ export async function leadIdOfSalesDocument(tx: DbExecutor, docId: number): Prom
  * v11 phase 6.4 (C3): when the lead's proforma becomes a final invoice, the lead moves to «فروش موفق» in the same
  * transaction, with its stage history row, an activity note and the «معامله موفق» notice. A lead already won is left as
  * it is. A lead saved as lost moves to won too: the invoice is the sale, and its lost reason is cleared. Returns true when
- * the lead moved.
+ * the lead moved. `how` words the note: the lead's proforma was finalized, or a recorded invoice was linked to the lead
+ * (`leadInvoiceLink.ts`).
  */
 export async function markLeadWonByInvoice(
   tx: DbTransaction,
@@ -115,6 +116,7 @@ export async function markLeadWonByInvoice(
   invoice: { refNumber: string | null; id: number },
   actor: { id?: number | null; name: string },
   holders: PermissionHolders,
+  how: 'finalized' | 'linked' = 'finalized',
 ): Promise<boolean> {
   if (lead.stage === 'won' && lead.status === 'won') return false;
   const nowIso = systemNowUtcIso();
@@ -134,7 +136,9 @@ export async function markLeadWonByInvoice(
     customerId: lead.customerId,
     type: 'note',
     title: 'فروش موفق با فاکتور قطعی',
-    description: `پیش‌فاکتور پرونده به فاکتور قطعی شمارهٔ ${ref} تبدیل شد و پرونده به «فروش موفق» رفت.`,
+    description: how === 'linked'
+      ? `فاکتور ثبت‌شدهٔ شمارهٔ ${ref} به پرونده وصل شد و پرونده به «فروش موفق» رفت.`
+      : `پیش‌فاکتور پرونده به فاکتور قطعی شمارهٔ ${ref} تبدیل شد و پرونده به «فروش موفق» رفت.`,
     loggedBy: actor.name,
     assignedTo: lead.assignedTo || '',
     ...(await crmTodayActivityDates()),

@@ -63,7 +63,7 @@ export async function assertWithinDocumentRemaining(
   if (over) {
     const left = remaining.isNegative() ? fin(0) : remaining;
     throw new ValidationError(
-      `مبلغ ${formatPersianNumber(fin(link.amount).toNumber())} از مانده سند «${doc.refNumber}» (${formatPersianNumber(left.toNumber())}) بیشتر است؛ حداکثر مانده سند را به آن وصل کنید و مازاد را بی پیوند به سند (علی‌الحساب) ثبت کنید.`,
+      `مبلغ ${formatPersianNumber(fin(link.amount).toNumber(), 4)} از مانده سند «${doc.refNumber}» (${formatPersianNumber(left.toNumber(), 4)}) بیشتر است؛ حداکثر مانده سند را به آن وصل کنید و مازاد را بی پیوند به سند (علی‌الحساب) ثبت کنید.`,
       { payable: payable.toNumber(), settled: settled.toNumber(), returned: returned.toNumber(), remaining: left.toNumber() },
       'TREASURY_AMOUNT_EXCEEDS_DOCUMENT_REMAINING',
     );

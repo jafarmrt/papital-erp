@@ -26,7 +26,7 @@ const party = { id: 7, name: 'سارا احمدی', partyType: 'customer', phone
 function ledgerFor(url: string) {
   const q = new URL(url, 'http://x').searchParams;
   const currency = q.get('currency') ?? 'IRR';
-  const amount = currency === 'USD' ? 3_000 : 12_500_000;
+  const amount = currency === 'USD' ? 3_000.125 : 12_500_000;
   return {
     party, openingBalance: 0, openingBalanceType: 'بی‌حساب', totalDebit: amount, totalCredit: 0,
     finalBalance: amount, finalBalanceType: 'بدهکار', netStatusText: 'بدهکار', currency,
@@ -65,7 +65,10 @@ describe('party statement print header and reload (TD-572)', () => {
     await act(async () => { fireEvent.change(screen.getByDisplayValue('همه ارزها'), { target: { value: 'USD' } }); });
     await waitFor(() => expect(ledgerUrls()).toHaveLength(2));
     expect(lastLedgerQuery().get('currency')).toBe('USD');
-    await waitFor(() => expect(balanceText()).toContain('۳٬۰۰۰ دلار'));
+    await waitFor(() => expect(balanceText()).toContain('۳٬۰۰۰٫۱۲۵ دلار'));
+    // v12: the cards, the row and the sum keep the decimals of a foreign statement too (they were shown as 3,000)
+    expect(screen.queryByText('۳٬۰۰۰')).toBeNull();
+    expect(screen.getAllByText('۳٬۰۰۰٫۱۲۵').length).toBeGreaterThanOrEqual(4);
     expect(balanceText()).not.toContain('۱۲٬۵۰۰٬۰۰۰');
     expect(screen.getByTestId('report-print-header').textContent).toContain('ارز:فقط دلار');
   });

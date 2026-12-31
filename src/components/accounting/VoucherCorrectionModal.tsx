@@ -21,6 +21,7 @@ import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { controlAccountRefusalMessage } from '../../lib/accounting/controlAccounts';
 import { ControlAccountNotice, useControlAccountRows } from './vouchers/ControlAccountNotice';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 
 interface VoucherCorrectionModalProps {
   isOpen: boolean;
@@ -113,7 +114,7 @@ export function VoucherCorrectionModal({
   const balance = useMemo(() => voucherFormBalance(items, header), [items, header]);
   const { totalDebit, totalCredit, difference: balanceDifference, isBalanced } = balance;
   const rowsWithoutRateText = toPersianDigits(balance.rowsWithoutRate.join('، '));
-  const totalDecimals = balance.currency === 'IRR' ? 0 : 2;
+  const totalDecimals = amountDecimalsOf(balance.currency);
   // v11 phase 6.1b (M3): a replacement row on a control account needs «اصلاح حساب کنترلی»; the correction reason is its reason
   const control = useControlAccountRows(items.map(it => it.accountId), isOpen && !!voucher);
 

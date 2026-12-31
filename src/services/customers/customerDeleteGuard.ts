@@ -114,7 +114,7 @@ function listed(values: Array<string | number>): string {
 export function describeCustomerDeleteBlockers(b: CustomerDeleteBlockers): string[] {
   const reasons: string[] = [];
   if (b.balances.length > 0) {
-    const amounts = b.balances.map(x => `${formatPersianPrice(fin(x.balance).abs().toString(), x.currency, 2)} ${fin(x.balance).isNegative() ? 'بستانکار' : 'بدهکار'}`);
+    const amounts = b.balances.map(x => `${formatPersianPrice(fin(x.balance).abs().toString(), x.currency)} ${fin(x.balance).isNegative() ? 'بستانکار' : 'بدهکار'}`);
     reasons.push(`مانده حساب ${amounts.join(' و ')}`);
   }
   if (b.draftVoucherNumbers.length > 0) reasons.push(`سند حسابداری پیش‌نویس شماره ${listed(b.draftVoucherNumbers)}`);

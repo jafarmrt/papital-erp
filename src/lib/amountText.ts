@@ -1,14 +1,14 @@
 /**
  * v9.0.244 (TD-665 / TD-666): متن کادر مبلغ جدا از عدد آن.
  * کادر مبلغ متن خام را تا پایان ویرایش نگه می‌دارد، پس «12.» و «12.5» از دست نمی‌روند، و ورودی نامعتبر مقدار قبلی را
- * نگه می‌دارد و پیام می‌دهد، نه اینکه مبلغ را صفر کند. تعداد اعشار مجاز از `currencyScale` ارز می‌آید (ریال ۰، ارز ۲).
+ * نگه می‌دارد و پیام می‌دهد، نه اینکه مبلغ را صفر کند. تعداد اعشار مجاز از `amountDecimalsOf` ارز می‌آید (ریال ۰، ارز ۴).
  */
 import { normalizeDecimalString } from './numericInput.js';
 import { persianNumberText } from './numberFieldDisplay.js';
 import { groupSeparatorError } from './decimalInputText.js';
 
 export interface AmountTextOptions {
-  /** حداکثر رقم اعشار (`currencyScale`) */
+  /** حداکثر رقم اعشار (`amountDecimalsOf`) */
   scale: number;
   allowNegative: boolean;
 }

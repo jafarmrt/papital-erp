@@ -5,6 +5,7 @@ import {
   type VatDocumentRow, type VatListFilter, type VatReport,
 } from '../../../lib/reports/vatReport';
 import { formatPersianDate, formatPersianNumber, formatPersianPrice, toPersianDigits } from '../../../utils';
+import { amountDecimalsOf } from '../../../lib/currencyScale';
 
 /**
  * v10.1.14 (D-03، طرح گزارش‌های مدیریتی §۴): فهرست سندهای بخش ۱ «مالیات بر ارزش افزوده»، یک صفحه از کارساز، با
@@ -24,7 +25,7 @@ const TD = 'px-3 py-2 text-xs font-mono text-slate-800 dark:text-slate-100 white
 
 function OwnAmount({ row, value }: { row: VatDocumentRow; value: string }) {
   if (row.currency === 'IRR') return null;
-  return <span className="block text-[10px] text-slate-500 dark:text-slate-400">{formatPersianPrice(value, undefined, 2)}</span>;
+  return <span className="block text-[10px] text-slate-500 dark:text-slate-400">{formatPersianPrice(value, undefined, amountDecimalsOf(row.currency))}</span>;
 }
 
 function WarningCell({ row }: { row: VatDocumentRow }) {
@@ -33,7 +34,7 @@ function WarningCell({ row }: { row: VatDocumentRow }) {
     <span className="font-sans font-bold text-amber-700 dark:text-amber-300">
       {VAT_WARNING_LABELS[row.warning]}
       {row.expectedVatOwn !== null && (
-        <span className="block text-[10px] font-mono font-normal">مالیات درصد: {formatPersianPrice(row.expectedVatOwn, undefined, 2)}</span>
+        <span className="block text-[10px] font-mono font-normal">مالیات درصد: {formatPersianPrice(row.expectedVatOwn, undefined, amountDecimalsOf(row.currency))}</span>
       )}
     </span>
   );

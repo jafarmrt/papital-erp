@@ -24,12 +24,12 @@ describe('TD-665 amount input keeps decimals while typing', () => {
     expect(input.value).toBe('۱۲٫۵');
   });
 
-  it('a third decimal in a USD field and any decimal in a rial field are refused with a message, the amount is kept', () => {
+  it('a fifth decimal in a USD field and any decimal in a rial field are refused with a message, the amount is kept', () => {
     const usd: number[] = [];
     render(<ControlledAmount currency="USD" log={usd} initial={12.55} />);
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '12.555' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '12.55555' } });
     expect(usd).toEqual([]);
-    expect(screen.getByRole('alert').textContent).toContain('۲ رقم اعشار');
+    expect(screen.getByRole('alert').textContent).toContain('۴ رقم اعشار');
     cleanup();
 
     const irr: number[] = [];

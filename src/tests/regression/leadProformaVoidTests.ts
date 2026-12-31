@@ -68,7 +68,7 @@ export async function runLeadProformaVoidTests(shouldRun: (id: string, ...extra:
     await expectLead(wonLead, 'voiding the proforma of a won sales file', { stage: 'proposal', status: 'active', hasProforma: 0, proformaId: null });
     const notes = await orm.select({ title: crmActivities.title, description: crmActivities.description }).from(crmActivities)
       .where(and(eq(crmActivities.leadId, wonLead), eq(crmActivities.isDeleted, 0)));
-    if (!notes.some(n => n.title === 'ابطال پیش‌فاکتور' && String(n.description).includes('به «پیش‌فاکتور و پیشنهاد» برگشت'))) {
+    if (!notes.some(n => n.title === 'ابطال سند پرونده' && String(n.description).includes('به «پیش‌فاکتور و پیشنهاد» برگشت'))) {
       wrong.push(`The sales file reversal note was not recorded: ${JSON.stringify(notes.map(n => n.title))}`);
     }
     // پرونده دوباره پیش‌فاکتور می‌پذیرد

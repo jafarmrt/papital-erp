@@ -7,6 +7,8 @@ import { useRialDisplay } from '../../hooks/useAppCurrency';
 /** The goods of one order in the desk's order list, each with its approved estimate beside its price */
 export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
   const rial = useRialDisplay();
+  // an order in another currency names it beside each figure; the columns are in rial
+  const price = (value: number) => (order.currency ? rial.money(value, order.currency) : rial.number(value));
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
       <div className="font-bold text-slate-800 text-xs flex items-center justify-between">
@@ -45,10 +47,10 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
                   {line.estimate ? rial.number(line.estimate) : line.estimate === null ? 'بی برآورد' : '—'}
                 </td>
                 <td className="p-2 text-center font-mono text-slate-700">
-                  {line.donated ? 'اهدایی' : rial.number(line.unitPrice)}
+                  {line.donated ? 'اهدایی' : price(line.unitPrice)}
                 </td>
                 <td className="p-2 text-center font-mono font-black text-amber-800">
-                  {rial.number(line.totalPrice)}
+                  {price(line.totalPrice)}
                 </td>
                 <td className="p-2 text-center text-slate-600">{line.locationName || line.location}</td>
               </tr>
@@ -58,7 +60,7 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
       </div>
       {order.priceCorrection !== undefined && (
         <p className="text-[11px] leading-5 text-amber-900">
-          قیمت این خرید بعد از رسید کالا اصلاح شده است: {order.currency ? `${formatPersianNumber(Math.abs(order.priceCorrection))} ${order.currency}` : `${rial.number(Math.abs(order.priceCorrection))} ${rial.label}`} {order.priceCorrection > 0 ? 'بیشتر' : 'کمتر'}. جدول بالا قیمت‌های خود سند را نشان می‌دهد.
+          قیمت این خرید بعد از رسید کالا اصلاح شده است: {order.currency ? `${formatPersianNumber(Math.abs(order.priceCorrection), 4)} ${order.currency}` : `${rial.number(Math.abs(order.priceCorrection))} ${rial.label}`} {order.priceCorrection > 0 ? 'بیشتر' : 'کمتر'}. جدول بالا قیمت‌های خود سند را نشان می‌دهد.
         </p>
       )}
     </div>

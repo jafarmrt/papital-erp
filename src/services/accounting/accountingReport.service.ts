@@ -30,6 +30,7 @@ import { JOURNAL_BOOK_MAX_PAGE_SIZE, JOURNAL_BOOK_PAGE_SIZE, type JournalBookRep
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { chequeVoucherOrigin, chequeVoucherRoot, currentDetailNames, detailDisplayName, isChequeVoucherOrigin, isChequeVoucherRoot, isManualReferenceModule, itemOfOpeningRow, openingVoucherItems, trialBalanceDetailKey, voucherChequeIdSql, type DetailRef, type StableRef } from './trialBalanceDetail.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
+import { formatPersianNumber } from '../../utils/persianNumber.js';
 
 /** ردیف گزارش خلاصه گردش پروژه (GET /accounting/reports/project-summary) */
 export interface ProjectSummaryReportRow {
@@ -990,9 +991,9 @@ export class AccountingReportService {
     let netStatusText = 'حساب تسویه و بی‌حساب است';
     const curLabel = (params.currency && params.currency !== 'all') ? params.currency : 'ریال';
     if (finalBalance > 0) {
-      netStatusText = `وضعیت حساب: ${Math.abs(finalBalance).toLocaleString('fa-IR')} ${curLabel} بدهکار است (طلب شرکت از طرف‌حساب)`;
+      netStatusText = `وضعیت حساب: ${formatPersianNumber(Math.abs(finalBalance), 4)} ${curLabel} بدهکار است (طلب شرکت از طرف‌حساب)`;
     } else if (finalBalance < 0) {
-      netStatusText = `وضعیت حساب: ${Math.abs(finalBalance).toLocaleString('fa-IR')} ${curLabel} بستانکار است (بدهی شرکت به طرف‌حساب)`;
+      netStatusText = `وضعیت حساب: ${formatPersianNumber(Math.abs(finalBalance), 4)} ${curLabel} بستانکار است (بدهی شرکت به طرف‌حساب)`;
     }
 
     return {

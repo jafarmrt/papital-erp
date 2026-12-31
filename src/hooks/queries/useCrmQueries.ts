@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { fetchJson } from '../../api';
 import type { CRMActivity, CRMLead, Item } from '../../types';
@@ -9,6 +9,8 @@ import { PERSONNEL_ACTIVE_PICK_URL, PERSONNEL_PICK_CAP_TOAST_ID, PERSONNEL_PICK_
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { cappedPickListUrl, takePickList } from '../../lib/permissions/pickListCap';
 import { crmAttachmentsPath, type CrmAttachmentOwner, type CrmAttachmentView } from '../../lib/crm/crmAttachments';
+import { invalidatePreset } from '../../lib/queryInvalidation';
+import type { LinkableInvoicePage } from '../../lib/crm/leadInvoiceLink';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 
 /**
@@ -140,5 +142,30 @@ export function useCrmStockSearchQuery(search: string, enabled: boolean) {
     )),
     enabled: enabled && search !== '',
     staleTime: 30 * 1000,
+  });
+}
+
+/** Request 24: one page of the final invoices «وصل کردن فاکتور» offers for a sales file, searched on the server */
+export function useLinkableInvoicesQuery(leadId: number, search: string, page: number) {
+  return useQuery<LinkableInvoicePage>({
+    queryKey: [...QUERY_KEYS.crm.all, 'linkable-invoices', leadId, search, page] as const,
+    queryFn: ({ signal }) => fetchJson<LinkableInvoicePage>(
+      `/crm/leads/${leadId}/linkable-invoices?${new URLSearchParams({ ...(search ? { search } : {}), page: String(page) }).toString()}`, { signal },
+    ),
+    placeholderData: keepPreviousData,
+    ...READ_ON_EVERY_OPENING,
+  });
+}
+
+/** Request 24: the invoice and the sales file change, and the file's customer and the dashboard show both */
+export function useLinkLeadInvoiceMutation(leadId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { documentId: number; version: number }) =>
+      fetchJson<{ refNumber: string }>(`/crm/leads/${leadId}/link-invoice`, { method: 'POST', body: JSON.stringify(body) }),
+    // also after a refusal: a colleague may have changed the file or taken the invoice meanwhile
+    onSettled: () => { void invalidatePreset(queryClient, 'leadInvoiceLink'); },
+    // the window says why it was refused
+    onError: () => undefined,
   });
 }

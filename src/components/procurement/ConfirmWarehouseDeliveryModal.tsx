@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { PackageCheck, Warehouse, FileText, CheckCircle2, X, Loader2, Building2 } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import { CodeText } from '../common/CodeText';
-import { REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procurement/procurementNumbers';
+import { REQUISITION_QTY_SCALE, amountsByCurrency } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { DialogLayer } from '../common/DialogLayer';
 import { unsaidFreeLinesOf } from '../../lib/transactions/donatedLines';
@@ -26,6 +26,8 @@ export interface ConfirmWarehouseDeliveryModalProps {
     /** نام انبار مقصد که سرور کنار کدش می‌فرستد (v10.0.61، TD-1131) */
     locationName?: string | null;
     totalAmount?: number | null;
+    /** of an order in another currency than rial */
+    currency?: string | null;
     itemsCount?: number | null;
     date?: string | null;
     projectName?: string | null;
@@ -44,6 +46,8 @@ export interface ConfirmWarehouseDeliveryModalProps {
     refNumber?: string | null;
     supplierName?: string | null;
     totalAmount?: number | null;
+    /** of an order in another currency than rial */
+    currency?: string | null;
     items?: Array<{ itemId: number; itemName?: string | null; itemCode?: string | null; unitPrice?: number | null; donated?: boolean }>;
   }>;
 }
@@ -62,9 +66,7 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
   if (!isOpen) return null;
 
   const isBulk = Array.isArray(bulkOrders) && bulkOrders.length > 0;
-  const totalBulkAmount = isBulk 
-    ? sumAmounts(bulkOrders, o => o.totalAmount)
-    : 0;
+  const bulkTotals = isBulk ? amountsByCurrency(bulkOrders, o => o.totalAmount) : [];
   // v12: a line without a price that its order does not call donated enters stock only when the user says so here
   const freeLines = unsaidFreeLinesOf(isBulk ? bulkOrders : order ? [order] : []);
   const freeKey = (line: { orderId: number; itemId: number }) => `${line.orderId}-${line.itemId}`;
@@ -153,7 +155,7 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
                 <div>
                   <span className="text-slate-500 block">مبلغ کل سفارش:</span>
                   <span className="font-bold font-mono text-amber-800 text-xs mt-0.5 block">
-                    {rial.amount(order.totalAmount || 0)}
+                    {rial.money(order.totalAmount || 0, order.currency)}
                   </span>
                 </div>
               </div>
@@ -189,13 +191,13 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
                   <div key={bo.id} className="flex justify-between items-center py-0.5 border-b border-slate-50 last:border-0">
                     <span className="font-mono font-bold text-slate-800">{formatPersianCode(bo.refNumber)}</span>
                     <span className="text-slate-600 truncate max-w-[140px]">{bo.supplierName}</span>
-                    <span className="font-mono font-black text-amber-800">{rial.amount(bo.totalAmount || 0)}</span>
+                    <span className="font-mono font-black text-amber-800">{rial.money(bo.totalAmount || 0, bo.currency)}</span>
                   </div>
                 ))}
               </div>
               <div className="flex justify-between items-center pt-1 font-bold text-xs text-slate-800">
                 <span>مجموع مبالغ:</span>
-                <span className="font-mono font-black text-amber-800">{rial.amount(totalBulkAmount)}</span>
+                <span className="font-mono font-black text-amber-800">{bulkTotals.map(t => rial.money(t.amount, t.currency)).join(' و ')}</span>
               </div>
             </div>
           )}
