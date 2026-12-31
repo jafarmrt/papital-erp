@@ -6,8 +6,8 @@ import { gapTone } from './ProductionCostSummary';
 
 /** v12: one row for each month of «هزینهٔ تولید» and the total of them */
 
-const TH = 'px-3 py-2 text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap print:whitespace-normal print:px-1';
-const TD = 'px-3 py-2 text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap print:px-1 print:text-[10px]';
+const TH = 'px-2 py-2 text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap print:whitespace-normal print:px-1';
+const TD = 'px-2 py-2 text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap print:px-1 print:text-[10px]';
 
 function Figures({ row, money, bold }: { row: ProductionCostFigures; money: ReportMoney; bold?: boolean }) {
   const cell = `${TD} font-mono ${bold ? 'font-black' : ''}`;
@@ -38,7 +38,7 @@ export function ProductionCostTable({ report, money }: { report: ProductionCostR
               <th className={TH}>بهای محصول</th>
               <th className={TH}>تغییر ماندهٔ پروژه‌ها</th>
               <th className={TH}>فاصله</th>
-              <th className={TH}>فاصله به بهای محصول</th>
+              <th className={TH} title="فاصله به بهای محصول">فاصله (٪)</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
