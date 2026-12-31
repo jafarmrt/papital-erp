@@ -12,7 +12,7 @@ import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
 import { STOCK_OPENING_DAY } from '../../lib/historyImport/stockSheet.js';
 import {
   SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, conversionSideOfKind, excelInvoiceNumber, stockImportDocumentKey,
-  stockImportDuplicateKey, stockImportNotes, stockImportOrder,
+  chainedConversions, stockImportDuplicateKey, stockImportNotes, stockImportOrder,
   type StockImportEuroInvoice, type StockImportKind, type StockImportResult, type StockImportRow, type StockImportRowOutcome,
 } from '../../lib/historyImport/stockHistoryImport.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
@@ -355,7 +355,7 @@ export const STOCK_IMPORT_KIND_PERMISSIONS: ReadonlyArray<readonly [StockImportK
 ];
 
 async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions, all: PreparedRow[]): Promise<StockImportEuroInvoice[]> {
-  const ordered = await resolveItems(tx, prepared);
+  const ordered = chainedConversions(await resolveItems(tx, prepared));
   const defaultWarehouse = (await getDefaultWarehouseCode(tx)) ?? '';
   const booked = await bookedKeys(tx, ordered);
   const inFile = new Map<string, number>();

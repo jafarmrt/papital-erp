@@ -115,18 +115,21 @@ export const STOCK_IMPORT_INCOMING_KINDS: ReadonlySet<StockImportKind> = new Set
  * The order rows are posted in: by day, then the kind order above, then the Excel order. The Excel sheets are not in date
  * order, and stock must not go below zero on a day it ends above zero.
  */
-export function stockImportOrder<T extends { isoDate: string; row: StockImportRow }>(rows: T[]): T[] {
-  return chainedConversions([...rows].sort((a, b) => {
+export function stockImportOrder<T extends { isoDate: string; row: Pick<StockImportRow, 'kind' | 'rowNo' | 'sheet'> }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => {
     if (a.isoDate !== b.isoDate) return a.isoDate < b.isoDate ? -1 : 1;
     const k = KIND_ORDER[a.row.kind] - KIND_ORDER[b.row.kind];
     if (k !== 0) return k;
     if (a.row.sheet !== b.row.sheet) return a.row.sheet < b.row.sheet ? -1 : 1;
     return a.row.rowNo - b.row.rowNo;
-  }));
+  });
 }
 
-/** v12: a conversion that uses what another one of the same day made comes after it, wherever the two stand in the sheets */
-function chainedConversions<T extends { isoDate: string; row: StockImportRow }>(sorted: T[]): T[] {
+/**
+ * v12: a conversion that uses what another one of the same day made comes after it, wherever the two stand in the sheets. The
+ * rows come in the order of `stockImportOrder` with their items found, since one item can be written with more than one code.
+ */
+export function chainedConversions<T extends { isoDate: string; itemId: number; row: StockImportRow }>(sorted: T[]): T[] {
   const waiting = new Map<string, T[]>();
   for (const r of sorted) {
     if (!conversionSideOfKind(r.row.kind)) continue;
@@ -138,11 +141,18 @@ function chainedConversions<T extends { isoDate: string; row: StockImportRow }>(
   while (waiting.size > 0) {
     const day = [...waiting.values()][0][0].isoDate;
     const ofDay = [...waiting].filter(([, group]) => group[0].isoDate === day);
-    const made = (group: T[]) => group.filter(r => r.row.kind === 'conversion_in').map(r => r.row.itemCode);
-    const free = ofDay.find(([key, group]) => !group.some(r => r.row.kind === 'conversion_out'
-      && ofDay.some(([other, others]) => other !== key && made(others).includes(r.row.itemCode)))) ?? ofDay[0];
-    ordered.push(...free[1]);
-    waiting.delete(free[0]);
+    const takes = (group: T[], from: T[]) => group.some(r => r.row.kind === 'conversion_out' && from.some(m => m.row.kind === 'conversion_in' && m.itemId === r.itemId));
+    /** a conversion this one waits for */
+    const before = ([key, group]: [string, T[]]) => ofDay.find(([other, others]) => other !== key && takes(group, others));
+    // from the first one back to one that waits for nothing; in a circle, to one of the circle
+    let next = ofDay[0];
+    const passed = new Set<string>();
+    for (let earlier = before(next); earlier && !passed.has(next[0]); earlier = before(next)) {
+      passed.add(next[0]);
+      next = earlier;
+    }
+    ordered.push(...next[1]);
+    waiting.delete(next[0]);
   }
   return sorted.map(r => (conversionSideOfKind(r.row.kind) ? ordered.shift() ?? r : r));
 }

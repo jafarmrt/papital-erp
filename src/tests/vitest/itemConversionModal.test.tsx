@@ -59,7 +59,7 @@ describe('ItemConversionModal', () => {
   });
 
   it('shows the refusal of the server and keeps the window', async () => {
-    answer = async () => { throw new Error('موجودی قابل فروش کافی نیست'); };
+    answer = async () => { throw new Error('not enough free stock'); };
     renderWithQuery(<ItemConversionModal onClose={onClose} />);
     await screen.findByRole('region', { name: 'کالاهای مصرف‌شده' });
     await pick('کالاهای مصرف‌شده', 'مدل قدیم');
@@ -67,7 +67,7 @@ describe('ItemConversionModal', () => {
     await pick('کالاهای ساخته‌شده', 'مدل نو');
     type('کالاهای ساخته‌شده', /^تعداد/, '1');
     fireEvent.click(screen.getByRole('button', { name: 'ثبت تبدیل' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('موجودی قابل فروش کافی نیست');
+    expect((await screen.findByRole('alert')).textContent).toContain('not enough free stock');
     expect(onClose).not.toHaveBeenCalled();
   });
 });

@@ -22,7 +22,7 @@ export async function runItemConversionTests(shouldRun: ShouldRun): Promise<Test
       'v12: voiding a conversion brings both sides back, and is refused once the made goods were sold or used; a corrected purchase price of the consumed goods stays off them',
       ['item_conversion', 'inventory', 'purchase_correction'], voidCase],
     ['reg_item_conversion_import_v12',
-      'v12: «تبدیل» rows of the two warehouse sheets with one number and one day are one conversion; without a side, or with a refused row, nothing of it is taken',
+      'v12: conversion rows of the two warehouse sheets with one number and one day are one conversion; without a side, or with a refused row, nothing of it is taken',
       ['item_conversion', 'history_import', 'inventory'], importCase],
     ['reg_item_conversion_warehouses_v12',
       'v12: each line of a conversion moves in its own warehouse and comes back there; goods a proforma holds are not consumed; the items are locked in one order before anything is read',
@@ -242,7 +242,7 @@ async function importOrderCase(h: Harness, wrong: string[]): Promise<string> {
   const [oldCode, madeCode, lastCode] = [await codeOf(old), await codeOf(made), await codeOf(last)];
   // the second conversion uses what the first made, and stands above it; the last goods go to the display that day
   const posted = await run([
-    { ...OUT, rowNo: 2, itemCode: madeCode, quantity: '2', invoiceRef: '10' },
+    { ...OUT, rowNo: 2, itemCode: madeCode.toLowerCase(), quantity: '2', invoiceRef: '10' },
     { ...OUT, rowNo: 3, itemCode: oldCode, quantity: '4', invoiceRef: '11' },
     { ...OUT, rowNo: 4, kind: 'transfer', itemCode: lastCode, quantity: '1', toWarehouse: display },
     { ...IN, rowNo: 2, itemCode: lastCode, quantity: '1', invoiceRef: '10' },

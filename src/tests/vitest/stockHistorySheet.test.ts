@@ -4,7 +4,7 @@ import {
   STOCK_OPENING_DAY, detectStockSheet, emptyStockMapping, parseStockSheet, remapItemCode, resolveStockRow, salesInvoiceKey, unissuedSalesInvoices, unmappedStockNames, wholeConversions, wholeSalesInvoices,
   type StockImportMapping, type StockImportLookups,
 } from '../../lib/historyImport/stockSheet';
-import { excelInvoiceNumber, SALE_EURO_COLUMNS_MESSAGE, SALE_EURO_POLICY_MESSAGE, stockImportDocumentKey, stockImportNotes, stockImportOrder, type StockImportRow } from '../../lib/historyImport/stockHistoryImport';
+import { chainedConversions, excelInvoiceNumber, SALE_EURO_COLUMNS_MESSAGE, SALE_EURO_POLICY_MESSAGE, stockImportDocumentKey, stockImportNotes, stockImportOrder, type StockImportRow } from '../../lib/historyImport/stockHistoryImport';
 
 // v11 history import, tool 2: reading the cleaned warehouse sheets and resolving their rows through the mapping
 const IN_HEADER = ['تاریخ', 'کد کالا', 'نام محصول', 'نوع ورود', 'تعداد', 'قیمت واحد (ریال)', 'تأمین‌کننده', 'شماره فاکتور مرجع', 'انبار', 'توضیحات'];
@@ -203,6 +203,17 @@ describe('stock import order and documents', () => {
       { isoDate: '2026-03-30', row: row(8, 'sale') },
     ]);
     expect(ordered.map(o => o.row.rowNo)).toEqual([9, 5, 3, 8, 2, 7]);
+  });
+  it('runs a conversion after the ones whose goods it uses, and first a circle that others wait for', () => {
+    const conversion = (invoiceRef: string, from: number, to: number) => [
+      { isoDate: '2026-03-30', itemId: from, row: row(1, 'conversion_out', { invoiceRef }) }, { isoDate: '2026-03-30', itemId: to, row: row(1, 'conversion_in', { invoiceRef }) },
+    ];
+    const order = (...groups: ReturnType<typeof conversion>[]) => chainedConversions(groups.flat()).map(r => r.row.invoiceRef).filter((_, i) => i % 2 === 0).join();
+    expect(order(conversion('1', 30, 40), conversion('2', 20, 30), conversion('3', 10, 20))).toBe('3,2,1');
+    expect(order(conversion('1', 30, 40), conversion('2', 10, 30), conversion('3', 30, 10))).toBe('2,1,3');
+    const [before, after] = [{ isoDate: '2026-03-29', itemId: 9, row: row(4, 'sale') }, { isoDate: '2026-03-30', itemId: 40, row: row(5, 'transfer') }];
+    const mixed = chainedConversions([before, ...conversion('1', 30, 40), ...conversion('2', 20, 30), after]);
+    expect(mixed.map(r => r.row.invoiceRef ?? r.row.kind)).toEqual(['sale', '2', '2', '1', '1', 'transfer']);
   });
   it('puts the lines of one purchase slip in one document, and keeps the Excel slip in the notes', () => {
     const a = stockImportDocumentKey('2026-03-30', row(2, 'purchase', { supplierId: 3, slipRef: 'خ۱' }));
