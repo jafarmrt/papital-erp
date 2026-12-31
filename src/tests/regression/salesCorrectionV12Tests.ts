@@ -12,7 +12,7 @@ import { rows, one, num, sheetOf, bodyOf, preview, send, correct, debtOf, stockP
 
 /**
  * v12 request 9: «اصلاح قیمت فروش», the price of a final sales invoice corrected by a record of its own. Real Express routes on
- * PostgreSQL, each scenario in its own schema, so the figures of the reports are exact. Red before migration 0080: the route
+ * PostgreSQL, each scenario in its own schema, so the figures of the reports are exact. Red before migration 0082: the route
  * `/documents/:id/sales-corrections` did not exist and the only way was to void the invoice and issue another.
  */
 export async function runSalesCorrectionV12Tests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {

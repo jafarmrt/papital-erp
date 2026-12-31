@@ -191,6 +191,57 @@ describe('sales sheet (tool 3)', () => {
   });
 });
 
+describe('v12 request 10: a warehouse for each event', () => {
+  const EVENT = 'نمایشگاه';
+  const TO = 'انبار مقصد';
+  const header = ['تاریخ', 'شماره', 'کد کالا', 'نوع خروج', 'تعداد', 'انبار', TO, 'توضیحات'];
+  const moves = parseStockSheet('خروج دستی', [
+    header,
+    ['1405-02-01', '7', 'P-1', 'انتقال', 5, '', EVENT, ''],
+    ['1405-02-01', '7', 'P-2', 'انتقال', 3, '', EVENT, ''],
+    ['1405-02-09', '8', 'P-1', 'انتقال', 2, EVENT, 'مرکزی', ''],
+    ['1405-02-09', '', 'P-1', 'انتقال', 2, EVENT, '', ''],
+    ['1405-02-09', '', 'P-1', 'انتقال', 2, EVENT, EVENT, ''],
+    ['1405-02-09', '', 'P-1', 'انتقال به نمایش', 2, '', '', ''],
+    ['1405-02-09', '', 'P-1', 'مصرف داخلی', 2, '', EVENT, ''],
+  ]);
+  const mapped = mapping({ warehouses: { [EVENT]: { kind: 'warehouse', code: 'EVENT' } } });
+  const rows = moves.map(p => resolveStockRow(p, mapped, lookups));
+  const keyOf = (r: (typeof rows)[number]) => (r.status === 'ready' ? stockImportDocumentKey(r.row.date, r.row) : r.status);
+
+  it('reads the destination of a transfer, going and coming back', () => {
+    expect(rows[0]).toMatchObject({ status: 'ready', row: { kind: 'transfer', warehouse: null, toWarehouse: 'EVENT', together: true, slipRef: '7' } });
+    expect(rows[2]).toMatchObject({ status: 'ready', row: { warehouse: 'EVENT', toWarehouse: 'MAIN' } });
+    expect(rows.slice(3).map(r => r.status)).toEqual(['unresolved', 'unresolved', 'ready', 'unresolved']);
+  });
+
+  it('puts the rows of one day, two warehouses and one number on one transfer, and each display row on its own', () => {
+    expect(keyOf(rows[0])).toBe(keyOf(rows[1]));
+    expect(keyOf(rows[0])).not.toBe(keyOf(rows[2]));
+    expect(rows[5]).toMatchObject({ status: 'ready', row: { toWarehouse: 'SHOW' } });
+    expect(keyOf(rows[5])).toBeNull();
+  });
+
+  it('asks for a program warehouse for each name, and leaves a skipped one out', () => {
+    expect(unmappedStockNames(moves, mapping(), lookups).warehouses).toEqual([EVENT]);
+    const skipped = resolveStockRow(moves[0], mapping({ warehouses: { [EVENT]: { kind: 'skip' } } }), lookups);
+    expect(skipped.status).toBe('skipped');
+  });
+
+  it('takes the goods of an invoice line out of the warehouse its row names, else of the sales warehouse', () => {
+    const sheet = parseStockSheet('اقلام فاکتور', [
+      ['شماره فاکتور', 'تاریخ', 'مشتری', 'کد کالا', 'تعداد', 'سیاست قیمتی', 'قیمت', 'جمع کل', 'وضعیت', 'انبار'],
+      ['3', '1405-02-03', 'C', 'P-1', 1, '', 1000, 1000, 'ثبت نهایی', EVENT],
+      ['3', '1405-02-03', 'C', 'P-2', 1, '', 1000, 1000, 'ثبت نهایی', ''],
+    ]);
+    const customers = { C: { kind: 'customer', partyId: 4 } } as const;
+    expect(unmappedStockNames(sheet, mapping({ customers }), lookups).warehouses).toEqual([EVENT]);
+    expect(resolveStockRow(sheet[0], mapping({ customers }), lookups).status).toBe('unresolved');
+    const sold = sheet.map(p => resolveStockRow(p, { ...mapped, customers, salesWarehouse: 'SHOP' }, lookups));
+    expect(sold.map(r => (r.status === 'ready' ? r.row.warehouse : r))).toEqual(['EVENT', 'SHOP']);
+  });
+});
+
 describe('stock import order and documents', () => {
   const row = (rowNo: number, kind: StockImportRow['kind'], extra: Partial<StockImportRow> = {}): StockImportRow => ({ rowNo, sheet: 'S', date: '', kind, itemCode: 'A', quantity: '1', ...extra });
   it('posts by day, stock in before stock out, then the Excel order', () => {

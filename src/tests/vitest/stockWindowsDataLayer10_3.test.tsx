@@ -172,7 +172,7 @@ describe('stock windows refresh while open (10.3)', () => {
     pickedRowGone = true;
     render(transfer(client, true));
     fireEvent.click(await screen.findByText('pick item'));
-    await waitFor(() => expect(reads('/items/options?id=7')).toBe(1));
+    await waitFor(() => expect(reads('/items/options?ids=7')).toBe(1));
     await waitFor(() => expect(sourceStockLine()).toContain(formatPersianNumber(5)));
     expect(sourceStockLine()).not.toContain(formatPersianNumber(1000));
   });

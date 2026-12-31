@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useProjectPickQuery } from '../../../hooks/queries/useProjectQueries';
 import { Plus, Wallet } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -11,6 +11,7 @@ import { PettyCashLineFields } from './PettyCashLineFields';
 import { rialDisplayOf } from '../../../lib/rialDisplay';
 import { useOnlineStatus } from '../../../lib/pwa/useOnlineStatus';
 import { OFFLINE_SUBMIT_TITLE } from '../../../lib/pwa/phoneLayout';
+import { allocationTotal } from '../../../lib/treasury/settlementAllocation';
 import { errorMessageOf, formatPersianDate, getTodayIsoDate } from '../../../utils';
 import { formatPersianCode } from '../../../utils/persianNumber';
 import {
@@ -18,13 +19,19 @@ import {
   PETTY_CASH_MAX_LINES, type PettyCashLineDraft,
 } from '../../../lib/treasury/pettyCash';
 import {
-  useColleagueExpenseMutation, useColleagueExpensesQuery, usePettyCashExpenseAccountsQuery, useVoidColleagueExpenseMutation,
+  useColleagueExpenseMutation, useColleagueExpensesQuery, useVoidColleagueExpenseMutation,
 } from '../../../hooks/accounting/usePettyCashQueries';
-import type { Account, AccountType, FinancialAttachment, Personnel } from '../../../types';
+import { useColleaguePurchaseMutation, usePurchaseAccountsQuery } from '../../../hooks/accounting/useCreditPurchaseQueries';
+import { postingAccountOption, takesProject } from '../../../lib/treasury/purchaseAccountOption';
+import { ColleaguePurchaseFields, colleaguePurchaseProblem, emptyColleaguePurchase, type ColleaguePurchaseDraft } from './ColleaguePurchaseFields';
+import { useCanSettleOnDocuments } from './SettlementAllocationField';
+import { VoidWithReason } from './VoidWithReason';
+import type { Customer, FinancialAttachment, Personnel } from '../../../types';
 
 interface ColleagueExpenseModalProps {
   isOpen: boolean;
   personnel: Personnel[];
+  parties: Customer[];
   appCurrency: string;
   onClose: () => void;
 }
@@ -37,8 +44,11 @@ const fieldClass = 'w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 borde
  * the colleague's running account («حساب جاری همکاران»). Petty cash given to a colleague, a payback, or money they hand back
  * are treasury payments and receipts of the personnel type «حساب جاری همکار». The list shows each colleague's running
  * account and the latest expenses, which are voided here (their voucher is not changed from the voucher page).
+ *
+ * v12 request 20: a line may be a fixed asset, and «خرید از تأمین‌کننده» is a purchase whose warehouse receipt already made the
+ * debt: its amount goes on that receipt and on the colleague's running account.
  */
-export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ isOpen, personnel, appCurrency, onClose }) => {
+export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ isOpen, personnel, parties, appCurrency, onClose }) => {
   const rial = useMemo(() => rialDisplayOf(appCurrency), [appCurrency]);
   const online = useOnlineStatus();
   const nextKey = useRef(2);
@@ -51,15 +61,19 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
   const [lines, setLines] = useState<PettyCashLineDraft[]>([emptyPettyCashLine(1)]);
   const [attachments, setAttachments] = useState<FinancialAttachment[]>([]);
   const [formError, setFormError] = useState('');
-  const [voiding, setVoiding] = useState<{ id: number; reason: string } | null>(null);
-  const accountsQuery = usePettyCashExpenseAccountsQuery(isOpen);
+  const [voidReason, setVoidReason] = useState('');
+  const canSettle = useCanSettleOnDocuments();
+  const [mode, setMode] = useState<'expense' | 'supplier'>('expense');
+  const [purchase, setPurchase] = useState(emptyColleaguePurchase);
+  const accountsQuery = usePurchaseAccountsQuery(isOpen);
   // v11 tool 5: a line may name the production project it was spent on
   const projectsQuery = useProjectPickQuery();
   const projects = Array.isArray(projectsQuery.data) ? projectsQuery.data : [];
   const listQuery = useColleagueExpensesQuery(isOpen);
   const mutation = useColleagueExpenseMutation();
+  const purchaseMutation = useColleaguePurchaseMutation();
   const voidMutation = useVoidColleagueExpenseMutation();
-  const isSaving = mutation.isPending;
+  const isSaving = mutation.isPending || purchaseMutation.isPending;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -68,23 +82,31 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
     setDate(getTodayIsoDate());
     setDescription('');
     setLines([emptyPettyCashLine(1)]);
+    setMode('expense');
+    setPurchase(emptyColleaguePurchase());
     setAttachments([]);
     setFormError('');
   }, [isOpen]);
 
-  const accounts = useMemo<Account[]>(() => (Array.isArray(accountsQuery.data) ? accountsQuery.data : []).map(o => ({
-    id: o.id, code: o.code, name: o.name, level: 'subsidiary', accountType: o.accountType as AccountType, nature: 'both',
-  })), [accountsQuery.data]);
+  const accounts = useMemo(() => (Array.isArray(accountsQuery.data) ? accountsQuery.data : []).map(postingAccountOption), [accountsQuery.data]);
+
+  const changePurchase = useCallback((change: (draft: ColleaguePurchaseDraft) => ColleaguePurchaseDraft) => { setPurchase(change); setFormError(''); }, []);
 
   // the person and the day stay for the next expense after a save, so they are not counted as unsaved work
-  const close = useAskBeforeClose(onClose, { description, lines, attachments, voidReason: voiding?.reason }, { open: isOpen });
+  const close = useAskBeforeClose(onClose, { description, lines, attachments, voidReason, supplier: purchase.supplier, amount: purchase.amount }, { open: isOpen });
   if (!isOpen) return null;
-  const total = pettyCashLinesTotal(lines).toNumber();
+  const ofSupplier = mode === 'supplier';
+  const total = ofSupplier ? allocationTotal(purchase.parts) : pettyCashLinesTotal(lines).toNumber();
   const rows = listQuery.data?.rows ?? [];
   const balances = listQuery.data?.owed ?? [];
 
   const changeLine = (key: number, change: Partial<PettyCashLineDraft>) => {
-    setLines(prev => prev.map(line => (line.key === key ? { ...line, ...change } : line)));
+    setLines(prev => prev.map(line => {
+      if (line.key !== key) return line;
+      const next = { ...line, ...change };
+      // an asset takes no project, so its select is not shown and nothing is sent
+      return takesProject(accounts.find(a => a.id === next.accountId)) ? next : { ...next, projectId: null };
+    }));
     setFormError('');
   };
   const removeLine = (key: number) => setLines(prev => prev.filter(line => line.key !== key));
@@ -95,12 +117,18 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const error = !personnelId ? 'همکاری را که هزینه را از جیب خود داده انتخاب کنید.' : pettyCashStatementError(lines);
+    const error = !personnelId ? 'همکاری را که هزینه را از جیب خود داده انتخاب کنید.' : ofSupplier ? colleaguePurchaseProblem(purchase) : pettyCashStatementError(lines);
     setFormError(error);
     if (error) return;
     try {
-      await mutation.mutateAsync({ personnelId: Number(personnelId), ...pettyCashExpensePayload({ date, description, lines, attachments }) });
-      toast.success('هزینهٔ پرداختی همکار با سند حسابداری ثبت شد.');
+      if (ofSupplier && purchase.supplier) {
+        await purchaseMutation.mutateAsync({ personnelId: Number(personnelId), supplierId: purchase.supplier.id, date, amount: purchase.amount, allocations: purchase.parts, description, attachments });
+        toast.success('خرید با پول همکار ثبت شد و بدهی به تأمین‌کننده کم شد.');
+        setPurchase(emptyColleaguePurchase());
+      } else {
+        await mutation.mutateAsync({ personnelId: Number(personnelId), ...pettyCashExpensePayload({ date, description, lines, attachments }) });
+        toast.success('هزینهٔ پرداختی همکار با سند حسابداری ثبت شد.');
+      }
       nextKey.current = 2;
       setLines([emptyPettyCashLine(1)]);
       setDescription('');
@@ -110,25 +138,13 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
     }
   };
 
-  const handleVoid = async () => {
-    const reason = voiding?.reason.trim();
-    if (!voiding || !reason) { toast.error('دلیل ابطال را بنویسید.'); return; }
-    try {
-      await voidMutation.mutateAsync({ id: voiding.id, reason });
-      setVoiding(null);
-      toast.success('هزینهٔ پرداختی همکار ابطال شد.');
-    } catch (err) {
-      toast.error(errorMessageOf(err));
-    }
-  };
-
   const balanceText = (value: number) => (value > 0
     ? `شرکت ${rial.amount(value)} به او بدهکار است`
     : value < 0 ? `${rial.amount(-value)} از پول شرکت نزد اوست` : 'بی‌حساب');
 
   const footer = (
     <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-      <div className="text-[11px] text-slate-600 dark:text-slate-300">جمع هزینه: <span className="font-bold">{rial.amount(total)}</span></div>
+      <div className="text-[11px] text-slate-600 dark:text-slate-300"> {ofSupplier ? 'جمع روی رسیدها' : 'جمع هزینه'}: <span className="font-bold">{rial.amount(total)}</span></div>
       <div className="flex gap-2">
         <button type="button" onClick={close} disabled={isSaving}
           className="px-4 py-2 text-xs font-bold border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50">
@@ -137,7 +153,7 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
         <button type="submit" form="colleague-expense-form" disabled={isSaving || !online}
           title={online ? undefined : OFFLINE_SUBMIT_TITLE}
           className="px-4 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white rounded-xl disabled:opacity-50">
-          {isSaving ? 'در حال ثبت...' : 'ثبت هزینه با سند حسابداری'}
+          {isSaving ? 'در حال ثبت...' : ofSupplier ? 'ثبت خرید با سند حسابداری' : 'ثبت هزینه با سند حسابداری'}
         </button>
       </div>
     </div>
@@ -148,7 +164,7 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
       isOpen={isOpen}
       onClose={close}
       title="هزینهٔ پرداختی همکار"
-      subtitle="هزینه‌ای که همکار از جیب خودش برای شرکت داده است"
+      subtitle="هزینه، تجهیزات یا خرید از تأمین‌کننده که همکار از جیب خودش پولش را داده است"
       icon={<Wallet className="w-5 h-5 text-amber-600" />}
       size="2xl"
       footer={footer}
@@ -182,12 +198,25 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
           </div>
         </div>
 
+        {canSettle && (
+          <div role="radiogroup" aria-label="همکار پول چه چیزی را داده" className="inline-flex rounded-lg border border-amber-300 dark:border-amber-800 overflow-hidden">
+            {([['expense', 'هزینه یا تجهیزات'], ['supplier', 'خرید از تأمین‌کننده']] as const).map(([value, label]) => (
+              <button key={value} type="button" role="radio" aria-checked={mode === value} onClick={() => { setMode(value); setFormError(''); }}
+                className={`px-3 py-1.5 text-[11px] font-bold ${mode === value ? 'bg-amber-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-6">
-          سند این هزینه حساب هزینه را بدهکار و «حساب جاری همکاران» را با نام همین همکار بستانکار می‌کند و پیش‌نویس است. تنخواهی که به
-          همکار داده می‌شود یا بازپرداخت این هزینه، در خزانه با «پرداخت» به پرسنل و نوع «حساب جاری همکار» ثبت می‌شود.
+          {ofSupplier
+            ? 'رسید انبار این خرید بدهی به تأمین‌کننده را ساخته است؛ سند پیش‌نویس این ثبت، همان بدهی را کم و «حساب جاری همکاران» را با نام همین همکار بستانکار می‌کند.'
+            : 'سند این هزینه حساب هزینه یا دارایی را بدهکار و «حساب جاری همکاران» را با نام همین همکار بستانکار می‌کند و پیش‌نویس است.'} تنخواهی که به همکار داده می‌شود یا بازپرداخت این هزینه، در خزانه با «پرداخت» به پرسنل و نوع «حساب جاری همکار» ثبت می‌شود.
         </p>
 
-        <div className="space-y-2">
+        {ofSupplier && <ColleaguePurchaseFields draft={purchase} parties={parties} appCurrency={appCurrency} onChange={changePurchase} />}
+        {!ofSupplier && <div className="space-y-2">
           {lines.map((line, index) => (
             <PettyCashLineFields
               key={line.key}
@@ -196,14 +225,15 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
               accounts={accounts}
               accountsLoading={accountsQuery.isLoading}
               canRemove={lines.length > 1}
-              projects={projects}
+              projects={takesProject(accounts.find(a => a.id === line.accountId)) ? projects : []}
+              accountLabel="حساب هزینه یا دارایی"
               onChange={change => changeLine(line.key, change)}
               onRemove={() => removeLine(line.key)}
             />
           ))}
-        </div>
+        </div>}
 
-        {lines.length < PETTY_CASH_MAX_LINES && (
+        {!ofSupplier && lines.length < PETTY_CASH_MAX_LINES && (
           <button type="button" onClick={addLine}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-300 border border-dashed border-amber-400 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-900/20">
             <Plus size={14} />
@@ -240,24 +270,13 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
                 {rows.map(r => (
                   <tr key={r.id} className={`border-t border-slate-100 dark:border-slate-700 ${r.status === 'voided' ? 'opacity-50 line-through' : ''}`}>
                     <td className="p-1">{formatPersianDate(r.date)}</td>
-                    <td className="p-1">{r.personnelName}</td>
+                    <td className="p-1">{r.personnelName}{r.supplierName && <span className="block text-slate-500">خرید از {r.supplierName}</span>}</td>
                     <td className="p-1">{rial.amount(r.total)}</td>
                     <td className="p-1">{r.voucherNumber ? formatPersianCode(String(r.voucherNumber)) : '—'}</td>
                     <td className="p-1 text-left">
-                      {r.status === 'active' && voiding?.id !== r.id && (
-                        <button type="button" onClick={() => setVoiding({ id: r.id, reason: '' })}
-                          className="px-2 py-1 text-[11px] font-bold text-rose-700 border border-rose-200 rounded-lg hover:bg-rose-50">
-                          ابطال
-                        </button>
-                      )}
-                      {voiding?.id === r.id && (
-                        <span className="flex items-center gap-1">
-                          <input type="text" aria-label="دلیل ابطال" value={voiding.reason} placeholder="دلیل ابطال"
-                            onChange={e => setVoiding({ id: r.id, reason: e.target.value })} className="px-2 py-1 text-[11px] border border-slate-300 rounded-lg" />
-                          <button type="button" onClick={() => void handleVoid()} disabled={voidMutation.isPending}
-                            className="px-2 py-1 text-[11px] font-bold text-white bg-rose-600 rounded-lg disabled:opacity-50">تأیید</button>
-                          <button type="button" onClick={() => setVoiding(null)} className="px-2 py-1 text-[11px]">انصراف</button>
-                        </span>
+                      {r.status === 'active' && (
+                        <VoidWithReason name={`${r.supplierName ? 'خرید' : 'هزینهٔ'} ${r.personnelName}`} isPending={voidMutation.isPending} onTyping={setVoidReason}
+                          onVoid={async reason => { await voidMutation.mutateAsync({ id: r.id, reason }); toast.success('هزینهٔ پرداختی همکار ابطال شد.'); }} />
                       )}
                     </td>
                   </tr>

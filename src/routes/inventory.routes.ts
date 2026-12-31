@@ -5,6 +5,9 @@ import { BACKDATE_PERMISSION } from '../services/inventory/stockMovementDate.js'
 import { z } from 'zod';
 import { validate, paramsIdSchema, numericIdString, decimalInput, decimalNumberBounds, enteredUnitFields, storageDateParam } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
+import { TRANSFER_MAX_LINES } from '../lib/inventory/warehouseTransfer.js';
+import { formatPersianNumber } from '../utils/persianNumber.js';
+import { warehouseGoods } from '../services/inventory/warehouseGoods.js';
 import { InventoryIntegrityService } from '../services/inventory/inventoryIntegrity.service.js';
 import { ItemsService } from '../services/items.service.js';
 import { logActivity } from '../lib/auditLogger.js';
@@ -24,7 +27,7 @@ import { bomAllocationStatusCounts, listBomAllocations } from '../services/inven
 import type { BomAllocationStatus } from '../lib/inventory/bomAllocationList.js';
 import type { AuthUserPayload } from '../types.js';
 import { actorDisplayName } from '../lib/auth/actorDisplayName.js';
-import { ITEM_KARDEX_READ_PERMISSIONS } from '../lib/permissions/stockActionPermissions.js';
+import { ITEM_KARDEX_READ_PERMISSIONS, WAREHOUSE_TRANSFER_PERMISSION } from '../lib/permissions/stockActionPermissions.js';
 
 const router = Router();
 router.use(authenticateToken);
@@ -67,29 +70,47 @@ export const correctWacSchema = z.object({
   })
 });
 
+const transferLine = {
+  itemId: z.coerce.number().int().positive('شناسه کالا باید عدد مثبت باشد'),
+  // v10.0.158 (OBS-R1-85): ارقام فارسی و جداکننده‌ها خوانده می‌شوند (TD-385)؛ متن و مقدار خالی ۴۰۰ است، نه صفر
+  quantity: decimalInput('مقدار انتقال')
+    .refine(v => v !== undefined && fin(v).isPositive(), 'مقدار انتقال باید بزرگتر از صفر باشد')
+    .transform(v => fin(v as string).toNumber()),
+  ...enteredUnitFields,
+};
+
+const transferPlaces = {
+  fromLocation: z.string().min(1, 'انبار مبدا الزامی است'),
+  toLocation: z.string().min(1, 'انبار مقصد الزامی است'),
+  date: z.string().min(1, 'تاریخ انتقال الزامی است').optional(),
+  refNumber: z.string().optional(),
+  notes: z.string().optional(),
+};
+
+const twoWarehouses = (data: { fromLocation: string; toLocation: string }, ctx: z.RefinementCtx) => {
+  if (data.fromLocation.trim() === data.toLocation.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['toLocation'], message: 'انبار مبدا و مقصد انتقال نمی‌توانند یکسان باشند' });
+  }
+};
+
+/** A body of one item (`itemId`, `quantity`), as before v12, is a list of one */
+const asGoodsList = (body: unknown): unknown => {
+  if (!body || typeof body !== 'object' || 'lines' in body) return body;
+  const { itemId, quantity, enteredUnit, enteredRatio, ...rest } = body as Record<string, unknown>;
+  return { ...rest, lines: [{ itemId, quantity, enteredUnit, enteredRatio }] };
+};
+
+/** v12 (request 10): a transfer of a list of goods, recorded whole or not at all */
 export const transferStockSchema = z.object({
-  body: z.object({
-    itemId: z.coerce.number().int().positive('شناسه کالا باید عدد مثبت باشد'),
-    fromLocation: z.string().min(1, 'انبار مبدا الزامی است'),
-    toLocation: z.string().min(1, 'انبار مقصد الزامی است'),
-    // v10.0.158 (OBS-R1-85): ارقام فارسی و جداکننده‌ها خوانده می‌شوند (TD-385)؛ متن و مقدار خالی ۴۰۰ است، نه صفر
-    quantity: decimalInput('مقدار انتقال')
-      .refine(v => v !== undefined && fin(v).isPositive(), 'مقدار انتقال باید بزرگتر از صفر باشد')
-      .transform(v => fin(v as string).toNumber()),
-    date: z.string().min(1, 'تاریخ انتقال الزامی است').optional(),
-    refNumber: z.string().optional(),
-    notes: z.string().optional(),
-    ...enteredUnitFields,
-  }).superRefine((data, ctx) => {
-    if (data.fromLocation.trim() === data.toLocation.trim()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['toLocation'],
-        message: 'انبار مبدا و مقصد انتقال نمی‌توانند یکسان باشند'
-      });
-    }
-  })
+  body: z.preprocess(asGoodsList, z.object({
+    ...transferPlaces,
+    lines: z.array(z.object(transferLine))
+      .min(1, 'حواله انتقال کالایی ندارد؛ دست‌کم یک کالا بنویسید')
+      .max(TRANSFER_MAX_LINES, `هر حواله انتقال حداکثر ${formatPersianNumber(TRANSFER_MAX_LINES, 0)} کالا دارد`),
+  }).superRefine(twoWarehouses)),
 });
+
+const warehouseGoodsSchema = z.object({ query: z.object({ warehouse: z.string().trim().min(1, 'انبار را انتخاب کنید').max(200) }) });
 
 export const inventoryIntegrityAuditQuerySchema = z.object({
   query: z.object({
@@ -335,33 +356,28 @@ router.post(
 // POST /api/inventory/transfer
 router.post(
   '/transfer',
-  authorizePermission('warehouse.transfer'),
+  authorizePermission(WAREHOUSE_TRANSFER_PERMISSION),
   idempotency({ scope: 'inventory' }),
   validate(transferStockSchema),
   asyncHandler(async (req, res) => {
-    const user: AuthUserPayload | undefined = req.user;
-    const userName = actorDisplayName(user, 'مدیر سیستم');
     const result = await InventoryIntegrityService.executeWarehouseTransfer({
       ...req.body,
-      user: userName,
+      user: actorDisplayName(req.user, 'مدیر سیستم'),
       // v8.0.4 (TD-257): مجوز تاریخ گذشته فقط از نقش کاربر، هرگز از بدنه درخواست
       allowBackdate: await userHasRoleOrPermission(req.user, BACKDATE_PERMISSION),
+      audit: { req, userId: req.user?.id, username: req.user?.username },
     });
+    res.json({ success: true, message: `حواله انتقال شماره ${result.refNumber} ثبت شد.`, data: result });
+  })
+);
 
-    await logActivity({
-      req,
-      action: 'CREATE',
-      entity: 'حواله انتقال انبار',
-      entityId: String(result.transferDocId),
-      description: `ثبت حواله انتقال داخلی کالا (${result.quantity} واحد از انبار ${result.fromLocation} به انبار ${result.toLocation})`,
-      details: result
-    });
-
-    res.json({
-      success: true,
-      message: `انتقال ${result.quantity} واحد کالا از انبار ${result.fromLocation} به انبار ${result.toLocation} با موفقیت انجام شد.`,
-      data: result
-    });
+// GET /api/inventory/transfer/goods?warehouse=: what a warehouse holds, for «همهٔ مانده» of the transfer window (v12 request 10)
+router.get(
+  '/transfer/goods',
+  authorizePermission(WAREHOUSE_TRANSFER_PERMISSION),
+  validate(warehouseGoodsSchema),
+  asyncHandler(async (req, res) => {
+    res.json(await warehouseGoods(String(req.query.warehouse)));
   })
 );
 

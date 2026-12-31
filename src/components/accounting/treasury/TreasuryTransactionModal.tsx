@@ -553,6 +553,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               <SettlementAllocationField
                 key={`${settlementQuery.direction}-${settlementQuery.partyId}-${settlementQuery.currency}`}
                 query={settlementQuery}
+                reference={isReceipt ? '' : formData.trackingNumber}
                 amount={settlementAmount}
                 currency={settlementQuery.currency}
                 appCurrency={appCurrency}

@@ -7,10 +7,9 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { documents, historyImportPurchaseRefs } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
-import { logActivity } from '../../lib/auditLogger.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
-import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
+import { purchaseRefKeys } from '../../lib/treasury/purchaseRef.js';
 import { STOCK_OPENING_DAY } from '../../lib/historyImport/stockSheet.js';
 import {
   SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, conversionSideOfKind, excelInvoiceNumber, stockImportDocumentKey,
@@ -31,7 +30,7 @@ import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { ItemOpeningService, itemIdsWithOpeningVoucher } from '../inventory/itemOpening.service.js';
 import { OPENING_KARDEX_ROW } from '../inventory/itemOpeningValue.js';
-import { InventoryStockRepairService } from '../inventory/inventoryStockRepair.service.js';
+import { recordWarehouseTransfer } from '../inventory/warehouseTransfer.service.js';
 import { LEDGER_ROW_FILTER } from '../inventory/stockMovementDate.js';
 import { priceInMainUnit } from '../../lib/units/secondUnit.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
@@ -201,11 +200,11 @@ interface PostedDocument {
 }
 
 /** One document of the warehouse form (or a sales invoice or return) from the rows that share it. */
-async function postDocument(tx: DbExecutor, group: PreparedRow[], options: StockImportOptions): Promise<PostedDocument> {
+async function postDocument(tx: DbExecutor, group: PreparedRow[], options: StockImportOptions, defaultWarehouse: string): Promise<PostedDocument> {
   const first = group[0];
   const kind = first.row.kind;
   const docType = DOC_TYPE_OF[kind] as string;
-  const warehouse = (first.row.warehouse ?? '').trim();
+  const warehouseOf = (p: PreparedRow) => (p.row.warehouse ?? '').trim() || defaultWarehouse || undefined;
   const excelRef = (first.row.invoiceRef ?? '').trim();
   let returnOfDocumentId: number | undefined;
   if (kind === 'sale') {
@@ -230,7 +229,7 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
     // v12 colleague sales part B3: a euro invoice at its own rate
     ...invoiceMoneyOf(kind === 'sale' ? first.row : null),
     notes,
-    location: warehouse || undefined,
+    location: warehouseOf(first),
     partyId: kind === 'purchase' ? first.row.supplierId ?? null : kind === 'sale' ? first.row.customerId ?? null : undefined,
     recipientPersonnelId: kind === 'consumption' ? first.row.recipientPersonnelId ?? null : undefined,
     returnOfDocumentId,
@@ -239,7 +238,9 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
       ...p.written,
       ...(p.unitCost ? { unit_price: p.unitCost } : {}),
       ...(kind === 'sale' && p.unitPrice ? { unit_price: p.unitPrice } : {}),
-      ...(warehouse ? { location: warehouse } : {}),
+      // request 10: the lines of one invoice may leave different warehouses (every other document has one); a row without one
+      // names the default itself, or it would take the warehouse of the invoice's first row
+      location: warehouseOf(p),
     })),
     user: options.username || 'سیستم',
     externalTx: tx,
@@ -271,30 +272,20 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
   return { refNumber: await refOf(tx, docId), euroInvoice: amounts && euroInvoiceSummary(group.map(p => p.row), amounts.payable), advances };
 }
 
-async function postTransfer(tx: DbExecutor, p: PreparedRow, options: StockImportOptions, defaultWarehouse: string): Promise<PostedDocument> {
-  const result = await InventoryStockRepairService.executeWarehouseTransfer({
-    itemId: p.itemId,
-    fromLocation: (p.row.warehouse ?? '').trim() || defaultWarehouse,
-    toLocation: (p.row.toWarehouse ?? '').trim(),
-    ...p.written,
-    quantity: Number(p.written.quantity),
-    date: p.isoDate,
-    notes: stockImportNotes(p.row.slipRef, [p.row.description]),
+/** An «انتقال به نمایش» row, or the «انتقال» rows of one day, two warehouses and one slip number (request 10), as one transfer */
+async function postTransfer(tx: DbExecutor, group: PreparedRow[], options: StockImportOptions, defaultWarehouse: string): Promise<PostedDocument> {
+  const { row, isoDate } = group[0];
+  const result = await recordWarehouseTransfer({
+    fromLocation: (row.warehouse ?? '').trim() || defaultWarehouse,
+    toLocation: (row.toWarehouse ?? '').trim(),
+    lines: group.map(p => ({ itemId: p.itemId, ...p.written })),
+    date: isoDate,
+    notes: stockImportNotes(row.slipRef, group.map(p => p.row.description)),
     user: options.username || 'سیستم',
     allowBackdate: false,
+    audit: { ...options.audit, userId: options.audit?.userId ?? options.userId, username: options.audit?.username ?? options.username },
+    note: 'از ورود سابقه اکسل',
   }, tx);
-  await logActivity({
-    tx,
-    req: options.audit?.req,
-    userId: options.audit?.userId ?? options.userId,
-    username: options.audit?.username ?? options.username,
-    userFullName: options.audit?.userFullName,
-    action: 'CREATE',
-    entity: 'حواله انتقال انبار',
-    entityId: String(result.transferDocId),
-    description: `ثبت حواله انتقال داخلی کالا از ورود سابقه اکسل (${result.quantity} واحد از انبار ${result.fromLocation} به انبار ${result.toLocation})`,
-    details: result,
-  });
   return { refNumber: result.refNumber };
 }
 
@@ -308,6 +299,12 @@ async function issueOpeningVoucher(tx: DbExecutor, isoDate: string, itemIds: num
     referenceNumber: 'ورود سابقه اکسل',
   });
   return voucher ? String(voucher.voucherNumber ?? voucher.id) : null;
+}
+
+/** «ردیف‌های ۲، ۳ و ۴»; a long transfer names its first rows and how many more there are */
+function rowsOfDocument(group: PreparedRow[]): string {
+  const named = group.slice(0, group.length > 12 ? 5 : 12).map(q => faRow(q.row.rowNo)).join('، ');
+  return `ردیف‌های ${named}${group.length > 12 ? ` و ${faRow(group.length - 5)} ردیف دیگر` : ''}`;
 }
 
 function markError(rows: PreparedRow[], message: string): void {
@@ -413,10 +410,10 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
     const waiting = conversionSideOfKind(p.row.kind) ? all.filter(q => !group.includes(q) && stockImportDocumentKey(q.isoDate, q.row) === docKey) : [];
     const result = await attempt((sp): Promise<PostedDocument> => {
       if (conversionSideOfKind(p.row.kind)) return postImportedConversion(sp, group, waiting, options);
-      return p.row.kind === 'transfer' ? postTransfer(sp, p, options, defaultWarehouse) : postDocument(sp, group, options);
+      return p.row.kind === 'transfer' ? postTransfer(sp, group, options, defaultWarehouse) : postDocument(sp, group, options, defaultWarehouse);
     });
     if (!result.ok) {
-      const rowsText = group.length > 1 ? ` (ردیف‌های ${group.map(q => faRow(q.row.rowNo)).join('، ')} در یک سند)` : '';
+      const rowsText = group.length > 1 ? ` (${rowsOfDocument(group)} در یک سند)` : '';
       markError(group, `${result.message}${rowsText}`);
       continue;
     }

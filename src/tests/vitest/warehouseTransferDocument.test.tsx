@@ -4,6 +4,7 @@ import { WarehouseTransfersListTab } from '../../components/inventory/WarehouseT
 import { TransferDocumentDetailModal } from '../../components/inventory/InventoryDocumentDetailModals';
 import { useTransferVoid } from '../../hooks/inventoryAudit/useTransferVoid';
 import { READ_OK } from './helpers/readStates';
+import { renderWithQuery } from './helpers/queryWrapper';
 
 // Package 6 transfer document (TD-489 / B06-10, decision t2): the transfers tab lists the document with its source and
 // destination warehouse and voids it through DELETE /documents/:id after a Persian confirmation; the detail shows both
@@ -70,7 +71,7 @@ describe('warehouse transfer document (TD-489)', () => {
   });
 
   it('shows both warehouses and the notes in the detail, and opens the print view', () => {
-    render(<TransferDocumentDetailModal doc={TRANSFER} loading={false} onClose={() => undefined} />);
+    renderWithQuery(<TransferDocumentDetailModal doc={TRANSFER} loading={false} onClose={() => undefined} />);
     expect(screen.getByText('انبار مرکزی')).toBeTruthy();
     expect(screen.getByText('فروشگاه')).toBeTruthy();
     expect(screen.getByText('جابه‌جایی برای فروشگاه')).toBeTruthy();

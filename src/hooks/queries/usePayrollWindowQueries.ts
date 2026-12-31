@@ -5,6 +5,7 @@ import { QUERY_KEYS } from '../../lib/queryKeys';
 import type { EidiReport } from '../../lib/payroll/eidiReport';
 import type { StatutoryReport } from '../../lib/payroll/statutoryReport';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
+import type { PayrollMonthEntry, PayrollMonthPreview } from '../../lib/payroll/payrollMonthIssue';
 import { computedDecimalText } from '../../lib/numericInput';
 
 /**
@@ -143,6 +144,22 @@ export function useEidiReportQuery(year: number) {
     queryKey: QUERY_KEYS.piecework.eidiReport(year),
     queryFn: ({ signal }) => fetchJson<EidiReport>(`/piecework/reports/eidi?year=${year}`, { signal }),
     ...PAYROLL_WINDOW_READ,
+  });
+}
+
+/**
+ * the payslips a month would give, with the amounts typed so far (v12, request 22; a POST that writes nothing). The rows of
+ * the same month stay on screen while the next answer is on its way; `isPlaceholderData` says they are not it yet.
+ */
+export function usePayrollMonthQuery(year: number, month: number | null, entries: PayrollMonthEntry[]) {
+  return useQuery<PayrollMonthPreview>({
+    queryKey: QUERY_KEYS.piecework.payrollMonth(year, month ?? 0, entries),
+    queryFn: ({ signal }) => fetchJson<PayrollMonthPreview>('/piecework/payrolls/month/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year, month, entries }), signal,
+    }),
+    ...PAYROLL_WINDOW_READ,
+    enabled: month !== null,
+    placeholderData: previous => (previous && previous.year === year && previous.month === month ? previous : undefined),
   });
 }
 

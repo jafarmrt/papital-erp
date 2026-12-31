@@ -69,7 +69,7 @@ export async function runStorefrontProductLastmodV12Tests(shouldRun: (id: string
     // trigger on every UPDATE, so a price's times are given when its row is inserted.
     const day = (n: number) => `2026-0${n}-15T10:00:00.000Z`;
     const priceRow = async (itemId: number, title: string, amount: string, at: string) => (
-      await orm.insert(itemPrices).values({ itemId, title, price: money(amount), currency: 'IRR', createdAt: at, updatedAt: at }).returning({ id: itemPrices.id })
+      await orm.insert(itemPrices).values({ itemId, title, price: money(amount), currency: 'IRR', createdAt: at, updatedAt: at, effectiveFrom: at.slice(0, 10) }).returning({ id: itemPrices.id })
     )[0].id;
     const ringPrice = await priceRow(ring.id, retailList, '3100000', day(1));
     await priceRow(ring.id, otherList, '2000000', day(1));

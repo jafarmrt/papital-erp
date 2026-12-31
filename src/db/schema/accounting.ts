@@ -362,6 +362,8 @@ export const colleagueExpenses = pgTable('colleague_expenses', {
   date: text('date').notNull(),
   description: text('description').notNull().default(''),
   total: moneyNumeric('total').notNull(),
+  /** v12 request 20 (migration 0080): the supplier whose recorded debt the colleague paid, null for an expense or equipment */
+  supplierId: integer('supplier_id').references(baseRelations.customersId),
   voucherId: integer('voucher_id').references(() => journalVouchers.id),
   status: text('status').notNull().default('active'),
   voidReason: text('void_reason').notNull().default(''),
@@ -370,6 +372,7 @@ export const colleagueExpenses = pgTable('colleague_expenses', {
   createdById: integer('created_by_id').references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
 }, (table) => ({
+  idx_colleague_expenses_supplier_id: index('idx_colleague_expenses_supplier_id').on(table.supplierId).where(sql`${table.supplierId} IS NOT NULL`),
   idx_colleague_expenses_personnel: index('idx_colleague_expenses_personnel').on(table.personnelId, table.date),
   uq_colleague_expenses_voucher: uniqueIndex('uq_colleague_expenses_voucher').on(table.voucherId).where(sql`voucher_id IS NOT NULL`),
   idx_colleague_expenses_created_by_id: index('idx_colleague_expenses_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
@@ -392,6 +395,38 @@ export const colleagueExpenseLines = pgTable('colleague_expense_lines', {
   idx_colleague_expense_lines_project_id: index('idx_colleague_expense_lines_project_id').on(table.projectId).where(sql`${table.projectId} IS NOT NULL`),
   uq_colleague_expense_lines_expense_line: uniqueIndex('uq_colleague_expense_lines_expense_line').on(table.colleagueExpenseId, table.lineNo),
   idx_colleague_expense_lines_account: index('idx_colleague_expense_lines_account').on(table.accountId),
+}));
+
+/**
+ * v12 request 20 (migration 0080): a purchase on credit that no warehouse receipt records (freight, a service, equipment).
+ * Its draft voucher debits the account and credits the supplier; what is left to pay is the amount less the live parts of
+ * `settlement_allocations` on it, never stored. It is changed only by voiding it (`creditPurchase.service.ts`).
+ */
+export const creditPurchases = pgTable('credit_purchases', {
+  id: serial('id').primaryKey(),
+  supplierId: integer('supplier_id').notNull().references(baseRelations.customersId),
+  date: text('date').notNull(),
+  /** the supplier's invoice or reference number as written, and its key form (`purchaseRefKey`) that a payment is matched by */
+  reference: text('reference').notNull().default(''),
+  referenceKey: text('reference_key').notNull().default(''),
+  accountId: integer('account_id').notNull().references(() => accounts.id),
+  projectId: integer('project_id').references(baseRelations.productionProjectsId),
+  amount: moneyNumeric('amount').notNull(),
+  description: text('description').notNull().default(''),
+  voucherId: integer('voucher_id').references(() => journalVouchers.id),
+  status: text('status').notNull().default('active'),
+  voidReason: text('void_reason').notNull().default(''),
+  voidedAt: timestamp('voided_at', { withTimezone: true, mode: 'string' }),
+  voidedById: integer('voided_by_id').references(() => users.id),
+  createdById: integer('created_by_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+}, (table) => ({
+  idx_credit_purchases_supplier: index('idx_credit_purchases_supplier').on(table.supplierId, table.date),
+  idx_credit_purchases_account_id: index('idx_credit_purchases_account_id').on(table.accountId),
+  idx_credit_purchases_project_id: index('idx_credit_purchases_project_id').on(table.projectId).where(sql`${table.projectId} IS NOT NULL`),
+  uq_credit_purchases_voucher: uniqueIndex('uq_credit_purchases_voucher').on(table.voucherId).where(sql`voucher_id IS NOT NULL`),
+  idx_credit_purchases_created_by_id: index('idx_credit_purchases_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
+  idx_credit_purchases_voided_by_id: index('idx_credit_purchases_voided_by_id').on(table.voidedById).where(sql`${table.voidedById} IS NOT NULL`),
 }));
 
 /**
@@ -420,11 +455,15 @@ export const statutoryRemittanceLines = pgTable('statutory_remittance_lines', {
  */
 export const settlementAllocations = pgTable('settlement_allocations', {
   id: serial('id').primaryKey(),
-  documentId: integer('document_id').notNull().references(baseRelations.documentsId),
+  /** v12 request 20 (migration 0080): a part sits on a document or on a credit purchase, exactly one of them */
+  documentId: integer('document_id').references(baseRelations.documentsId),
+  creditPurchaseId: integer('credit_purchase_id').references(() => creditPurchases.id),
   treasuryTransactionId: integer('treasury_transaction_id').references(() => treasuryTransactions.id),
   chequeId: integer('cheque_id').references(() => cheques.id),
   // v12 colleague sales (migration 0038): the «تسویه از حساب جاری» of a sales invoice stamped with a running account
   runningAccountPersonnelId: integer('running_account_personnel_id').references(baseRelations.personnelId),
+  /** v12 request 20: the supplier's debt a colleague paid from their own pocket (`colleaguePurchase.service.ts`) */
+  colleagueExpenseId: integer('colleague_expense_id').references(() => colleagueExpenses.id),
   amount: moneyNumeric('amount').notNull(),
   createdById: integer('created_by_id').references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
@@ -434,6 +473,12 @@ export const settlementAllocations = pgTable('settlement_allocations', {
   idx_settlement_allocations_treasury_transaction_id: index('idx_settlement_allocations_treasury_transaction_id').on(table.treasuryTransactionId).where(sql`${table.treasuryTransactionId} IS NOT NULL`),
   idx_settlement_allocations_cheque_id: index('idx_settlement_allocations_cheque_id').on(table.chequeId).where(sql`${table.chequeId} IS NOT NULL`),
   idx_settlement_allocations_created_by_id: index('idx_settlement_allocations_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
+  idx_settlement_allocations_credit_purchase_id: index('idx_settlement_allocations_credit_purchase_id').on(table.creditPurchaseId).where(sql`${table.creditPurchaseId} IS NOT NULL`),
+  idx_settlement_allocations_colleague_expense_id: index('idx_settlement_allocations_colleague_expense_id').on(table.colleagueExpenseId).where(sql`${table.colleagueExpenseId} IS NOT NULL`),
+  uq_settlement_allocations_treasury_credit: uniqueIndex('uq_settlement_allocations_treasury_credit').on(table.treasuryTransactionId, table.creditPurchaseId)
+    .where(sql`${table.isDeleted} = 0 AND ${table.treasuryTransactionId} IS NOT NULL AND ${table.creditPurchaseId} IS NOT NULL`),
+  uq_settlement_allocations_cheque_credit: uniqueIndex('uq_settlement_allocations_cheque_credit').on(table.chequeId, table.creditPurchaseId)
+    .where(sql`${table.isDeleted} = 0 AND ${table.chequeId} IS NOT NULL AND ${table.creditPurchaseId} IS NOT NULL`),
   uq_settlement_allocations_treasury_document: uniqueIndex('uq_settlement_allocations_treasury_document').on(table.treasuryTransactionId, table.documentId)
     .where(sql`${table.isDeleted} = 0 AND ${table.treasuryTransactionId} IS NOT NULL`),
   uq_settlement_allocations_cheque_document: uniqueIndex('uq_settlement_allocations_cheque_document').on(table.chequeId, table.documentId)
@@ -442,21 +487,6 @@ export const settlementAllocations = pgTable('settlement_allocations', {
     .where(sql`${table.isDeleted} = 0 AND ${table.runningAccountPersonnelId} IS NOT NULL`),
   idx_settlement_allocations_running_account_personnel_id: index('idx_settlement_allocations_running_account_personnel_id').on(table.runningAccountPersonnelId)
     .where(sql`${table.runningAccountPersonnelId} IS NOT NULL`),
-}));
-
-/**
- * v12 request 18 (migration 0076): the supplier's invoice numbers a past payment named before the goods came in. The receipt
- * the warehouse import records with one of them is settled from the payment; what still waits is worked out from the live
- * payment, its parts and the live receipts (`purchaseAdvances.ts`).
- */
-export const purchaseAdvanceRefs = pgTable('purchase_advance_refs', {
-  treasuryTransactionId: integer('treasury_transaction_id').notNull().references(() => treasuryTransactions.id),
-  supplierId: integer('supplier_id').notNull().references(baseRelations.customersId),
-  excelRef: text('excel_ref').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
-}, (table) => ({
-  pk: primaryKey({ name: 'purchase_advance_refs_pkey', columns: [table.treasuryTransactionId, table.excelRef] }),
-  idx_purchase_advance_refs_supplier_ref: index('idx_purchase_advance_refs_supplier_ref').on(table.supplierId, table.excelRef),
 }));
 
 export const accountingSettings = pgTable('accounting_settings', {

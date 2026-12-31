@@ -63,6 +63,7 @@ export const CRITICAL_AUDIT_ENTITIES = [
   'treasury_transfer',
   'treasury_reconciliation',
   'colleague_expense',
+  'credit_purchase',
   'purchase_correction',
   'opening_correction',
   'sales_correction',
