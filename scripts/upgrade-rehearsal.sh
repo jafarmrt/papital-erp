@@ -56,8 +56,11 @@ cleanup() {
     if [ "${REHEARSAL_KEEP:-0}" = "1" ]; then
       log "Migrated copy kept for inspection: $DRILL_DB (drop it when done)"
     else
-      psql "$(url_for_db postgres)" -X -q -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DRILL_DB\";" >/dev/null 2>&1 \
-        || log "WARNING: could not drop $DRILL_DB — drop it by hand"
+      if psql "$(url_for_db postgres)" -X -q -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DRILL_DB\";" >/dev/null 2>&1; then
+        log "The rehearsal copy $DRILL_DB was removed"
+      else
+        log "WARNING: could not drop $DRILL_DB; drop it by hand: sudo -u postgres dropdb $DRILL_DB"
+      fi
     fi
   fi
   rm -rf "$WORK_DIR"
@@ -72,13 +75,19 @@ pg_password_setup "$WORK_DIR"
 
 log "[1/2] Restoring the backup into a drill database"
 set +e
-RESTORE_MODE=drill RESTORE_KEEP=1 bash "$APP_DIR/scripts/restore.sh" "$@" 2>&1 | tee "$WORK_DIR/restore.log"
+# the line naming the copy is for this script; on the terminal «kept for inspection» read as a database left behind
+RESTORE_MODE=drill RESTORE_KEEP=1 bash "$APP_DIR/scripts/restore.sh" "$@" 2>&1 | tee "$WORK_DIR/restore.log" \
+  | sed -u 's/Drill database kept for inspection: \(.*\)/The copy for the rehearsal is ready: \1 (removed at the end)/'
 RESTORE_RC=${PIPESTATUS[0]}
 set -e
 DRILL_DB="$(grep -o 'Drill database kept for inspection: [A-Za-z0-9_]*' "$WORK_DIR/restore.log" | tail -1 | awk '{print $NF}' || true)"
 [ "$RESTORE_RC" -eq 0 ] || fail "the backup did not pass the restore drill (above); fix the backup first"
 [ -n "$DRILL_DB" ] || fail "restore.sh did not report the drill database"
 
+# v12: the report of the last nightly check of the live installation (update.sh passes its folder: APP_DIR is the side
+# folder of the build then), so a finding that was there before is told from a new one
+NIGHTLY_REPORT="${NIGHTLY_VERIFY_REPORT:-$(env_file_value NIGHTLY_VERIFY_REPORT)}"
+export NIGHTLY_VERIFY_REPORT="${NIGHTLY_REPORT:-${LIVE_APP_DIR:-$APP_DIR}/logs/nightly-verify.json}"
 log "[2/2] Running this code's migrations on the copy and comparing before and after"
 if (cd "$APP_DIR" && DATABASE_URL="$(url_for_db "$DRILL_DB" "$PG_FULL_DATABASE_URL")" "$TSX" scripts/upgrade-rehearsal.ts); then
   log "SUCCESS: the migrations of this code run on a copy of the backup without changing business totals"

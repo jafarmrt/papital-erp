@@ -181,11 +181,25 @@ export function healthStatuses(report: FinancialHealthReport): Map<string, Healt
 
 const STATUS_RANK: Record<HealthCheckStatus, number> = { healthy: 0, warning: 1, error: 2 };
 
+/**
+ * v12: what the last nightly check (the running version, last night's data) says about a finding listed after the upgrade.
+ * The check before the migrations cannot run when they add a column it reads, and the bare list read as damage done by the
+ * update. Only told, never a problem: the two versions may count differently.
+ */
+function sinceLastNight(id: string, now: HealthStatus, lastNight: Map<string, HealthStatus> | null): string {
+  if (!lastNight) return '';
+  const was = lastNight.get(id);
+  if (!was) return ' - a new check of this version';
+  if (was.status === now.status && was.count === now.count) return ' - the same last night, before this update';
+  return ` - DIFFERENT from last night (${was.status}, ${was.count} issue(s)): look at this one`;
+}
+
 export function compareRehearsal(
   before: RehearsalSnapshot,
   after: RehearsalSnapshot,
   healthBefore: Map<string, HealthStatus> | null,
   healthAfter: Map<string, HealthStatus> | null,
+  lastNight: Map<string, HealthStatus> | null = null,
 ): RehearsalFindings {
   const problems: string[] = [];
   const notices: string[] = [];
@@ -230,7 +244,7 @@ export function compareRehearsal(
     }
   } else if (healthAfter) {
     for (const [id, now] of healthAfter) {
-      if (now.status !== 'healthy') notices.push(`health check ${id} after the upgrade: ${now.status}, ${now.count} issue(s)`);
+      if (now.status !== 'healthy') notices.push(`health check ${id} after the upgrade: ${now.status}, ${now.count} issue(s)${sinceLastNight(id, now, lastNight)}`);
     }
   }
 
@@ -247,11 +261,20 @@ export function compareRehearsal(
 export function rehearsalPassLine(findings: Pick<RehearsalFindings, 'healthCompared'>): string {
   const health = findings.healthCompared
     ? 'financial health not worse'
-    : 'financial health not compared (the check did not run before and after the migrations)';
+    : 'financial health not compared (its check ran on one side only, see above)';
   return `  ✓ ledger totals per account, stock and average cost per item, stock per warehouse and bank balances unchanged; ${health}`;
 }
 
 const FAILED_QUERY = /^Failed query:/;
+
+/** A table or column the current code reads is not in the schema yet: expected before the migrations that add it */
+export function isMissingFromSchema(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && current instanceof Error && current.cause && !(current as { code?: unknown }).code; depth++) current = current.cause;
+  const code = (current as { code?: unknown } | null)?.code;
+  return code === '42P01' || code === '42703';
+}
+
 const CAUSE_MAX_LENGTH = 300;
 
 /**

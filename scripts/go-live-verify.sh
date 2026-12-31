@@ -241,8 +241,10 @@ echo " RESULT: $PASS passed, $FAIL failed, $WARN warning(s)"
 if [ "$FAIL" -gt 0 ]; then
   echo " STATUS : NOT READY — resolve all [FAIL] items before go-live."
   exit 1
+elif [ "$WARN" -gt 0 ]; then
+  echo " STATUS : READY, with $WARN warning(s): see the [WARN] lines above and settle them soon."
+  exit 0
 else
-  echo " STATUS : READY (address [WARN] items as soon as practical)."
+  echo " STATUS : READY. Every check passed; nothing to do."
   exit 0
 fi
-echo "=============================================================="

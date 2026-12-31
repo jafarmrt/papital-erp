@@ -512,6 +512,59 @@ update_refresh_ops_config() {
   return 0
 }
 
+# v12: runs <command...> with its output in <log-file> (and in <copy-file> when it is not empty) instead of on the
+# terminal: npm and the build print hundreds of lines and warnings meant for developers, which hid the updater's own
+# messages. When the command fails, the last lines of its output are printed and its exit code is returned.
+update_run_quiet() {
+  local log_file="$1" copy="$2" rc out
+  shift 2
+  out="${copy:-$(mktemp)}"
+  if "$@" 2>&1 | tee -a "$log_file" > "$out"; then rc="${PIPESTATUS[0]}"; else rc="${PIPESTATUS[0]}"; fi
+  if [ "$rc" -ne 0 ]; then
+    echo "---- it failed (exit code $rc); the last lines it printed (all of them are in $log_file): ----"
+    # the log already holds these lines; on the terminal they are the reason of the failure
+    tail -n "${UPDATE_FAIL_LINES:-40}" "$out"
+    echo "----"
+  fi
+  if [ -z "$copy" ]; then rm -f "$out"; fi
+  return "$rc"
+}
+
+# v12: the version in the package.json text on stdin; empty when there is none
+update_package_version() { sed -n 's/^[[:space:]{]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true; }
+
+# v12: whether the ERP running from <app-dir> was built from its checked-out source: 1 only when that is known to be
+# false (an update pulled the new source and stopped before the swap, or someone ran git pull alone). A build that
+# records no commit, a manual update or a folder without git cannot be told and counts as built (0).
+update_build_matches_source() {
+  local app_dir="$1" commit rc=0
+  commit="$(cat "$app_dir/dist/$UPDATE_COMMIT_NAME" 2>/dev/null || true)"
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 0
+  git -C "$app_dir" diff --quiet "$commit" HEAD -- >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 1 ]
+}
+
+# v12: what the operator still has to do or know after a finished update, one per line (update.sh prints them last,
+# where they are read): the warnings of this run from <log-file>, the shop site still on the source of an earlier
+# version, and a restart the operating system waits for. A warning the run settled by itself (a retry that then passed,
+# a lock file put back) is left out. UPDATE_REBOOT_FILE, SITE_ROOT and SYSTEMD_UNIT_DIR replace the
+# system's own paths for the tests.
+update_attention_lines() {
+  local app_dir="$1" log_file="$2" site_root="${SITE_ROOT:-/opt/papital-storefront}" site_commit head
+  sed -n -E 's/^\[[^]]+\] (WARN|WARNING): //p' "$log_file" 2>/dev/null \
+    | awk '!/retrying|putting the released one back|removing before pull/ && !seen[$0]++' || true
+  if [ -f "${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/papital-storefront.service" ]; then
+    site_commit="$(sed -n 's/^commit=//p' "$site_root/current/RELEASE" 2>/dev/null | head -1 || true)"
+    head="$(git -C "$app_dir" rev-parse HEAD 2>/dev/null || true)"
+    if [ -n "$site_commit" ] && [ -n "$head" ] && [ "${head#"$site_commit"}" = "$head" ]; then
+      echo "The shop site still runs its earlier release. Update it now: sudo bash deploy/storefront/storefront.sh update"
+    fi
+  fi
+  if [ -f "${UPDATE_REBOOT_FILE:-/var/run/reboot-required}" ]; then
+    echo "The server's operating system waits for a restart (its own updates, not this one). At a quiet time run: sudo reboot"
+  fi
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -euo pipefail
   case "${1:-}" in

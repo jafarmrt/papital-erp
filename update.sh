@@ -351,7 +351,7 @@ if [ -z "$UPDATE_RESUME" ] && [ "$NOTHING_NEW" -eq 0 ]; then
       git checkout -- package-lock.json || die "Could not put package-lock.json back. Nothing else was changed."
     fi
     log "[2/6] Pulling latest source (git pull --ff-only)..."
-    git pull --ff-only || die "git pull failed (local changes or divergence). Resolve manually, then re-run."
+    git pull --quiet --ff-only || die "git pull failed (local changes or divergence). Resolve manually, then re-run."
     SOURCE_CHANGED=1
   else
     log "[2/6] Syncing source from $SOURCE_DIR (state-preserving rsync)..."
@@ -384,6 +384,27 @@ if [ -z "$UPDATE_RESUME" ] && [ "$NOTHING_NEW" -eq 0 ]; then
   fi
 fi
 
+# v12: one line says what the new source brings; git's own list of files (1,500 lines after a big release) is not printed
+PREVIOUS_VERSION=""
+if [ "$NOTHING_NEW" -eq 0 ]; then
+  NEW_VERSION="$(update_package_version < package.json)"
+  SOURCE_CHANGES=""
+  # compared with what the running build was made from: after a run that stopped behind the pull, HEAD already is the new source
+  RUNNING_COMMIT="$(update_dist_commit "$APP_DIR/dist")"
+  git cat-file -e "${RUNNING_COMMIT}^{commit}" 2>/dev/null || RUNNING_COMMIT="$PREVIOUS_COMMIT"
+  if [ "$UPDATE_MODE" = "git" ] && [ -n "$RUNNING_COMMIT" ]; then
+    PREVIOUS_VERSION="$(git show "${RUNNING_COMMIT}:package.json" 2>/dev/null | update_package_version || true)"
+    CHANGE_COUNT="$(git rev-list --count "${RUNNING_COMMIT}..HEAD" 2>/dev/null || true)"
+    MIGRATION_COUNT="$(git diff --name-only --diff-filter=A "$RUNNING_COMMIT" HEAD -- 'drizzle/*.sql' 2>/dev/null | wc -l || true)"
+    SOURCE_CHANGES=" (${CHANGE_COUNT:-?} change(s), $(( MIGRATION_COUNT )) new database migration(s))"
+  elif [ -f "$UPDATE_PREVIOUS_SOURCE_NAME/package.json" ]; then
+    PREVIOUS_VERSION="$(update_package_version < "$UPDATE_PREVIOUS_SOURCE_NAME/package.json")"
+    # a manual run repeated after one that failed kept the new source as the previous one: the old version is not known
+    [ "$PREVIOUS_VERSION" != "$NEW_VERSION" ] || PREVIOUS_VERSION=""
+  fi
+  success "New source in place: ${PREVIOUS_VERSION:+v${PREVIOUS_VERSION} -> }v${NEW_VERSION:-unknown}${SOURCE_CHANGES}."
+fi
+
 # the backup and the source are written now: check again what the build and the rehearsal still need (nothing to build
 # or migrate when nothing is new)
 if [ "$NOTHING_NEW" -eq 0 ]; then
@@ -412,6 +433,8 @@ SKIP_BUILD=0
 if [ "$REBUILD" -eq 0 ] && [ "$(update_dist_fingerprint "$APP_DIR/dist")" = "$SOURCE_FINGERPRINT" ]; then
   SKIP_BUILD=1
   log "dist/ is already built from this source ($(update_dist_commit "$APP_DIR/dist")): nothing to build or swap (--rebuild builds it again)."
+  # the same files under a newer commit: recorded, so storefront.sh sees that the running build is of this source
+  if [ "$UPDATE_MODE" = "git" ]; then echo "$BUILD_SOURCE" > "$APP_DIR/dist/$UPDATE_COMMIT_NAME" 2>/dev/null || true; fi
   if [ -d "$APP_DIR/dist.prev" ]; then log "dist.prev/ still holds the build of $(update_dist_commit "$APP_DIR/dist.prev")."; fi
 fi
 
@@ -419,7 +442,7 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
   # checked again here: a first run with an older update.sh had no memory check before the pull
   update_memory_check 1 || die "$UPDATE_MEMORY_MESSAGE"
   cd "$BUILD_DIR"
-  log "[3/6] Installing dependencies in ${BUILD_DIR} (npm ci --include=dev)..."
+  log "[3/6] Installing dependencies in ${BUILD_DIR} (npm ci --include=dev). This takes a minute or two; its output goes only to the log file..."
   # AI Studio pulls delete package-lock.json; npm ci cannot run without it.
   if [ ! -f package-lock.json ]; then
     warn "package-lock.json missing — regenerating from package.json (npm install --package-lock-only)..."
@@ -437,7 +460,9 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
   NPM_CI_ATTEMPT=1
   LOCK_REGENERATED=0
   OOM_KILLS_BEFORE="$(update_oom_kills)"
-  until NODE_ENV=development npm ci --include=dev 2>&1 | tee "$NPM_CI_OUT"; do
+  # no audit or funding notes: CI checks the packages of every release (scripts/audit-gate.ts), and the command npm
+  # suggests after its audit (npm audit fix --force) must never be run on the server
+  until NODE_ENV=development update_run_quiet "$LOG_FILE" "$NPM_CI_OUT" npm ci --include=dev --no-audit --no-fund; do
     die_if_disk_full "npm ci"
     # killed for lack of memory, not a network failure: retrying would only be killed again
     die_if_out_of_memory "$OOM_KILLS_BEFORE" "npm ci"
@@ -461,11 +486,13 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     NPM_CI_ATTEMPT=$(( NPM_CI_ATTEMPT + 1 ))
   done
   rm -f "$NPM_CI_OUT"
-  log "[4/6] Building application in ${BUILD_DIR}..."
+  success "Dependencies installed."
+  log "[4/6] Building application in ${BUILD_DIR}. This takes a minute or two; its output goes only to the log file..."
   # the side folder has no .git: the build info takes the commit of the application directory
   rm -rf dist
   OOM_KILLS_BEFORE="$(update_oom_kills)"
-  if ! GIT_COMMIT_SHA="$BUILD_COMMIT" npm run build; then
+  # NODE_ENV is given here as well: read only from .env, Vite warned that production is not supported there
+  if ! NODE_ENV=production GIT_COMMIT_SHA="$BUILD_COMMIT" update_run_quiet "$LOG_FILE" "" npm run build; then
     die_if_disk_full "the build"
     die_if_out_of_memory "$OOM_KILLS_BEFORE" "the build"
     die "Build failed - the service was NOT restarted and still runs the previous build, untouched in dist/."
@@ -484,6 +511,8 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     [ -n "$PRE_DEPLOY_DUMP" ] || die "--rehearse: no pre-deployment backup found in ${BACKUP_DIR:-/var/backups/erp}"
     log "[4b/6] Rehearsing this update's migrations on a copy of $PRE_DEPLOY_DUMP ..."
     # the new code's own rehearsal and dependencies, from the side folder (its .env links to the live one)
+    # LIVE_APP_DIR: where the report of the last nightly check is, to tell findings older than this update from new ones
+    export LIVE_APP_DIR="$APP_DIR"
     if ! APP_DIR="$BUILD_DIR" bash scripts/upgrade-rehearsal.sh "$PRE_DEPLOY_DUMP"; then
       HINT_SHOWN=1
       log "The service was NOT restarted and still runs the previous build, untouched; the database is unchanged."
@@ -584,5 +613,20 @@ if [ "$UPDATE_MODE" = "git" ] && [ -d "$APP_DIR/$UPDATE_PREVIOUS_SOURCE_NAME" ];
 fi
 success "Update finished successfully. Running v$PKG_VERSION; migrations and startup complete"
 
-log "NOTE: Schema migrations run automatically at startup. NEVER run 'npm run db:push'."
+# v12: the last lines are the ones that are read: what runs now, where the backup and the log are, and what is left to do
+echo ""
+echo "==================== UPDATE COMPLETE ===================="
+if [ -n "$PREVIOUS_VERSION" ]; then echo "  Version : v${PREVIOUS_VERSION} -> v${PKG_VERSION} (running)"; else echo "  Version : v${PKG_VERSION} (running)"; fi
+if [ -n "$PRE_DEPLOY_DUMP" ]; then echo "  Backup  : ${PRE_DEPLOY_DUMP} (taken before the update)"; else echo "  Backup  : none taken by this run"; fi
+echo "  Log     : ${LOG_FILE}"
+# the log is written by another process (tee): its last lines get a moment to arrive
+sleep 1
+ATTENTION="$(update_attention_lines "$APP_DIR" "$LOG_FILE" || true)"
+if [ -n "$ATTENTION" ]; then
+  echo "  Needs your attention:"
+  printf '%s\n' "$ATTENTION" | sed 's/^/    - /'
+else
+  echo "  Nothing else to do."
+fi
+echo "========================================================="
 exit 0

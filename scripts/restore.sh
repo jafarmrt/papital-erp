@@ -216,8 +216,23 @@ fi
 
 # Migration level of the backup vs this code (informational: newer migrations run when the service starts)
 APPLIED="$(psql_new -c "SELECT count(*) FROM drizzle.__drizzle_migrations" 2>/dev/null || echo '?')"
-KNOWN="$(grep -c '"tag"' "$APP_DIR/drizzle/meta/_journal.json" 2>/dev/null || echo '?')"
-log "  migrations: backup has $APPLIED applied, this code knows $KNOWN (from v11 the 136 migrations of 11.2 count as one baseline, 0000)"
+# v12: what counts is how many migrations of this code the backup does not have yet, by their time («when»); the two totals
+# differ on every server older than v11, whose 136 migrations became one, and looked like a fault
+LAST_APPLIED="$(psql_new -c "SELECT max(created_at) FROM drizzle.__drizzle_migrations" 2>/dev/null || true)"
+WHENS="$(sed -n 's/.*"when"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$APP_DIR/drizzle/meta/_journal.json" 2>/dev/null || true)"
+if [[ "$LAST_APPLIED" =~ ^[0-9]+$ ]] && [ -n "$WHENS" ]; then
+  NEWER="$(printf '%s\n' "$WHENS" | awk -v last="$LAST_APPLIED" '$1 > last { n++ } END { print n + 0 }')"
+  LAST_KNOWN="$(printf '%s\n' "$WHENS" | sort -n | tail -1)"
+  if [ "$LAST_APPLIED" -gt "$LAST_KNOWN" ]; then
+    log "  ! the backup ($APPLIED migrations applied) is newer than this code; the service of this code does not start on it"
+  elif [ "$NEWER" -eq 0 ]; then
+    log "  migrations: the backup has every migration of this code ($APPLIED applied)"
+  else
+    log "  migrations: the backup has $APPLIED applied; this code brings $NEWER newer one(s), which run when the service starts"
+  fi
+else
+  log "  migrations: the backup has $APPLIED applied (not compared with this code)"
+fi
 
 # Attachment files: every active attachment record must have its file in the backup's archive
 ATT_KIND="$(grep '^meta|attachments_archive|' "$MANIFEST_FILE" 2>/dev/null | cut -d'|' -f3 || true)"

@@ -1,11 +1,13 @@
 import '../src/lib/processTimezone.js';
 import 'dotenv/config';
+import fs from 'fs';
 import { pool } from '../src/db/drizzle.js';
 import { runMigrations } from '../src/db/migrator.js';
 import {
-  compareRehearsal, healthStatuses, isRehearsalDatabase, REHEARSAL_DATABASE_PREFIX, rehearsalErrorCause, rehearsalPassLine, snapshotBusinessData,
+  compareRehearsal, healthStatuses, isMissingFromSchema, isRehearsalDatabase, REHEARSAL_DATABASE_PREFIX, rehearsalErrorCause, rehearsalPassLine, snapshotBusinessData,
   type HealthStatus,
 } from '../src/db/upgradeRehearsal.js';
+import { NIGHTLY_VERIFY_STALE_HOURS, parseNightlyReport } from '../src/lib/system/nightlyVerify.js';
 import { terminalLine } from '../src/lib/terminalText.js';
 import { FinancialHealthService } from '../src/services/accounting/financialHealth.service.js';
 
@@ -17,11 +19,26 @@ import { FinancialHealthService } from '../src/services/accounting/financialHeal
 
 const SHOW = 40;
 
-async function health(label: string): Promise<Map<string, HealthStatus> | null> {
+async function health(label: 'before the migrations' | 'after the migrations'): Promise<Map<string, HealthStatus> | null> {
   try {
     return healthStatuses(await FinancialHealthService.runHealthCheck());
   } catch (err: unknown) {
+    if (label === 'before the migrations' && isMissingFromSchema(err)) {
+      console.log('  - the financial health check runs only after the migrations: they add something it reads (normal, nothing is wrong)');
+      return null;
+    }
     console.log(`  ! financial health check ${label} not available: ${rehearsalErrorCause(err)}`);
+    return null;
+  }
+}
+
+/** The health check of last night's report (NIGHTLY_VERIFY_REPORT); null when there is none, it did not run or it is an old one */
+function lastNightHealth(): Map<string, HealthStatus> | null {
+  try {
+    const report = parseNightlyReport(fs.readFileSync(process.env.NIGHTLY_VERIFY_REPORT ?? '', 'utf8'));
+    const fresh = report !== null && Date.now() - Date.parse(report.finishedAt) < NIGHTLY_VERIFY_STALE_HOURS * 3_600_000;
+    return fresh && report.health ? new Map(report.health.map(h => [h.id, { status: h.status, count: h.count }])) : null;
+  } catch {
     return null;
   }
 }
@@ -61,8 +78,8 @@ async function main(): Promise<number> {
 
   const after = await snapshotBusinessData(pool);
   const healthAfter = await health('after the migrations');
-  const findings = compareRehearsal(before, after, healthBefore, healthAfter);
-  list('  Notes:', findings.notices);
+  const findings = compareRehearsal(before, after, healthBefore, healthAfter, lastNightHealth());
+  list('  Notes (none of them stops the update; health checks are explained in the ERP, in the financial health check of the accounting reports):', findings.notices);
   if (findings.problems.length > 0) {
     list(`✗ the migrations changed ${findings.problems.length} business total(s) or health check(s) (before → after):`, findings.problems);
     return 1;
