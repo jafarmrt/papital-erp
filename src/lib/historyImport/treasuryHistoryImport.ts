@@ -105,7 +105,7 @@ export interface TreasuryImportRowOutcome {
   settled?: Array<{ refNumber: string; amount: number; currency: string }>;
   /** rials that name a euro invoice: what they settle, at the row's «نرخ تسعیر» (rials per unit); decimal text */
   settlement?: { currency: string; rate: string; amount: string };
-  /** an accepted row's remark, in Persian: the foreign money that stays on the customer's account */
+  /** an accepted row's remark, in Persian: what a customer's named invoice did not take, or that it is dated after the money */
   notice?: string;
   /** a wages row with an advance in it; on a row with status «error» the advance waits for the user's tick */
   wages?: TreasuryImportWageSplit;

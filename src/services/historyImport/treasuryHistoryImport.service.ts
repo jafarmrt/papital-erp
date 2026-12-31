@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { bankAccounts, colleagueExpenses, documents, historyImportRefs, journalVoucherItems, journalVouchers, treasuryTransactions } from '../../db/schema.js';
+import { bankAccounts, colleagueExpenses, documents, journalVoucherItems, journalVouchers, treasuryTransactions } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
@@ -20,7 +20,7 @@ import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import { runImportRows } from './importRunner.js';
 import { namedPurchases, receiptCameIn, receiptWait, receiptsWithPurchaseRef, type NamedPurchases } from './treasuryImportPurchases.js';
-import { excelInvoiceOfCell, onAccountNotice, settlementOfNamedInvoice } from './treasuryImportSettlement.js';
+import { customerMoneyNotice, namedInvoice, settlementOfNamedInvoice, type NamedInvoice } from './treasuryImportSettlement.js';
 import { bookedWageKeys, payWages, wageKeyOf } from './treasuryImportWages.js';
 
 /**
@@ -51,7 +51,7 @@ interface PreparedRow {
 
 const faDate = (iso: string) => toPersianDigits(isoToJalaliDate(iso));
 
-// a past receipt settles invoices only (never a quote), and only those dated on or before it
+// a past receipt settles invoices only (never a quote), and only those dated on or before it but for the one it names
 const RECEIPT_DOCUMENT_TYPES = ['invoice'];
 const PAYMENT_DOCUMENT_TYPES = ['purchase', 'receipt'];
 
@@ -159,23 +159,18 @@ const isBooked = (booked: Set<string>, p: PreparedRow) => {
   return booked.has(bookedKeyOf(p)) || (wageKey !== null && booked.has(wageKey));
 };
 
-/** The sales invoice the stock import recorded for an Excel invoice number (`history_import_refs`), if any. */
-async function invoiceOfExcelRef(tx: DbExecutor, invoiceRef: string | undefined): Promise<number | null> {
-  const ref = excelInvoiceOfCell(invoiceRef);
-  if (!ref) return null;
-  const [found] = await tx.select({ id: historyImportRefs.documentId }).from(historyImportRefs)
-    .where(and(eq(historyImportRefs.kind, 'sales_invoice'), eq(historyImportRefs.excelRef, ref)));
-  return found ? Number(found.id) : null;
-}
-
 /**
  * The open documents of a customer (receipt) or supplier (payment) in the row's currency, dated on or before the row, oldest first, with what each
  * has left, read in the import's transaction, so a document an earlier row of the same import settled shows what it still has left.
  * `settling` is what the row settles: its own amount and currency, or the units its rials come to on a named euro invoice.
+ * Request 15: the invoice a receipt names comes first whatever its day; money that names one this customer does not have here,
+ * or one settled from a running account, stays on account, never on another invoice.
  */
-async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate: string, settling: { currency: string; amount: string }, named: number | null, purchases: NamedPurchases | null): Promise<SettlementAllocationInput[]> {
+async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate: string, settling: { currency: string; amount: string }, invoice: NamedInvoice | null, purchases: NamedPurchases | null): Promise<SettlementAllocationInput[]> {
   const isReceipt = row.kind === 'receipt';
   if (!row.partyId || row.partyType !== (isReceipt ? 'customer' : 'supplier')) return [];
+  if (invoice?.missing || invoice?.runningAccount) return [];
+  const named = invoice?.id ?? null;
   const { currency, amount } = settling;
   const candidates = await tx.select({ id: documents.id }).from(documents)
     .where(and(
@@ -186,7 +181,7 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
       // v12 full review, package 5: a part is in the currency of its row, so a euro receipt goes to the euro invoices; before,
       // it was offered the rial ones, and the row of a customer with an open rial invoice was refused
       sql`upper(coalesce(nullif(trim(${documents.currency}), ''), 'IRR')) = ${currency}`,
-      sql`${documents.date}::date <= ${isoDate}::date`,
+      or(sql`${documents.date}::date <= ${isoDate}::date`, isReceipt && named !== null ? eq(documents.id, named) : undefined),
       // v12 phase 10 (TD-1393): an open site order's proforma takes no receipt; the next document does
       notOpenSiteOrderDocument(documents.id),
     ))
@@ -219,8 +214,7 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
     parts.push({ documentId: c.id, amount: part.round(4).toNumber() });
     left = left.subtract(part);
   }
-  // request 21: foreign money whose named invoice can take none of it (dated later, or paid but for a rounding of up to 0.01)
-  // stays on account, never on another invoice
+  // request 21: foreign money whose named invoice can take none of it (paid but for a rounding of up to 0.01) stays on account, never on another invoice
   if (named !== null && currency !== 'IRR' && (parts[0]?.documentId !== named || (parts[0].amount <= 0.01 && fin(amount).greaterThan(0.01)))) return [];
   return parts;
 }
@@ -316,11 +310,11 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
   const accountCurrency = await bankCurrencyOf(tx, row.bankAccountId);
   // a customer's row that names a past sales invoice; rials that name a euro one count in euros at the row's own rate
   const ofCustomer = (row.settleOldest || row.kind === 'payment') && partyType === 'customer' && row.partyId;
-  const named = ofCustomer ? await invoiceOfExcelRef(tx, row.invoiceRef) : null;
-  const settlement = ofCustomer ? await settlementOfNamedInvoice(tx, row, p.amount, named, accountCurrency) : null;
+  const invoice = ofCustomer ? await namedInvoice(tx, row) : null;
+  const settlement = ofCustomer ? await settlementOfNamedInvoice(tx, row, p.amount, invoice?.id ?? null, accountCurrency) : null;
   const settling = settlement ?? { currency: accountCurrency, amount: p.amount };
   const purchases = await namedPurchases(tx, row, accountCurrency);
-  const parts = row.settleOldest ? await oldestFirstParts(tx, row, p.isoDate, settling, named, purchases) : [];
+  const parts = row.settleOldest ? await oldestFirstParts(tx, row, p.isoDate, settling, invoice, purchases) : [];
   const created = await TreasuryTransactionService.createTreasuryTransaction({
     type: row.kind,
     date: p.isoDate,
@@ -357,7 +351,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
   } else if (purchases && row.receiptAwaited) {
     wait = receiptCameIn(purchases);
   }
-  return { created: created.transactionNumber ? [created.transactionNumber] : [], settled, ...wait, ...(settlement ? { settlement } : {}), notice: ofCustomer ? onAccountNotice(row, settling, named, parts) : undefined };
+  return { created: created.transactionNumber ? [created.transactionNumber] : [], settled, ...wait, ...(settlement ? { settlement } : {}), notice: ofCustomer ? customerMoneyNotice(row, p.isoDate, settling, invoice, parts) : undefined };
 }
 
 /** Reads each row's day and amount; a row whose day or amount cannot be read is an error and goes no further. */
