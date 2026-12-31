@@ -7,10 +7,14 @@ import { COST_CURRENCY, markupPrice } from '../../lib/items/priceMargin';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { isRialCurrency } from '../../lib/rialDisplay';
+import type { PricingPage } from '../../lib/items/pricingPage';
+import { UpcomingPrices } from './UpcomingPrices';
 
 interface PricingViewsShared {
   items: Item[];
   strategies: string[];
+  /** v12 (request 25): prices that start on a coming day, by item */
+  upcoming: PricingPage['upcoming'];
   localEdits: Record<number, Record<string, { title: string; price: string; currency: string }>>;
   savingId: number | null;
   /** v9.0.209 (O14): فیلدهای قیمت، پیشنهاد سود و ذخیره فقط با `products.edit_price` (مسیرهای ذخیره قیمت سرور) */
@@ -28,7 +32,7 @@ interface PricingViewsShared {
 /** نمای کارتی قیمت‌گذاری */
 export function PricingGridView(props: PricingViewsShared) {
   const {
-    items, strategies, localEdits, savingId, canEditPrices,
+    items, strategies, upcoming, localEdits, savingId, canEditPrices,
     getFieldValue, handlePriceChange, handleCurrencyChange, getMarginBadge,
     handleSaveItemPrices, handleOpenHistory, formatStrategyDisplayTitle, getStrategyCanonicalKey
   } = props;
@@ -114,6 +118,7 @@ export function PricingGridView(props: PricingViewsShared) {
                       </div>
                     </div>
                     {isRialCurrency(fieldVal.currency) && <RialEquivalent value={fieldVal.price} className="mt-0 pr-26" />}
+                    <UpcomingPrices prices={upcoming[item.id]} title={cleanTitle} className="pr-26" />
 
                     {/* Markup Suggestions & Margin Badge */}
                     <div className="flex items-center justify-between gap-1 pr-26 text-[10px]">
@@ -167,7 +172,7 @@ export function PricingGridView(props: PricingViewsShared) {
 /** نمای جدولی قیمت‌گذاری */
 export function PricingTableView(props: PricingViewsShared) {
   const {
-    items, strategies, localEdits, savingId, canEditPrices,
+    items, strategies, upcoming, localEdits, savingId, canEditPrices,
     getFieldValue, handlePriceChange, handleCurrencyChange, getMarginBadge,
     handleSaveItemPrices, handleOpenHistory, formatStrategyDisplayTitle, getStrategyCanonicalKey
   } = props;
@@ -237,6 +242,7 @@ export function PricingTableView(props: PricingViewsShared) {
                           </select>
                         </div>
                         {isRialCurrency(fieldVal.currency) && <RialEquivalent value={fieldVal.price} className="mt-0" />}
+                        <UpcomingPrices prices={upcoming[item.id]} title={cleanTitle} />
                         {marginBadge && <div className="mt-0.5">{marginBadge}</div>}
                       </div>
                     </td>

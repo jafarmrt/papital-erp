@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer } from 'lucide-react';
 import { formatPersianDate } from '../../utils';
 import { DialogLayer } from '../common/DialogLayer';
@@ -17,10 +18,12 @@ interface DocPrintModalProps {
   subtitle?: string;
   meta?: DocPrintMeta[];
   footerNote?: string;
+  /** choices of the preview, not printed (v12 request 10: the price list of a transfer) */
+  controls?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], footerNote, children }: DocPrintModalProps) {
+export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], footerNote, controls, children }: DocPrintModalProps) {
   useEffect(() => {
     if (isOpen) {
       document.body.classList.add('printing-doc');
@@ -33,8 +36,10 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
 
   if (!isOpen) return null;
 
-  return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[90] flex items-center justify-center p-4 overflow-y-auto">
+  // v12: drawn straight under the body, outside the window that opened it, so a long table goes on to the next pages
+  // (`doc-print-root` in index.css); inside a fixed window only its first page was printed
+  return createPortal(
+    <div role="dialog" aria-modal="true" dir="rtl" className="doc-print-root fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[90] flex items-center justify-center p-4 overflow-y-auto">
       <DialogLayer onClose={onClose} />
       <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-3xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[88vh]">
         {/* Modal Chrome — در چاپ حذف */}
@@ -50,6 +55,8 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
             ×
           </button>
         </div>
+
+        {controls && <div className="px-6 py-3 border-b border-slate-200 dark:border-slate-700 no-print shrink-0">{controls}</div>}
 
         {/* Printable Area */}
         <div className="doc-print-area overflow-y-auto p-6 space-y-4 flex-1 print:p-0">
@@ -77,7 +84,7 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
           )}
 
           {/* Signatures */}
-          <div className="border border-slate-200 rounded-xl p-4 grid grid-cols-3 gap-3 text-[11px] font-bold text-center pt-5">
+          <div className="doc-print-signatures border border-slate-200 rounded-xl p-4 grid grid-cols-3 gap-3 text-[11px] font-bold text-center pt-5">
             <div className="flex flex-col justify-between h-20">
               <span>تنظیم‌کننده</span>
               <div className="border-b border-dashed border-slate-400"></div>
@@ -112,7 +119,8 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

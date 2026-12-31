@@ -1,5 +1,5 @@
 {
   "@typescript-eslint/no-misused-promises": 4,
-  "max-lines": 114,
+  "max-lines": 113,
   "react-hooks/exhaustive-deps": 16
 }

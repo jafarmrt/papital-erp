@@ -3,8 +3,9 @@ import { ITEM_WAC_COLUMN } from '../../lib/items/excelPriceColumns.js';
 import { ITEM_EXCEL_TYPE_LABELS } from '../../lib/items/itemExcelCells.js';
 import { warehouseStockLabel } from '../../lib/items/itemExcelColumns.js';
 import type { ItemImportChange, ItemImportValue } from '../../lib/items/itemImportPreview.js';
+import { formatPersianDate } from '../../utils/dateUtils.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { itemFieldText, quantityText, shownPrice, type ItemFieldKey } from './itemExportStamp.js';
+import { itemFieldText, quantityText, type ItemFieldKey } from './itemExportStamp.js';
 import type { RowPriceChange, StockChange, Warehouse } from './itemExcelRow.js';
 
 /** v12 full review, package 5: the changes of one row of an item Excel file in the words of the preview («از … به …») */
@@ -38,17 +39,16 @@ export function stockChanges(whs: readonly Warehouse[], stock: readonly StockCha
   });
 }
 
-function priceValue(rows: RowPriceChange['replaces']): ItemImportValue | null {
-  const shown = shownPrice(rows);
-  return shown ? { value: money(shown.price).toString(), currency: shown.currency || 'IRR' } : null;
+function priceValue(row: RowPriceChange['before']): ItemImportValue | null {
+  return row ? { value: money(row.price).toString(), currency: row.currency || 'IRR' } : null;
 }
 
 export function priceChanges(prices: readonly RowPriceChange[]): ItemImportChange[] {
   return prices.map(p => ({
     kind: 'price',
-    label: `قیمت ${p.title}`,
+    label: p.dated ? `قیمت ${p.title} از ${formatPersianDate(p.effectiveFrom)}` : `قیمت ${p.title}`,
     numeric: true,
-    from: priceValue(p.replaces),
+    from: priceValue(p.before),
     to: { value: money(p.price.price).toString(), currency: p.price.currency },
   }));
 }

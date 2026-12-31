@@ -10,6 +10,43 @@ import { activeWarehouseCodeOf } from './warehouseResolver.js';
 
 const fa = (n: FinancialDecimal) => formatPersianNumber(n.toNumber(), 4);
 
+/** What the open sales proformas that take an item from a warehouse reserve of it, by document */
+export type ReservationHolders = Map<number, { ref: string; qty: FinancialDecimal }>;
+
+/** The reservations of a warehouse, by item: the lines of open sales proformas that take the item from it; an item without one is left out */
+export async function reservationsInWarehouse(tx: DbExecutor, itemIds: readonly number[], warehouseCode: string): Promise<Map<number, ReservationHolders>> {
+  const found = new Map<number, ReservationHolders>();
+  if (itemIds.length === 0) return found;
+  const lines = await tx
+    .select({ itemId: documentItems.itemId, documentId: documents.id, refNumber: documents.refNumber, quantity: documentItems.quantity, location: documentItems.location })
+    .from(documentItems)
+    .innerJoin(documents, eq(documentItems.documentId, documents.id))
+    .where(and(
+      inArray(documentItems.itemId, [...itemIds]),
+      eq(documentItems.isDeleted, 0),
+      eq(documents.isDeleted, 0),
+      inArray(documents.type, [...RESERVING_DOCUMENT_TYPES]),
+      eq(documents.status, RESERVING_DOCUMENT_STATUS),
+    ))
+    .orderBy(asc(documents.id), asc(documentItems.id));
+  if (lines.length === 0) return found;
+
+  const resolveWh = await activeWarehouseCodeOf(tx);
+  for (const line of lines) {
+    const qty = fin((line.quantity ?? 0) as DecimalValue);
+    if (!qty.isPositive() || resolveWh(line.location) !== warehouseCode) continue;
+    const holders: ReservationHolders = found.get(line.itemId) ?? new Map();
+    const prev = holders.get(line.documentId);
+    holders.set(line.documentId, { ref: line.refNumber || `PRO-${line.documentId}`, qty: prev ? prev.qty.add(qty) : qty });
+    found.set(line.itemId, holders);
+  }
+  return found;
+}
+
+export const reservedTotal = (holders: ReservationHolders | undefined): FinancialDecimal => (
+  [...(holders?.values() ?? [])].reduce((sum, h) => sum.add(h.qty), fin(0))
+);
+
 /**
  * v11 phase 6.1j (S4): a transfer leaves the item's total stock as it is, so the sellable gate's total part (stock less
  * every reservation) cannot be broken by it. What it can break is a sales proforma whose line takes the item from the
@@ -26,29 +63,9 @@ export async function assertTransferKeepsReservations(tx: DbExecutor, params: {
   sourceStock: DecimalValue;
   quantity: DecimalValue;
 }): Promise<void> {
-  const lines = await tx
-    .select({ documentId: documents.id, refNumber: documents.refNumber, quantity: documentItems.quantity, location: documentItems.location })
-    .from(documentItems)
-    .innerJoin(documents, eq(documentItems.documentId, documents.id))
-    .where(and(
-      eq(documentItems.itemId, params.itemId),
-      eq(documentItems.isDeleted, 0),
-      eq(documents.isDeleted, 0),
-      inArray(documents.type, [...RESERVING_DOCUMENT_TYPES]),
-      eq(documents.status, RESERVING_DOCUMENT_STATUS),
-    ))
-    .orderBy(asc(documents.id), asc(documentItems.id));
-  if (lines.length === 0) return;
-
-  const resolveWh = await activeWarehouseCodeOf(tx);
-  const holders = new Map<number, { ref: string; qty: FinancialDecimal }>();
-  for (const line of lines) {
-    const qty = fin((line.quantity ?? 0) as DecimalValue);
-    if (!qty.isPositive() || resolveWh(line.location) !== params.from.code) continue;
-    const prev = holders.get(line.documentId);
-    holders.set(line.documentId, { ref: line.refNumber || `PRO-${line.documentId}`, qty: prev ? prev.qty.add(qty) : qty });
-  }
-  const reserved = Array.from(holders.values()).reduce((sum, h) => sum.add(h.qty), fin(0));
+  const holders = (await reservationsInWarehouse(tx, [params.itemId], params.from.code)).get(params.itemId);
+  if (!holders) return;
+  const reserved = reservedTotal(holders);
   const left = fin(params.sourceStock).subtract(fin(params.quantity));
   if (!left.lessThan(reserved)) return;
 
