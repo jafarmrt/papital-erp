@@ -325,7 +325,6 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
     const banks = await lockTreasuryBanks(tx, bankIds);
     await lockImportProjectsAndColleagues(tx, prepared.map(p => p.row));
     await lockForCreditRows(tx, prepared.map(p => p.row));
-    await lockForCreditRows(tx, prepared.map(p => p.row));
     // request 19: the rows the daily balances count, also when they are refused; not one held or dated too early
     const counted: PreparedRow[] = [];
     const lastDays = await lastMovementDays(tx, bankIds);
