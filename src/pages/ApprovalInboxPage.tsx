@@ -506,7 +506,7 @@ export function ApprovalInboxPage() {
                         {amount > 0 && (
                           <div className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
                             <Banknote className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                            <span className="truncate">ارزش: <strong className="text-emerald-700 dark:text-emerald-400">{rial.amount(amount)}</strong></span>
+                            <span className="truncate">ارزش: <strong className="text-emerald-700 dark:text-emerald-400">{rial.money(amount, t.currency)}</strong></span>
                           </div>
                         )}
 

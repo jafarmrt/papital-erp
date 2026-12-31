@@ -127,7 +127,7 @@ describe('manual voucher row currency and rate (TD-564)', () => {
     const rows = [{ debit: 100, credit: 0, currency: 'USD', exchangeRate: 600000 }, { debit: 0, credit: 0, currency: '' }];
     expect(voucherBalancingAmount(rows, 1, rial)).toEqual({ kind: 'amount', side: 'credit', amount: 60_000_000 });
     const toUsd = [{ debit: 0, credit: 59_999_000, currency: '' }, { debit: 0, credit: 0, currency: 'USD', exchangeRate: 600000 }];
-    expect(voucherBalancingAmount(toUsd, 1, rial)).toEqual({ kind: 'amount', side: 'debit', amount: 100 });
+    expect(voucherBalancingAmount(toUsd, 1, rial)).toEqual({ kind: 'amount', side: 'debit', amount: 99.9983 });
     expect(voucherBalancingAmount([{ debit: 100, credit: 0, currency: 'USD' }, { debit: 0, credit: 0 }], 1, rial).kind).toBe('error');
   });
 });

@@ -15,7 +15,7 @@ vi.mock('../../api', () => ({ fetchJson: vi.fn() }));
 vi.mock('../../hooks/queries/useSettingsQueries', () => ({ useWarehousesQuery: () => warehousesResult }));
 vi.mock('../../hooks/useEntitySelectors', () => ({ useSupplierSelectOptions: () => suppliersResult }));
 vi.mock('../../hooks/useAppCurrency', () => ({
-  useRialDisplay: () => ({ label: 'IRR', amount: (v: number) => `${v} IRR`, number: (v: number) => String(v), unit: 'IRR' }),
+  useRialDisplay: () => ({ label: 'IRR', amount: (v: number) => `${v} IRR`, number: (v: number) => String(v), money: (v: number) => `${v} IRR`, unit: 'IRR' }),
   useAppCurrency: () => 'IRR',
 }));
 vi.mock('../../components/SearchableSelect', () => ({ SearchableSelect: () => null }));

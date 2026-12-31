@@ -4,6 +4,7 @@ import { errorMessageOf, formatPersianDate, formatPersianPrice, formatPersianCod
 import type { TreasuryTransaction } from '../../../types';
 import { useTreasuryRelinkOptionsQuery } from '../../../hooks/accounting/useTreasuryQueries';
 import { DialogLayer } from '../../common/DialogLayer';
+import { amountDecimalsOf } from '../../../lib/currencyScale';
 
 /**
  * v10.0.123 (TD-1122): «انتقال به سند دیگر». سرور از v9.0.272 (TD-779) انتقال دریافت یا پرداخت به سند فعال دیگر را
@@ -45,7 +46,7 @@ export const TreasuryRelinkModal: React.FC<{
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-6">
             تراکنش «<span className="font-mono font-bold">{target.transactionNumber}</span>» به مبلغ{' '}
-            <span className="font-bold">{formatPersianPrice(target.amount)}</span> در تسویه سند انتخابی شمرده می‌شود؛
+            <span className="font-bold">{formatPersianPrice(target.amount, undefined, amountDecimalsOf(target.currency))}</span> در تسویه سند انتخابی شمرده می‌شود؛
             سند حسابداری آن تغییر نمی‌کند.
           </p>
         </div>

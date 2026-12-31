@@ -15,6 +15,7 @@ import { storefrontCategoryRenameHooks } from '../storefront/storefrontCategoryR
 import { registerMediaUsesReader } from '../media/mediaUsesReader.js';
 import { storefrontMediaUses } from '../storefront/storefrontMediaUses.js';
 import { registerLinkedLeadHooks } from '../documents/linkedLeadHooks.js';
+import { releaseLeadOfVoidedDocument } from '../crm/leadProforma.js';
 import { leadIdOfSalesDocument, lockLeadOfSalesDocument, markLeadWonByInvoice } from '../crm/crmLeadOutcome.js';
 import { permissionHolderUserIdsWith } from '../notifications/notificationRecipients.js';
 import { registerEntityWorkflowPort } from './entityWorkflowPort.js';
@@ -47,6 +48,7 @@ export function registerWorkflowDomainActions(): void {
   registerLinkedLeadHooks({
     lockLeadOfDocument: lockLeadOfSalesDocument,
     leadIdOfDocument: leadIdOfSalesDocument,
+    releaseLead: releaseLeadOfVoidedDocument,
     markLeadSold: async (tx, lead, invoice, actorName) => { await markLeadWonByInvoice(tx, lead, invoice, { name: actorName }, permissionHolderUserIdsWith); },
   });
   // v10.0.250 (OBS-R2-02): the accounting, treasury and item cores start and close their entity workflows through this port

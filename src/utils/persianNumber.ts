@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
 import { formatCurrencyLabel } from "./formatters.js";
+import { FOREIGN_AMOUNT_DECIMALS, amountDecimalsOf } from "../lib/currencyScale.js";
 import { hasMisplacedGroupSeparator, normalizeDecimalString } from "../lib/numericInput.js";
 
 export function toPersianDigits(val: string | number | null | undefined, maxDecimals: number = 2): string {
@@ -78,8 +79,8 @@ export function formatPersianPrice(num: number | string | null | undefined, curr
       const zero = '۰';
       return currency ? `${zero} ${formatCurrencyLabel(currency)}` : zero;
     }
-    // If currency is non-IRR (e.g. USD, EUR) or user didn't specify maxDecimals and fraction exists, allow up to 2 decimals
-    const effDecimals = maxDecimals > 0 ? maxDecimals : (currency && currency !== 'IRR' && n % 1 !== 0 ? 2 : 0);
+    // v12: without `maxDecimals` a foreign amount shows every decimal the column holds (12.345 was printed 12.35)
+    const effDecimals = maxDecimals > 0 ? maxDecimals : (currency && currency !== 'IRR' ? amountDecimalsOf(currency) || 2 : 0);
     // Standard format with thousands separator and minimum 0 fraction digits (no redundant .0000)
     const formatted = n.toLocaleString('en-US', {
       maximumFractionDigits: effDecimals,
@@ -358,10 +359,15 @@ export function financialAmountToPersianWords(
   // سایر ارزها (USD, EUR, AED, GBP)
   // v9.0.247 (TD-685): بخش اعشاری (سنت) هم به حروف می‌آید؛ پیش‌تر ۱۲٫۵ دلار «دوازده دلار» چاپ می‌شد
   const currLabel = formatCurrencyLabel(cur);
-  const cents = new Decimal(cleanStr).abs().minus(intPart).times(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
-  const intWords = intPart > 0 ? `${numberToPersianWords(intPart)} ${currLabel}` : '';
-  const centWords = cents > 0 ? `${numberToPersianWords(cents)} ${FOREIGN_SUBUNIT_LABELS[cur] ?? 'صدم'}` : '';
-  const fullText = `${prefix}${[intWords, centWords].filter(Boolean).join(' و ')}`;
+  // v12: a third or fourth decimal is read in thousandths («دوازده یورو و سیصد و چهل و پنج هزارم یورو»), never rounded to cents
+  const exact = new Decimal(cleanStr).abs().toDecimalPlaces(FOREIGN_AMOUNT_DECIMALS, Decimal.ROUND_HALF_UP);
+  const whole = exact.floor();
+  const places = Math.max(2, exact.decimalPlaces());
+  const parts = exact.minus(whole).times(10 ** places).toNumber();
+  const partLabel = places === 2 ? FOREIGN_SUBUNIT_LABELS[cur] ?? 'صدم' : `${places === 3 ? 'هزارم' : 'ده‌هزارم'} ${currLabel}`;
+  const intWords = whole.isZero() ? '' : `${numberToPersianWords(whole.toFixed(0))} ${currLabel}`;
+  const partWords = parts > 0 ? `${numberToPersianWords(parts)} ${partLabel}` : '';
+  const fullText = `${prefix}${[intWords, partWords].filter(Boolean).join(' و ')}`;
 
   return {
     words: fullText,

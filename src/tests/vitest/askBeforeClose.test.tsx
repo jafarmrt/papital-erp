@@ -238,6 +238,7 @@ describe('form values', () => {
 const NO_QUESTION: Readonly<Record<string, string>> = {
   'src/components/LockedPeriodDialogHost.tsx': 'the reason stays in the field for the next question',
   'src/components/crm/LeadPartyDialog.tsx': 'one choice between two buttons',
+  'src/components/crm/LinkInvoiceDialog.tsx': 'one choice from a list, with a search bar',
   'src/components/customers/CustomerTagsWindow.tsx': 'each tag is saved on its own row',
   'src/components/storefront/StorefrontBuyerDetail.tsx': 'pickers that save at once',
   'src/components/storefront/StorefrontOrderDetail.tsx': 'a page of the order with small steps that save at once',
