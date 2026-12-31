@@ -2,6 +2,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents } from '../../db/schema.js';
 import { computeAuditDiff, logActivity } from '../../lib/auditLogger.js';
+import type { ConversionSide } from '../../lib/documents/itemConversion.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { DOCUMENT_TYPE_TITLES } from '../../lib/documents/documentTypeTitles.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
@@ -20,6 +21,8 @@ export interface DocumentAuditLine {
   location: string;
   /** v12: only on a line the user confirmed as donated goods */
   donated?: true;
+  /** v12: only on a line of a conversion of goods */
+  conversionSide?: ConversionSide;
 }
 
 export interface DocumentAuditSnapshot {
@@ -41,6 +44,8 @@ export interface DocumentAuditSnapshot {
   vatPercent: string;
   vatAmount: string;
   serviceChargeAmount: string;
+  /** v12: the extra cost of a conversion of goods; left out when there is none */
+  conversionExtraCost?: string;
   notes: string;
   projectId: number | null;
   crmLeadId: number | null;
@@ -81,6 +86,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
   const lines = await db.select({
     itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice,
     discount: documentItems.discount, location: documentItems.location, donated: documentItems.donated,
+    conversionSide: documentItems.conversionSide,
   }).from(documentItems)
     .where(and(eq(documentItems.documentId, docId), eq(documentItems.isDeleted, 0)))
     .orderBy(asc(documentItems.id));
@@ -102,6 +108,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
     vatPercent: text(doc.vatPercent ?? 0),
     vatAmount: text(doc.vatAmount ?? 0),
     serviceChargeAmount: text(doc.serviceChargeAmount ?? 0),
+    ...(doc.conversionExtraCost.isZero() ? {} : { conversionExtraCost: text(doc.conversionExtraCost) }),
     notes: text(doc.notes),
     projectId: optionalId(doc.projectId),
     crmLeadId: optionalId(doc.crmLeadId),
@@ -115,6 +122,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
       discount: text(line.discount ?? 0),
       location: text(line.location),
       ...(line.donated === 1 ? { donated: true as const } : {}),
+      ...(line.conversionSide ? { conversionSide: line.conversionSide } : {}),
     })),
   };
 }

@@ -1,4 +1,5 @@
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { CONVERSION_TYPE } from '../../lib/documents/documentDirection.js';
 import type { InventoryCostKind, InventoryLastCost } from '../../lib/reports/inventoryValueReport.js';
 import { PURCHASE_COST_KARDEX_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { KARDEX_VALUE_TYPE, KARDEX_WAC_TOLERANCE, createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
@@ -57,6 +58,7 @@ const isTransfer = (row: KardexDayRow) => row.documentType === 'transfer' || row
 function costKindOf(row: KardexDayRow): InventoryCostKind | null {
   if (row.documentType === 'receipt' || row.documentType === 'purchase') return row.isFree ? null : 'purchase';
   if (row.documentType === 'production_receipt') return 'production';
+  if (row.documentType === CONVERSION_TYPE) return 'conversion';
   if (row.documentType === 'audit') return row.isOpening ? 'opening' : 'count';
   return null;
 }

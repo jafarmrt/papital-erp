@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount';
 import {
-  STOCK_OPENING_DAY, detectStockSheet, emptyStockMapping, parseStockSheet, remapItemCode, resolveStockRow, salesInvoiceKey, unissuedSalesInvoices, unmappedStockNames, wholeSalesInvoices,
+  STOCK_OPENING_DAY, detectStockSheet, emptyStockMapping, parseStockSheet, remapItemCode, resolveStockRow, salesInvoiceKey, unissuedSalesInvoices, unmappedStockNames, wholeConversions, wholeSalesInvoices,
   type StockImportMapping, type StockImportLookups,
 } from '../../lib/historyImport/stockSheet';
 import { excelInvoiceNumber, SALE_EURO_COLUMNS_MESSAGE, SALE_EURO_POLICY_MESSAGE, stockImportDocumentKey, stockImportNotes, stockImportOrder, type StockImportRow } from '../../lib/historyImport/stockHistoryImport';
@@ -45,7 +45,7 @@ describe('stock sheets', () => {
     expect(outs[0]).toMatchObject({ slipRef: '12', recipientName: 'همکار یک' });
   });
 
-  it('resolves each kind: opening on 1 Farvardin, purchase with its supplier, transfer to the display warehouse, conversion as consumption', () => {
+  it('resolves each kind: opening on 1 Farvardin, purchase with its supplier, transfer to the display warehouse, a conversion that needs its number', () => {
     const r = [...ins, ...outs].map(p => resolveStockRow(p, mapping(), lookups));
     expect(r[0]).toMatchObject({ status: 'ready', row: { kind: 'opening', date: STOCK_OPENING_DAY, itemCode: 'M-B-023', unitCost: '1200' } });
     expect(r[1]).toMatchObject({ status: 'ready', row: { kind: 'purchase', supplierId: 3, warehouse: 'MAIN', itemCode: 'm-b-023', slipRef: '35' } });
@@ -58,7 +58,26 @@ describe('stock sheets', () => {
     expect(r[6]).toMatchObject({ status: 'ready', row: { kind: 'consumption', slipRef: '12', description: 'گیرنده: همکار یک — کارگاه' } });
     expect(r[6].status === 'ready' && r[6].row.recipientPersonnelId).toBeFalsy(); // the recipient stays in the notes
     expect(r[7]).toMatchObject({ status: 'ready', row: { kind: 'transfer', toWarehouse: 'SHOW' } });
-    expect(r[8]).toMatchObject({ status: 'ready', row: { kind: 'consumption' } });
+    expect(r[8].status).toBe('unresolved'); // v12: the two sides of a conversion are found by its number
+  });
+
+  it('v12: reads a conversion from both sheets by its number, without the cost column, and holds it whole when one row is not ready', () => {
+    const [consumed] = parseStockSheet('خروج دستی', [OUT_HEADER, ['1405-01-26', '۰۷', 'P-001', 'تبدیل', 1, 'دستبند', '', 'به گردنبند']]);
+    const [made, unknownPlace] = parseStockSheet('ورود به انبار', [IN_HEADER,
+      ['1405/1/26', 'P-002', 'گردنبند', 'تبدیل', 2, 5000, '', '7', '', ''], ['1405-01-26', 'P-003', 'انگشتر', 'تبدیل', 1, '', '', '7', 'انبار ناشناس', '']]);
+    const read = (rows: typeof ins, more = {}) => wholeConversions(rows.map(row => resolveStockRow(row, mapping(more), lookups)));
+    const [a, b] = read([consumed, made]);
+    expect(a).toMatchObject({ status: 'ready', row: { kind: 'conversion_out', invoiceRef: '7', itemCode: 'P-001' } });
+    expect(b).toMatchObject({ status: 'ready', row: { kind: 'conversion_in', invoiceRef: '7', unitCost: null } });
+    if (a.status !== 'ready' || b.status !== 'ready') throw new Error('not ready');
+    expect(stockImportDocumentKey('2026-04-15', a.row)).toBe(stockImportDocumentKey('2026-04-15', b.row));
+    // one row that waits, or is left out, holds the others; another conversion of that day is not touched
+    const other = { ...consumed, rowNo: 9, slipRef: '8' };
+    expect(read([consumed, made, unknownPlace, other]).map(r => r.status)).toEqual(['unresolved', 'unresolved', 'unresolved', 'ready']);
+    const skipped = read([consumed, made], { items: { 'P-002': { kind: 'skip' } } });
+    expect(skipped.map(r => r.status)).toEqual(['unresolved', 'skipped']);
+    expect(skipped[0].status === 'unresolved' && skipped[0].reason).toContain('یک‌جا ثبت می‌شود');
+    expect(read([consumed, made], { items: { 'P-001': { kind: 'skip' }, 'P-002': { kind: 'skip' } } }).map(r => r.status)).toEqual(['skipped', 'skipped']);
   });
 
   it('asks for what is missing: a supplier, the display warehouse, a warehouse name; maps or skips an unknown code', () => {

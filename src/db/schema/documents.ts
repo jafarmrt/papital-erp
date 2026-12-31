@@ -2,6 +2,7 @@ import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqu
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
 import type { OrderPriceApproval } from '../../lib/procurement/orderPriceLimit';
+import type { ConversionSide } from '../../lib/documents/itemConversion';
 import { registerColumnRef, baseRelations } from './baseRelations';
 import { moneyNumeric } from './moneyColumn';
 
@@ -60,7 +61,11 @@ export const documents = pgTable('documents', {
   voidCountedOn: text('void_counted_on'),
   /** v12: and whether it came from an online order then */
   voidCountedOnline: integer('void_counted_online').notNull().default(0),
+  /** v12: a conversion of goods («تبدیل کالا»): the rials beside the cost of the consumed goods that the made ones took */
+  conversionExtraCost: moneyNumeric('conversion_extra_cost').notNull().default(sql`0`),
 }, (table) => ({
+  chk_conversion_extra_cost: check('chk_documents_conversion_extra_cost',
+    sql`${table.conversionExtraCost} >= 0 AND (${table.conversionExtraCost} = 0 OR ${table.type} = 'conversion')`),
   chk_void_counted_on: check('chk_documents_void_counted_on',
     sql`${table.voidCountedOn} IS NULL OR (${table.isDeleted} = 1 AND erp_date_text_ok(${table.voidCountedOn}, 'iso'::text))`),
   chk_void_counted_online: check('chk_documents_void_counted_online', sql`${table.voidCountedOnline} IN (0, 1)`),
@@ -123,7 +128,10 @@ export const documentItems = pgTable('document_items', {
   donated: integer('donated').notNull().default(0),
   /** v12: a line of a voided document that the reports still count (`documents.void_counted_on`) */
   voidCounted: integer('void_counted').notNull().default(0),
+  /** v12: on a line of a conversion, whether its goods were consumed (`out`) or made (`in`); NULL on every other document */
+  conversionSide: text('conversion_side').$type<ConversionSide>(),
 }, (table) => ({
+  chk_conversion_side: check('chk_document_items_conversion_side', sql`${table.conversionSide} IS NULL OR ${table.conversionSide} IN ('out', 'in')`),
   chk_void_counted: check('chk_document_items_void_counted', sql`${table.voidCounted} IN (0, 1)`),
   chk_donated: check('chk_document_items_donated', sql`${table.donated} IN (0, 1)`),
   idx_doc_id: index('doc_items_doc_id').on(table.documentId),

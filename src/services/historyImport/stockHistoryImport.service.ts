@@ -11,13 +11,15 @@ import { historyImportAmount } from '../../lib/historyImport/historyImportAmount
 import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
 import { STOCK_OPENING_DAY } from '../../lib/historyImport/stockSheet.js';
 import {
-  SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, excelInvoiceNumber, stockImportDocumentKey,
+  SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, conversionSideOfKind, excelInvoiceNumber, stockImportDocumentKey,
   stockImportDuplicateKey, stockImportNotes, stockImportOrder,
   type StockImportEuroInvoice, type StockImportKind, type StockImportResult, type StockImportRow, type StockImportRowOutcome,
 } from '../../lib/historyImport/stockHistoryImport.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
 import { DocumentService } from '../document.service.js';
 import { permissionToCreateDocument } from '../documents/documentRecordRule.js';
+import { CONVERSION_PERMISSIONS } from '../../lib/documents/itemConversion.js';
+import { postImportedConversion } from './stockImportConversion.js';
 import { OPENING_STOCK_PERMISSION } from '../../lib/permissions/stockActionPermissions.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import type { DocumentAuditActor } from '../documents/documentAudit.js';
@@ -107,6 +109,7 @@ function prepare(rows: StockImportRow[]): PreparedRow[] {
       else if (row.kind === 'purchase' && !row.supplierId) fail('تأمین‌کنندهٔ این خرید مشخص نیست.');
       else if (row.kind === 'transfer' && !(row.toWarehouse ?? '').trim()) fail('انبار مقصد این انتقال مشخص نیست.');
       else if ((row.kind === 'sale' || row.kind === 'return') && !invoiceRef) fail('شمارهٔ فاکتور اکسل این ردیف خالی است.');
+      else if (conversionSideOfKind(row.kind) && !invoiceRef) fail('شمارهٔ این تبدیل خالی است؛ ردیف‌های یک تبدیل در هر دو برگه یک شماره دارند.');
       else if (row.kind === 'sale' && !row.customerId) fail('مشتری این فاکتور مشخص نیست.');
       else if (row.kind === 'sale' && !unitPrice) fail(row.currency ? SALE_EURO_COLUMNS_MESSAGE : 'قیمت این ردیف فاکتور خالی یا نادرست است؛ یک عدد بزرگ‌تر از صفر (ریال) بنویسید.');
       // v12 colleague sales part B3: a euro line needs its rate and is worth the rial floor at it
@@ -347,11 +350,13 @@ export const STOCK_IMPORT_KIND_PERMISSIONS: ReadonlyArray<readonly [StockImportK
   ['consumption', permissionToCreateDocument({ docType: 'remittance', status: 'final' })],
   ['waste', permissionToCreateDocument({ docType: 'waste', status: 'final' })],
   ['transfer', 'warehouse.transfer'],
+  ['conversion_out', CONVERSION_PERMISSIONS.out],
+  ['conversion_in', CONVERSION_PERMISSIONS.in],
   ['sale', permissionToCreateDocument({ docType: 'invoice', status: 'final' })],
   ['return', permissionToCreateDocument({ docType: 'return', status: 'final' })],
 ];
 
-async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions): Promise<StockImportEuroInvoice[]> {
+async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions, all: PreparedRow[]): Promise<StockImportEuroInvoice[]> {
   const ordered = await resolveItems(tx, prepared);
   const defaultWarehouse = (await getDefaultWarehouseCode(tx)) ?? '';
   const booked = await bookedKeys(tx, ordered);
@@ -380,8 +385,9 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
     const group = docKey ? ready.filter(q => !done.has(q) && stockImportDocumentKey(q.isoDate, q.row) === docKey) : [p];
     for (const q of group) done.add(q);
 
-    if (!options.allowedKinds.has(p.row.kind)) {
-      const err = new ForbiddenError(`ثبت ${KIND_TITLE[p.row.kind]} مجوز همان فرم را می‌خواهد که شما ندارید.`, { kind: p.row.kind }, 'HISTORY_IMPORT_KIND_FORBIDDEN');
+    const forbidden = group.find(q => !options.allowedKinds.has(q.row.kind));
+    if (forbidden) {
+      const err = new ForbiddenError(`ثبت ${KIND_TITLE[p.row.kind]} مجوز همان فرم را می‌خواهد که شما ندارید.`, { kind: forbidden.row.kind }, 'HISTORY_IMPORT_KIND_FORBIDDEN');
       markError(group, err.message);
       continue;
     }
@@ -396,7 +402,12 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
       else openingsByDay.set(p.isoDate, [...(openingsByDay.get(p.isoDate) ?? []), p]);
       continue;
     }
-    const result = await attempt(sp => (p.row.kind === 'transfer' ? postTransfer(sp, p, options, defaultWarehouse) : postDocument(sp, group, options)));
+    // a row of the same conversion that is refused or waits for the user holds the whole conversion
+    const waiting = conversionSideOfKind(p.row.kind) ? all.filter(q => !group.includes(q) && stockImportDocumentKey(q.isoDate, q.row) === docKey) : [];
+    const result = await attempt((sp): Promise<PostedDocument> => {
+      if (conversionSideOfKind(p.row.kind)) return postImportedConversion(sp, group, waiting, options);
+      return p.row.kind === 'transfer' ? postTransfer(sp, p, options, defaultWarehouse) : postDocument(sp, group, options);
+    });
     if (!result.ok) {
       const rowsText = group.length > 1 ? ` (ردیف‌های ${group.map(q => faRow(q.row.rowNo)).join('، ')} در یک سند)` : '';
       markError(group, `${result.message}${rowsText}`);
@@ -421,7 +432,7 @@ export async function importStockHistory(rows: StockImportRow[], options: StockI
   // a post runs twice (a preview pass, then the real one), so the list is the last pass's
   let euroInvoices: StockImportEuroInvoice[] = [];
   await runImportRows({ commit: options.commit }, async (tx, attempt) => {
-    euroInvoices = await postInOrder(tx, attempt, ordered, options);
+    euroInvoices = await postInOrder(tx, attempt, ordered, options, prepared);
     return prepared.every(p => p.outcome.status === 'ok');
   });
 

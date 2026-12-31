@@ -28,6 +28,7 @@ const DOCUMENT_TYPE_TITLES: Record<string, string> = {
   transfer: 'انتقال انبار',
   return: 'برگشت از فروش',
   purchase_return: 'برگشت از خرید',
+  conversion: 'تبدیل کالا',
   receipt: 'رسید',
   purchase: 'خرید',
   production_receipt: 'رسید تولید',

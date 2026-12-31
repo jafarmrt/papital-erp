@@ -61,7 +61,7 @@ const stockImportRowSchema = z.object({
   rowNo: z.coerce.number().int().positive(),
   sheet: z.string().trim().min(1).max(100),
   date: z.string().max(40),
-  kind: z.enum(['opening', 'purchase', 'production', 'consumption', 'waste', 'transfer', 'sale', 'return']),
+  kind: z.enum(['opening', 'purchase', 'production', 'consumption', 'waste', 'transfer', 'conversion_out', 'conversion_in', 'sale', 'return']),
   itemCode: z.string().trim().min(1, 'کد کالای ردیف خالی است').max(100),
   // the quantity and cost are read again by the service, which names the row in its message
   quantity: decimalText,

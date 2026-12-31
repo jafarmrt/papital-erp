@@ -106,6 +106,7 @@ async function accountOfUse(tx: DbExecutor, use: Exclude<PriceShareUse, `project
     case 'sale': return account(AccountMappingService.getCostOfGoodsSoldAccount(tx), title);
     case 'consumption': return account(AccountMappingService.getUnassignedConsumptionAccount(tx), title);
     case 'waste': return account(AccountMappingService.getWasteExpenseAccount(tx), title);
+    case 'converted':
     case 'count': return account(AccountMappingService.getInventoryCountDifferenceAccount(tx), title);
     case 'donated': return account(AccountMappingService.getDonatedGoodsIncomeAccount(tx), title);
   }

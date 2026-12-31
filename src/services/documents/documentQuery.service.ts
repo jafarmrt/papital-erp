@@ -1,6 +1,7 @@
 import { sql, eq, and, desc, inArray, gte, lte, isNull } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { documents, documentItems, items, productionProjects, transactions, treasuryTransactions, warehouses } from '../../db/schema.js';
+import { isConsumedLine, type ConversionSide } from '../../lib/documents/itemConversion.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { Money } from '../../lib/money.js';
 import type { DecimalValue, FinancialDecimal } from '../../lib/financialDecimal.js';
@@ -111,6 +112,7 @@ export class DocumentQueryService {
       code: string | null;
       unit: string | null;
       category: string | null;
+      conversionSide: ConversionSide | null;
     }> = [];
     let treasurySettlements: SettlementRow[] = [];
     let returnCredits = new Map<number, FinancialDecimal>();
@@ -128,7 +130,8 @@ export class DocumentQueryService {
         name: items.name,
         code: items.code,
         unit: items.unit,
-        category: items.category
+        category: items.category,
+        conversionSide: documentItems.conversionSide,
       })
       .from(documentItems)
       .leftJoin(items, eq(documentItems.itemId, items.id))
@@ -153,7 +156,7 @@ export class DocumentQueryService {
       // v7.0.32 (TD-197): مبلغ قابل وصول = جمع خالص اقلام + مالیات ساختاریافته (همان بدهکار مشتری در سند حسابداری)
       // v7.0.68 (P2-6): همه جمع‌ها با Decimal؛ خروجی عدد
       const amounts = documentAmounts(
-        dItems.map(i => ({ quantity: i.quantity, unitPrice: i.unit_price, discount: i.discount })),
+        dItems.filter(i => !isConsumedLine(i)).map(i => ({ quantity: i.quantity, unitPrice: i.unit_price, discount: i.discount })),
         d.vatAmount,
         settledAmount(docSettlements, isPurchase).add(allocated.get(d.id) ?? 0),
         d.serviceChargeAmount,
@@ -180,6 +183,7 @@ export class DocumentQueryService {
         vatAmount: amounts.vatAmount,
         serviceChargeAmount: amounts.serviceChargeAmount,
         exchangeRate: d.exchangeRate?.toNumber() ?? null,
+        conversionExtraCost: d.conversionExtraCost.toNumber(),
         payableAmount: amounts.payableAmount,
         paidAmount: amounts.paidAmount,
         returnedAmount: amounts.returnedAmount,
@@ -276,6 +280,7 @@ export class DocumentQueryService {
         unit: (row.unit as string) || null,
         category: (row.category as string) || null,
         donated: Number(row.donated) === 1,
+        ...(row.conversion_side ? { conversionSide: row.conversion_side as ConversionSide } : {}),
         variance,
         system_stock: Number(row.quantity || 0) - variance
       };
@@ -321,7 +326,7 @@ export class DocumentQueryService {
     // v7.0.32 (TD-197): مبلغ قابل وصول = جمع خالص اقلام + مالیات ساختاریافته
     // v7.0.68 (P2-6): جمع‌ها با Decimal از مقدار رشته‌ای پایگاه‌داده؛ خروجی عدد
     const amounts = documentAmounts(
-      rows.map(row => ({ quantity: row.quantity as DecimalValue, unitPrice: row.unit_price as DecimalValue, discount: row.discount as DecimalValue })),
+      rows.filter(row => row.conversion_side !== 'out').map(row => ({ quantity: row.quantity as DecimalValue, unitPrice: row.unit_price as DecimalValue, discount: row.discount as DecimalValue })),
       doc.vatAmount,
       settledAmount(settlementRows, isPurchase).add(allocatedAmounts(allocations).get(doc.id) ?? 0),
       doc.serviceChargeAmount,
@@ -359,6 +364,7 @@ export class DocumentQueryService {
       serviceChargeAmount: amounts.serviceChargeAmount,
       service_charge_amount: amounts.serviceChargeAmount,
       exchangeRate: doc.exchangeRate?.toNumber() ?? null,
+      conversionExtraCost: doc.conversionExtraCost.toNumber(),
       returnOfDocumentId: doc.returnOfDocumentId ?? null,
       returnOfRefNumber: returnOf?.refNumber ?? null,
       payableAmount: amounts.payableAmount,

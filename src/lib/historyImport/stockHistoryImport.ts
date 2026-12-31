@@ -16,7 +16,10 @@ export const STOCK_IMPORT_MAX_ROWS = 400;
  * between two warehouses (tool 2); a final sales invoice, one per Excel invoice number, or a sales return of an invoice
  * the import recorded, found by its Excel number (tool 3).
  */
-export type StockImportKind = 'opening' | 'purchase' | 'production' | 'consumption' | 'waste' | 'transfer' | 'sale' | 'return';
+export type StockImportKind = 'opening' | 'purchase' | 'production' | 'consumption' | 'waste' | 'transfer' | 'conversion_out' | 'conversion_in' | 'sale' | 'return';
+
+/** v12: the part of a conversion of goods («تبدیل») a kind is; null for every other kind */
+export const conversionSideOfKind = (kind: StockImportKind): 'out' | 'in' | null => (kind === 'conversion_out' ? 'out' : kind === 'conversion_in' ? 'in' : null);
 
 export interface StockImportRow {
   /** the Excel row number, for messages */
@@ -40,7 +43,10 @@ export interface StockImportRow {
   supplierId?: number | null;
   /** consumption only: the colleague who received the goods */
   recipientPersonnelId?: number | null;
-  /** sale and return: the Excel invoice number; the lines of one number are one invoice, and a return names its invoice */
+  /**
+   * sale and return: the Excel invoice number; the lines of one number are one invoice, and a return names its invoice.
+   * conversion: the number its rows share in the two warehouse sheets
+   */
   invoiceRef?: string;
   /** sale only: the customer (a party of type customer or both) */
   customerId?: number | null;
@@ -98,9 +104,10 @@ export interface StockImportResult {
 
 /**
  * Within a day: stock comes in first (opening, purchases, production), then moves between warehouses, then leaves (sales
- * first); a return comes last, since it may return what was sold the same day.
+ * first); a return comes last, since it may return what was sold the same day. A conversion comes before what leaves, since
+ * what it made can be sold that day.
  */
-const KIND_ORDER: Record<StockImportKind, number> = { opening: 0, purchase: 1, production: 2, transfer: 3, sale: 4, consumption: 5, waste: 6, return: 7 };
+const KIND_ORDER: Record<StockImportKind, number> = { opening: 0, purchase: 1, production: 2, transfer: 3, conversion_out: 4, conversion_in: 4, sale: 5, consumption: 6, waste: 7, return: 8 };
 
 export const STOCK_IMPORT_INCOMING_KINDS: ReadonlySet<StockImportKind> = new Set(['opening', 'purchase', 'production']);
 
@@ -122,7 +129,8 @@ export function stockImportOrder<T extends { isoDate: string; row: Pick<StockImp
  * Rows that become one document, as a hand entry would make them: a purchase per supplier, day, warehouse and slip; a
  * production receipt per day, warehouse and slip; a consumption or waste per day, warehouse, slip and recipient. Opening
  * rows and transfers have no shared document (each opening row is its own Kardex row; a transfer has one line). A sale is
- * one invoice per Excel number (its lines must share the day and the customer); a return one per day, invoice and warehouse.
+ * one invoice per Excel number (its lines must share the day and the customer); a return one per day, invoice and warehouse;
+ * a conversion one per day and number, its two sides together.
  */
 export function stockImportDocumentKey(isoDate: string, row: StockImportRow): string | null {
   const wh = (row.warehouse ?? '').trim();
@@ -132,6 +140,7 @@ export function stockImportDocumentKey(isoDate: string, row: StockImportRow): st
     case 'production': return ['production', isoDate, wh, slip].join('|');
     case 'consumption': return ['consumption', isoDate, wh, slip, row.recipientPersonnelId ?? ''].join('|');
     case 'waste': return ['waste', isoDate, wh, slip].join('|');
+    case 'conversion_out': case 'conversion_in': return ['conversion', isoDate, (row.invoiceRef ?? '').trim()].join('|');
     case 'sale': return ['sale', (row.invoiceRef ?? '').trim()].join('|');
     case 'return': return ['return', isoDate, (row.invoiceRef ?? '').trim(), wh].join('|');
     default: return null;

@@ -1,4 +1,5 @@
-import { FileInput, FileOutput, Lock } from 'lucide-react';
+import { Combine, FileInput, FileOutput, Lock } from 'lucide-react';
+import { CONVERSION_TITLE } from '../../../lib/documents/itemConversion';
 import { knownCount, type ReadState } from '../../../lib/readState';
 
 interface StockDocumentHeaderProps {
@@ -6,10 +7,12 @@ interface StockDocumentHeaderProps {
   totalReservedItemsCount: number;
   reservedRead: ReadState;
   onToggleReservations: () => void;
+  /** none for a user who may not record a conversion of goods */
+  onConvert?: () => void;
 }
 
 /** TD-080 (بخش ۳): سربرگ صفحه رسید/حواله انبار با نشان اقلام رزرو شده — استخراج‌شده از DocumentsPage */
-export function StockDocumentHeader({ actionType, totalReservedItemsCount, reservedRead, onToggleReservations }: StockDocumentHeaderProps) {
+export function StockDocumentHeader({ actionType, totalReservedItemsCount, reservedRead, onToggleReservations, onConvert }: StockDocumentHeaderProps) {
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div className="flex items-start gap-3.5">
@@ -38,7 +41,14 @@ export function StockDocumentHeader({ actionType, totalReservedItemsCount, reser
       </div>
 
       {/* Global Warehouse Reservation Stats Badge */}
-      <div className="flex items-center gap-2.5 self-start md:self-auto">
+      <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+        {onConvert && (
+          <button type="button" onClick={onConvert}
+            className="flex items-center gap-2 px-3.5 py-2 bg-cyan-50 hover:bg-cyan-100/80 border border-cyan-200 rounded-xl text-cyan-950 font-bold text-xs transition-all shadow-2xs cursor-pointer">
+            <Combine size={15} className="text-cyan-700" />
+            <span>{CONVERSION_TITLE}</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onToggleReservations}
