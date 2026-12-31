@@ -103,11 +103,11 @@ export interface StockImportResult {
 }
 
 /**
- * Within a day: stock comes in first (opening, purchases, production), then moves between warehouses, then leaves (sales
- * first); a return comes last, since it may return what was sold the same day. A conversion comes before what leaves, since
- * what it made can be sold that day.
+ * Within a day: stock comes in first (opening, purchases, production), then is converted, then moves between warehouses, then leaves (sales
+ * first); a return comes last, since it may return what was sold the same day. A conversion comes before the moves and
+ * what leaves, since what it made can go to the display or be sold that day.
  */
-const KIND_ORDER: Record<StockImportKind, number> = { opening: 0, purchase: 1, production: 2, transfer: 3, conversion_out: 4, conversion_in: 4, sale: 5, consumption: 6, waste: 7, return: 8 };
+const KIND_ORDER: Record<StockImportKind, number> = { opening: 0, purchase: 1, production: 2, conversion_out: 3, conversion_in: 3, transfer: 4, sale: 5, consumption: 6, waste: 7, return: 8 };
 
 export const STOCK_IMPORT_INCOMING_KINDS: ReadonlySet<StockImportKind> = new Set(['opening', 'purchase', 'production']);
 
@@ -115,14 +115,36 @@ export const STOCK_IMPORT_INCOMING_KINDS: ReadonlySet<StockImportKind> = new Set
  * The order rows are posted in: by day, then the kind order above, then the Excel order. The Excel sheets are not in date
  * order, and stock must not go below zero on a day it ends above zero.
  */
-export function stockImportOrder<T extends { isoDate: string; row: Pick<StockImportRow, 'kind' | 'rowNo' | 'sheet'> }>(rows: T[]): T[] {
-  return [...rows].sort((a, b) => {
+export function stockImportOrder<T extends { isoDate: string; row: StockImportRow }>(rows: T[]): T[] {
+  return chainedConversions([...rows].sort((a, b) => {
     if (a.isoDate !== b.isoDate) return a.isoDate < b.isoDate ? -1 : 1;
     const k = KIND_ORDER[a.row.kind] - KIND_ORDER[b.row.kind];
     if (k !== 0) return k;
     if (a.row.sheet !== b.row.sheet) return a.row.sheet < b.row.sheet ? -1 : 1;
     return a.row.rowNo - b.row.rowNo;
-  });
+  }));
+}
+
+/** v12: a conversion that uses what another one of the same day made comes after it, wherever the two stand in the sheets */
+function chainedConversions<T extends { isoDate: string; row: StockImportRow }>(sorted: T[]): T[] {
+  const waiting = new Map<string, T[]>();
+  for (const r of sorted) {
+    if (!conversionSideOfKind(r.row.kind)) continue;
+    const key = String(stockImportDocumentKey(r.isoDate, r.row));
+    waiting.set(key, [...(waiting.get(key) ?? []), r]);
+  }
+  if (waiting.size < 2) return sorted;
+  const ordered: T[] = [];
+  while (waiting.size > 0) {
+    const day = [...waiting.values()][0][0].isoDate;
+    const ofDay = [...waiting].filter(([, group]) => group[0].isoDate === day);
+    const made = (group: T[]) => group.filter(r => r.row.kind === 'conversion_in').map(r => r.row.itemCode);
+    const free = ofDay.find(([key, group]) => !group.some(r => r.row.kind === 'conversion_out'
+      && ofDay.some(([other, others]) => other !== key && made(others).includes(r.row.itemCode)))) ?? ofDay[0];
+    ordered.push(...free[1]);
+    waiting.delete(free[0]);
+  }
+  return sorted.map(r => (conversionSideOfKind(r.row.kind) ? ordered.shift() ?? r : r));
 }
 
 /**

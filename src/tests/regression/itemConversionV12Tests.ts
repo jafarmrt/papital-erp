@@ -3,7 +3,7 @@ import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
 import type { StockImportResult } from '../../lib/historyImport/stockHistoryImport.js';
 import { costSetup } from './purchaseCostV12Tests.js';
 import { correct, getOk, itemNow, type Q } from './purchaseCorrectionV12Tests.js';
-import { runReservationCases } from './stockReservationTests.js';
+import { postDoc, runReservationCases } from './stockReservationTests.js';
 
 /**
  * v12: conversion of goods («تبدیل کالا»), through the real Express routes on PostgreSQL: the consumed goods leave and the made
@@ -24,6 +24,12 @@ export async function runItemConversionTests(shouldRun: ShouldRun): Promise<Test
     ['reg_item_conversion_import_v12',
       'v12: «تبدیل» rows of the two warehouse sheets with one number and one day are one conversion; without a side, or with a refused row, nothing of it is taken',
       ['item_conversion', 'history_import', 'inventory'], importCase],
+    ['reg_item_conversion_warehouses_v12',
+      'v12: each line of a conversion moves in its own warehouse and comes back there; goods a proforma holds are not consumed; the items are locked in one order before anything is read',
+      ['item_conversion', 'inventory', 'reservation'], warehousesCase],
+    ['reg_item_conversion_import_order_v12',
+      'v12: imported conversions of one day run before the move to the display and one after the other whatever their order in the sheets; one recorded the old way is found as a duplicate',
+      ['item_conversion', 'history_import', 'inventory'], importOrderCase],
   ]);
 }
 
@@ -145,6 +151,7 @@ async function voidCase(h: Harness, wrong: string[]): Promise<string> {
   const sale = await s.post('invoice', [{ itemId: made, quantity: 1, unit_price: 9000 }]);
   const sold = await h.del(`/api/documents/${second.documentId}`);
   is('voiding it once one was sold', `${sold.status} ${JSON.stringify(sold.body).includes('VOID_BREAKS_STOCK_HISTORY') || JSON.stringify(sold.body).includes('مصرف')}`, '400 true');
+  is('the advice of a price correction, which a conversion has not', JSON.stringify(sold.body).includes('اصلاح بهای خرید'), false);
   is('stock after the refused void', `${await itemNow(h, old)}, ${await itemNow(h, made)}`, '6 x 3000, 5 x 2000');
   // the price the consumed goods were bought at is put right later: the made ones keep the cost they came in with
   await ok('the price correction', correct(h, s, receipt, [{ documentItemId: (await s.sheet(receipt)).lines[0].documentItemId, unitPrice: 3500 }]));
@@ -156,20 +163,115 @@ async function voidCase(h: Harness, wrong: string[]): Promise<string> {
   return 'both sides came back; with one sold the void was refused; a later price correction stayed off the made goods and came back with the void';
 }
 
+/** stock of an item per warehouse code, without the empty ones */
+const stockByWarehouse = async (h: Harness, itemId: number) => (await h.q(
+  `SELECT w.code, s.current_stock::float8 AS quantity FROM item_warehouse_stocks s JOIN warehouses w ON w.id = s.warehouse_id WHERE s.item_id = $1 AND s.current_stock <> 0 ORDER BY w.id`, [itemId]))
+  .map(r => `${r.code} ${r.quantity}`).join();
+
+async function warehousesCase(h: Harness, wrong: string[]): Promise<string> {
+  const { s, is, convert, undo, send } = await conversionSetup(h, wrong);
+  const { createTestWarehouse } = await import('../fixtures/factories.js');
+  const other = String((await createTestWarehouse({ name: `conversion warehouse ${h.tag}` })).code);
+  const [low, high] = [await s.item('product'), await s.item('product')];
+  await s.post('receipt', [{ itemId: high, quantity: 6, unit_price: 400 }]);
+  await s.post('receipt', [{ itemId: high, quantity: 4, unit_price: 400, location: other }]);
+  const start = `${s.f.wh} 6,${other} 4`;
+  is('stock before', await stockByWarehouse(h, high), start);
+  const moved = await convert('from the second warehouse', [{ itemId: high, quantity: 3, location: other }], [{ itemId: low, quantity: 2, location: other }, { itemId: low, quantity: 1, location: s.f.wh }]);
+  is('consumed goods per warehouse', await stockByWarehouse(h, high), `${s.f.wh} 6,${other} 1`);
+  is('made goods per warehouse', await stockByWarehouse(h, low), `${s.f.wh} 1,${other} 2`);
+  if ((await send([{ itemId: high, quantity: 2, location: other }], [{ itemId: low, quantity: 1 }])).status < 400) wrong.push('a conversion took more than its warehouse holds');
+  await undo('voiding it', moved.documentId);
+  is('consumed goods after the void', await stockByWarehouse(h, high), start);
+  is('made goods after the void', await stockByWarehouse(h, low), '');
+
+  is('a proforma of 5', (await postDoc(h, s.f, 'invoice', 'proforma', high, 5)).status, 200);
+  const held = await send([{ itemId: high, quantity: 6, location: s.f.wh }], [{ itemId: low, quantity: 1 }]);
+  if (held.status < 400) wrong.push(`a conversion of goods a proforma holds answered ${held.status}`);
+  is('stock after the held one', await stockByWarehouse(h, high), start);
+
+  // while another session holds the item with the lower id (the made one), the conversion waits for it with nothing locked yet
+  const { pool } = await import('../../db/drizzle.js');
+  const [holder, other2] = [await pool.connect(), await pool.connect()];
+  try {
+    await holder.query('BEGIN');
+    await holder.query('SELECT id FROM items WHERE id = $1 FOR UPDATE', [low]);
+    const waiting = Promise.resolve(send([{ itemId: high, quantity: 1, location: s.f.wh }], [{ itemId: low, quantity: 1 }])); // sent at once, not when it is awaited
+    let waits = false;
+    for (let i = 0; i < 100 && !waits; i++) {
+      waits = Number((await other2.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, [(holder as unknown as { processID: number }).processID])).rows[0]?.n) > 0;
+      if (!waits) await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    is('the conversion waits for the held item', waits, true);
+    const free = await other2.query('SELECT id FROM items WHERE id = $1 FOR UPDATE NOWAIT', [high]).then(() => 'free', () => 'locked');
+    is('the consumed item meanwhile', free, 'free');
+    await holder.query('COMMIT');
+    is('the conversion after the wait', (await waiting).status, 200);
+  } finally {
+    await holder.query('ROLLBACK').catch(() => undefined);
+    holder.release();
+    other2.release();
+  }
+  wrong.push(...await s.problems('after the warehouses'));
+  return 'each line moved in its own warehouse and came back there; reserved goods were refused; the lock order held';
+}
+
+/** What the two import cases share: the rows of the two sheets and one run of the import */
+async function importSetup(h: Harness, wrong: string[]) {
+  const base = await conversionSetup(h, wrong);
+  return {
+    ...base,
+    codeOf: async (id: number) => String((await h.q(`SELECT code FROM items WHERE id = $1`, [id]))[0]?.code),
+    OUT: { sheet: 'خروج دستی', kind: 'conversion_out', date: base.s.f.today },
+    IN: { sheet: 'ورود به انبار', kind: 'conversion_in', date: base.s.f.today },
+    run: async (rows: Q[], commit: boolean) => {
+      const res = await h.post('/api/inventory/history-import', { commit, rows });
+      const body = res.body as Q;
+      return (body.code === 'HISTORY_IMPORT_NOT_POSTED' ? body.details : body) as StockImportResult;
+    },
+    text: (r: StockImportResult) => r.rows.map(x => `${x.sheet === 'ورود به انبار' ? 'in' : 'out'}${x.rowNo} ${x.status} ${x.message ?? ''}`).join(' | '),
+  };
+}
+
+async function importOrderCase(h: Harness, wrong: string[]): Promise<string> {
+  const { s, is, codeOf, OUT, IN, run, text } = await importSetup(h, wrong);
+  const { createTestWarehouse } = await import('../fixtures/factories.js');
+  const display = String((await createTestWarehouse({ name: `conversion display ${h.tag}` })).code);
+  const [old, made, last] = [await s.item('product'), await s.item('product'), await s.item('product')];
+  await s.post('receipt', [{ itemId: old, quantity: 8, unit_price: 500 }]);
+  const [oldCode, madeCode, lastCode] = [await codeOf(old), await codeOf(made), await codeOf(last)];
+  // the second conversion uses what the first made, and stands above it; the last goods go to the display that day
+  const posted = await run([
+    { ...OUT, rowNo: 2, itemCode: madeCode, quantity: '2', invoiceRef: '10' },
+    { ...OUT, rowNo: 3, itemCode: oldCode, quantity: '4', invoiceRef: '11' },
+    { ...OUT, rowNo: 4, kind: 'transfer', itemCode: lastCode, quantity: '1', toWarehouse: display },
+    { ...IN, rowNo: 2, itemCode: lastCode, quantity: '1', invoiceRef: '10' },
+    { ...IN, rowNo: 3, itemCode: madeCode, quantity: '2', invoiceRef: '11' },
+  ], true);
+  is('two chained conversions and a move', `${posted.committed} ${text(posted)}`, 'true out2 ok  | out3 ok  | out4 ok  | in2 ok  | in3 ok ');
+  is('stock after them', `${await itemNow(h, old)}, ${await itemNow(h, made)}, ${await itemNow(h, last)} ${await stockByWarehouse(h, last)}`, `4 x 500, 0 x 1000, 1 x 2000 ${display} 1`);
+
+  // before the conversion document, the same movement was a consumption and a production
+  const oldWay = await run([
+    { ...OUT, rowNo: 5, kind: 'consumption', itemCode: oldCode, quantity: '3' },
+    { ...IN, rowNo: 5, kind: 'production', itemCode: madeCode, quantity: '3', unitCost: '500' },
+  ], true);
+  is('the old way', oldWay.committed, true);
+  const again = await run([
+    { ...OUT, rowNo: 5, itemCode: oldCode, quantity: '3', invoiceRef: '12' },
+    { ...IN, rowNo: 5, itemCode: madeCode, quantity: '3', invoiceRef: '12' },
+  ], true);
+  is('the same movement as a conversion', `${again.committed} ${again.duplicateCount}`, 'false 2');
+  is('stock after the second try', `${await itemNow(h, old)}, ${await itemNow(h, made)}`, '1 x 500, 3 x 500');
+  wrong.push(...await s.problems('after the ordered import'));
+  return 'the chained conversions ran in order, then the move to the display; the movement recorded the old way was found';
+}
+
 async function importCase(h: Harness, wrong: string[]): Promise<string> {
-  const { s, is } = await conversionSetup(h, wrong);
+  const { s, is, codeOf, OUT, IN, run, text } = await importSetup(h, wrong);
   const [old, made, other] = [await s.item('product'), await s.item('product'), await s.item('product')];
   await s.post('receipt', [{ itemId: old, quantity: 8, unit_price: 500 }]);
-  const codeOf = async (id: number) => String((await h.q(`SELECT code FROM items WHERE id = $1`, [id]))[0]?.code);
   const [oldCode, madeCode, otherCode] = [await codeOf(old), await codeOf(made), await codeOf(other)];
-  const OUT = { sheet: 'خروج دستی', kind: 'conversion_out', date: s.f.today };
-  const IN = { sheet: 'ورود به انبار', kind: 'conversion_in', date: s.f.today };
-  const run = async (rows: Q[], commit: boolean) => {
-    const res = await h.post('/api/inventory/history-import', { commit, rows });
-    const body = res.body as Q;
-    return (body.code === 'HISTORY_IMPORT_NOT_POSTED' ? body.details : body) as StockImportResult;
-  };
-  const text = (r: StockImportResult) => r.rows.map(x => `${x.sheet === IN.sheet ? 'in' : 'out'}${x.rowNo} ${x.status} ${x.message ?? ''}`).join(' | ');
   const whole = [
     { ...IN, rowNo: 2, itemCode: madeCode, quantity: '4', unitCost: '999999', invoiceRef: '۷' },
     { ...OUT, rowNo: 2, itemCode: oldCode, quantity: '2', invoiceRef: '07' },

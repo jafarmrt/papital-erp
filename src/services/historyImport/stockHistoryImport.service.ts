@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { assertInvoiceMoney, euroInvoiceSummary, invoiceMoneyOf, rialInvoiceForReturn, saleLineRefusal } from './stockImportEuro.js';
-import { DOC_TITLE_OF, DOC_TYPE_OF, KARDEX_OF, KIND_TITLE } from './stockImportKinds.js';
+import { DOC_TITLE_OF, DOC_TYPE_OF, kardexRowsOf, KIND_TITLE } from './stockImportKinds.js';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documents, historyImportPurchaseRefs } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
@@ -140,10 +140,8 @@ async function bookedKeys(tx: DbExecutor, prepared: PreparedRow[]): Promise<Set<
   return keys;
 }
 
-const bookedKeyOf = (p: PreparedRow) => {
-  const k = KARDEX_OF[p.row.kind];
-  return [p.isoDate, p.itemId, k.type, k.documentType, p.quantity].join('|');
-};
+const isBooked = (booked: ReadonlySet<string>, p: PreparedRow) => kardexRowsOf(p.row.kind)
+  .some(k => booked.has([p.isoDate, p.itemId, k.type, k.documentType, p.quantity].join('|')));
 
 /**
  * The opening of an item: only while the item has not moved (no live Kardex row but opening rows) and has no opening
@@ -366,7 +364,7 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
     const key = stockImportDuplicateKey(p.isoDate, p.row, p.itemId, p.quantity);
     const seen = inFile.get(key);
     inFile.set(key, p.row.rowNo);
-    if (!p.row.duplicateAccepted && (seen !== undefined || booked.has(bookedKeyOf(p)))) {
+    if (!p.row.duplicateAccepted && (seen !== undefined || isBooked(booked, p))) {
       p.outcome.status = 'duplicate';
       p.outcome.message = seen !== undefined
         ? `این ردیف با ردیف ${faRow(seen)} همین پرونده یکی است (همان روز، نوع، کالا، تعداد و انبار).`

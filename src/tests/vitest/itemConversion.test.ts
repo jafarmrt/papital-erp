@@ -70,6 +70,10 @@ describe('the window of a conversion', () => {
     expect(conversionBlock(off)).toContain('۹۰ درصد');
     expect(conversionBody(own, 'auto')).toMatchObject({ refNumber: 'auto', consumed: [{ itemId: 1, quantity: '5', location: 'main' }], made: [{ share: '33.3333' }, { share: '66.6667' }] });
     expect(conversionBody(start, 'auto').made[0]).not.toHaveProperty('share');
+    // an untouched row takes no share, so the others still add up to 100
+    const three = withOwnShares(draft({ made: [line(2, 2, '1'), line(3, 3, '1'), line(4, 4, '1'), { ...line(5, 0, ''), goods: null }] }), true);
+    expect(three.made.map(l => l.share)).toEqual(['33.3333', '33.3333', '33.3334', '']);
+    expect(conversionBlock(three)).toBeNull();
     // one made good left: nothing to share
     expect(withLines(own, 'in', [own.made[0]]).ownShares).toBe(false);
   });

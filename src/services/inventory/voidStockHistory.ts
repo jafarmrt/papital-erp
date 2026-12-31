@@ -3,6 +3,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { items, transactions, warehouses } from '../../db/schema.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { InsufficientStockError } from '../../errors/customErrors.js';
+import { CONVERSION_TYPE } from '../../lib/documents/documentDirection.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { createLedgerLocationResolver } from './warehouseResolver.js';
 import { itemLedgerFromDay, type LedgerDayRow } from './stockMovementDate.js';
@@ -77,7 +78,7 @@ function firstBrokenWarehouse(
  * پیش از ابطال سند فراخوانده می‌شود (زیر قفل سند). کالاهای ورودی سند به ترتیب شناسه قفل می‌شوند تا خروج همزمان
  * میان بررسی و ابطال رخ ندهد.
  */
-export async function assertVoidKeepsStockHistory(tx: DbExecutor, doc: { id: number; refNumber: string | null }): Promise<void> {
+export async function assertVoidKeepsStockHistory(tx: DbExecutor, doc: { id: number; type: string; refNumber: string | null }): Promise<void> {
   const docRows = await tx.select({
     id: transactions.id, itemId: transactions.itemId, type: transactions.type,
     day: sql<string>`to_char(${transactions.date}, 'YYYY-MM-DD')`,
@@ -111,7 +112,8 @@ export async function assertVoidKeepsStockHistory(tx: DbExecutor, doc: { id: num
       `ابطال سند «${doc.refNumber ?? doc.id}» ممکن نیست: موجودیِ کالای «${item.name}» (${item.code}) که این سند وارد انبار «${broken.warehouse.code}» کرده ` +
       `با خروج‌های بعدی مصرف شده است و بدون این سند، موجودی آن انبار از ${isoToJalaliDate(broken.day)} تا ${broken.deepest.abs().toString()} واحد منفی می‌شود. ` +
       `اسناد مصرف‌کننده: ${listed.join('، ') || '-'}${more}. ` +
-      'برای ابطال، نخست اسناد خروج بعدی را از آخرین تا نخستین ابطال کنید. اگر فقط قیمت رسید اشتباه است، ابطال لازم نیست: در صفحهٔ همان رسید «اصلاح بهای خرید» را بزنید. سند حسابداری دستی قیمت را درست نمی‌کند، چون میانگین بها و کاردکس کالا همان می‌ماند.',
+      'برای ابطال، نخست اسناد خروج بعدی را از آخرین تا نخستین ابطال کنید.' +
+      (doc.type === CONVERSION_TYPE ? '' : ' اگر فقط قیمت رسید اشتباه است، ابطال لازم نیست: در صفحهٔ همان رسید «اصلاح بهای خرید» را بزنید. سند حسابداری دستی قیمت را درست نمی‌کند، چون میانگین بها و کاردکس کالا همان می‌ماند.'),
       { code: 'VOID_BREAKS_STOCK_HISTORY', documentId: doc.id, itemId: item.id, warehouse: broken.warehouse.code, shortfall: broken.deepest.abs().toString() }
     );
   }

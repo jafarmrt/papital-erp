@@ -1,4 +1,4 @@
-import { toEnglishDigits } from '../../utils/persianNumber.js';
+import { toEnglishDigits, toPersianDigits } from '../../utils/persianNumber.js';
 import {
   SALE_EURO_POLICY_MESSAGE, SALE_MIN_UNIT_PRICE_RIAL, euroSaleRefusal, SALE_PRICE_TOO_LOW_MESSAGE, conversionSideOfKind, excelInvoiceNumber, isEuroPricePolicy,
   type StockImportKind, type StockImportRow,
@@ -374,11 +374,11 @@ export function wholeConversions(resolved: ResolvedStockRow[]): ResolvedStockRow
   const blocked = new Map<string, string>();
   for (const r of resolved) {
     const key = r.status === 'ready' ? null : keyOf(r.parsed);
-    if (key && r.status !== 'ready' && !blocked.has(key)) blocked.set(key, `ردیف ${r.parsed.rowNo} «${r.parsed.sheet}»: ${r.reason}`);
+    if (key && r.status !== 'ready' && !blocked.has(key)) blocked.set(key, `ردیف ${toPersianDigits(String(r.parsed.rowNo))} «${r.parsed.sheet}»: ${r.reason}`);
   }
   return resolved.map(r => {
     const why = r.status === 'ready' ? blocked.get(keyOf(r.parsed) ?? '') : undefined;
-    return why ? { status: 'unresolved', parsed: r.parsed, reason: `تبدیل ${excelInvoiceNumber(r.parsed.slipRef)} یک‌جا ثبت می‌شود و ردیف دیگری از آن آماده نیست (${why}).` } : r;
+    return why ? { status: 'unresolved', parsed: r.parsed, reason: `تبدیل ${toPersianDigits(excelInvoiceNumber(r.parsed.slipRef))} یک‌جا ثبت می‌شود و ردیف دیگری از آن آماده نیست (${why}).` } : r;
   });
 }
 

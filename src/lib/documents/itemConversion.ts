@@ -50,9 +50,11 @@ export function sharesByQuantity(quantities: readonly string[]): string[] {
   const read = quantities.map(q => fin(q || 0));
   const total = read.reduce((sum, q) => sum.add(q), fin(0));
   if (!total.isPositive()) return quantities.map(() => '');
+  const last = read.map(q => q.isPositive()).lastIndexOf(true);
   let left = fin(SHARE_TOTAL);
   return read.map((quantity, place) => {
-    const share = place === read.length - 1 ? left : quantity.multiply(SHARE_TOTAL).divide(total).round(4);
+    if (!quantity.isPositive()) return '';
+    const share = place === last ? left : quantity.multiply(SHARE_TOTAL).divide(total).round(4);
     left = left.subtract(share);
     return share.toString();
   });
