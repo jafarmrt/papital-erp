@@ -253,7 +253,7 @@ export function TransferDocumentDetailModal({ doc, loading, onClose }: DetailMod
               </tbody>
             </table>
           </div>
-          <TransferDocumentPrint doc={doc} isOpen={printing} onClose={() => setPrinting(false)} />
+          {printing && <TransferDocumentPrint doc={doc} onClose={() => setPrinting(false)} />}
         </>
       ) : null}
     </DocumentDetailShell>

@@ -24,7 +24,7 @@ export async function runDashboardMovementStatsTests(shouldRun: (id: string, ...
     const { getDefaultWarehouseCode } = await import('../../services/inventory/warehouseResolver.js');
     const { businessTodayIsoDate } = await import('../../lib/businessClock.js');
     const { DocumentService } = await import('../../services/document.service.js');
-    const { InventoryStockRepairService } = await import('../../services/inventory/inventoryStockRepair.service.js');
+    const { recordWarehouseTransfer } = await import('../../services/inventory/warehouseTransfer.service.js');
     const { recentDocumentCount, dashboardMovementRows, movementWindowStart } = await import('../../services/inventory/dashboardMovementStats.js');
 
     const today = await businessTodayIsoDate();
@@ -52,7 +52,7 @@ export async function runDashboardMovementStatsTests(shouldRun: (id: string, ...
     await DocumentService.deleteDocument(voidedHuge, 'td671');
     // an untouched item: received 90 days ago, then only moved between warehouses today
     await receipt(movementWindowStart(today, 91), [{ itemId: d.id, quantity: 99_999_999 }]);
-    await InventoryStockRepairService.executeWarehouseTransfer({ itemId: d.id, fromLocation: main, toLocation: wh2.code, quantity: 3, date: today, user: 'td671' });
+    await recordWarehouseTransfer({ itemId: d.id, fromLocation: main, toLocation: wh2.code, quantity: 3, date: today, user: 'td671' });
     const after = await recentDocumentCount(7, today);
 
     const rows = await dashboardMovementRows({ fastDays: 30, slowDays: 45, deadDays: 60 }, today);

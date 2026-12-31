@@ -41,6 +41,11 @@ export interface StockImportRow {
   warehouse?: string | null;
   /** transfer only: the warehouse (code) the stock enters */
   toWarehouse?: string | null;
+  /**
+   * v12 (request 10), transfer only: an «انتقال» row, which is one document with the rows of its day, warehouses and slip number;
+   * without it («انتقال به نمایش») each row is a document of its own
+   */
+  together?: boolean;
   /** purchase only: the supplier */
   supplierId?: number | null;
   /** consumption only: the colleague who received the goods */
@@ -181,7 +186,8 @@ export function chainedConversions<T extends { isoDate: string; itemId: number; 
 /**
  * Rows that become one document, as a hand entry would make them: a purchase per supplier, day, warehouse and slip; a
  * production receipt per day, warehouse and slip; a consumption or waste per day, warehouse, slip and recipient. Opening
- * rows and transfers have no shared document (each opening row is its own Kardex row; a transfer has one line). A sale is
+ * rows have no shared document (each is its own Kardex row), nor have «انتقال به نمایش» rows; «انتقال» rows are one transfer per
+ * day, source, destination and slip. A sale is
  * one invoice per Excel number (its lines must share the day and the customer); a return one per day, invoice and warehouse;
  * a conversion one per day and number, its two sides together.
  */
@@ -193,6 +199,7 @@ export function stockImportDocumentKey(isoDate: string, row: StockImportRow): st
     case 'production': return ['production', isoDate, wh, slip].join('|');
     case 'consumption': return ['consumption', isoDate, wh, slip, row.recipientPersonnelId ?? ''].join('|');
     case 'waste': return ['waste', isoDate, wh, slip].join('|');
+    case 'transfer': return row.together ? ['transfer', isoDate, wh, (row.toWarehouse ?? '').trim(), slip].join('|') : null;
     case 'conversion_out': case 'conversion_in': return ['conversion', isoDate, (row.invoiceRef ?? '').trim()].join('|');
     case 'sale': return ['sale', (row.invoiceRef ?? '').trim()].join('|');
     case 'return': return ['return', isoDate, (row.invoiceRef ?? '').trim(), wh].join('|');

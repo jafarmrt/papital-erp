@@ -17,10 +17,12 @@ interface DocPrintModalProps {
   subtitle?: string;
   meta?: DocPrintMeta[];
   footerNote?: string;
+  /** choices of the preview, not printed (v12 request 10: the price list of a transfer) */
+  controls?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], footerNote, children }: DocPrintModalProps) {
+export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], footerNote, controls, children }: DocPrintModalProps) {
   useEffect(() => {
     if (isOpen) {
       document.body.classList.add('printing-doc');
@@ -50,6 +52,8 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
             ×
           </button>
         </div>
+
+        {controls && <div className="px-6 py-3 border-b border-slate-200 dark:border-slate-700 no-print shrink-0">{controls}</div>}
 
         {/* Printable Area */}
         <div className="doc-print-area overflow-y-auto p-6 space-y-4 flex-1 print:p-0">

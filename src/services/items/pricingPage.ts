@@ -4,7 +4,7 @@ import { itemPrices, items } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { priceListMatcher } from '../../lib/items/excelPriceColumns.js';
 import {
-  PRICING_PAGE_SIZE, type PricingPage, type PricingPageItem, type PricingPagePrice, type PricingPageQuery,
+  PRICING_PAGE_SIZE, type ItemSalePrices, type PricingPage, type PricingPageItem, type PricingPagePrice, type PricingPageQuery,
 } from '../../lib/items/pricingPage.js';
 import { ItemPricingService } from './itemPricing.service.js';
 import { itemListConditions } from './itemPickList.js';
@@ -35,6 +35,12 @@ async function activePricesOf(itemIds: number[], strategies: string[]): Promise<
     (grouped[itemId] ??= []).push(p as unknown as PricingPagePrice);
   }
   return grouped;
+}
+
+/** v12 (request 10): the active sale prices of the goods of one document, for its print */
+export async function salePricesOf(itemIds: number[]): Promise<ItemSalePrices> {
+  const strategies = await ItemPricingService.getPricingStrategies();
+  return { strategies: priceListMatcher(strategies).titles, prices: await activePricesOf(itemIds, strategies) };
 }
 
 /** هر فهرست تنظیم‌شده یک قیمت فعال بزرگ‌تر از صفر دارد */

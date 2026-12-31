@@ -4,7 +4,7 @@ import { eq, and, desc } from 'drizzle-orm';
 import { orm } from '../db/drizzle.js';
 import { itemPrices } from '../db/schema.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, decimalInput } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, decimalInput, pickListIdsString } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { PRICE_AMOUNT_MESSAGE, PRICE_CURRENCIES, PRICE_CURRENCY_MESSAGE, normalizePriceCurrency } from '../lib/items/priceInput.js';
 import { authorizePermission } from '../middleware/authorize.js';
@@ -14,7 +14,7 @@ import { ItemPricingService } from '../services/items/itemPricing.service.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { priceListMatcher } from '../lib/items/excelPriceColumns.js';
 import { NotFoundError, ValidationError } from '../errors/customErrors.js';
-import { listPricingPage } from '../services/items/pricingPage.js';
+import { listPricingPage, salePricesOf } from '../services/items/pricingPage.js';
 import { PRICING_PAGE_MAX_LIMIT, PRICING_PAGE_SIZE, PRICING_PRICE_FILTERS } from '../lib/items/pricingPage.js';
 import { idempotency, idempotentTransaction } from '../middleware/idempotency.js';
 
@@ -110,6 +110,14 @@ router.get('/items/prices/all', authorizePermission(...READ_PERMISSIONS.itemPric
     grouped[itId].push(p as typeof itemPrices.$inferSelect);
   }
   res.json(grouped);
+}));
+
+const salePricesSchema = z.object({ query: z.object({ ids: pickListIdsString }) });
+
+// GET /items/prices/for-items?ids= (v12 request 10): the sale prices of the goods of one transfer, for its print
+router.get('/items/prices/for-items', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(salePricesSchema), asyncHandler(async (req, res) => {
+  const { ids } = req.query as unknown as { ids: number[] };
+  res.json(await salePricesOf(ids));
 }));
 
 // GET /items/:id/prices

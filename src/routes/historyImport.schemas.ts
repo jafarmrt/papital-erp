@@ -71,6 +71,7 @@ const stockImportRowSchema = z.object({
   unitCost: decimalText.nullable().optional(),
   warehouse: warehouseCode,
   toWarehouse: warehouseCode,
+  together: z.boolean().optional(),
   supplierId: optionalId,
   recipientPersonnelId: optionalId,
   invoiceRef: z.string().max(100).optional(),
