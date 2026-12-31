@@ -192,13 +192,13 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       await rowError('a rate of too many decimals beside an unknown number', w.receipt(7, '1405-05-27', rial, '1000000', other, { invoiceRef: '899', rate: '1785714.28571428' }), '«899»');
       const noRate = (await w.treasury([w.receipt(7, '1405-05-27', rial, '1000000', other, { rate: '1' })], false)).rows[0];
       if (noRate.status !== 'ok' || noRate.settlement || noRate.notice) problems.push(`plain rials read ${JSON.stringify(noRate)}`);
-      // 100 euros in rials and 50 in euros for the later invoice stay on account; 330 euros for the open one leave 30 there
+      // request 15: 100 euros in rials and 50 in euros settle the later invoice they name; 330 euros for the open one leave 30 on account
       const later = await w.treasury([
         w.receipt(7, '1405-05-27', rial, '180000000', other, { invoiceRef: '821', rate: '1800000' }), w.receipt(8, '1405-05-27', euro, '50', other, { invoiceRef: '821', rate: '1800000' }),
         w.receipt(9, '1405-05-28', rial, '594000000', other, { invoiceRef: '820', rate: '1800000' }),
       ], true);
-      const notices = later.rows.map(r => [r.settled?.map(s => s.amount) ?? [], r.notice?.includes('«821»') ?? null, ['۱۰۰ یورو', '۵۰ یورو', '۳۰ یورو'].find(x => r.notice?.includes(x))]);
-      if (!later.committed || JSON.stringify(notices) !== JSON.stringify([[[], true, '۱۰۰ یورو'], [[], true, '۵۰ یورو'], [[300], false, '۳۰ یورو']])) problems.push(`money for a later invoice read ${JSON.stringify(later.rows)}`);
+      const notices = later.rows.map(r => [r.settled?.map(s => s.amount) ?? [], r.notice?.includes('«821»') ?? null, r.notice?.includes('۳۰ یورو') ?? null]);
+      if (!later.committed || JSON.stringify(notices) !== JSON.stringify([[[100], true, false], [[50], true, false], [[300], false, true]])) problems.push(`money for a later invoice read ${JSON.stringify(later.rows)}`);
       if ((await w.state(open)).remaining !== 0) problems.push('the open euro invoice was not settled by the row that names it');
       // 40 of those euros are paid back in rials: the euro account moves, and a payment without a rate is refused
       const before = await w.balance(other, '1201', 'EUR');

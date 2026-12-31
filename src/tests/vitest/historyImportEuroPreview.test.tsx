@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StockImportPreview } from '../../components/historyImport/StockImportPreview';
 import { TreasuryImportPreview } from '../../components/historyImport/TreasuryImportPreview';
 import type { ResolvedStockRow } from '../../lib/historyImport/stockSheet';
@@ -42,5 +42,9 @@ describe('euro amounts in the history import previews', () => {
     expect(rials).toContain('۳۶۰,۰۰۰,۰۰۰ ریال');
     expect(rials).toContain('۵۰ یورو علی‌الحساب می‌ماند.');
     expect(rials).toContain('برابر با ۲۰۰ یورو، با نرخ هر واحد ۱,۸۰۰,۰۰۰ ریال');
+    // a remark is something to look at, so the filter of the rows with a problem keeps its row
+    fireEvent.click(screen.getByRole('checkbox', { name: 'فقط ردیف‌های دارای ایراد یا هشدار' }));
+    expect(screen.getAllByRole('row').slice(1).map(text).join(' ')).toContain('۵۰ یورو علی‌الحساب می‌ماند.');
+    expect(screen.getAllByRole('row')).toHaveLength(2);
   });
 });
