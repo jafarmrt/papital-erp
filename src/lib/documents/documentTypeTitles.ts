@@ -24,6 +24,7 @@ const KARDEX_STORED_TYPE_LABELS: Readonly<Record<string, string>> = Object.freez
   // v12: the value row of a corrected purchase price; its reference is the number of the receipt
   price_correction: 'اصلاح بها',
   purchase_cost: 'هزینهٔ خرید',
+  opening_correction: 'اصلاح بهای موجودی اولیه',
   'تخصیص مواد BOM': 'تخصیص مواد به پروژه',
   'آزادسازی تخصیص BOM': 'آزادسازی تخصیص مواد پروژه',
 });

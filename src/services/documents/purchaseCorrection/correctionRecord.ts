@@ -6,13 +6,14 @@ import { priceShareTitle } from '../../../lib/accounting/priceShare.js';
 import { PRICE_CORRECTION_KARDEX_TYPE, type PurchaseCorrectionPreview } from '../../../lib/documents/purchaseCorrection.js';
 import { PURCHASE_COST_KARDEX_TYPE, type PurchaseCostBasis } from '../../../lib/documents/purchaseCost.js';
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
+import { OPENING_CORRECTION_KARDEX_REF, OPENING_CORRECTION_KARDEX_TYPE } from '../../../lib/transactions/correctedRowTypes.js';
 import { money } from '../../../lib/money.js';
 import { nextVersion } from '../../../lib/occHelper.js';
 import { normalizeDateToDbTimestamp } from '../../../utils.js';
 import { issuePurchaseCorrectionVoucher, type StockPart } from '../../accounting/priceShareVoucher.js';
 import { KARDEX_VALUE_TYPE } from '../../inventory/kardexReplay.js';
 import type { CorrectionPlan } from './purchaseCorrectionPlan.js';
-import type { CorrectionState } from './purchaseCorrectionState.js';
+import type { CorrectedGoods, CorrectionState } from './purchaseCorrectionState.js';
 import { usesOfPlan } from './purchaseCorrectionUses.js';
 
 export interface CorrectionActor { userId: number | null; username: string; fullName: string; ipAddress?: string }
@@ -34,24 +35,43 @@ export interface CostOwed {
 export interface CorrectionWrite {
   day: string;
   reason: string;
-  /** the supplier of the document; none for a stock count */
+  /** the supplier of the document; none for a stock count and for opening stock */
   partyId: number | null;
   cost?: CostOwed;
 }
 
-/** Writes a planned correction: its record, the Kardex rows and average costs, its voucher and the next version of the document */
-export async function writeCorrection(tx: DbTransaction, state: CorrectionState, plan: CorrectionPlan, input: CorrectionWrite, actor: CorrectionActor): Promise<{ id: number; voucherId: number | null }> {
-  const { doc } = state;
+/** The opening stock of one item, which no document names */
+export interface OpeningState extends CorrectedGoods {
+  item: { id: number; code: string; name: string };
+}
+
+/** What the correction is, for its voucher, and the number and kind it is found by */
+function namesOf(state: CorrectionState | OpeningState, cost: CostOwed | undefined) {
+  if ('item' in state) {
+    const { code, name } = state.item;
+    return { kind: 'opening', title: `اصلاح بهای موجودی اولیهٔ «${name}» (${code})`, refNumber: code, rowType: OPENING_CORRECTION_KARDEX_TYPE, rowRef: OPENING_CORRECTION_KARDEX_REF } as const;
+  }
+  const { refNumber } = state.doc;
+  if (cost) {
+    return { kind: 'cost', title: `${cost.cancelsId === null ? 'هزینهٔ خرید' : 'لغو هزینهٔ خرید'} سند ${refNumber}، ${cost.title}`, refNumber, rowType: PURCHASE_COST_KARDEX_TYPE, rowRef: refNumber } as const;
+  }
+  return { kind: 'price', title: `${state.count ? 'بهای کالای پیداشده در شمارش' : 'اصلاح بهای خرید سند'} ${refNumber}`, refNumber, rowType: PRICE_CORRECTION_KARDEX_TYPE, rowRef: refNumber } as const;
+}
+
+/**
+ * Writes a planned correction: its record, the Kardex rows and average costs, its voucher and the next version of what the user
+ * saw (the document, or the item of the opening stock)
+ */
+export async function writeCorrection(tx: DbTransaction, state: CorrectionState | OpeningState, plan: CorrectionPlan, input: CorrectionWrite, actor: CorrectionActor): Promise<{ id: number; voucherId: number | null }> {
+  const doc = 'doc' in state ? state.doc : null;
   const { cost, day, reason } = input;
-  const owed = cost ?? { partyId: input.partyId, partyName: doc.buyerName ?? '', amount: plan.amount, currency: state.currency, exchangeRate: state.exchangeRate };
+  const { kind, title, refNumber, rowType, rowRef } = namesOf(state, cost);
+  const owed = cost ?? { partyId: input.partyId, partyName: doc?.buyerName ?? '', amount: plan.amount, currency: state.currency, exchangeRate: state.exchangeRate };
   const [correction] = await tx.insert(purchaseCorrections).values({
-    documentId: doc.id, kind: cost ? 'cost' : 'price', title: cost?.title ?? '', basis: cost?.basis ?? null, cancelsId: cost?.cancelsId ?? null,
+    documentId: doc?.id ?? null, kind, title: cost?.title ?? '', basis: cost?.basis ?? null, cancelsId: cost?.cancelsId ?? null,
     date: day, reason, partyId: owed.partyId, partyName: owed.partyName, currency: owed.currency, exchangeRate: money(owed.exchangeRate),
     amount: money(owed.amount), goodsRial: money(plan.goods), stockRial: money(plan.stock), createdById: actor.userId, createdByName: actor.fullName,
   }).returning({ id: purchaseCorrections.id });
-  const title = cost
-    ? `${cost.cancelsId === null ? 'هزینهٔ خرید' : 'لغو هزینهٔ خرید'} سند ${doc.refNumber}، ${cost.title}`
-    : `${state.count ? 'بهای کالای پیداشده در شمارش' : 'اصلاح بهای خرید سند'} ${doc.refNumber}`;
 
   // a cost without a note has its title as the reason
   const description = reason === cost?.title ? title : `${title}: ${reason}`;
@@ -64,13 +84,13 @@ export async function writeCorrection(tx: DbTransaction, state: CorrectionState,
     if (!planned.stock.isZero() || planned.averageOfFew !== null) {
       const [row] = await tx.insert(transactions).values({
         itemId: planned.line.itemId, type: KARDEX_VALUE_TYPE, quantity: 0, unitPrice: money(planned.averageOfFew ?? 0), totalPrice: money(planned.stock),
-        date: normalizeDateToDbTimestamp(moment), documentType: cost ? PURCHASE_COST_KARDEX_TYPE : PRICE_CORRECTION_KARDEX_TYPE, documentRef: doc.refNumber, location: null,
+        date: normalizeDateToDbTimestamp(moment), documentType: rowType, documentRef: rowRef, location: null,
         createdBy: actor.fullName, notes: description, isDeleted: 0,
       }).returning({ id: transactions.id });
       transactionId = row.id;
     }
     const [line] = await tx.insert(purchaseCorrectionLines).values({
-      correctionId: correction.id, documentItemId: planned.line.id, itemId: planned.line.itemId,
+      correctionId: correction.id, ...(planned.line.opening ? { openingTransactionId: planned.line.id } : { documentItemId: planned.line.id }), itemId: planned.line.itemId,
       oldUnitPrice: money(planned.line.now.unitPrice), oldDiscount: money(planned.line.now.discount),
       newUnitPrice: money(planned.unitPrice), newDiscount: money(planned.discount), donated: planned.donated ? 1 : 0,
       amount: money(planned.amount), goodsRial: money(planned.goods), stockRial: money(planned.stock), transactionId,
@@ -86,18 +106,18 @@ export async function writeCorrection(tx: DbTransaction, state: CorrectionState,
     }
   }
   for (const item of plan.items) {
-    if (item.averageAfter.equals(item.averageBefore)) continue;
+    if (doc && item.averageAfter.equals(item.averageBefore)) continue;
     await tx.update(items).set({ weightedAverageCost: money(item.averageAfter), version: sql`COALESCE(${items.version}, 1) + 1` }).where(eq(items.id, item.itemId));
   }
 
   const stock: StockPart[] = plan.lines.map(p => ({ itemType: p.line.itemType, amount: p.stock }));
   const voucher = await issuePurchaseCorrectionVoucher(tx, {
-    correctionId: correction.id, kind: cost ? 'cost' : 'price', title, refNumber: doc.refNumber, date: day, description,
+    correctionId: correction.id, kind, title, refNumber, date: day, description,
     supplier: { partyId: owed.partyId, name: owed.partyName, amount: owed.amount, currency: owed.currency, exchangeRate: owed.exchangeRate.toString() },
-    donated: plan.donatedIncome, found: plan.found, stock, uses, userId: actor.userId ?? undefined, username: actor.username,
+    donated: plan.donatedIncome, found: plan.found, opening: plan.opening, stock, uses, userId: actor.userId ?? undefined, username: actor.username,
   });
   if (voucher) await tx.update(purchaseCorrections).set({ voucherId: Number(voucher.id) }).where(eq(purchaseCorrections.id, correction.id));
-  await tx.update(documents).set({ version: nextVersion(doc.version) }).where(eq(documents.id, doc.id));
+  if (doc) await tx.update(documents).set({ version: nextVersion(doc.version) }).where(eq(documents.id, doc.id));
   return { id: correction.id, voucherId: voucher ? Number(voucher.id) : null };
 }
 

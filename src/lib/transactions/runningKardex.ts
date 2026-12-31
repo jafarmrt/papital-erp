@@ -15,6 +15,8 @@ export interface RunningKardexItem {
   type?: string | null;
   currentStock?: number;
   weightedAverageCost?: number;
+  /** v12: the item has live opening rows, whose price «اصلاح بهای موجودی اولیه» puts right */
+  hasOpeningStock?: boolean;
 }
 
 export interface RunningKardexSummary {

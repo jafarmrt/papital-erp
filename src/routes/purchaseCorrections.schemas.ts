@@ -3,9 +3,11 @@ import { decimalInput, numericIdString, storageDateParam } from '../middleware/v
 import { DOCUMENT_VERSION_REQUIRED } from '../lib/documents/documentVersion.js';
 import { PURCHASE_COST_BASES } from '../lib/documents/purchaseCost.js';
 import { fin } from '../lib/financialDecimal.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 import { TREASURY_CURRENCIES, normalizeTreasuryCurrency } from '../lib/treasury/treasuryCurrency.js';
 
 /** v12: the bodies of the purchase price corrections and of the costs beside the price (`purchaseCorrections.routes.ts`) */
+
 const price = (label: string) => decimalInput(label)
   .refine(v => v !== undefined, { message: `${label} خالی است` })
   .refine(v => v === undefined || !fin(v).isNegative(), { message: `${label} نمی‌تواند منفی باشد` });
@@ -13,6 +15,8 @@ const price = (label: string) => decimalInput(label)
 export const documentIdParams = z.object({ id: numericIdString });
 
 const version = z.coerce.number({ error: DOCUMENT_VERSION_REQUIRED }).int(DOCUMENT_VERSION_REQUIRED).positive(DOCUMENT_VERSION_REQUIRED);
+
+const correctionReason = z.string({ error: 'دلیل اصلاح را بنویسید' }).trim().min(3, 'دلیل اصلاح را بنویسید').max(500);
 
 const correctionBody = z.object({
   version,
@@ -57,5 +61,22 @@ export const cancelCostSchema = z.object({
 
 export const recordCorrectionSchema = z.object({
   params: documentIdParams,
-  body: correctionBody.extend({ reason: z.string({ error: 'دلیل اصلاح را بنویسید' }).trim().min(3, 'دلیل اصلاح را بنویسید').max(500) }),
+  body: correctionBody.extend({ reason: correctionReason }),
 });
+
+/** v12: another price of the opening stock of an item; the version is the one of the item */
+const openingBody = z.object({
+  version: recordVersionInput,
+  date: storageDateParam,
+  lines: z.array(z.object({
+    transactionId: z.coerce.number().int().positive(),
+    unitPrice: price('قیمت واحد').refine(v => v === undefined || fin(v).isPositive(), { message: 'قیمت واحد باید بیشتر از صفر باشد' }),
+  })).min(1, 'هیچ ردیفی برای اصلاح فرستاده نشده است').max(500),
+});
+
+export const openingSheetSchema = correctionSheetSchema;
+
+/** the preview needs no reason yet */
+export const previewOpeningSchema = z.object({ params: documentIdParams, body: openingBody.extend({ reason: z.string().trim().max(500).default('') }) });
+
+export const recordOpeningSchema = z.object({ params: documentIdParams, body: openingBody.extend({ reason: correctionReason }) });

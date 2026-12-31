@@ -15,3 +15,7 @@ export const PRICE_CORRECTION_KARDEX_TYPE = 'price_correction';
 
 /** The same for a cost beside the price, such as freight */
 export const PURCHASE_COST_KARDEX_TYPE = 'purchase_cost';
+
+/** The same for another price of an item's opening stock; the row names no document, so it carries this text as its reference */
+export const OPENING_CORRECTION_KARDEX_TYPE = 'opening_correction';
+export const OPENING_CORRECTION_KARDEX_REF = 'اصلاح موجودی اولیه';

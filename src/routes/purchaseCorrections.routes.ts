@@ -2,6 +2,7 @@ import { Router, type Request, type RequestHandler } from 'express';
 import { extractClientIp } from '../lib/auditLogger.js';
 import { actorDisplayName } from '../lib/auth/actorDisplayName.js';
 import { PURCHASE_CORRECTION_PERMISSION, type PurchaseCorrectionInput } from '../lib/documents/purchaseCorrection.js';
+import type { OpeningCorrectionInput } from '../lib/documents/openingCorrection.js';
 import type { PurchaseCostCancelInput, PurchaseCostInput } from '../lib/documents/purchaseCost.js';
 import { updateRequestContext } from '../lib/requestContext.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
@@ -10,9 +11,12 @@ import { authorizePermission } from '../middleware/authorize.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { validate } from '../middleware/validate.js';
 import type { CorrectionActor } from '../services/documents/purchaseCorrection/correctionRecord.js';
+import { openingCorrectionSheet, previewOpeningCorrection, recordOpeningCorrection } from '../services/documents/purchaseCorrection/openingCorrection.service.js';
 import { correctionSheet, previewCorrection, recordCorrection } from '../services/documents/purchaseCorrection/purchaseCorrection.service.js';
 import { cancelCost, costSheet, previewCost, recordCost } from '../services/documents/purchaseCorrection/purchaseCost.service.js';
-import { cancelCostSchema, correctionSheetSchema, previewCorrectionSchema, recordCorrectionSchema, recordCostSchema } from './purchaseCorrections.schemas.js';
+import {
+  cancelCostSchema, correctionSheetSchema, openingSheetSchema, previewCorrectionSchema, previewOpeningSchema, recordCorrectionSchema, recordCostSchema, recordOpeningSchema,
+} from './purchaseCorrections.schemas.js';
 
 const router = Router();
 
@@ -54,6 +58,19 @@ router.post('/documents/:id/purchase-costs', authenticateToken, authorizePermiss
 
 router.post('/documents/:id/purchase-costs/:costId/cancel', authenticateToken, authorizePermission(PURCHASE_CORRECTION_PERMISSION), idempotency({ scope: 'documents' }), validate(cancelCostSchema), asyncHandler(async (req, res) => {
   res.status(201).json(await cancelCost(Number(req.params.id), Number(req.params.costId), req.body as PurchaseCostCancelInput, actorOf(req)));
+}));
+
+// v12: another price of the opening stock of an item, whose goods may have left since; owed to nobody, it stands against the opening capital
+router.get('/items/:id/opening-corrections', authenticateToken, authorizePermission(PURCHASE_CORRECTION_PERMISSION), validate(openingSheetSchema), asyncHandler(async (req, res) => {
+  res.json(await openingCorrectionSheet(Number(req.params.id)));
+}));
+
+router.post('/items/:id/opening-corrections/preview', authenticateToken, asPreview, authorizePermission(PURCHASE_CORRECTION_PERMISSION), validate(previewOpeningSchema), asyncHandler(async (req, res) => {
+  res.json(await previewOpeningCorrection(Number(req.params.id), req.body as OpeningCorrectionInput));
+}));
+
+router.post('/items/:id/opening-corrections', authenticateToken, authorizePermission(PURCHASE_CORRECTION_PERMISSION), idempotency({ scope: 'items' }), validate(recordOpeningSchema), asyncHandler(async (req, res) => {
+  res.status(201).json(await recordOpeningCorrection(Number(req.params.id), req.body as OpeningCorrectionInput, actorOf(req)));
 }));
 
 export default router;

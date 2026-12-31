@@ -8,7 +8,7 @@ import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { ItemOpeningService } from './itemOpening.service.js';
 import { OPENING_KARDEX_ROW } from './itemOpeningValue.js';
-import { reverseOpeningRows } from './itemOpeningWithdraw.js';
+import { openingPriceCorrected, reverseOpeningRows } from './itemOpeningWithdraw.js';
 import { lockStockItems } from './stockItemLocks.js';
 import { LEDGER_ROW_FILTER } from './stockMovementDate.js';
 
@@ -19,7 +19,8 @@ import { LEDGER_ROW_FILTER } from './stockMovementDate.js';
  * that day is refused (a movement never before the item's last movement), and the replay's own opening is refused too (the
  * item already has an opening voucher).
  *
- * Only an opening nothing else rests on is taken back: no other live Kardex row or document line of the item, every live
+ * Only an opening nothing else rests on is taken back: no other live Kardex row or document line of the item, no correction
+ * of its price, every live
  * opening voucher of the item still a draft, no opening row in a closed fiscal year, and every other item of a shared
  * (Excel import) voucher taken back with it. The opening rows are soft-deleted with a reversal row on their own day (as a
  * rejected item definition takes back its opening), the warehouse stock goes back down, and the draft voucher is
@@ -37,6 +38,7 @@ interface OpeningRow extends Record<string, unknown> {
   lastDay: string;
   moved: boolean;
   onDocument: boolean;
+  corrected: boolean;
   inWorkflow: boolean;
   vouchers: Array<{ id: number; number: string | number; status: string }> | null;
 }
@@ -65,6 +67,7 @@ async function openingRows(tx: DbExecutor, itemIds?: number[]): Promise<OpeningR
            EXISTS (SELECT 1 FROM transactions t
                     WHERE t.item_id = op.item_id AND ${LEDGER_ROW_FILTER} AND NOT ${OLD_OPENING_ROW}) AS moved,
            EXISTS (SELECT 1 FROM document_items di WHERE di.item_id = op.item_id AND di.is_deleted = 0) AS "onDocument",
+           ${openingPriceCorrected(sql`op.item_id`)} AS corrected,
            EXISTS (SELECT 1 FROM workflow_instances w
                     WHERE w.entity_type = 'item' AND w.entity_id = op.item_id::text AND w.status = 'IN_PROGRESS') AS "inWorkflow",
            (SELECT json_agg(json_build_object('id', jv.id, 'number', jv.voucher_number, 'status', jv.status) ORDER BY jv.id)
@@ -100,6 +103,7 @@ async function classify(tx: DbExecutor, rows: OpeningRow[]): Promise<OldOpeningI
     };
     const refuse = (reason: string) => { item.withdrawable = false; item.reason = reason; };
     if (r.moved || r.onDocument) refuse('این کالا گردش یا سند دیگری هم دارد؛ موجودی اولیه‌اش برداشته نمی‌شود.');
+    else if (r.corrected) refuse('بهای موجودی اولیهٔ این کالا اصلاح شده است؛ موجودی اولیه‌اش برداشته نمی‌شود.');
     // an opening without a voucher (a zero cost, a voucher deleted by hand) is taken back too, unless the item's definition
     // still waits in its workflow: its approval issues the voucher, its rejection takes the opening back
     else if (vouchers.length === 0 && r.inWorkflow) refuse('تعریف این کالا هنوز در گردش کار است؛ اول آن را تأیید یا رد کنید.');

@@ -14,6 +14,12 @@ export const OPENING_KARDEX_ROW = sql`(t.is_deleted = 0 AND t.type = 'in' AND t.
   t.document_ref IN ('ثبت اولیه کالا', 'ثبت موجودی افتتاحیه')
   OR (t.document_ref = 'درون‌ریزی اکسل' AND t.notes = 'موجودی اولیه از فایل اکسل')))`;
 
+/** The same rule for a row already read, voided or not */
+export const isOpeningKardexRow = (row: { type: string; documentType: string | null; documentRef: string | null; notes: string | null }): boolean =>
+  row.type === 'in' && row.documentType === 'audit' && (
+    row.documentRef === 'ثبت اولیه کالا' || row.documentRef === 'ثبت موجودی افتتاحیه'
+    || (row.documentRef === 'درون‌ریزی اکسل' && row.notes === 'موجودی اولیه از فایل اکسل'));
+
 export interface OpeningKardexValue {
   quantity: FinancialDecimal;
   value: FinancialDecimal;

@@ -9,7 +9,7 @@ import { PROJECT_LINK_DOCUMENT_TYPES } from '../../lib/transactions/documentProj
 import { PROJECT_ISSUE_DOCUMENT_TYPES } from '../../lib/transactions/projectIssueTypes.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
 import { correctedShareSum } from '../accounting/priceShareSum.js';
-import { PRICE_SHARE_REFERENCE_PREFIX, PURCHASE_CORRECTION_MODULE, PURCHASE_COST_MODULE } from '../accounting/priceShareVoucher.js';
+import { CORRECTION_MODULES, PRICE_SHARE_REFERENCE_PREFIX } from '../accounting/priceShareVoucher.js';
 import { EXPENSE_ACCOUNT_TYPES } from '../accounting/treasury/expenseProject.js';
 import { voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
 import { LEDGER_ROW_FILTER } from '../inventory/stockMovementDate.js';
@@ -313,7 +313,7 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
     roots AS (SELECT DISTINCT ON (voucher_id) voucher_id, cur_id AS root_id FROM chain ORDER BY voucher_id, depth DESC),
     behind AS (
       SELECT c.voucher_id, bool_or(COALESCE(d.type = 'production_receipt', false)) AS of_receipt,
-             bool_or(COALESCE(v.reference_module IN (${PURCHASE_CORRECTION_MODULE}, ${PURCHASE_COST_MODULE})
+             bool_or(COALESCE(v.reference_module IN (${sql.join(CORRECTION_MODULES.map(module => sql`${module}`), sql`, `)})
                OR (v.reference_module = 'inventory' AND v.reference_number LIKE ${`${PRICE_SHARE_REFERENCE_PREFIX}%`}), false)) AS of_correction
         FROM chain c
         JOIN journal_vouchers v ON v.id = c.cur_id
