@@ -141,14 +141,14 @@ describe('a sales file that is lost with its proforma open', () => {
   it('a colleague\'s proforma, which the user may not cancel, stays: the window says so and sends that', async () => {
     serve(url => (url === '/crm/leads/31' ? { ...lead, document: { ...proforma, canCancel: false }, activities: [] } : undefined));
     const { answers, submit } = dialog(true);
-    await waitFor(() => expect(screen.getByTestId('lost-lead-proforma').textContent).toContain('باز می‌ماند'));
+    await waitFor(() => expect(screen.getByTestId('lost-lead-proforma').textContent).toContain('این پرونده باز می‌ماند'));
     submit();
     await waitFor(() => expect(answers).toEqual([{ lostReason: 'price', lostReasonNote: '', proformaDecision: 'keep' }]));
   });
 
   it('nothing is asked when its document is an invoice or gone; one past its day is not said to hold goods', async () => {
-    for (const document of [{ ...proforma, status: 'final', canCancel: false }, null]) {
-      serve(url => (url === '/crm/leads/31' ? { ...lead, document, activities: [] } : undefined));
+    for (const now of [{ document: { ...proforma, status: 'final', canCancel: false } }, { document: null, hasProforma: 0, proformaId: null }]) {
+      serve(url => (url === '/crm/leads/31' ? { ...lead, ...now, activities: [] } : undefined));
       const { answers, submit } = dialog(true);
       await waitFor(() => expect(screen.queryByTestId('lost-lead-proforma')).toBeNull());
       submit();
@@ -158,6 +158,15 @@ describe('a sales file that is lost with its proforma open', () => {
     serve(url => (url === '/crm/leads/31' ? { ...lead, document: { ...proforma, canCancel: false }, activities: [] } : undefined));
     dialog(true);
     await waitFor(() => expect(screen.getByTestId('lost-lead-proforma').textContent).toContain('کالایی برای آن رزرو نیست'));
+  });
+
+  it('a user who may not read documents is told that the proforma stays, without a word on its goods, and sends that', async () => {
+    serve(url => (url === '/crm/leads/31' ? { ...lead, document: null, activities: [] } : undefined));
+    const { answers, submit } = dialog(true);
+    await waitFor(() => expect(screen.getByTestId('lost-lead-proforma').textContent).toContain('این پرونده باز می‌ماند'));
+    expect(screen.getByTestId('lost-lead-proforma').textContent).not.toContain('رزرو');
+    submit();
+    await waitFor(() => expect(answers).toEqual([{ lostReason: 'price', lostReasonNote: '', proformaDecision: 'keep' }]));
   });
 
   it('an answer that could not be read leaves both choices open and sends none of them by itself', async () => {

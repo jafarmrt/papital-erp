@@ -5,25 +5,35 @@ interface LostLeadProformaChoiceProps {
   value: LostLeadProformaDecision | null;
   /** null while it is read, or when it could not be read: both answers are offered and the server decides */
   mayCancel: boolean | null;
-  /** false when its day has passed or it was rejected: nothing is reserved */
-  holdsGoods: boolean;
+  /** false when its day has passed or it was rejected: nothing is reserved; null when not known */
+  holdsGoods: boolean | null;
   onChange: (next: LostLeadProformaDecision) => void;
 }
 
+const ASK_TEXT = 'از همکاری که آن را ثبت کرده یا از مدیر بخواهید پیش‌فاکتور را لغو کند.';
+const KEPT_TEXT = {
+  yes: `پیش‌فاکتور این پرونده باز می‌ماند و کالای آن رزرو است. برای آزاد شدن کالا، ${ASK_TEXT}`,
+  no: 'پیش‌فاکتور این پرونده باز می‌ماند؛ کالایی برای آن رزرو نیست.',
+  unknown: `پیش‌فاکتور این پرونده باز می‌ماند. اگر دیگر لازم نیست، ${ASK_TEXT}`,
+} as const;
+const CANCELLED_TEXT = {
+  yes: 'کالای آن برای مشتری‌های دیگر آزاد می‌شود.', no: 'تأیید آن هم از کارتابل بیرون می‌رود.', unknown: 'اگر کالایی برای آن رزرو است، آزاد می‌شود.',
+} as const;
+const STAYS_TEXT = { yes: 'کالای آن همچنان رزرو می‌ماند.', no: 'کالایی برای آن رزرو نیست.', unknown: 'پیش‌فاکتور همان‌طور که هست می‌ماند.' } as const;
+
 /** v12 evaluation: what becomes of the open proforma of a sales file that is lost; its goods stay reserved unless it is cancelled */
 export function LostLeadProformaChoice({ value, mayCancel, holdsGoods, onChange }: LostLeadProformaChoiceProps) {
+  const held = holdsGoods === null ? 'unknown' : holdsGoods ? 'yes' : 'no';
   if (mayCancel === false) {
     return (
       <p className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-xs leading-6 text-amber-900" data-testid="lost-lead-proforma">
-        {holdsGoods
-          ? 'پیش‌فاکتور این پرونده باز می‌ماند و کالای آن رزرو است. برای آزاد شدن کالا، از همکاری که آن را ثبت کرده یا از مدیر بخواهید پیش‌فاکتور را لغو کند.'
-          : 'پیش‌فاکتور این پرونده باز می‌ماند؛ کالایی برای آن رزرو نیست.'}
+        {KEPT_TEXT[held]}
       </p>
     );
   }
   const options: { key: LostLeadProformaDecision; title: string; text: string }[] = [
-    { key: 'cancel', title: 'پیش‌فاکتور هم لغو شود', text: holdsGoods ? 'کالای آن برای مشتری‌های دیگر آزاد می‌شود.' : 'تأیید آن هم از کارتابل بیرون می‌رود.' },
-    { key: 'keep', title: 'پیش‌فاکتور بماند', text: holdsGoods ? 'کالای آن همچنان رزرو می‌ماند.' : 'کالایی برای آن رزرو نیست.' },
+    { key: 'cancel', title: 'پیش‌فاکتور هم لغو شود', text: CANCELLED_TEXT[held] },
+    { key: 'keep', title: 'پیش‌فاکتور بماند', text: STAYS_TEXT[held] },
   ];
   return (
     <fieldset className="space-y-2 p-3 rounded-xl border border-amber-200 bg-amber-50/50" data-testid="lost-lead-proforma">
