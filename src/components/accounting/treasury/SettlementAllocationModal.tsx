@@ -40,17 +40,20 @@ export const SettlementAllocationModal: React.FC<{
   const docs = useMemo(() => (Array.isArray(options.data) ? options.data : []), [options.data]);
   const [mode, setMode] = useState<SettlementMode>('manual');
   const [manual, setManual] = useState<SettlementAllocationInput[]>([]);
+  /** the parts the window opened on: the server refuses the save when they changed since */
+  const [openedWith, setOpenedWith] = useState<SettlementAllocationInput[]>([]);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const targetKey = target ? `${target.kind}-${target.id}` : null;
 
   // the window opens on what the source settles now, or on the default when it settles nothing yet
   useEffect(() => {
-    if (!targetKey || options.isLoading || options.isError || loadedFor === targetKey) return;
+    if (!targetKey || options.isFetching || options.isError || loadedFor === targetKey) return;
     const current = docs.filter(d => d.allocatedHere > 0).map(d => ({ documentId: d.id, amount: d.allocatedHere }));
     setMode(current.length > 0 ? 'manual' : 'oldest');
     setManual(current);
+    setOpenedWith(current);
     setLoadedFor(targetKey);
-  }, [targetKey, docs, options.isLoading, options.isError, loadedFor]);
+  }, [targetKey, docs, options.isFetching, options.isError, loadedFor]);
 
   const closeNow = () => { setLoadedFor(null); onClose(); };
   const ready = loadedFor === targetKey;
@@ -65,7 +68,7 @@ export const SettlementAllocationModal: React.FC<{
       return;
     }
     try {
-      await replace.mutateAsync({ source: { kind: target.kind, id: target.id }, allocations: parts });
+      await replace.mutateAsync({ source: { kind: target.kind, id: target.id }, allocations: parts, openedWith });
       toast.success(parts.length > 0 ? 'سهم فاکتورها ذخیره شد.' : 'همه مبلغ علی‌الحساب شد.');
       closeNow();
     } catch (err) {

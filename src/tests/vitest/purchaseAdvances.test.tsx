@@ -11,11 +11,12 @@ import { emptyTreasuryMapping, type ParsedTreasuryRow } from '../../lib/historyI
 const URL = '/accounting/treasury/history-import';
 type Body = { commit: boolean; rows: TreasuryImportRow[] };
 let advances: PurchaseAdvance[] = [];
+let cameIn = false;
 const fetchJson = vi.fn(async (url: string, init?: RequestInit): Promise<unknown> => {
   if (url === '/accounting/treasury/purchase-advances') return advances;
   if (url !== URL) return [];
   const { commit, rows } = JSON.parse(String(init?.body)) as Body;
-  const out = rows.map(r => ({
+  const out = rows.map(r => cameIn ? { rowNo: r.rowNo, sheet: r.sheet, ...(r.receiptAwaited ? { status: 'error' as const, message: 'رسید وارد شده است' } : { status: 'ok' as const }) } : ({
     rowNo: r.rowNo, sheet: r.sheet, awaitsReceipt: { refs: ['15', '16'], amount: '500' },
     ...(r.receiptAwaited === '15+16' ? { status: 'ok' as const } : { status: 'error' as const, message: 'رسید خرید نیست' }),
   }));
@@ -47,7 +48,7 @@ import { TreasuryHistoryImportModal } from '../../components/historyImport/Treas
 import { StockImportPreview } from '../../components/historyImport/StockImportPreview';
 import { PurchaseAdvances } from '../../components/accounting/treasury/PurchaseAdvances';
 
-afterEach(() => { cleanup(); fetchJson.mockClear(); advances = []; });
+afterEach(() => { cleanup(); fetchJson.mockClear(); advances = []; cameIn = false; });
 const sent = () => fetchJson.mock.calls.filter(([u]) => u === URL).map(([, init]) => JSON.parse(String(init?.body)) as Body);
 const text = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/g, ' ');
 
@@ -66,6 +67,20 @@ describe('v12 supplier payments made before the goods came in', () => {
     fireEvent.click(await screen.findByText(/ثبت نهایی/));
     await waitFor(() => expect(sent()).toHaveLength(3));
     expect(sent()[2]).toMatchObject({ commit: true, rows: [{ rowNo: 4, receiptAwaited: '15+16' }] });
+  });
+
+  it('drops the tick of a row whose receipt came in meanwhile, so the next preview shows where the money goes', async () => {
+    renderWithQuery(<TreasuryHistoryImportModal isOpen onClose={() => undefined} lists={{ banks: [{ id: 1, title: 'بانک الف' }] as never, customers: [], personnel: [] }} />);
+    fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'shahrivar.xlsx')] } });
+    fireEvent.click(await screen.findByText('پیش‌نمایش'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'کالا هنوز نرسیده؛ علی‌الحساب بماند' }));
+    cameIn = true;
+    fireEvent.click(screen.getByText('پیش‌نمایش'));
+    await screen.findByText('رسید وارد شده است');
+    expect(screen.queryByText(/ثبت نهایی/)).toBeNull();
+    fireEvent.click(screen.getByText('پیش‌نمایش'));
+    await screen.findByText(/ثبت نهایی/);
+    expect(sent().map(b => b.rows[0].receiptAwaited)).toEqual([undefined, '15+16', undefined]);
   });
 
   it('says in the stock preview which receipt an earlier payment settles and what stays on account', () => {

@@ -18,7 +18,7 @@ import { notOpenSiteOrderDocument } from '../accounting/treasury/siteOrderSettle
 import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import { runImportRows } from './importRunner.js';
-import { namedPurchases, receiptWait, receiptsWithPurchaseRef, type NamedPurchases } from './treasuryImportPurchases.js';
+import { namedPurchases, receiptCameIn, receiptWait, receiptsWithPurchaseRef, type NamedPurchases } from './treasuryImportPurchases.js';
 import { excelInvoiceOfCell, onAccountNotice, settlementOfNamedInvoice } from './treasuryImportSettlement.js';
 import { bookedWageKeys, payWages, wageKeyOf } from './treasuryImportWages.js';
 
@@ -353,6 +353,8 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
   if (purchases && purchases.missing.length > 0) {
     await recordPurchaseAdvance(tx, { treasuryId: created.id, supplierId: Number(row.partyId), refs: purchases.refs });
     wait = receiptWait(row, purchases, parts.reduce((left, part) => left.subtract(part.amount), fin(p.amount)).round(4).toString());
+  } else if (purchases && row.receiptAwaited) {
+    throw receiptCameIn(purchases);
   }
   return { created: created.transactionNumber ? [created.transactionNumber] : [], settled, ...wait, ...(settlement ? { settlement } : {}), notice: ofCustomer ? onAccountNotice(row, settling, named, parts) : undefined };
 }

@@ -1,11 +1,12 @@
 import { eq, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { bankAccounts, documents, fiscalPeriods, treasuryTransactions } from '../../db/schema.js';
+import { activityLogs, bankAccounts, documents, fiscalPeriods, treasuryTransactions } from '../../db/schema.js';
 import type { StockImportResult, StockImportRow } from '../../lib/historyImport/stockHistoryImport.js';
 import type { TreasuryImportResult, TreasuryImportRow } from '../../lib/historyImport/treasuryHistoryImport.js';
 import type { PurchaseAdvance } from '../../lib/treasury/purchaseAdvance.js';
 import { readDocumentPayableAndSettled } from '../../services/documents/documentRemainingAmount.js';
 import { importStockHistory } from '../../services/historyImport/stockHistoryImport.service.js';
+import { lockStockItems } from '../../services/inventory/stockItemLocks.js';
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
@@ -22,6 +23,9 @@ import { brief, ok } from './receiptsOnInvoicesV11Tests.js';
 
 const TREASURY = '/api/accounting/treasury/history-import';
 const STOCK = '/api/inventory/history-import';
+/** words of the app's answers the cases look for */
+const PREVIEW_AGAIN = 'دوباره پیش‌نمایش';
+const SETTLED_LOG = 'نشاندن پیش‌پرداخت';
 
 async function setup() {
   const admin = await sandboxAdminClient();
@@ -181,6 +185,60 @@ export async function runHistoryImportPurchaseAdvanceV12Tests(shouldRun: ShouldR
       expect('a payment of a foreign account', `${euro.rows[0].status} ${euro.rows[0].awaitsReceipt}`, 'error undefined');
       if (problems.length > 0) throw new Error(problems.join(' | '));
       return 'only the supplier’s own waiting rial money goes to the receipt';
+    }));
+  }
+
+  const raceId = 'reg_history_import_purchase_advance_race_v12';
+  if (shouldRun(raceId, 'v12', 'history_import', 'purchase', 'treasury')) {
+    await runCase(results, raceId, 'v12 history import (request 18, review): the stock import waits for the items before it takes the payments, as the void of a receipt does; a tick whose receipt came in before the post holds the row, so the rest never goes to another debt unseen; a window opened before the import does not take the settlement away; the settlement is logged under the login name', () => inFiscalSandbox(async () => {
+      const problems: string[] = [];
+      const t = await setup();
+      const expect = (what: string, got: unknown, want: unknown) => { if (got !== want) problems.push(`${what} read ${String(got)}, expected ${String(want)}`); };
+      const { docs: [oldDebt] } = await t.receive(t.purchase('1405-05-01', 9));
+
+      // the tick was given while 15 had no receipt; a small receipt 15 comes in before the post
+      const ticked = t.payment('1405-06-22', '900000', '15', '15');
+      expect('the preview', (await postTo<TreasuryImportResult>(t.admin, TREASURY, [ticked], false)).rows[0].awaitsReceipt?.amount, '900000');
+      const { docs: [early] } = await t.receive(t.purchase('1405-06-25', 2, '15'));
+      const late = await t.pay(ticked);
+      expect('the post after the receipt came in', `${late.committed} ${late.rows[0].status} ${late.rows[0].awaitsReceipt} ${String(late.rows[0].message).includes(PREVIEW_AGAIN)}`, 'false error undefined true');
+      expect('the two debts after it', `${await t.paid(early.id)} ${await t.paid(oldDebt.id)}`, '0/200000 0/900000');
+
+      const posted = await t.pay(t.payment('1405-06-23', '900000', '16', '16'));
+      expect('the payment for 16', posted.committed, true);
+      const [advance] = await t.waiting();
+      // a void holds the item, the import waits for it without holding the payment, and the void then takes the payment
+      const { importing } = await orm.transaction(async tx => {
+        await lockStockItems(tx, [t.item.id]);
+        const started = t.receive(t.purchase('1405-07-04', 2, '16')).then(r => ({ paid: r.docs[0].id }), (err: unknown) => ({ error: String(err) }));
+        for (let i = 0; i < 100; i++) {
+          if (await count(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%no key update%'`) > 0) break;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        const free = await tx.execute(sql`SELECT id FROM treasury_transactions WHERE id = ${advance.treasuryId} FOR UPDATE SKIP LOCKED`);
+        expect('payments the waiting import left free', free.rows.length, 1);
+        return { importing: started };
+      });
+      const came = await importing;
+      expect('the import after the void', 'paid' in came ? await t.paid(came.paid) : came.error, '200000/200000');
+
+      const log = await orm.select({ username: activityLogs.username, description: activityLogs.description }).from(activityLogs)
+        .where(sql`${activityLogs.entity} = 'treasury_transaction' AND ${activityLogs.entityId} = ${String(advance.treasuryId)}`);
+      const names = new Set(log.map(l => l.username));
+      expect('login names on the rows of the payment', `${log.some(l => l.description?.includes(SETTLED_LOG))} ${names.size}`, 'true 1');
+
+      // «نشاندن روی فاکتورها» opened when nothing was on a document: saving it now would take the settlement away
+      const url = `/api/accounting/treasury/${advance.treasuryId}/allocations`;
+      const stale = await t.admin.put(url, { allocations: [{ documentId: oldDebt.id, amount: 100000 }], openedWith: [] });
+      expect('a window opened before the import', `${stale.status} ${stale.body?.code}`, '409 SETTLEMENT_PARTS_CHANGED');
+      if ('paid' in came) {
+        expect('the receipt after it', await t.paid(came.paid), '200000/200000');
+        const kept = { documentId: came.paid, amount: 200000 };
+        const fresh = await t.admin.put(url, { allocations: [kept, { documentId: oldDebt.id, amount: 100000 }], openedWith: [kept] });
+        expect('a window opened after it', `${fresh.status} ${await t.paid(oldDebt.id)}`, '200 100000/900000');
+      }
+      if (problems.length > 0) throw new Error(problems.join(' | '));
+      return 'no circle of locks, no money moved unseen';
     }));
   }
 

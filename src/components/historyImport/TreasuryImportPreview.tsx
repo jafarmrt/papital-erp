@@ -115,7 +115,11 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
       <div className="mt-1 space-y-1 font-normal text-slate-700 dark:text-slate-200">
         {/* on a row still held, what it does name a receipt for is said here; an accepted row says it above */}
         {o.status === 'error' && (o.settled ?? []).map(s => <span key={s.refNumber} className="block">روی رسید {formatPersianCode(s.refNumber)}: {moneyText(String(s.amount), s.currency)}</span>)}
-        <span className="block">منتظر رسید خرید {refs.map(ref => formatPersianCode(ref)).join('، ')}: {amountText(amount)} علی‌الحساب</span>
+        <span className="block">
+          {Number(amount) > 0
+            ? `منتظر رسید خرید ${refs.map(ref => formatPersianCode(ref)).join('، ')}: ${amountText(amount)} علی‌الحساب`
+            : `رسید خرید ${refs.map(ref => formatPersianCode(ref)).join('، ')} هنوز نیامده و از این پول چیزی برای آن نمی‌ماند`}
+        </span>
         {!result?.committed && (
           <label className="flex items-center gap-1 font-bold">
             <input type="checkbox" checked={awaited[key] === awaitedReceiptKey(refs)} onChange={e => onAwait(key, e.target.checked ? awaitedReceiptKey(refs) : null)} />

@@ -21,7 +21,7 @@ import { permissionToCreateDocument } from '../documents/documentRecordRule.js';
 import { OPENING_STOCK_PERMISSION } from '../../lib/permissions/stockActionPermissions.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import type { DocumentAuditActor } from '../documents/documentAudit.js';
-import { lockPurchaseAdvances, settleReceiptFromAdvances } from '../accounting/treasury/purchaseAdvances.js';
+import { lockPurchaseAdvances, paymentsNaming, settleReceiptFromAdvances } from '../accounting/treasury/purchaseAdvances.js';
 import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { ItemOpeningService, itemIdsWithOpeningVoucher } from '../inventory/itemOpening.service.js';
@@ -271,7 +271,7 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
       .onConflictDoNothing();
     // request 18: a payment made before these goods came in settles their receipt now
     const settled = await settleReceiptFromAdvances(tx, { documentId: docId, refNumber: await refOf(tx, docId), supplierId: first.row.supplierId, refs: purchaseRefs },
-      { userId: options.userId, username: options.username, userFullName: options.audit?.userFullName, req: options.audit?.req as TreasuryAuditActor['req'] });
+      { userId: options.userId, username: options.audit?.username ?? options.username, userFullName: options.audit?.userFullName, req: options.audit?.req as TreasuryAuditActor['req'] });
     advances = settled.map(a => ({ slipRef: (first.row.slipRef ?? '').trim(), paymentNumber: a.transactionNumber, paymentDate: a.date, amount: a.amount, left: a.left }));
   }
   const amounts = kind === 'sale' && first.row.currency === 'EUR' ? await readDocumentPayableAndSettled(tx, docId) : null;
@@ -362,8 +362,13 @@ export const STOCK_IMPORT_KIND_PERMISSIONS: ReadonlyArray<readonly [StockImportK
 ];
 
 async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions): Promise<{ euroInvoices: StockImportEuroInvoice[]; advances: StockImportAdvance[] }> {
-  await lockPurchaseAdvances(tx, prepared.flatMap(p => (p.row.kind === 'purchase' && p.row.supplierId ? [{ supplierId: p.row.supplierId, refs: purchaseRefKeys(p.row.slipRef) }] : [])));
   const ordered = await resolveItems(tx, prepared);
+  const advanceIds = await paymentsNaming(tx, ordered.flatMap(p => (p.row.kind === 'purchase' && p.row.supplierId ? [{ supplierId: p.row.supplierId, refs: purchaseRefKeys(p.row.slipRef) }] : [])));
+  if (advanceIds.length > 0) {
+    // request 18: the items (40) before the payments (80), as the void of a receipt takes them
+    await lockStockItems(tx, ordered.map(p => p.itemId));
+    await lockPurchaseAdvances(tx, advanceIds);
+  }
   const defaultWarehouse = (await getDefaultWarehouseCode(tx)) ?? '';
   const booked = await bookedKeys(tx, ordered);
   const inFile = new Map<string, number>();

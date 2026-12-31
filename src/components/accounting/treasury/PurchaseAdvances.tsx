@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PackageSearch } from 'lucide-react';
 import { usePurchaseAdvancesQuery } from '../../../hooks/accounting/useTreasuryQueries';
+import { useHistoryImportOpen } from '../../../hooks/queries/useHistoryImportStatusQuery';
 import { readStateOf } from '../../../lib/readState';
 import { rialDisplayOf } from '../../../lib/rialDisplay';
 import type { PurchaseAdvance } from '../../../lib/treasury/purchaseAdvance';
@@ -24,6 +25,8 @@ const stateText = (missing: string[]) => (missing[0] ? `منتظر رسید ${re
 export function PurchaseAdvances({ appCurrency, onAllocate }: Props) {
   const [open, setOpen] = useState(false);
   const query = usePurchaseAdvancesQuery();
+  // after «پایان ورود سابقه» no numbered receipt comes in any more, so only the way by hand is left
+  const importOpen = useHistoryImportOpen(open);
   const rial = useMemo(() => rialDisplayOf(appCurrency), [appCurrency]);
   const advances = Array.isArray(query.data) ? query.data : [];
   if (advances.length === 0 && !query.isError && !open) return null;
@@ -40,7 +43,8 @@ export function PurchaseAdvances({ appCurrency, onAllocate }: Props) {
         icon={<PackageSearch className="w-5 h-5 text-amber-600" />}>
         <div className="space-y-3">
           <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
-            وقتی رسید خرید با همان شمارهٔ فاکتور مرجع از اکسل انبار وارد شود، خودش از این پول تسویه می‌شود. رسیدی که با دست ثبت شده شماره ندارد؛ پول آن را با «نشاندن روی فاکتورها» وصل کنید.
+            {importOpen && 'وقتی رسید خرید با همان شمارهٔ فاکتور مرجع از اکسل انبار وارد شود، خودش از این پول تسویه می‌شود. '}
+            رسیدی که با دست ثبت شده شماره ندارد؛ پول آن را با «نشاندن روی فاکتورها» وصل کنید.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-right">

@@ -87,6 +87,11 @@ export async function namedPurchases(tx: DbExecutor, row: TreasuryImportRow, acc
   return { refs, receipts, missing };
 }
 
+/** Request 18: the user said the goods had not come in, and every number has its receipt by now: the money goes elsewhere than they saw */
+export function receiptCameIn(purchases: NamedPurchases): ValidationError {
+  return new ValidationError(`رسید خرید ${refsText(purchases.refs)} از پیش‌نمایش قبلی تا الان وارد شده است و این پول دیگر منتظر رسید نمی‌ماند. دوباره پیش‌نمایش بگیرید و ببینید روی چه سندهایی می‌نشیند.`, undefined, 'HISTORY_IMPORT_RECEIPT_CAME_IN');
+}
+
 /**
  * Request 18: a payment with numbers no receipt has yet. It goes to the receipts it does name and the rest stays on account,
  * never on another debt of the supplier; the row waits until the user says that the goods of exactly these numbers have not

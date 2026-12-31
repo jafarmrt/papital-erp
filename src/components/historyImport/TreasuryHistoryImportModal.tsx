@@ -32,6 +32,12 @@ interface Props {
 
 type Step = 'file' | 'names' | 'preview';
 
+/** The ticks on rows the server still says wait for a receipt: one whose receipt came in meanwhile is dropped, its box is gone */
+function stillAwaited(ticks: Record<string, string>, outcomes: TreasuryImportResult['rows']): Record<string, string> {
+  const gone = new Set(outcomes.filter(o => !o.awaitsReceipt).map(o => rowKey(o)));
+  return Object.fromEntries(Object.entries(ticks).filter(([key]) => !gone.has(key)));
+}
+
 /** The ticks of the preview by row key: a value is what the user accepted, null takes the tick back */
 function ticked(ticks: Record<string, string>, key: string, value: string | null): Record<string, string> {
   const { [key]: _before, ...rest } = ticks;
@@ -131,6 +137,13 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     }
   };
 
+  const show = (res: TreasuryImportResult) => {
+    setResult(res);
+    setStale(false);
+    setStep('preview');
+    setAwaited(prev => stillAwaited(prev, res.rows));
+  };
+
   const send = async (commit: boolean) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -138,9 +151,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     setError('');
     try {
       const res = await fetchJson<TreasuryImportResult>('/accounting/treasury/history-import', { method: 'POST', body: JSON.stringify({ commit, rows: ready }) });
-      setResult(res);
-      setStale(false);
-      setStep('preview');
+      show(res);
       if (res.committed) {
         void invalidateAfterTreasuryChange(queryClient);
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents.all });
@@ -148,9 +159,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     } catch (err) {
       // a post that recorded nothing comes back refused, with every row's outcome
       if (err instanceof ApiError && err.code === 'HISTORY_IMPORT_NOT_POSTED' && err.details?.rows) {
-        setResult(err.details as TreasuryImportResult);
-        setStale(false);
-        setStep('preview');
+        show(err.details as TreasuryImportResult);
       }
       setError(errorMessageOf(err) || 'سرور پاسخ نداد؛ دوباره تلاش کنید.');
     } finally {

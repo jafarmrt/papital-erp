@@ -349,6 +349,7 @@ router.put('/accounting/treasury/:id/allocations', authorizePermission('accounti
   res.json(await replaceSourceAllocations({
     source: { treasuryId: Number(req.params.id) },
     allocations: req.body.allocations,
+    openedWith: req.body.openedWith,
     userId: req.user?.id,
     username: req.user?.fullName || req.user?.username,
     audit: { req, userFullName: req.user?.fullName },
@@ -431,6 +432,7 @@ router.put('/accounting/cheques/:id/allocations', authorizePermission('accountin
   res.json(await replaceSourceAllocations({
     source: { chequeId: Number(req.params.id) },
     allocations: req.body.allocations,
+    openedWith: req.body.openedWith,
     userId: req.user?.id,
     username: req.user?.fullName || req.user?.username,
     audit: { req, userFullName: req.user?.fullName },

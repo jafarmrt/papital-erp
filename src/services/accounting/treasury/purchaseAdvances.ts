@@ -52,7 +52,8 @@ export async function recordPurchaseAdvance(tx: DbExecutor, advance: { treasuryI
     .onConflictDoNothing();
 }
 
-async function paymentsNaming(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<number[]> {
+/** The payments that named one of the numbers of these receipts, whatever they still have on account */
+export async function paymentsNaming(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<number[]> {
   const named = receipts.filter(r => r.refs.length > 0)
     .map(r => and(eq(purchaseAdvanceRefs.supplierId, r.supplierId), inArray(purchaseAdvanceRefs.excelRef, [...r.refs])));
   if (named.length === 0) return [];
@@ -61,14 +62,14 @@ async function paymentsNaming(tx: DbExecutor, receipts: readonly NumberedReceipt
 }
 
 /**
- * Locks the payments these receipts may be settled from, in id order. The stock import calls it before its first document: a
- * void of such a payment takes the row and then a voucher number, so the row must not wait behind the numbers of the import.
+ * Locks those payments (level 80), in id order. The stock import calls it once, before its first document and after the items
+ * of all its rows (level 40): the void of a receipt takes the items and then the payments, and the void of a payment takes
+ * its row and then a voucher number, so neither waits in a circle with an import.
  */
-export async function lockPurchaseAdvances(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<void> {
-  const ids = await paymentsNaming(tx, receipts);
+export async function lockPurchaseAdvances(tx: DbExecutor, ids: readonly number[]): Promise<void> {
   if (ids.length === 0) return;
   await tx.select({ id: treasuryTransactions.id }).from(treasuryTransactions)
-    .where(inArray(treasuryTransactions.id, ids)).orderBy(asc(treasuryTransactions.id)).for('update');
+    .where(inArray(treasuryTransactions.id, [...ids])).orderBy(asc(treasuryTransactions.id)).for('update');
 }
 
 /** The parts a payment has on documents: how many, and their sum */
