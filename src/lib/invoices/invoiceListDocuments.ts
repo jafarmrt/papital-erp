@@ -7,6 +7,7 @@
  */
 import { amountDecimalsOf } from '../currencyScale';
 import { fin } from '../financialDecimal';
+import { AWAITING_APPROVAL_FILTER, type InvoiceApprovalRecord } from '../transactions/invoiceApproval';
 import { isOverdue } from '../transactions/documentDueDate';
 import { CONVERSION_TITLE, CONVERSION_TYPE, valuedLines, type ConversionSide } from '../documents/itemConversion';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
@@ -78,6 +79,10 @@ export interface InvoiceListDocument {
   returnedAmount?: number;
   remainingAmount?: number;
   settlementStatus?: string;
+  /** v12 request 23: the open mark of a final sales invoice that waits for its own approval, null without one */
+  awaitingApproval?: InvoiceApprovalRecord | null;
+  /** every mark of it with its approval (the document page only) */
+  approvals?: InvoiceApprovalRecord[];
   /** v11 phase 6.1t (M11 / U2): parts of receipts, payments and cheques on this document (the document page only) */
   allocations?: SettlementAllocationView[];
 }
@@ -229,9 +234,10 @@ export const SALES_PROFORMA_FILTER = 'proforma';
 /** v12: «سررسید گذشته» of the status filter is no status of a document: the server finds them (`?overdue=true`) */
 export const OVERDUE_FILTER = 'overdue';
 
-export function invoiceListTypeFilter(filterType: string, filterStatus: string): { type: string; types?: string; status: string; overdue?: boolean } {
+export function invoiceListTypeFilter(filterType: string, filterStatus: string): { type: string; types?: string; status: string; overdue?: boolean; awaitingApproval?: boolean } {
   if (filterType === SALES_PROFORMA_FILTER) return { type: 'all', types: 'invoice,proforma', status: 'proforma' };
   if (filterStatus === OVERDUE_FILTER) return { type: filterType, status: 'all', overdue: true };
+  if (filterStatus === AWAITING_APPROVAL_FILTER) return { type: filterType, status: 'all', awaitingApproval: true };
   return { type: filterType, status: filterStatus };
 }
 

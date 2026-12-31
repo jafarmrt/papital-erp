@@ -30,6 +30,7 @@ import { isReversalReference } from '../../lib/accounting/voucherSource.js';
 import { assertVoucherWithoutSource, voucherActiveReversals, voucherSourceKinds } from './voucherSource.js';
 import { assertManualApprovedCreateAllowed, assertNotApprovedByMaker, makerApprovalRefusal } from './voucherMakerChecker.js';
 import { checkOccVersion } from '../../lib/occHelper.js';
+import { assertInvoiceApproved, awaitingInvoiceMessage, invoicesAwaitingApproval } from './invoiceApprovalGate.js';
 import { voucherMakerNames } from './voucherMakerNames.js';
 import type { BatchFinalizeResult } from '../../lib/accounting/voucherBatch.js';
 import { voucherHasCurrencyCondition } from './voucherItemAmount.js';
@@ -213,8 +214,10 @@ export class VoucherService {
     const reversals = await voucherActiveReversals(orm, rawList); // v10.0.x (TD-1239)
     const makerNames = await voucherMakerNames(orm, rawList.map(v => v.createdById)); // TD-1230
     const inWorkflow = await vouchersInOpenWorkflow(orm, voucherIds); // v10.1.11 (TD-1263)
+    const awaitingInvoices = await invoicesAwaitingApproval(orm, voucherIds); // v12 request 23
     const data: JournalVoucher[] = rawList.map(v => ({
       ...v,
+      awaitingInvoice: awaitingInvoices.get(v.id) ?? null,
       inWorkflow: inWorkflow.has(v.id),
       sourceKind: sourceKinds.get(v.id) ?? null,
       reversedByVoucherNumber: reversals.get(v.id)?.voucherNumber ?? null,
@@ -272,9 +275,12 @@ export class VoucherService {
     const makerNames = await voucherMakerNames(executor, [v.createdById]); // TD-1230
     const inWorkflow = (await vouchersInOpenWorkflow(executor, [id])).has(id); // v10.1.11 (TD-1263)
 
+    const awaitingInvoice = (await invoicesAwaitingApproval(executor, [id])).get(id) ?? null; // v12 request 23
+
     return {
       ...v,
       inWorkflow,
+      awaitingInvoice,
       sourceKind,
       reversedByVoucherNumber: reversal?.voucherNumber ?? null,
       reversalPending: reversal?.pending ?? false,
@@ -1039,6 +1045,7 @@ export class VoucherService {
       if (existing.status === 'permanent') return; // Already permanent
       await assertVoucherNotInWorkflow(tx, existing); // v10.1.11 (TD-1263)
       await assertNotApprovedByMaker(tx, existing, 'permanent', userId); // v10.0.27 (TD-965)
+      await assertInvoiceApproved(tx, id); // v12 request 23
 
       if (!(await isVoucherBalancedForFinalize(tx, existing))) { // v9.0.190 (TD-551): سند چندارزی به ریال
         throw new UnbalancedVoucherError('امکان قطعی‌سازی سند نامتراز وجود ندارد');
@@ -1081,6 +1088,8 @@ export class VoucherService {
         if (inWorkflow.has(id)) { refuse(voucherInWorkflowMessage(existing.voucherNumber)); continue; }
         const makerRefusal = await makerApprovalRefusal(tx, existing, 'permanent', userId); // v10.0.27 (TD-965)
         if (makerRefusal) { refuse(makerRefusal); continue; }
+        const awaiting = (await invoicesAwaitingApproval(tx, [id])).get(id); // v12 request 23
+        if (awaiting) { refuse(awaitingInvoiceMessage(awaiting)); continue; }
         if (await this.isPeriodClosed(existing.date, tx)) { refuse('سال مالی سند بسته است'); continue; }
         if (!(await isVoucherBalancedForFinalize(tx, existing))) { refuse('سند تراز نیست'); continue; }
         // the last question: a reason that opens the day leaves its line in the log
@@ -1119,6 +1128,8 @@ export class VoucherService {
           // v10.0.27 (TD-965): ثبت‌کننده سند دستی آن را تأیید نمی‌کند؛ سند او کنار گذاشته و با دلیل گزارش می‌شود
           const makerRefusal = await makerApprovalRefusal(tx, existing, 'approved', userId);
           if (makerRefusal) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: makerRefusal }); continue; }
+          const awaiting = (await invoicesAwaitingApproval(tx, [id])).get(id); // v12 request 23
+          if (awaiting) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: awaitingInvoiceMessage(awaiting) }); continue; }
           const locked = await this.lockedDayRefusal(existing, tx);
           if (locked) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: locked }); continue; }
           await tx.update(journalVouchers).set({
@@ -1172,6 +1183,7 @@ export class VoucherService {
     await assertNotApprovedByMaker(tx, existing, status, userId); // v10.0.27 (TD-965)
     // v10.1.16 (D-06 part C): a deputy approving in the maker's name is the maker approving
     if (actingForUserId && actingForUserId !== userId) await assertNotApprovedByMaker(tx, existing, status, actingForUserId);
+    if (status !== 'draft') await assertInvoiceApproved(tx, id); // v12 request 23
     if (status === 'permanent') {
       if (!(await isVoucherBalancedForFinalize(tx, existing))) { // v9.0.190 (TD-551): سند چندارزی به ریال
         throw new UnbalancedVoucherError('امکان قطعی‌سازی سند نامتراز وجود ندارد');

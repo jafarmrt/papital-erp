@@ -12,6 +12,8 @@ import { remapItemCode, resolveStockRow, salesInvoiceKey, wholeConversions, whol
 import { errorMessageOf, formatPersianCode, formatPersianNumber } from '../../utils';
 import { StockImportNames } from './StockImportNames';
 import { StockImportPreview } from './StockImportPreview';
+import { AwaitingInvoices } from './AwaitingInvoices';
+import { sheetAwaitingMarks, withAwaitingMarks, type AwaitingMark } from '../../lib/historyImport/awaitingApproval';
 import { OldOpeningsStep } from './OldOpeningsStep';
 import { loadSavedStockMapping, readStockWorkbook, saveStockMapping, stockRowMonth } from './stockImportWorkbook';
 import { HistoryImportCloseButton } from './HistoryImportCloseButton';
@@ -42,6 +44,8 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
   const [month, setMonth] = useState('');
   const [mapping, setMapping] = useState<StockImportMapping>(loadSavedStockMapping);
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
+  /** request 23: the ticks «منتظر تأیید» the user changed, over those of the file, by Excel invoice number */
+  const [marks, setMarks] = useState<Record<string, AwaitingMark>>({});
   const [result, setResult] = useState<StockImportResult | null>(null);
   const [stale, setStale] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -60,12 +64,14 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
   const resolved = useMemo(() => wholeConversions(wholeSalesInvoices(monthRows.map(r => resolveStockRow(r, mapping, lookups, accepted)), rows)), [monthRows, rows, mapping, lookups, accepted]);
   const names = useMemo(() => unmappedStockNames(monthRows, { ...mapping, warehouses: {}, suppliers: {}, customers: {} }, lookups), [monthRows, mapping, lookups]);
   const unissued = useMemo(() => unissuedSalesInvoices(monthRows), [monthRows]);
+  const sheetMarks = useMemo(() => sheetAwaitingMarks(monthRows), [monthRows]);
+  const markOf = (invoiceRef: string): AwaitingMark => marks[invoiceRef] ?? sheetMarks.get(invoiceRef) ?? { awaiting: false, reason: '' };
   const ready = resolved.flatMap(r => (r.status === 'ready' ? [r.row] : []));
   const unresolved = resolved.filter(r => r.status === 'unresolved');
   const warehouseTitle = (code: string | null | undefined) => (code ? warehouses.find(w => w.code === code)?.name || code : 'انبار پیش‌فرض');
 
   const updateMapping = (m: StockImportMapping) => { setMapping(m); saveStockMapping(m); setStale(true); };
-  const reset = () => { setStep('file'); setRows([]); setMonth(''); setAccepted(new Set()); setResult(null); setStale(true); setError(''); };
+  const reset = () => { setStep('file'); setRows([]); setMonth(''); setAccepted(new Set()); setMarks({}); setResult(null); setStale(true); setError(''); };
   const close = () => { if (busyRef.current) return; reset(); onClose(); };
 
   const onFile = async (file: File | undefined) => {
@@ -103,7 +109,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
     setBusy(true);
     setError('');
     try {
-      const res = await fetchJson<StockImportResult>('/inventory/history-import', { method: 'POST', body: JSON.stringify({ commit, rows: ready }) });
+      const res = await fetchJson<StockImportResult>('/inventory/history-import', { method: 'POST', body: JSON.stringify({ commit, rows: withAwaitingMarks(ready, markOf) }) });
       setResult(res);
       setStale(false);
       setStep('preview');
@@ -154,7 +160,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
         {step === 'file' && (
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
             <p>پروندهٔ اکسل اصلاح‌شدهٔ انبار را انتخاب کنید. هر ردیف همان سندی می‌شود که با دست ثبت می‌شد و سند حسابداری آن پیش‌نویس می‌ماند. موجودی اولیه با تاریخ ۱ فروردین ۱۴۰۵ ثبت می‌شود. پیش از هر ثبت، پیش‌نمایش همهٔ ردیف‌ها را امتحان می‌کند و چیزی نگه نمی‌دارد.</p>
-            <p>گردش انبار و فاکتورهای فروش هر ماه با هم و پیش از دریافت و پرداخت همان ماه وارد می‌شوند. هر فاکتور اکسل یک فاکتور فروش قطعی در تاریخ خودش می‌شود و شمارهٔ اکسلش نگه داشته می‌شود؛ برگشت از فروش («مرجوعی») با «شماره فاکتور مرجع» به همان فاکتور وصل می‌شود و دریافتی که شمارهٔ فاکتور اکسل را دارد اول همان فاکتور را تسویه می‌کند. فاکتوری که ردیف‌هایش «قیمت ارزی» (یورو برای هر واحد) و «نرخ تسعیر» (ریال برای هر یورو) دارند یورویی ثبت می‌شود و بدهی مشتری به یورو می‌ماند؛ فاکتور شریک فقط یورویی و فاکتور همکار فقط ریالی است. در «شماره فاکتور مرجع» هر «خرید جدید» عدد ستون «شماره مرجع-فاکتور» ردیف پرداخت همان خرید در برگهٔ «هزینه‌ها» را بنویسید (همان عددی که در آن ستون است، نه شمارهٔ سطر برگه) تا پرداختش به همین رسید بنشیند؛ اگر در چند ردیف پرداخت شده (پیش‌پرداخت و باقی، یا از دو حساب)، همهٔ این عددها را با «،» جدا کنید. خریدی که ردیفی در «هزینه‌ها» ندارد (نسیه، با چک یا از «دریافت و پرداخت») را خالی بگذارید؛ پرداختش مثل قبل از قدیمی‌ترین بدهی آن تأمین‌کننده کم می‌شود.</p>
+            <p>گردش انبار و فاکتورهای فروش هر ماه با هم و پیش از دریافت و پرداخت همان ماه وارد می‌شوند. هر فاکتور اکسل یک فاکتور فروش قطعی در تاریخ خودش می‌شود و شمارهٔ اکسلش نگه داشته می‌شود؛ فاکتوری که در ستون اختیاری «منتظر تأیید» آن «بله» یا دلیلش نوشته شده با همان علامت ثبت می‌شود. برگشت از فروش («مرجوعی») با «شماره فاکتور مرجع» به همان فاکتور وصل می‌شود و دریافتی که شمارهٔ فاکتور اکسل را دارد اول همان فاکتور را تسویه می‌کند. فاکتوری که ردیف‌هایش «قیمت ارزی» (یورو برای هر واحد) و «نرخ تسعیر» (ریال برای هر یورو) دارند یورویی ثبت می‌شود و بدهی مشتری به یورو می‌ماند؛ فاکتور شریک فقط یورویی و فاکتور همکار فقط ریالی است. در «شماره فاکتور مرجع» هر «خرید جدید» عدد ستون «شماره مرجع-فاکتور» ردیف پرداخت همان خرید در برگهٔ «هزینه‌ها» را بنویسید (همان عددی که در آن ستون است، نه شمارهٔ سطر برگه) تا پرداختش به همین رسید بنشیند؛ اگر در چند ردیف پرداخت شده (پیش‌پرداخت و باقی، یا از دو حساب)، همهٔ این عددها را با «،» جدا کنید. خریدی که ردیفی در «هزینه‌ها» ندارد (نسیه، با چک یا از «دریافت و پرداخت») را خالی بگذارید؛ پرداختش مثل قبل از قدیمی‌ترین بدهی آن تأمین‌کننده کم می‌شود.</p>
             <p>تبدیل کالا یک سند است: کالای مصرف‌شده در «خروج دستی» و کالای ساخته‌شده در «ورود به انبار»، هر دو با نوع «تبدیل»، یک شماره و یک تاریخ. بهای کالای ساخته‌شده از مصرف‌شده حساب می‌شود.</p>
             <p>ستون «واحد» اختیاری است: اگر کالا واحد دوم دارد و تعداد و بهای ردیف با آن نوشته شده، نام همان واحد را بنویسید. خانهٔ خالی یعنی واحد اصلی کالا.</p>
             <input type="file" accept=".xlsx,.xls" aria-label="پرونده اکسل" onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
@@ -187,6 +193,10 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
           <ul className="text-[11px] text-rose-600 list-disc pr-4">
             {unresolved.slice(0, 8).map(r => <li key={`${r.parsed.sheet}#${r.parsed.rowNo}`}>{r.parsed.sheet} — ردیف {formatPersianNumber(r.parsed.rowNo)}: {r.reason}</li>)}
           </ul>
+        )}
+        {step === 'preview' && (
+          <AwaitingInvoices resolved={resolved} markOf={markOf} readOnly={busy || result?.committed === true}
+            onMark={(ref, mark) => setMarks(prev => ({ ...prev, [ref]: mark }))} />
         )}
         {step === 'preview' && (
           <StockImportPreview resolved={resolved} result={stale ? null : result} accepted={accepted} warehouseTitle={warehouseTitle} rialText={a => rial.amount(a)}

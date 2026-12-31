@@ -45,6 +45,10 @@ export function voucherRowActions(v: VoucherRowFacts, access: { canApprove?: boo
   return actions;
 }
 
+/** v12 request 23: why the voucher of a sales invoice is not approved yet */
+export const awaitingInvoiceNote = (invoiceNumber: string): string =>
+  `فاکتور فروش ${toPersianDigits(invoiceNumber)} «منتظر تأیید» است؛ اول خود فاکتور را در «فاکتورها» تأیید کنید.`;
+
 /** چرا منوی سند قفل‌شده کار تغییر ندارد؛ برای سند آزاد null */
 export function voucherLockNote(v: VoucherRowFacts): string | null {
   const label = voucherSourceLabel(v.sourceKind);

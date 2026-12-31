@@ -8,7 +8,7 @@ import type { ControlAccountEntry } from '../../lib/accounting/controlAccounts';
 import { ACCOUNTING_LIST_QUERY_OPTIONS, fetchAccountingList, silentMutationError, type AccountingListQueryOptions } from './accountingQueryConfig';
 import { invalidateAfterVoucherChange } from './accountingInvalidation';
 import { toVoucherPage, voucherListParams, type JournalVoucherPage, type VoucherListFilters } from '../../lib/accounting/voucherList';
-import { batchFinalizeMessage, type BatchFinalizeResult } from '../../lib/accounting/voucherBatch';
+import { batchApproveMessage, batchFinalizeMessage, type BatchApproveResult, type BatchFinalizeResult } from '../../lib/accounting/voucherBatch';
 
 /**
  * اسناد حسابداری: فهرست اسناد با useQuery و همه ذخیره‌ها (ثبت/ویرایش/حذف/معکوس/اصلاحی/تایید/قطعی) با useMutation —
@@ -157,10 +157,12 @@ export function useVoucherMutations() {
     onError: silentMutationError,
   });
 
-  const batchApproveVouchers = useMutation<VoucherActionResult | null, unknown, number[]>({
+  const batchApproveVouchers = useMutation<(BatchApproveResult & { message?: string }) | null, unknown, number[]>({
     mutationFn: (ids) => fetchJson('/accounting/vouchers/batch-approve', { method: 'POST', body: JSON.stringify({ ids }) }),
     onSuccess: (res) => {
-      toast.success(res?.message || 'اسناد پیش‌نویس با موفقیت تایید حسابداری شدند');
+      const message = res?.message || (res ? batchApproveMessage(res) : 'اسناد پیش‌نویس با موفقیت تایید حسابداری شدند');
+      if (Array.isArray(res?.refused) && res.refused.length > 0) toast.error(message, { duration: 8000 });
+      else toast.success(message);
       onSuccess();
     },
     onError: silentMutationError,
