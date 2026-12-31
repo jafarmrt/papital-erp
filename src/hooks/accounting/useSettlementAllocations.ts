@@ -56,9 +56,9 @@ export function useSourceAllocationsQuery(source: SettlementSource | null) {
 /** The new set of parts of a recorded receipt or cheque; an empty set puts it all on account */
 export function useReplaceSourceAllocations() {
   const queryClient = useQueryClient();
-  return useMutation<SourceAllocations, unknown, { source: SettlementSource; allocations: SettlementAllocationInput[] }>({
-    mutationFn: async ({ source, allocations }) =>
-      (await fetchJson(sourceUrl(source), { method: 'PUT', body: JSON.stringify({ allocations }) })) as SourceAllocations,
+  return useMutation<SourceAllocations, unknown, { source: SettlementSource; allocations: SettlementAllocationInput[]; openedWith?: SettlementAllocationInput[] }>({
+    mutationFn: async ({ source, allocations, openedWith }) =>
+      (await fetchJson(sourceUrl(source), { method: 'PUT', body: JSON.stringify({ allocations, openedWith }) })) as SourceAllocations,
     onSuccess: () => {
       void invalidateAfterChequeChange(queryClient);
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents.all });

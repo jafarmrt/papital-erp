@@ -212,12 +212,13 @@ const UNRESOLVED = (parsed: ParsedTreasuryRow, reason: string): ResolvedTreasury
 /**
  * One Excel row through the mapping. `uses` holds the user's choice for a colleague's row (default `guessPersonnelUse`),
  * `accountIdOfCode` reads the optional «کد حساب مقابل» column, `accepted` the rows the user accepted as not duplicates,
- * `advances` the advance the user accepted on a wages row (the amount the preview showed).
+ * `advances` the advance the user accepted on a wages row (the amount the preview showed), `awaited` the purchase numbers whose
+ * goods the user said have not come in (`awaitedReceiptKey`).
  */
 export function resolveTreasuryRow(
   parsed: ParsedTreasuryRow,
   mapping: TreasuryImportMapping,
-  options: { uses?: Record<string, PersonnelUse>; accountIdOfCode?: (code: string) => number | null; accepted?: ReadonlySet<string>; advances?: Readonly<Record<string, string>> } = {},
+  options: { uses?: Record<string, PersonnelUse>; accountIdOfCode?: (code: string) => number | null; accepted?: ReadonlySet<string>; advances?: Readonly<Record<string, string>>; awaited?: Readonly<Record<string, string>> } = {},
 ): ResolvedTreasuryRow {
   const bank = mapping.banks[parsed.bankName];
   if (!parsed.bankName) return UNRESOLVED(parsed, 'حساب نقد و بانک ردیف خالی است.');
@@ -267,7 +268,7 @@ export function resolveTreasuryRow(
     if (!seller || seller.kind !== 'supplier') return UNRESOLVED(parsed, `فروشندهٔ «${parsed.partyName}» باید به یک تأمین‌کننده وصل شود (خرید مواد، رسید انبار آن را ثبت کرده است).`);
     // each number in its key form, joined by «+», so the server splits the cell exactly as the stock import split the receipt's
     const purchaseRef = purchaseRefKeys(parsed.invoiceRef).join('+');
-    return ready({ kind: 'payment', partyType: 'supplier', partyId: seller.partyId, partyName: seller.name, settleOldest: true, ...(purchaseRef ? { purchaseRef } : {}) });
+    return ready({ kind: 'payment', partyType: 'supplier', partyId: seller.partyId, partyName: seller.name, settleOldest: true, ...(purchaseRef ? { purchaseRef, receiptAwaited: options.awaited?.[rowKey(parsed)] } : {}) });
   }
 
   if (bank.kind !== 'bank') return UNRESOLVED(parsed, `«${parsed.bankName}» حساب شرکت نیست.`);

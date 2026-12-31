@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- Payment to a supplier before the goods came in, in the treasury import (request 18 of the 1405 data entry; migration 0076): a row whose supplier invoice number no purchase receipt has yet is still held, and now carries the tick «کالا هنوز نرسیده؛ علی‌الحساب بماند» for exactly the numbers shown. The payment is then recorded on account with its numbers, and the purchase receipt that the stock Excel imports later with one of them is settled from it by itself, up to its own amount; the stock preview says so. What is left waits for the next receipt of the number, and voiding such a receipt puts the money back on account, waiting for the same number. «پیش‌پرداخت‌های منتظر رسید» on the treasury page lists the day, supplier, numbers and amounts, and opens «نشاندن روی فاکتورها» for a receipt recorded by hand
 
 ### v12.6.8 — ورود سابقه از اکسل: فاکتور یورویی، مساعدهٔ خودکار و ماندهٔ روزانه
 - The reorder point window saves an item without a colour, material or size (no migration): «ویرایش نقطه سفارش کالا» sent the whole row of the alert list, and the server refused the empty fields of the item, so no such item could be saved there. It now sends the item's version and the new reorder point only. A validation message names the colour, material and size, and a sentence that repeats is shown once.
