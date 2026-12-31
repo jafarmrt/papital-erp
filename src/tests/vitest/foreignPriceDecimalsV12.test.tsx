@@ -155,7 +155,7 @@ describe('the screens that cut a foreign price to a whole number', () => {
     };
     renderWithQuery(<Host />);
     const input = screen.getByRole('textbox') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '12.3456' } });
+    for (const text of ['12.3456', '99.99', '12.39']) fireEvent.change(input, { target: { value: text } });
     expect([input.value, log]).toEqual([EURO, []]);
     for (const text of ['12.34', '12.3', '12.']) fireEvent.change(input, { target: { value: text } });
     expect([input.value, log]).toEqual(['۱۲', [12.34, 12.3, 12]]);

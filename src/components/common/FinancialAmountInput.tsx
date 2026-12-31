@@ -15,6 +15,17 @@ import { groupSeparatorError } from '../../lib/decimalInputText';
 import { normalizeDecimalString } from '../../lib/numericInput';
 import { RialEquivalent } from './RialEquivalent';
 
+/** `text` is `held` with some characters deleted */
+function isWhatIsLeftOf(text: string, held: string): boolean {
+  let from = 0;
+  for (const char of text) {
+    const at = held.indexOf(char, from);
+    if (at < 0) return false;
+    from = at + 1;
+  }
+  return true;
+}
+
 export interface FinancialAmountInputProps {
   /** مقدار عددی مبلغ به واحد پولی مشخص‌شده (مثلاً ریال یا دلار) */
   value: number | string | null | undefined;
@@ -192,10 +203,11 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
       ? { text: input.value, caret: cursor }
       : editWithoutFieldSeparators(displayFormatted, input.value, cursor);
     // v12: a value that already has more decimals than its currency takes (12.345 of a row switched from euro to rial) can be
-    // shortened key by key; every such key was refused
-    const held = (draftMatchesValue && draft !== null ? draft : amountTextOf(value)).split('.')[1]?.length ?? 0;
-    const typedDecimals = normalizeDecimalString(edit.text).split('.')[1]?.length ?? 0;
-    const shortens = held > scale && typedDecimals < held;
+    // shortened key by key (every such key was refused); it takes no other decimals
+    const held = draftMatchesValue && draft !== null ? draft : amountTextOf(value);
+    const typed = normalizeDecimalString(edit.text);
+    const typedDecimals = typed.split('.')[1]?.length ?? 0;
+    const shortens = (held.split('.')[1]?.length ?? 0) > scale && typed.length < held.length && isWhatIsLeftOf(typed, held);
     const text = shortens && typedDecimals === 0 ? edit.text.replace(/[.٫]\s*$/, '') : edit.text;
     const result = readAmountText(text, { scale: shortens ? Math.max(scale, typedDecimals) : scale, allowNegative });
     if (!result.ok) {
