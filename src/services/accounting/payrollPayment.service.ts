@@ -12,7 +12,7 @@ import { eq, and } from 'drizzle-orm';
 import { VoucherService } from './voucher.service.js';
 import { AccountMappingService } from './accountMapping.service.js';
 import { lockTreasuryBank, postTreasuryRow } from './treasury/treasuryPosting.js';
-import { payrollVouchersWhere, pickPayrollVoucher } from './payrollVoucherLink.js';
+import { payrollAccruedAfter, readPayrollVoucher } from './payrollVoucherLink.js';
 import { isPayablePayrollStatus } from '../../lib/payroll/payrollPayable.js';
 import { LockHierarchyLevel, validateLockOrder } from '../../lib/lockOrder.js';
 import { payrollTreasuryEventPayload, recordPayrollEvent } from '../piecework/payrollEvents.js';
@@ -179,18 +179,7 @@ export class PayrollPaymentService {
 
       // v9.0.266 (TD-804): فیش بی سند حسابداری زنده پرداخت نمی‌شود. پیش‌تر پرداخت آن ۳۲۰۱ را بدهکار و بانک را بستانکار
       // می‌کرد بی آنکه هزینه یا بدهی حقوقی در دفتر باشد. فیش قدیمی بی سند ابتدا با «همگام‌سازی سند» سند می‌گیرد.
-      const voucherCandidates = await tx
-        .select({
-          id: journalVouchers.id,
-          sourcePayrollId: journalVouchers.sourcePayrollId,
-          referenceId: journalVouchers.referenceId,
-          referenceNumber: journalVouchers.referenceNumber,
-          voucherType: journalVouchers.voucherType,
-          date: journalVouchers.date,
-        })
-        .from(journalVouchers)
-        .where(payrollVouchersWhere(payroll.id, payroll.payrollNumber));
-      const payrollVoucher = pickPayrollVoucher(voucherCandidates, payroll.id, payroll.payrollNumber);
+      const payrollVoucher = await readPayrollVoucher(tx, payroll.id, payroll.payrollNumber);
       if (!payrollVoucher) {
         throw new ConflictError(
           `فیش ${payroll.payrollNumber} سند حسابداری ندارد؛ پیش از پرداخت، سند آن را با «همگام‌سازی سند» صادر کنید.`,
@@ -200,8 +189,8 @@ export class PayrollPaymentService {
       }
       // v11 phase 6.1a (M12): wages are paid on or after the day the payslip's voucher records them. Before, a payment dated
       // three weeks before that voucher was accepted and the bank was credited before the liability existed.
-      const accruedOn = String(payrollVoucher.date ?? '').slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(accruedOn) && payIso < accruedOn) {
+      const accruedOn = payrollAccruedAfter(payrollVoucher, payIso);
+      if (accruedOn) {
         throw new ValidationError(
           `تاریخ پرداخت (${toPersianDigits(isoToJalaliDate(payIso))}) نمی‌تواند پیش از تاریخ سند فیش ${payroll.payrollNumber} (${toPersianDigits(isoToJalaliDate(accruedOn))}) باشد؛ پرداختِ پیش از آن را مساعده ثبت کنید تا در فیش کسر شود.`,
           { paymentDate: payIso, payrollVoucherDate: accruedOn },

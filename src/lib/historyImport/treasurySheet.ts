@@ -211,12 +211,13 @@ const UNRESOLVED = (parsed: ParsedTreasuryRow, reason: string): ResolvedTreasury
 
 /**
  * One Excel row through the mapping. `uses` holds the user's choice for a colleague's row (default `guessPersonnelUse`),
- * `accountIdOfCode` reads the optional «کد حساب مقابل» column, `accepted` the rows the user accepted as not duplicates.
+ * `accountIdOfCode` reads the optional «کد حساب مقابل» column, `accepted` the rows the user accepted as not duplicates,
+ * `advances` the advance the user accepted on a wages row (the amount the preview showed).
  */
 export function resolveTreasuryRow(
   parsed: ParsedTreasuryRow,
   mapping: TreasuryImportMapping,
-  options: { uses?: Record<string, PersonnelUse>; accountIdOfCode?: (code: string) => number | null; accepted?: ReadonlySet<string> } = {},
+  options: { uses?: Record<string, PersonnelUse>; accountIdOfCode?: (code: string) => number | null; accepted?: ReadonlySet<string>; advances?: Readonly<Record<string, string>> } = {},
 ): ResolvedTreasuryRow {
   const bank = mapping.banks[parsed.bankName];
   if (!parsed.bankName) return UNRESOLVED(parsed, 'حساب نقد و بانک ردیف خالی است.');
@@ -296,7 +297,7 @@ export function resolveTreasuryRow(
     }
     case 'personnel': {
       const use = options.uses?.[rowKey(parsed)] ?? guessPersonnelUse(parsed);
-      if (use === 'payslip' && kind === 'payment') return ready({ kind: 'payslip', personnelId: party.personnelId }, true);
+      if (use === 'payslip' && kind === 'payment') return ready({ kind: 'payslip', personnelId: party.personnelId, advanceAccepted: options.advances?.[rowKey(parsed)] }, true);
       if (use === 'advance') return ready({ kind, partyType: 'personnel', partyId: party.personnelId, partyName: party.name, purpose: 'advance' }, true);
       if (use === 'colleague_account') return ready({ kind, partyType: 'personnel', partyId: party.personnelId, partyName: party.name, purpose: 'colleague_account' }, true);
       // v12 colleague sales part B2: the partner's euro account; the row's «نرخ تسعیر» is the euro rate (rials per euro)

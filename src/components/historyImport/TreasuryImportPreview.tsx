@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { TreasuryImportResult } from '../../lib/historyImport/treasuryHistoryImport';
+import type { TreasuryImportResult, TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport';
 import { rowKey, type PersonnelUse, type ResolvedTreasuryRow } from '../../lib/historyImport/treasurySheet';
 import { formatPersianCode, formatPersianNumber } from '../../utils';
 
@@ -12,16 +12,19 @@ interface Props {
   result: TreasuryImportResult | null;
   uses: Record<string, PersonnelUse>;
   accepted: ReadonlySet<string>;
+  /** the advance accepted on a wages row, by row key */
+  advances: Readonly<Record<string, string>>;
   bankTitle: (id: number) => string;
   amountText: (amount: string) => string;
   onUse: (key: string, use: PersonnelUse) => void;
   onAccept: (key: string, accepted: boolean) => void;
+  onAdvance: (key: string, amount: string | null) => void;
 }
 
 const KIND_LABEL: Record<string, string> = { receipt: 'دریافت', payment: 'پرداخت', transfer: 'انتقال', payslip: 'پرداخت فیش حقوق', colleague_expense: 'هزینهٔ پرداختی همکار' };
 export const USE_LABEL: Record<PersonnelUse, string> = { payslip: 'حقوق (از فیش)', advance: 'مساعده', colleague_account: 'حساب جاری همکار (تنخواه یا بازپرداخت)', partner_account: 'حساب جاری شریک (به یورو، با نرخ تسعیر)', other: 'پرداخت دیگر' };
 
-export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTitle, amountText, onUse, onAccept }: Props) {
+export function TreasuryImportPreview({ resolved, result, uses, accepted, advances, bankTitle, amountText, onUse, onAccept, onAdvance }: Props) {
   const [onlyProblems, setOnlyProblems] = useState(false);
   const outcomeOf = useMemo(() => {
     const map = new Map<string, TreasuryImportResult['rows'][number]>();
@@ -39,7 +42,14 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTi
     if (r.status === 'unresolved') return <span className="text-rose-600 font-bold">{r.reason}</span>;
     const o = outcomeOf.get(rowKey(r.parsed));
     if (!o) return <span className="text-slate-400">پیش‌نمایش نشده</span>;
-    if (o.status === 'error') return <span role="alert" className="text-rose-600 font-bold">{o.message}</span>;
+    if (o.status === 'error') {
+      return (
+        <div>
+          <span role="alert" className="text-rose-600 font-bold">{o.message}</span>
+          {wageSplit(r, o)}
+        </div>
+      );
+    }
     if (o.status === 'duplicate') {
       return (
         <span className="text-amber-700 dark:text-amber-400">
@@ -56,7 +66,28 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTi
       <span className="text-emerald-700 dark:text-emerald-400">
         {result?.committed ? `ثبت شد${o.created?.length ? ` (${o.created.map(formatPersianCode).join('، ')})` : ''}` : 'درست است'}
         {settled && <span className="block text-slate-600 dark:text-slate-300">روی {settled}</span>}
+        {wageSplit(r, o)}
       </span>
+    );
+  };
+
+  /** a wages row whose money is more than its approved payslips: the two amounts, and the tick that accepts the advance */
+  const wageSplit = (r: ResolvedTreasuryRow, o: TreasuryImportRowOutcome) => {
+    if (!o.wages) return null;
+    const { payslips, advance, notes } = o.wages;
+    const key = rowKey(r.parsed);
+    return (
+      <div className="mt-1 space-y-1 font-normal text-slate-700 dark:text-slate-200">
+        {payslips.map(p => <span key={p.payrollNumber} className="block">پرداخت فیش {formatPersianCode(p.payrollNumber)}: {amountText(p.amount)}</span>)}
+        <span className="block">مساعده: {amountText(advance)}</span>
+        {notes.map(n => <span key={n} className="block text-amber-700 dark:text-amber-400">{n}</span>)}
+        {!result?.committed && (
+          <label className="flex items-center gap-1 font-bold">
+            <input type="checkbox" checked={advances[key] === advance} onChange={e => onAdvance(key, e.target.checked ? advance : null)} />
+            {amountText(advance)} مساعده ثبت شود
+          </label>
+        )}
+      </div>
     );
   };
 

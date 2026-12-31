@@ -44,6 +44,8 @@ interface PieceworkPayrollModalProps {
   // V1.9.0: کسر از مساعده/وام پرسنلی
   advanceDeduction?: number;
   setAdvanceDeduction?: (val: number) => void;
+  /** v12, request 13: the amount the field starts with (what is owed, at most the payslip's net), and its way back */
+  advanceOffer?: { suggested: number; waiting: boolean; failed: boolean; followSuggestion: () => void };
   /** v12 colleague sales part B: «کسر از حساب جاری همکار» */
   runningAccountDeduction?: number;
   setRunningAccountDeduction?: (val: number) => void;
@@ -86,6 +88,7 @@ export function PieceworkPayrollModal({
   fixedRemainingHint = null,
   advanceDeduction = 0,
   setAdvanceDeduction,
+  advanceOffer,
   runningAccountDeduction = 0,
   setRunningAccountDeduction = () => undefined,
   isSaving = false,
@@ -212,13 +215,13 @@ export function PieceworkPayrollModal({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-bold text-slate-700">{`کسر از مساعده/وام پرسنلی (${inputCurLbl}، اختیاری)`}</label>
-              {advanceBalance && advanceBalance.outstandingAdvance > 0 && (
+              {advanceOffer && advanceOffer.suggested > 0 && advanceDeduction !== advanceOffer.suggested && (
                 <button
                   type="button"
-                  onClick={() => setAdvanceDeduction?.(advanceBalance.outstandingAdvance)}
+                  onClick={advanceOffer.followSuggestion}
                   className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
                 >
-                  اعمال کل مانده مساعده ({formatPersianPrice(advanceBalance.outstandingAdvance, 'IRR')})
+                  اعمال مانده مساعده ({formatPersianPrice(advanceOffer.suggested, 'IRR')})
                 </button>
               )}
             </div>
@@ -238,6 +241,12 @@ export function PieceworkPayrollModal({
                 </span>
                 <span className="font-mono font-black">{rial.amount(advanceBalance.outstandingAdvance)}</span>
               </div>
+            )}
+            {advanceOffer?.failed && (
+              <p role="alert" className="text-[10px] text-rose-700 mt-1 font-bold">مانده مساعده این پرسنل از سرور خوانده نشد؛ اگر مساعده گرفته است، مبلغ کسر را خودتان بنویسید.</p>
+            )}
+            {advanceBalance && advanceOffer && advanceOffer.suggested > 0 && advanceOffer.suggested < advanceBalance.outstandingAdvance && advanceDeduction === advanceOffer.suggested && (
+              <p className="text-[10px] text-slate-600 mt-1 font-bold leading-5">کسر تا خالص همین فیش پر شده است؛ بقیهٔ مساعده برای فیش بعدی می‌ماند.</p>
             )}
             {advanceExceedsBalance && (
               <p className="text-[10px] text-rose-700 mt-1 font-bold flex items-center gap-1">
@@ -281,7 +290,7 @@ export function PieceworkPayrollModal({
             <button
               type="submit"
               // V10-4.4: برای پرسنل حقوق ثابت/ترکیبی، خالی بودن لیست کارکرد مانع صدور نیست
-              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || pendingWorkUnread || advanceExceedsBalance || runningExceedsDebt
+              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || pendingWorkUnread || advanceOffer?.waiting || advanceExceedsBalance || runningExceedsDebt
                 || prepaymentNeedsReason(prepayment) || (!!prepayment?.isPrepayment && !allowNoLogs)
                 || deductionsNeedDescription(payrollDeductions, payrollDeductionsDescription) || isSaving}
               className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-md shadow-emerald-600/20 flex items-center gap-1.5"
