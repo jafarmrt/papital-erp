@@ -34,7 +34,7 @@ export function PriceCorrectionLines({ sheet, lines, amounts, disabled, onChange
               <span className="font-bold text-slate-800">{line.itemName}</span>{' '}
               <span className="text-[11px] text-slate-500" dir="ltr"><CodeText value={line.itemCode} /></span>
               <span className="block text-slate-600">
-                {formatPersianNumber(line.quantity)} {line.unit}، {line.donated ? 'کالای اهدایی' : `الان هر واحد ${amounts.number(line.unitPrice)} ${amounts.label}`}
+                {formatPersianNumber(line.enteredQuantity ?? line.quantity)} {line.enteredUnit ?? line.unit}{line.enteredUnit && ` (${formatPersianNumber(line.quantity, 4)} ${line.unit})`}، {line.donated ? 'کالای اهدایی' : `الان هر ${line.enteredUnit ?? 'واحد'} ${amounts.number(line.unitPrice)} ${amounts.label}`}
                 {line.discount > 0 && `، تخفیف ${amounts.number(line.discount)}`}
               </span>
               {!sheet.isCount && mayBeDonated(line) && (
@@ -44,7 +44,7 @@ export function PriceCorrectionLines({ sheet, lines, amounts, disabled, onChange
                 </label>
               )}
             </div>
-            {field('unitPrice', `correction-price-${line.documentItemId}`, sheet.isCount ? 'بهای هر واحد' : 'قیمت درست هر واحد')}
+            {field('unitPrice', `correction-price-${line.documentItemId}`, sheet.isCount ? 'بهای هر واحد' : `قیمت درست هر ${line.enteredUnit ?? 'واحد'}`)}
             {!sheet.isCount && field('discount', `correction-discount-${line.documentItemId}`, 'تخفیف درست کل ردیف')}
           </li>
         );

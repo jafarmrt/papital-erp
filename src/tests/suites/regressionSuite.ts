@@ -10804,6 +10804,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: one document that turns goods of the stock into others at the same cost
   const { runItemConversionTests } = await import('../regression/itemConversionV12Tests.js');
   results.push(...await runItemConversionTests(shouldRun));
+  const { runItemSecondUnitTests } = await import('../regression/itemSecondUnitV12Tests.js');
+  results.push(...await runItemSecondUnitTests(shouldRun));
   const { runPurchaseReturnLivesTests } = await import('../regression/purchaseReturnLivesTests.js');
   results.push(...await runPurchaseReturnLivesTests(shouldRun));
   const { runPurchaseReturnReportTests } = await import('../regression/purchaseReturnReportTests.js');

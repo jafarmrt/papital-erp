@@ -40,7 +40,7 @@ function renderSheet() {
       selectedLocation="main" locationLabel="انبار مرکزی" warehouses={[]} warehousesFailed={false} onRequestLocationChange={noop}
       nextRef="12" notes="" setNotes={noop} searchQuery="" setSearchQuery={noop} categoryFilter="" setCategoryFilter={noop}
       categories={[]} filteredItems={rows} auditedItemsMap={{ 1: rows[0], 2: rows[1] }} submitting={false} errorMsg={null}
-      successMsg={null} handlePhysicalChange={noop} handleApplyCurrentStockAsPhysical={noop} handleSubmitAudit={noop}
+      successMsg={null} handlePhysicalChange={noop} handleCountUnitChange={noop} handleApplyCurrentStockAsPhysical={noop} handleSubmitAudit={noop}
     />,
   );
 }

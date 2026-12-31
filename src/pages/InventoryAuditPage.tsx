@@ -150,6 +150,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
           errorMsg={sheet.errorMsg}
           successMsg={sheet.successMsg}
           handlePhysicalChange={sheet.handlePhysicalChange}
+          handleCountUnitChange={sheet.handleCountUnitChange}
           handleApplyCurrentStockAsPhysical={sheet.handleApplyCurrentStockAsPhysical}
           handleSubmitAudit={sheet.handleSubmitAudit}
         />

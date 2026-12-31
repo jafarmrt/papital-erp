@@ -23,6 +23,9 @@ export interface DocumentAuditLine {
   donated?: true;
   /** v12: only on a line of a conversion of goods */
   conversionSide?: ConversionSide;
+  /** v12: only on a line written in the second unit of its item */
+  enteredQuantity?: string;
+  enteredUnit?: string;
 }
 
 export interface DocumentAuditSnapshot {
@@ -86,7 +89,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
   const lines = await db.select({
     itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice,
     discount: documentItems.discount, location: documentItems.location, donated: documentItems.donated,
-    conversionSide: documentItems.conversionSide,
+    conversionSide: documentItems.conversionSide, enteredQuantity: documentItems.enteredQuantity, enteredUnit: documentItems.enteredUnit,
   }).from(documentItems)
     .where(and(eq(documentItems.documentId, docId), eq(documentItems.isDeleted, 0)))
     .orderBy(asc(documentItems.id));
@@ -123,6 +126,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
       location: text(line.location),
       ...(line.donated === 1 ? { donated: true as const } : {}),
       ...(line.conversionSide ? { conversionSide: line.conversionSide } : {}),
+      ...(line.enteredUnit ? { enteredQuantity: text(line.enteredQuantity), enteredUnit: line.enteredUnit } : {}),
     })),
   };
 }

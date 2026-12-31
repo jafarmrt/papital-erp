@@ -27,6 +27,7 @@ import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, typ
 import { EXCEL_WAC_TOLERANCE } from './itemImportPlan.js';
 import { itemExportStamp, pricesByList, shownPrice } from './itemExportStamp.js';
 import { AVERAGE_COST_KEPT_HINT, averageCostKept } from './itemAverageCost.js';
+import { secondUnitProblem } from '../../lib/units/secondUnit.js';
 import { itemUnitChange, unitChangeUnconfirmed } from './itemUnitUse.js';
 import { newItemProductCard, productCardValues } from '../media/productCardWrite.js';
 import { idempotentTransaction, idempotentTransactionOn } from '../../middleware/idempotency.js';
@@ -85,6 +86,9 @@ export interface ItemWriteBody {
   transfer_code?: unknown;
   product_description?: unknown;
   technical_notes?: unknown;
+  /** v12 (request 7): the second unit and its ratio; a missing key keeps the stored value, an empty one clears it */
+  second_unit?: string | null;
+  second_unit_ratio?: string | number | null;
   /** v12: the user confirmed that only the name of the unit was wrong (`ITEM_UNIT_CHANGE_UNCONFIRMED`) */
   confirm_unit_change?: boolean;
   /** v9.0.171 (TD-654): نسخه کالایی که فرم ویرایش از آن ساخته شده است؛ ویرایش بی آن رد می‌شود */
@@ -98,6 +102,15 @@ function sentOpeningStock(body: ItemWriteBody): number {
     : Object.keys(body).filter(k => k.startsWith('stock_')).map(k => body[k]);
   const sum = values.reduce<number>((acc, v) => acc + Math.max(0, Number(v) || 0), 0);
   return sum > 0 ? sum : Math.max(0, Number(body.current_stock) || 0);
+}
+
+/** v12 (request 7): the second unit of the item after this save, checked beside its main unit */
+function secondUnitColumns(body: ItemWriteBody, mainUnit: string, before: { secondUnit: string | null; secondUnitRatio: number | null } | null) {
+  const unit = (body.second_unit === undefined ? before?.secondUnit : body.second_unit)?.trim() ?? '';
+  const ratio = (body.second_unit_ratio === undefined ? before?.secondUnitRatio : body.second_unit_ratio) || null;
+  const problem = secondUnitProblem(mainUnit, unit, ratio);
+  if (problem) throw new ValidationError(problem, undefined, 'ITEM_SECOND_UNIT');
+  return { secondUnit: unit || null, secondUnitRatio: unit ? Number(ratio) : null };
 }
 
 function cleanSegment(value: unknown): string {
@@ -602,6 +615,7 @@ export class ItemCatalogService {
         weight: weight ? Number(weight) : null,
         material: material || null,
         size: size || null,
+        ...secondUnitColumns(body, unit, null),
         ...newItemProductCard(type || 'product', code, body),
         isDeleted: 0
       }).returning());
@@ -736,6 +750,7 @@ export class ItemCatalogService {
         weight: keep(weight, prevItem.weight, v => (v ? Number(v) : null)),
         material: keep(material, prevItem.material, v => (v ? String(v) : null)),
         size: keep(size, prevItem.size, v => (v ? String(v) : null)),
+        ...secondUnitColumns(body, unit || prevItem.unit, prevItem),
         ...productCardValues(body),
         version: nextVersion(prevItem.version)
       };

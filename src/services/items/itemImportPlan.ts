@@ -18,6 +18,7 @@ import { ItemPricingService } from './itemPricing.service.js';
 import { FIELD_LABELS, fieldChange, priceChanges, stockChanges } from './itemImportChanges.js';
 import { ImportItemIndex } from './itemImportIndex.js';
 import { AVERAGE_COST_KEPT_HINT, averageCostKept } from './itemAverageCost.js';
+import { secondUnitProblem } from '../../lib/units/secondUnit.js';
 import { itemUnitChange, unitChangeFromExcelError } from './itemUnitUse.js';
 import {
   ITEM_FIELD_KEYS, cellDecision, itemFieldText, readItemExportStamp, type ItemExportBase, type ItemFieldKey,
@@ -209,6 +210,10 @@ async function planExistingItem(ctx: PlanContext, start: ItemRowPlan, item: Item
   }
   const unitChange = await itemUnitChange(tx, item, planned.values.unit, existing.total);
   if (unitChange) return refuse(plan, unitChangeFromExcelError(item, unitChange));
+  if (planned.values.unit !== undefined && item.secondUnit) {
+    const problem = secondUnitProblem(fields.unit ?? '', item.secondUnit, item.secondUnitRatio);
+    if (problem) return refuse(plan, `واحد تازهٔ کالای «${item.name}» (${item.code}) با واحد دوم آن نمی‌خواند: ${problem}`);
+  }
   if (planned.values.category) {
     const category = knownCategory(ctx, planned.values.category);
     if ('error' in category) return refuse(plan, category.error);

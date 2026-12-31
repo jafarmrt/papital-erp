@@ -27,6 +27,9 @@ export interface InvoiceListLine {
   quantity?: number | string | null;
   unit_price?: number | string | null;
   discount?: number | string | null;
+  /** v12 (request 7): what was typed, when it was in the second unit of the item */
+  enteredQuantity?: number | null;
+  enteredUnit?: string | null;
   /** v12: the part of a conversion of goods the line belongs to */
   conversionSide?: ConversionSide | null;
 }
@@ -86,13 +89,16 @@ export interface InvoiceListResponse {
   totalPages?: number;
 }
 
+/** Money again (four decimals), whatever the decimals of the unit price */
+const lineGross = (i: InvoiceListLine) => fin(i.quantity).multiply(i.unit_price).round(4);
+
 /** reducer جمع خالص یک ردیف: (تعداد × قیمت واحد) − تخفیف */
 export const addLineNet = (acc: number, i: InvoiceListLine): number =>
-  fin(acc).add(fin(i.quantity).multiply(i.unit_price)).subtract(i.discount).toNumber();
+  fin(acc).add(lineGross(i)).subtract(i.discount).toNumber();
 
 /** reducer جمع ناخالص: تعداد × قیمت واحد */
 export const addLineGross = (acc: number, i: InvoiceListLine): number =>
-  fin(acc).add(fin(i.quantity).multiply(i.unit_price)).toNumber();
+  fin(acc).add(lineGross(i)).toNumber();
 
 /** reducer جمع تخفیف */
 export const addLineDiscount = (acc: number, i: InvoiceListLine): number => fin(acc).add(i.discount).toNumber();

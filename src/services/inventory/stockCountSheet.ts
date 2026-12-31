@@ -19,6 +19,8 @@ export interface StockCountSheetRow {
   code: string;
   name: string;
   unit: string | null;
+  secondUnit: string | null;
+  secondUnitRatio: number | null;
   category: string | null;
   type: string | null;
   system_stock: number;
@@ -31,7 +33,7 @@ export async function getStockCountSheetItems(executor: DbClient, rawLocation: u
   const resolveWh = await createWarehouseResolver(executor);
   const location = resolveWh(rawLocation);
   const allItems = await executor
-    .select({ id: items.id, code: items.code, name: items.name, unit: items.unit, category: items.category, type: items.type })
+    .select({ id: items.id, code: items.code, name: items.name, unit: items.unit, secondUnit: items.secondUnit, secondUnitRatio: items.secondUnitRatio, category: items.category, type: items.type })
     .from(items)
     .where(eq(items.isDeleted, 0))
     .orderBy(asc(items.code));
