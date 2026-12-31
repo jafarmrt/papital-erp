@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- Receipt before its invoice, in the treasury import (request 15 of the 1405 data entry; no migration): a customer receipt that names an invoice settles that invoice first, also when the invoice is dated after the money, and the preview says «تاریخ فاکتور … بعد از دریافت است»; no date changes. A number this customer has no invoice for (not imported yet, voided, or another customer's) keeps the money on account and the preview says why, where it went to the oldest invoice unseen before. A receipt without a number settles as before
 - Payment to a supplier before the goods came in, in the treasury import (request 18 of the 1405 data entry; migration 0076): a row whose supplier invoice number no purchase receipt has yet is still held, and now carries the tick «کالا هنوز نرسیده؛ علی‌الحساب بماند» for exactly the numbers shown. The payment is then recorded on account with its numbers, and the purchase receipt that the stock Excel imports later with one of them is settled from it by itself, up to its own amount; the stock preview says so. What is left waits for the next receipt of the number, and voiding such a receipt puts the money back on account, waiting for the same number. «پیش‌پرداخت‌های منتظر رسید» on the treasury page lists the day, supplier, numbers and amounts, and opens «نشاندن روی فاکتورها» for a receipt recorded by hand
 
 ### v12.6.8 — ورود سابقه از اکسل: فاکتور یورویی، مساعدهٔ خودکار و ماندهٔ روزانه

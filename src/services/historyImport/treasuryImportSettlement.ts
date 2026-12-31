@@ -1,20 +1,21 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documents } from '../../db/schema.js';
+import { documents, historyImportRefs } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
 import { excelInvoiceNumber } from '../../lib/historyImport/stockHistoryImport.js';
 import type { TreasuryImportRow, TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { foreignSettlementAmount, isSettlementCurrency, isSettlementRate } from '../../lib/treasury/foreignSettlement.js';
 import { fin } from '../../lib/financialDecimal.js';
-import type { SettlementAllocationInput } from '../../lib/treasury/settlementAllocation.js';
-import { formatCurrencyLabel, formatPersianPrice } from '../../utils.js';
+import { SETTLEABLE_DOCUMENT_STATUSES, type SettlementAllocationInput } from '../../lib/treasury/settlementAllocation.js';
+import { formatCurrencyLabel, formatPersianDate, formatPersianPrice } from '../../utils.js';
+import { SALES_INVOICE_REF_KIND } from './historyImportSalesLinks.js';
 
 /**
  * The Excel invoice number a treasury row's reference names, or null: only a cell that is the number itself («61») or names
  * an invoice («فاکتور 61»), so a cheque or tracking number in the same column never picks an invoice
  */
-export function excelInvoiceOfCell(invoiceRef: string | undefined): string | null {
+function excelInvoiceOfCell(invoiceRef: string | undefined): string | null {
   const cell = (invoiceRef ?? '').trim().replace(/ك/g, 'ک');
   if (!/^[\d۰-۹٠-٩]{1,8}$/.test(cell) && !cell.includes('فاکتور')) return null;
   const ref = excelInvoiceNumber(cell);
@@ -25,6 +26,26 @@ export function excelInvoiceOfCell(invoiceRef: string | undefined): string | nul
 function seemsToNameInvoice(invoiceRef: string | undefined): boolean {
   const cell = (invoiceRef ?? '').trim().replace(/ك/g, 'ک');
   return cell.includes('فاکتور') || (excelInvoiceNumber(cell).match(/\d+/g) ?? []).some(n => n.length <= 8);
+}
+
+/** The past sales invoice a customer's row names by its Excel number; `missing` when this customer has no such live invoice here */
+export type NamedInvoice = { id: number; date: string; missing?: undefined } | { id: null; missing: 'not_here' | 'other_customer' };
+
+/** The invoice the stock import recorded under the number of the row's cell (`history_import_refs`); null for a cell that names none */
+export async function namedInvoice(tx: DbExecutor, row: Pick<TreasuryImportRow, 'invoiceRef' | 'partyId'>): Promise<NamedInvoice | null> {
+  const ref = excelInvoiceOfCell(row.invoiceRef);
+  if (!ref) return null;
+  const [found] = await tx.select({ id: documents.id, partyId: documents.partyId, date: sql<string>`to_char(${documents.date}::date, 'YYYY-MM-DD')` })
+    .from(historyImportRefs)
+    .innerJoin(documents, eq(documents.id, historyImportRefs.documentId))
+    .where(and(
+      eq(historyImportRefs.kind, SALES_INVOICE_REF_KIND),
+      eq(historyImportRefs.excelRef, ref),
+      eq(documents.isDeleted, 0),
+      inArray(documents.status, [...SETTLEABLE_DOCUMENT_STATUSES]),
+    ));
+  if (!found) return { id: null, missing: 'not_here' };
+  return found.partyId === row.partyId ? { id: found.id, date: found.date } : { id: null, missing: 'other_customer' };
 }
 
 /** The rate cell holds a number, readable as a rate or not, that is not 0 or 1 (a rial for a rial); a remark is no rate */
@@ -106,13 +127,27 @@ export async function settlementOfNamedInvoice(
 }
 
 /**
- * What the user should know about a customer's foreign money that did not all go to invoices, or undefined: how much stays
- * on account and, when the named invoice took none of it, that it did not
+ * What the user should know about a customer's money before it is posted, or undefined. Request 15: the named invoice is
+ * dated after the money (settled all the same, so a mistyped number is seen), this customer has no such invoice here (the
+ * money stays on account), or it had nothing left to take. Foreign money also says how much of it stays on account.
  */
-export function onAccountNotice(row: TreasuryImportRow, settling: { currency: string; amount: string }, named: number | null, parts: SettlementAllocationInput[]): string | undefined {
+export function customerMoneyNotice(row: TreasuryImportRow, isoDate: string, settling: { currency: string; amount: string }, invoice: NamedInvoice | null, parts: SettlementAllocationInput[]): string | undefined {
+  if (row.kind !== 'receipt') return undefined;
   const left = parts.reduce((sum, part) => sum.subtract(part.amount), fin(settling.amount)).round(4);
-  if (row.kind !== 'receipt' || settling.currency === 'IRR' || !left.greaterThan(0)) return undefined;
-  const text = `${formatPersianPrice(left.toString(), settling.currency, 4)} علی‌الحساب می‌ماند`;
-  if (named === null || parts.length > 0) return `${text}.`;
-  return `فاکتور «${(row.invoiceRef ?? '').trim()}» از این پول چیزی نگرفت (تاریخش بعد از این دریافت است، مانده‌ای ندارد یا فاکتور باز این مشتری نیست)؛ ${text} و در برنامه با «نشاندن روی فاکتورها» به فاکتور می‌رسد.`;
+  const onAccount = `${formatPersianPrice(left.toString(), settling.currency, 4)} علی‌الحساب می‌ماند`;
+  const label = `«${(row.invoiceRef ?? '').trim()}»`;
+  if (invoice?.missing) {
+    const why = invoice.missing === 'other_customer' ? `فاکتور ${label} مال مشتری دیگری است` : `فاکتور ${label} در برنامه نیست (هنوز وارد نشده یا باطل شده است)`;
+    const next = invoice.missing === 'other_customer' ? 'شمارهٔ فاکتور یا مشتری ردیف را درست کنید' : 'بعد از ورود فاکتور با «نشاندن روی فاکتورها» به آن وصل می‌شود';
+    return `${why}؛ ${onAccount}. ${next}. اگر این عدد شمارهٔ فاکتور نیست، آن را از ردیف پاک کنید تا پول از قدیمی‌ترین فاکتور باز کم شود.`;
+  }
+  const foreignLeft = settling.currency !== 'IRR' && left.greaterThan(0);
+  if (invoice && parts[0]?.documentId === invoice.id) {
+    const said = [invoice.date > isoDate && `تاریخ فاکتور ${label} (${formatPersianDate(invoice.date)}) بعد از دریافت است`, foreignLeft && onAccount].filter(Boolean);
+    return said.length > 0 ? `${said.join('؛ ')}.` : undefined;
+  }
+  if (invoice) {
+    return `فاکتور ${label} مانده‌ای ندارد و از این پول چیزی نگرفت؛ ${parts.length === 0 ? `${onAccount} و در برنامه با «نشاندن روی فاکتورها» به فاکتور می‌رسد` : 'پول از قدیمی‌ترین فاکتور باز کم می‌شود'}.`;
+  }
+  return foreignLeft ? `${onAccount}.` : undefined;
 }
