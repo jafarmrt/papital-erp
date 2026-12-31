@@ -49,7 +49,7 @@ function amounts(over: Partial<VatAmounts> = {}): VatAmounts {
 
 function doc(over: Partial<VatDocumentRow> = {}): VatDocumentRow {
   return {
-    id: 1, kind: 'sale', voided: false, refNumber: '120', date: iso('1405/05/10'), party: 'خانم نمونه', currency: 'IRR', exchangeRate: null,
+    id: 1, kind: 'sale', correctionId: null, voided: false, refNumber: '120', date: iso('1405/05/10'), party: 'خانم نمونه', currency: 'IRR', exchangeRate: null,
     netOwn: '500000', vatOwn: '55000', net: '500000', vat: '55000', percent: 10, expectedVatOwn: '50000', warning: 'rate_mismatch', ...over,
   };
 }

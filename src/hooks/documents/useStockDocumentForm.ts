@@ -15,6 +15,7 @@ import {
 import type { StockDocumentReferenceData } from './useStockDocumentReferenceData';
 import { personnelById, returnRowsFromInvoice } from '../../lib/documents/stockDocumentParties';
 import { returnInvoiceLookupError, returnInvoiceLookupUrl, type ReturnInvoiceCandidate } from '../../lib/documents/returnInvoiceLookup';
+import type { CorrectedLinePrice } from '../../lib/documents/salesCorrection';
 import { toPersianDigits } from '../../utils/persianNumber';
 import { mainQuantityOf } from '../../lib/units/secondUnit';
 import { isCutPickList } from '../../lib/permissions/pickListCap';
@@ -28,6 +29,7 @@ interface ReturnInvoiceLine {
   quantity: number;
   unit_price?: number | string | null;
   discount?: number | string | null;
+  corrected?: CorrectedLinePrice;
 }
 
 interface ReturnInvoiceDocument {
@@ -136,7 +138,7 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
         const fetched = unlisted.length > 0 ? await fetchPickRows<Item>(queryClient, 'items', unlisted).catch(() => []) : [];
         const newDocItems: DocItemRow[] = returnRowsFromInvoice(doc.items.map(i => ({
           itemId: Number(i.item_id), quantity: i.quantity, unitPrice: i.unit_price ?? 0, discount: i.discount ?? 0,
-          name: i.name, code: i.code, unit: i.unit,
+          name: i.name, code: i.code, unit: i.unit, returnUnitPrice: i.corrected?.returnUnitPrice,
         })), withPickRows(itemsList, fetched));
         setCurrency(doc.currency || 'IRR');
         setExchangeRate(doc.currency && doc.currency !== 'IRR' ? Number(doc.exchangeRate) || 0 : 0);
