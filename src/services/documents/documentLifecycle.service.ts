@@ -1,6 +1,6 @@
 import { terminateOpenWorkflows } from '../workflow/workflowTermination.js';
 import { assertProjectNotCancelled } from '../accounting/projectCancelledGuard.js';
-import { eq, ne, and, inArray, isNull, sql } from 'drizzle-orm';
+import { asc, eq, ne, and, inArray, isNull, sql } from 'drizzle-orm';
 import { type DbExecutor, type DbTransaction } from '../../db/drizzle.js';
 import { documents, documentItems, items, transactions, journalVouchers, productionProjects } from '../../db/schema.js';
 import { businessNowIsoDateTime, resolveJalaliFiscalYear } from '../../lib/businessClock.js';
@@ -30,6 +30,8 @@ import { assertVoidKeepsStockHistory } from '../inventory/voidStockHistory.js';
 import { assertVoidHasNoPriceCorrection, assertVoidHasNoReturns, assertVoidHasNoTreasuryRows, recordVoidEvents } from './voidDependents.js';
 import { releaseAdvancesOfReceipt } from '../accounting/treasury/purchaseAdvances.js';
 import { assertPayableCoversSettlement, documentIsSettled } from './settledDocumentEdit.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { draftLinesInMainUnit } from './enteredLines.js';
 import { stampDocumentRunningAccount, syncRunningAccountAfterFinalize } from './documentRunningAccount.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { assertTransferVoidKeepsReservations } from '../inventory/transferReservations.js';
@@ -153,10 +155,15 @@ export class DocumentLifecycleService {
           await assertNoOpenSiteOrder(tx, id);
           auditBefore = await documentAuditSnapshot(tx, id);
 
-          const docLines = await tx.select().from(documentItems)
-            .where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0)));
-
           const targetType = doc.type === 'proforma' ? 'invoice' : doc.type;
+          const storedLines = await tx.select().from(documentItems)
+            .where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0))).orderBy(asc(documentItems.id));
+          // v10.0.107 (TD-910، تصمیم ت۷ الف): هر سند در وضعیت پیش‌فاکتور، چه نوع `proforma` چه `invoice` (پیش‌فاکتوری که دارنده
+          // documents.finalize ثبت کرده)، همین قاعده را دارد؛ پیش‌تر نوع `invoice` تاریخ و شماره پیش‌فاکتور را نگه می‌داشت
+          const isProformaToInvoice = doc.type === 'proforma' || (doc.type === 'invoice' && doc.status === 'proforma');
+          // v12 (request 7): what was written in a second unit is turned beside the stock of the day it moves
+          const movesOn = isProformaToInvoice || options?.atFinalizeDay ? await businessTodayIsoDate() : String(doc.date);
+          const docLines = await draftLinesInMainUnit(tx, targetType, storedLines, movesOn);
           // v10.0.98 (TD-1194): پیش‌نویس بی شناسه طرف حساب با نام طرف حسابی از نوع دیگر نهایی نمی‌شود
           if (!doc.partyId) await assertNameNotOtherKind(tx, targetType, doc.buyerName);
           // v11 phase 6.1b (C8, S16): a typed name is linked to its party or refused; a priced purchase needs its supplier
@@ -165,9 +172,6 @@ export class DocumentLifecycleService {
           });
           // v8.0.51 / v8.0.119 (TD-317 / TD-410، تصمیم مالک محصول): فاکتورِ حاصل از پیش‌فاکتور شماره بعدی سری فاکتور و
           // تاریخ روز نهایی‌سازی را می‌گیرد؛ شماره و تاریخ پیش‌فاکتور در یادداشت می‌ماند (proformaInvoice.ts)
-          // v10.0.107 (TD-910، تصمیم ت۷ الف): هر سند در وضعیت پیش‌فاکتور، چه نوع `proforma` چه `invoice` (پیش‌فاکتوری که دارنده
-          // documents.finalize ثبت کرده)، همین قاعده را دارد؛ پیش‌تر نوع `invoice` تاریخ و شماره پیش‌فاکتور را نگه می‌داشت
-          const isProformaToInvoice = doc.type === 'proforma' || (doc.type === 'invoice' && doc.status === 'proforma');
           // v10.0.236 (TD-914، تصمیم ت۹ الف): سفارش تدارکات روز تحویل را می‌گیرد (`atFinalizeDay`)، مانند پیش‌فاکتور
           const proformaTarget = isProformaToInvoice ? await proformaInvoiceTarget(doc, tx) : (options?.atFinalizeDay ? await finalizeDayTarget(doc, tx) : null);
           const finalDate = proformaTarget?.date ?? doc.date;

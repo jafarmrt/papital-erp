@@ -10,6 +10,8 @@ import { reservedQuantityText } from '../../../lib/inventory/warehouseSellable';
 import { RESERVATIONS_NOT_READ, UNKNOWN_NUMBER, type ReadState } from '../../../lib/readState';
 import { stockInLabels } from '../../../lib/documents/stockInLabels';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../../common/DecimalInput';
+import { UnitChoice } from '../../common/UnitChoice';
+import { secondUnitOf } from '../../../lib/units/secondUnit';
 import { RialEquivalent } from '../../common/RialEquivalent';
 import { isRialCurrency } from '../../../lib/rialDisplay';
 
@@ -18,6 +20,7 @@ interface StockItemPickerProps {
   /** the read of the reserved goods: until it is known, no limit of an exit is shown as if nothing were reserved */
   reservedRead: ReadState;
   onItemSelect: (val: string, rawItem?: Item) => void;
+  onUnitSelect: (enteredUnit: string) => void;
   onAddItem: () => void;
   onCreateItem: () => void;
 }
@@ -26,14 +29,16 @@ interface StockItemPickerProps {
  * TD-080 (بخش ۳): ردیف انتخاب کالا (جستجو، تعداد، فی خرید، افزودن) و نوار بررسی آنی موجودی/رزرو
  * کالای انتخاب‌شده — استخراج‌شده از DocumentsPage.
  */
-export function StockItemPicker({ form, reservedRead, onItemSelect, onAddItem, onCreateItem }: StockItemPickerProps) {
+export function StockItemPicker({ form, reservedRead, onItemSelect, onUnitSelect, onAddItem, onCreateItem }: StockItemPickerProps) {
   const fieldId = useId();
   const {
     actionType, docType, canCreateOrEditItem, getItemReservationSummary, currency, selectedItem,
-    quantity, setQuantity, unitPrice, setUnitPrice, selectedItemObj,
+    quantity, setQuantity, unitPrice, setUnitPrice, selectedItemObj, enteredUnit,
   } = form;
   // v10.1.6 (N-06): رسید تولید بی پروژه فقط محصول نهایی می‌گیرد و بهای واحدش بهای مواد به ریال است
   const production = docType === 'production_receipt';
+  const twoUnits = secondUnitOf(selectedItemObj) !== null;
+  const chosenUnit = twoUnits ? enteredUnit || selectedItemObj?.unit : '';
 
   return (
     <div className="border-t border-slate-200 pt-5 space-y-4">
@@ -53,7 +58,7 @@ export function StockItemPicker({ form, reservedRead, onItemSelect, onAddItem, o
 
       <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
         <div data-decimal-scope="" className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className={actionType === 'in' ? "md:col-span-5 w-full" : "md:col-span-8 w-full"}>
+          <div className={`w-full ${twoUnits ? (actionType === 'in' ? 'md:col-span-4' : 'md:col-span-7') : (actionType === 'in' ? 'md:col-span-5' : 'md:col-span-8')}`}>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold text-slate-700">جست‌وجو و انتخاب کالا / ماده اولیه</label>
               {canCreateOrEditItem && (
@@ -109,23 +114,28 @@ export function StockItemPicker({ form, reservedRead, onItemSelect, onAddItem, o
             />
           </div>
 
-          <div className={actionType === 'in' ? "md:col-span-2" : "md:col-span-2"}>
+          <div className={twoUnits ? 'md:col-span-3' : 'md:col-span-2'}>
             <label htmlFor={`${fieldId}-quantity`} className="block text-xs font-bold mb-1.5 text-slate-700">تعداد / مقدار</label>
-            <DecimalInput id={`${fieldId}-quantity`} 
-              min="0" 
-              step="any" 
-              value={quantity} 
-              onValueChange={(v) => setQuantity(v ? Number(v) : '')} 
-              placeholder="۰"
-              className="w-full border border-slate-200 bg-white rounded-xl text-sm px-3 py-2 text-center font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500" 
-              dir="ltr" 
-            />
+            <div className="flex items-start gap-1.5">
+              <div className="flex-1 min-w-0">
+                <DecimalInput id={`${fieldId}-quantity`} 
+                  min="0" 
+                  step="any" 
+                  value={quantity} 
+                  onValueChange={(v) => setQuantity(v ? Number(v) : '')} 
+                  placeholder="۰"
+                  className="w-full border border-slate-200 bg-white rounded-xl text-sm px-3 py-2 text-center font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                  dir="ltr" 
+                />
+              </div>
+              {twoUnits && <UnitChoice item={selectedItemObj} value={enteredUnit} onChange={onUnitSelect} className="h-[38px] max-w-[50%]" />}
+            </div>
           </div>
 
           {actionType === 'in' && (
             <div className="md:col-span-3">
               <label htmlFor={`${fieldId}-unit-price`} className="block text-xs font-bold mb-1.5 text-slate-700">
-                {production ? `${stockInLabels(docType).unitPrice} (${formatCurrencyLabel('IRR')})` : `قیمت خرید واحد (فی - ${formatCurrencyLabel(currency)})`}
+                {production ? `${stockInLabels(docType).unitPrice} (${formatCurrencyLabel('IRR')})` : `${chosenUnit ? `قیمت خرید هر ${chosenUnit}` : 'قیمت خرید واحد'} (فی - ${formatCurrencyLabel(currency)})`}
               </label>
               <DecimalInput id={`${fieldId}-unit-price`} 
                 min="0" 

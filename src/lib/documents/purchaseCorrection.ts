@@ -10,6 +10,8 @@ export { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_KARDEX_TYPE, PRICE_CORRECTION_TYP
 export interface PurchaseCorrectionLineInput {
   documentItemId: number;
   unitPrice: number | string;
+  /** v12 (request 7): the second unit `unitPrice` is given in, the one the line was written in; the main unit when empty */
+  enteredUnit?: string | null;
   /** the discount of the whole line, as on the document */
   discount: number | string;
   /** a line without a price that was really donated goods */
@@ -31,6 +33,9 @@ export interface PurchaseCorrectionSheetLine {
   itemName: string;
   unit: string;
   quantity: number;
+  /** v12 (request 7): the line was written in the second unit, and every price below is of that unit */
+  enteredUnit?: string;
+  enteredQuantity?: number;
   /** as the document was issued */
   issuedUnitPrice: number;
   issuedDiscount: number;

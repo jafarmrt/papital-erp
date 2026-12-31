@@ -17,6 +17,8 @@ import { createWarehouseResolver } from '../inventory/warehouseResolver.js';
 import { assertBookStocksUnchanged, assertStockCountLines } from '../inventory/stockCountSheet.js';
 import { sortIdsForLocking } from '../../lib/lockOrder.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
+import { countsInMainUnit } from '../inventory/enteredUnits.js';
+import { documentLinesInMainUnit, enteredColumns } from './enteredLines.js';
 import { DocumentRefNumberService } from './documentRefNumber.service.js';
 import { assertManualRefAllowed } from './documentRecordRule.js';
 import { editLinkedOrder, lockLinkedRequisition, recordLinkedOrderPrice } from './linkedOrderHooks.js';
@@ -97,11 +99,11 @@ export class DocumentCreationService {
     const { 
       refNumber, date, user,
       buyer_name, buyer_city, buyer_phone, buyer_address,
-      status, notes, location, currency, items: docLines
+      status, notes, location, currency, items: sentLines
     } = body;
 
     // v8.0.103 (TD-380): تخفیف هر ردیف حداکثر برابر مبلغ همان ردیف
-    if (Array.isArray(docLines)) assertLineDiscountsWithinAmount(docLines);
+    if (Array.isArray(sentLines)) assertLineDiscountsWithinAmount(sentLines);
 
     const leadTarget = documentLeadLinkOf(body.crmLeadId);
     const requestedPartyId = parseDocumentPartyId(body.partyId);
@@ -110,7 +112,7 @@ export class DocumentCreationService {
 
     const execute = async (tx: DbExecutor): Promise<DocumentAuditChange> => {
       // v10.0.238 (TD-913): درخواست خرید سفارشی که سطرهایش ویرایش می‌شود پیش از ردیف سند قفل می‌شود (ترتیب تبدیل و تحویل)
-      const orderRequisitionId = Array.isArray(docLines) ? await lockLinkedRequisition(tx, id) : null;
+      const orderRequisitionId = Array.isArray(sentLines) ? await lockLinkedRequisition(tx, id) : null;
       // v9.0.323 (TD-776): پیوند پرونده فروش درون همین تراکنش؛ پرونده‌ها پیش از ردیف سند قفل و سنجیده می‌شوند (۴۲۲ پیش از
       // هر نوشتن). پیش‌فاکتور بودن از نوع سند و وضعیت پس از این ویرایش است.
       let leadLock: LockedDocumentLeads | null = null;
@@ -207,6 +209,7 @@ export class DocumentCreationService {
         });
       }
 
+      const docLines = Array.isArray(sentLines) ? await documentLinesInMainUnit(tx, existingDoc.type, sentLines, { location: '', date: '', final: false }) : sentLines;
       // v9.0.273 (TD-788، تصمیم ت۱۰ الف): پیش‌نویس برگشتِ دارای فاکتور مرجع هم ارز، نرخ و قیمت خالص را از همان فاکتور می‌گیرد
       const returnTerms = existingDoc.type === 'return' && existingDoc.returnOfDocumentId
         ? await enforceReturnInvoiceTerms(tx, Number(existingDoc.returnOfDocumentId), {
@@ -353,6 +356,7 @@ export class DocumentCreationService {
             discount: money(disc),
             location: targetLoc,
             donated: Number(item.donated ?? (keepsDonated.has(Number(itemId)) && isFreeIncomingLine(existingDoc.type, { itemId, quantity: qty, unitPrice: price, discount: disc }))),
+            ...enteredColumns(item),
           });
         }
         assertDonatedLinesAreFree(existingDoc.type, lineRows.map(row => ({ ...row, unitPrice: row.unitPrice ?? 0 })));
@@ -400,7 +404,7 @@ export class DocumentCreationService {
     } = {}
   ): Promise<{ docId: number; projectReservation: ProjectReservationRelease | null }> {
     const { 
-      docType: rawDocType, type: rawType, refNumber, date, items: docLines, user, inOut,
+      docType: rawDocType, type: rawType, refNumber, date, items: sentLines, user, inOut,
       buyer_name, buyerName, buyer_city, buyerCity, buyer_phone, buyerPhone, buyer_address, buyerAddress,
       status, notes, location, currency, externalTx
     } = body;
@@ -448,7 +452,7 @@ export class DocumentCreationService {
     const serviceChargeAmount = resolveServiceCharge(docType, body.serviceChargeAmount);
 
     // v8.0.103 (TD-380): تخفیف هر ردیف حداکثر برابر مبلغ همان ردیف
-    assertLineDiscountsWithinAmount(docLines);
+    assertLineDiscountsWithinAmount(sentLines);
 
     const finalBuyerName = buyerName || buyer_name || '';
     const requestedPartyId = parseDocumentPartyId(body.partyId);
@@ -464,7 +468,9 @@ export class DocumentCreationService {
       // v8.0.67 (TD-320): کالاهای سند نهایی پیش از شماره سند و هر نوشتن دیگر، یک‌جا و به ترتیب صعودی شناسه قفل می‌شوند
       // (همان ترتیب نهایی‌سازی و ابطال)؛ پیش‌تر رسید کالاها را به ترتیب سطرها قفل می‌کرد و با فاکتور یا ابطالِ همان
       // کالاها به ترتیب دیگر به بن‌بست می‌رسید
-      if (docStatus === 'final') await lockStockItems(tx, (docLines || []).map(l => l.itemId));
+      if (docStatus === 'final') await lockStockItems(tx, (sentLines || []).map(l => l.itemId));
+      // v12 (request 7): a line written in the second unit of its item goes on in the main one; a stock count has its own way below
+      const docLines = docType === 'audit' ? sentLines : await documentLinesInMainUnit(tx, docType, sentLines, { location: docLocation, date: normalizedDocDate, final: docStatus === 'final' });
       // v11 phase 3.1 (M23): a draft or final document is never dated in a closed fiscal year (a draft there could be saved but
       // never finalized); a proforma is exempt, since it takes the finalize day (proformaInvoice.ts)
       if (docType !== 'proforma' && docStatus !== 'proforma') await FiscalPeriodService.assertOpen(normalizedDocDate, tx);
@@ -586,6 +592,9 @@ export class DocumentCreationService {
         // TD-164: حذف کوئری‌های تکراری N+1 انبار در حلقه انبارگردانی
         const resolveWh = await createWarehouseResolver(tx);
 
+        const counted = await countsInMainUnit(tx, docLines, line => line.physical_stock,
+          line => auditStockMap.get(Number(line.itemId))?.byCode[resolveWh(line.location || docLocation || '')] ?? 0);
+
         // v9.0.324 (TD-777): هر ردیف شمارش دارد و هر (کالا، انبار) یک ردیف؛ پیش از هر گردش انبار
         assertStockCountLines(docLines.map(line => {
           const target = auditItemMap.get(Number(line.itemId));
@@ -613,8 +622,9 @@ export class DocumentCreationService {
         }));
 
         const auditLineRows: DocumentLineRow[] = [];
-        for (const item of docLines) {
-          const { itemId, physical_stock, location: itemLoc } = item;
+        for (const [place, item] of docLines.entries()) {
+          const { itemId, location: itemLoc } = item;
+          const main = counted.get(place);
           const targetLoc = resolveWh(itemLoc || docLocation || '');
           const targetItem = auditItemMap.get(Number(itemId));
 
@@ -623,7 +633,7 @@ export class DocumentCreationService {
           // برای این انبار نداشت، موجودی کل کالا (همه انبارها) مبنای انحراف قرار می‌گرفت.
           const dbStock = auditStockMap.get(Number(itemId))?.byCode[targetLoc] ?? 0;
 
-          const physicalQty = Number(physical_stock || 0);
+          const physicalQty = Number(main?.quantity ?? item.physical_stock ?? 0);
           const variance = physicalQty - dbStock;
 
           auditLineRows.push({
@@ -632,7 +642,8 @@ export class DocumentCreationService {
             quantity: physicalQty,
             unitPrice: money(0),
             discount: money(0),
-            location: targetLoc
+            location: targetLoc,
+            ...main?.entered,
           });
 
           if (variance !== 0) {
@@ -736,6 +747,7 @@ export class DocumentCreationService {
             discount: money(disc),
             location: targetLoc,
             donated: Number(item.donated ?? false),
+            ...enteredColumns(item),
           });
         }
         await insertDocumentLines(tx, lineRows);
