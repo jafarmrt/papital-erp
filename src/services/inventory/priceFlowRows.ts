@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, projectBomAllocations, purchaseCorrectionLines, purchaseCorrections, transactions } from '../../db/schema.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
+import { CONVERSION_TYPE } from '../../lib/documents/documentDirection.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_TYPES, PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
@@ -73,6 +74,8 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
       case 'waste': return { use: 'waste' };
       case 'receipt': case 'purchase': return row.cost === null ? { use: 'donated', bringsBack: 'average' } : { use: 'count' };
       case 'audit': return isOpeningKardexRow(row) ? { use: 'count' } : { use: 'count', bringsBack: 'average' };
+      // the made goods came in at a cost of their own; the consumed ones went into them
+      case CONVERSION_TYPE: return { use: row.type === 'out' ? 'converted' : 'count' };
       case PURCHASE_RETURN_TYPE: return { use: 'count', takesBack: receiptRows.get(row.returnOf ?? 0) ?? [] };
       default: return { use: 'count' };
     }

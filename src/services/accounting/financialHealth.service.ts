@@ -245,12 +245,12 @@ export class FinancialHealthService {
           d.currency,
           COALESCE(SUM(di.quantity * di.unit_price - di.discount), 0)::float AS total_amount
         FROM documents d
-        LEFT JOIN document_items di ON di.document_id = d.id AND di.is_deleted = 0
+        LEFT JOIN document_items di ON di.document_id = d.id AND di.is_deleted = 0 AND di.conversion_side IS DISTINCT FROM 'out'
         -- v7.0.31 (TD-193): پیوند صریح سند حسابداری به سند انبار؛ انواع هم‌راستا با AUTO_VOUCHER_DOC_TYPES
         LEFT JOIN journal_vouchers v ON v.source_document_id = d.id AND v.is_deleted = 0
         WHERE d.is_deleted = 0 
           AND d.status = 'final' 
-          AND d.type IN ('invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return') 
+          AND d.type IN ('invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return', 'conversion') 
           AND v.id IS NULL
         GROUP BY d.id, d.type, d.ref_number, d.date, d.buyer_name, d.status, d.currency
         ORDER BY d.id DESC

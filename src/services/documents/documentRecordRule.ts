@@ -4,6 +4,7 @@ import {
   type DocumentStockDirection,
 } from '../../lib/permissions/documentPermissions.js';
 import { documentStockDirection, isRecordableDocumentType } from '../../lib/documents/documentDirection.js';
+import { CONVERSION_OWN_WINDOW, CONVERSION_TYPE } from '../../lib/documents/itemConversion.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { isAutoRefNumber, isServerSeriesDocumentType } from '../../lib/documents/documentRefRules.js';
 import { documentTypeTitle } from '../../lib/documents/documentTypeTitles.js';
@@ -40,6 +41,9 @@ export function createdDocumentStatus(docType: string, status?: string | null): 
  * نمی‌شود (پیش‌تر سند بی ردیفِ هر نوعی ثبت می‌شد)؛ قید `chk_documents_type` پایگاه‌داده هم همین را می‌خواهد.
  */
 export function assertRecordableDocument(docType: string, inOut?: string | null): void {
+  if (docType === CONVERSION_TYPE) {
+    throw new ValidationError(CONVERSION_OWN_WINDOW, { docType }, 'DOCUMENT_TYPE_NOT_RECORDABLE');
+  }
   if (docType === 'transfer' || !isRecordableDocumentType(docType)) {
     throw new ValidationError(
       docType === 'transfer'

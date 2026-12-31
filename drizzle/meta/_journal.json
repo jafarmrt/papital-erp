@@ -540,6 +540,13 @@
       "when": 1800333500000,
       "tag": "0076_purchase_advance_refs",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1800343500000,
+      "tag": "0077_item_conversion",
+      "breakpoints": true
     }
   ]
 }
