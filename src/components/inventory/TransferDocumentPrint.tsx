@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { DocPrintModal } from '../print/DocPrintModal';
-import { formatPersianDate, formatPersianNumber } from '../../utils';
+import { formatPersianCode, formatPersianDate, formatPersianNumber } from '../../utils';
 import { CodeText } from '../common/CodeText';
 import { EnteredQuantity } from '../common/UnitChoice';
 import { useHasAnyPermission } from '../../contexts/AuthContext';
@@ -21,14 +21,16 @@ const NO_PRICES = '';
 export function TransferDocumentPrint({ doc, onClose }: { doc: InventoryDocumentDetail; onClose: () => void }) {
   const listId = useId();
   const rial = useRialDisplay();
-  const ref = doc.ref_number || doc.refNumber || '';
+  const ref = formatPersianCode(doc.ref_number || doc.refNumber || '');
   const lines = doc.items ?? [];
   const mayPrice = useHasAnyPermission(READ_PERMISSIONS.itemSalePrices);
   const sale = useItemSalePricesQuery(lines.flatMap(line => (line.item_id ? [line.item_id] : [])), mayPrice);
   const [chosen, setChosen] = useState<string | null>(null);
   const lists = sale.data?.strategies ?? [];
-  const priceList = chosen ?? lists[0] ?? NO_PRICES;
-  const prices = priceList === NO_PRICES ? undefined : sale.data?.prices;
+  const all = sale.data?.prices ?? {};
+  // the first list that has a price for one of these goods, until the user picks another
+  const priceList = chosen ?? lists.find(title => lines.some(line => priceInList(all, line.item_id, title))) ?? lists[0] ?? NO_PRICES;
+  const prices = priceList === NO_PRICES ? undefined : all;
   const unpriced = prices ? lines.filter(line => !priceInList(prices, line.item_id, priceList)).length : 0;
   return (
     <DocPrintModal
@@ -59,31 +61,33 @@ export function TransferDocumentPrint({ doc, onClose }: { doc: InventoryDocument
         </div>
       )}
     >
-      <table className="w-full text-xs text-right border border-slate-200">
-        <thead className="bg-slate-50">
-          <tr>
-            <th className="p-2 border-b">ردیف</th>
-            <th className="p-2 border-b">کد کالا</th>
-            <th className="p-2 border-b">نام کالا</th>
-            <th className="p-2 border-b text-center">مقدار</th>
-            {prices && <th className="p-2 border-b text-center">قیمت فروش ({priceList})</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, idx) => {
-            const price = prices && priceInList(prices, line.item_id, priceList);
-            return (
-              <tr key={idx} className="border-b border-slate-100">
-                <td className="p-2">{formatPersianNumber(idx + 1)}</td>
-                <td className="p-2 font-mono"><CodeText value={line.code} /></td>
-                <td className="p-2">{line.name}</td>
-                <td className="p-2 text-center">{formatPersianNumber(Number(line.quantity) || 0, 4)} {line.unit}<EnteredQuantity line={line} /></td>
-                {prices && <td className="p-2 text-center font-bold">{price ? rial.money(price.price, price.currency) : '-'}</td>}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="w-full text-xs text-right border border-slate-200">
+          <thead className="bg-slate-50">
+            <tr>
+              <th className="p-2 border-b">ردیف</th>
+              <th className="p-2 border-b">کد کالا</th>
+              <th className="p-2 border-b">نام کالا</th>
+              <th className="p-2 border-b text-center">مقدار</th>
+              {prices && <th className="p-2 border-b text-center">قیمت فروش ({priceList})</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line, idx) => {
+              const price = prices && priceInList(prices, line.item_id, priceList);
+              return (
+                <tr key={idx} className="border-b border-slate-100">
+                  <td className="p-2">{formatPersianNumber(idx + 1)}</td>
+                  <td className="p-2 font-mono"><CodeText value={line.code} /></td>
+                  <td className="p-2">{line.name}</td>
+                  <td className="p-2 text-center">{formatPersianNumber(Number(line.quantity) || 0, 4)} {line.unit}<EnteredQuantity line={line} /></td>
+                  {prices && <td className="p-2 text-center font-bold">{price ? rial.money(price.price, price.currency) : '-'}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </DocPrintModal>
   );
 }

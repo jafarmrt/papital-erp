@@ -93,17 +93,21 @@ const twoWarehouses = (data: { fromLocation: string; toLocation: string }, ctx: 
   }
 };
 
-/** A transfer of one item, as before v12 */
-export const transferStockSchema = z.object({ body: z.object({ ...transferPlaces, ...transferLine }).superRefine(twoWarehouses) });
+/** A body of one item (`itemId`, `quantity`), as before v12, is a list of one */
+const asGoodsList = (body: unknown): unknown => {
+  if (!body || typeof body !== 'object' || 'lines' in body) return body;
+  const { itemId, quantity, enteredUnit, enteredRatio, ...rest } = body as Record<string, unknown>;
+  return { ...rest, lines: [{ itemId, quantity, enteredUnit, enteredRatio }] };
+};
 
 /** v12 (request 10): a transfer of a list of goods, recorded whole or not at all */
-export const transferListSchema = z.object({
-  body: z.object({
+export const transferStockSchema = z.object({
+  body: z.preprocess(asGoodsList, z.object({
     ...transferPlaces,
     lines: z.array(z.object(transferLine))
       .min(1, 'حواله انتقال کالایی ندارد؛ دست‌کم یک کالا بنویسید')
       .max(TRANSFER_MAX_LINES, `هر حواله انتقال حداکثر ${formatPersianNumber(TRANSFER_MAX_LINES, 0)} کالا دارد`),
-  }).superRefine(twoWarehouses),
+  }).superRefine(twoWarehouses)),
 });
 
 const warehouseGoodsSchema = z.object({ query: z.object({ warehouse: z.string().trim().min(1, 'انبار را انتخاب کنید').max(200) }) });
@@ -349,14 +353,12 @@ router.post(
   })
 );
 
-const isGoodsList = (body: unknown): boolean => Boolean(body && typeof body === 'object' && 'lines' in body);
-
-// POST /api/inventory/transfer: one item, or `lines` (v12 request 10)
+// POST /api/inventory/transfer
 router.post(
   '/transfer',
   authorizePermission(WAREHOUSE_TRANSFER_PERMISSION),
   idempotency({ scope: 'inventory' }),
-  (req, res, next) => validate(isGoodsList(req.body) ? transferListSchema : transferStockSchema)(req, res, next),
+  validate(transferStockSchema),
   asyncHandler(async (req, res) => {
     const result = await InventoryIntegrityService.executeWarehouseTransfer({
       ...req.body,

@@ -122,7 +122,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         date: '1405/06/25'
       }
     });
-    if (!validTransfer.body || validTransfer.body.itemId !== 15 || validTransfer.body.quantity !== 10) {
+    if (!validTransfer.body || validTransfer.body.lines[0].itemId !== 15 || validTransfer.body.lines[0].quantity !== 10) {
       throw new Error('transfer schema must convert ids and string values to numbers.');
     }
 

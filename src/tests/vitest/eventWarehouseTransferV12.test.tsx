@@ -34,7 +34,7 @@ vi.mock('../../api', () => ({
       return { data: { transferDocId: 44, refNumber: '5' } };
     }
     if (url.startsWith('/items/prices/for-items')) {
-      return { strategies: ['L1', 'L2'], prices: { 1: [{ id: 1, itemId: 1, title: 'L1', price: 250000, currency: 'IRR' }, { id: 2, itemId: 1, title: 'L2', price: '12.345', currency: 'EUR' }] } };
+      return { strategies: ['L1', 'L2'], prices: { 1: [{ id: 1, itemId: 1, title: 'L1', price: 250000, currency: 'IRR' }, { id: 2, itemId: 1, title: 'L2', price: '12.345', currency: 'EUR' }], 3: [{ id: 3, itemId: 3, title: 'L2', price: '9.875', currency: 'EUR' }] } };
     }
     return { data: [] };
   },
@@ -181,12 +181,20 @@ describe('the print of a transfer with sale prices', () => {
     const table = within(screen.getByRole('table'));
     expect(table.getByText(new RegExp(formatPersianNumber(0.3333, 4)))).toBeTruthy();
     const list = screen.getByLabelText(SHOWN.priceList);
+    expect(document.body.lastElementChild?.classList.contains('doc-print-root')).toBe(true); // straight under the body: the pages after the first are printed too
     fireEvent.change(list, { target: { value: 'L2' } });
     expect(table.getByText(formatPersianPrice('12.345', 'EUR'))).toBeTruthy();
     expect(table.getAllByRole('columnheader')).toHaveLength(5);
     fireEvent.change(list, { target: { value: '' } });
     expect(table.getAllByRole('columnheader')).toHaveLength(4);
     expect(screen.getByText(SHOWN.noPrice)).toBeTruthy();
+  });
+
+  it('opens on the first list that has a price for its goods', async () => {
+    granted.add('documents.create');
+    renderWithQuery(<TransferDocumentPrint doc={{ ...doc, items: [{ item_id: 3, code: 'P-3', name: 'N3', unit: 'u', quantity: 1 }] }} onClose={() => undefined} />);
+    expect(await screen.findByText(formatPersianPrice('9.875', 'EUR'))).toBeTruthy();
+    expect((screen.getByLabelText(SHOWN.priceList) as HTMLSelectElement).value).toBe('L2');
   });
 
   it('prints without prices for a user who may not read them', async () => {
