@@ -23,7 +23,8 @@ const treasuryImportRowSchema = z.object({
   partyName: z.string().max(TEXT_MAX).optional(),
   purpose: z.enum(['advance', 'colleague_account', 'partner_account', 'other']).nullable().optional(),
   // v12 colleague sales part B2: the euro rate of a partner row, or of a foreign account (read again by the service). The
-  // window sends the cell of every row as written, so a remark in it refuses no other row (v12 full review, package 5)
+  // window sends the cell of every row as written, so a remark in it refuses no other row (v12 full review, package 5);
+  // a number beside a customer's rials is read (request 21, `settlementOfNamedInvoice`)
   rate: z.union([z.string().max(TEXT_MAX), z.number()]).transform(v => String(v)).nullable().optional(),
   contraAccountId: optionalId,
   personnelId: optionalId,

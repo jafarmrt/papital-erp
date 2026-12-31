@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
-import { assertInvoiceMoney, invoiceMoneyOf, rialInvoiceForReturn, saleLineRefusal } from './stockImportEuro.js';
+import { assertInvoiceMoney, euroInvoiceSummary, invoiceMoneyOf, rialInvoiceForReturn, saleLineRefusal } from './stockImportEuro.js';
+import { DOC_TITLE_OF, DOC_TYPE_OF, KARDEX_OF, KIND_TITLE } from './stockImportKinds.js';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documents, historyImportPurchaseRefs } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
@@ -12,12 +13,13 @@ import { STOCK_OPENING_DAY } from '../../lib/historyImport/stockSheet.js';
 import {
   SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, excelInvoiceNumber, stockImportDocumentKey,
   stockImportDuplicateKey, stockImportNotes, stockImportOrder,
-  type StockImportKind, type StockImportResult, type StockImportRow, type StockImportRowOutcome,
+  type StockImportEuroInvoice, type StockImportKind, type StockImportResult, type StockImportRow, type StockImportRowOutcome,
 } from '../../lib/historyImport/stockHistoryImport.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
 import { DocumentService } from '../document.service.js';
 import { permissionToCreateDocument } from '../documents/documentRecordRule.js';
 import { OPENING_STOCK_PERMISSION } from '../../lib/permissions/stockActionPermissions.js';
+import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import type { DocumentAuditActor } from '../documents/documentAudit.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { ItemOpeningService, itemIdsWithOpeningVoucher } from '../inventory/itemOpening.service.js';
@@ -79,36 +81,6 @@ const faDate = (iso: string) => toPersianDigits(isoToJalaliDate(iso));
 /** opening stock is entered on the first day of 1405 only (owner's decision, 6 Aban 1405), as the window sends it */
 const OPENING_DAY_ISO = requireStorageDate(STOCK_OPENING_DAY, 'روز موجودی اولیه');
 const faRow = (n: number) => toPersianDigits(String(n));
-
-/** The Kardex row a kind writes: its direction and document type, for the duplicate check against the books. */
-const KARDEX_OF: Record<StockImportKind, { type: 'in' | 'out'; documentType: string }> = {
-  opening: { type: 'in', documentType: 'audit' },
-  purchase: { type: 'in', documentType: 'receipt' },
-  production: { type: 'in', documentType: 'production_receipt' },
-  transfer: { type: 'out', documentType: 'transfer' },
-  consumption: { type: 'out', documentType: 'remittance' },
-  waste: { type: 'out', documentType: 'waste' },
-  sale: { type: 'out', documentType: 'invoice' },
-  return: { type: 'in', documentType: 'return' },
-};
-
-const DOC_TYPE_OF: Partial<Record<StockImportKind, string>> = {
-  purchase: 'receipt',
-  production: 'production_receipt',
-  consumption: 'remittance',
-  waste: 'waste',
-  sale: 'invoice',
-  return: 'return',
-};
-
-const DOC_TITLE_OF: Partial<Record<StockImportKind, string>> = {
-  purchase: 'رسید خرید',
-  production: 'رسید تولید',
-  consumption: 'حواله مصرف',
-  waste: 'سند ضایعات',
-  sale: 'فاکتور فروش',
-  return: 'برگشت از فروش',
-};
 
 function prepare(rows: StockImportRow[]): PreparedRow[] {
   return rows.map(row => {
@@ -230,8 +202,13 @@ function assertOneInvoice(group: PreparedRow[]): void {
   if (leads.size > 1) throw new ValidationError(`ردیف‌های فاکتور ${toPersianDigits(String(group[0].row.invoiceRef))} اکسل «شماره پرونده»های مختلف دارند؛ یک فاکتور حداکثر یک پرونده فروش را می‌بندد.`);
 }
 
+interface PostedDocument {
+  refNumber: string;
+  euroInvoice?: StockImportEuroInvoice | null;
+}
+
 /** One document of the warehouse form (or a sales invoice or return) from the rows that share it. */
-async function postDocument(tx: DbExecutor, group: PreparedRow[], options: StockImportOptions): Promise<string> {
+async function postDocument(tx: DbExecutor, group: PreparedRow[], options: StockImportOptions): Promise<PostedDocument> {
   const first = group[0];
   const kind = first.row.kind;
   const docType = DOC_TYPE_OF[kind] as string;
@@ -287,10 +264,11 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
       .values(purchaseRefs.map(excelRef => ({ documentId: docId, supplierId: first.row.supplierId!, excelRef })))
       .onConflictDoNothing();
   }
-  return refOf(tx, docId);
+  const amounts = kind === 'sale' && first.row.currency === 'EUR' ? await readDocumentPayableAndSettled(tx, docId) : null;
+  return { refNumber: await refOf(tx, docId), euroInvoice: amounts && euroInvoiceSummary(group.map(p => p.row), amounts.payable) };
 }
 
-async function postTransfer(tx: DbExecutor, p: PreparedRow, options: StockImportOptions, defaultWarehouse: string): Promise<string> {
+async function postTransfer(tx: DbExecutor, p: PreparedRow, options: StockImportOptions, defaultWarehouse: string): Promise<PostedDocument> {
   const result = await InventoryStockRepairService.executeWarehouseTransfer({
     itemId: p.itemId,
     fromLocation: (p.row.warehouse ?? '').trim() || defaultWarehouse,
@@ -313,7 +291,7 @@ async function postTransfer(tx: DbExecutor, p: PreparedRow, options: StockImport
     description: `ثبت حواله انتقال داخلی کالا از ورود سابقه اکسل (${result.quantity} واحد از انبار ${result.fromLocation} به انبار ${result.toLocation})`,
     details: result,
   });
-  return result.refNumber;
+  return { refNumber: result.refNumber };
 }
 
 /** The day's opening voucher, for every item that got opening rows on that day. */
@@ -373,12 +351,7 @@ export const STOCK_IMPORT_KIND_PERMISSIONS: ReadonlyArray<readonly [StockImportK
   ['return', permissionToCreateDocument({ docType: 'return', status: 'final' })],
 ];
 
-const KIND_TITLE: Record<StockImportKind, string> = {
-  opening: 'موجودی اولیه', purchase: 'رسید خرید', production: 'رسید تولید', consumption: 'حواله مصرف', waste: 'سند ضایعات', transfer: 'انتقال بین انبارها',
-  sale: 'فاکتور فروش قطعی', return: 'برگشت از فروش قطعی',
-};
-
-async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions): Promise<void> {
+async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions): Promise<StockImportEuroInvoice[]> {
   const ordered = await resolveItems(tx, prepared);
   const defaultWarehouse = (await getDefaultWarehouseCode(tx)) ?? '';
   const booked = await bookedKeys(tx, ordered);
@@ -400,6 +373,7 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
 
   const done = new Set<PreparedRow>();
   const openingsByDay = new Map<string, PreparedRow[]>();
+  const euroInvoices: StockImportEuroInvoice[] = [];
   for (const p of ready) {
     if (done.has(p)) continue;
     const docKey = stockImportDocumentKey(p.isoDate, p.row);
@@ -426,9 +400,10 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
     if (!result.ok) {
       const rowsText = group.length > 1 ? ` (ردیف‌های ${group.map(q => faRow(q.row.rowNo)).join('، ')} در یک سند)` : '';
       markError(group, `${result.message}${rowsText}`);
-    } else if (options.commit) {
-      for (const q of group) q.outcome.created = [result.value];
+      continue;
     }
+    if (result.value.euroInvoice) euroInvoices.push(result.value.euroInvoice);
+    if (options.commit) for (const q of group) q.outcome.created = [result.value.refNumber];
   }
 
   for (const [isoDate, rows] of openingsByDay) {
@@ -436,23 +411,28 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
     if (!result.ok) markError(rows, `سند افتتاحیهٔ موجودی ${faDate(isoDate)} صادر نشد: ${result.message}`);
     else if (options.commit && result.value) for (const p of rows) p.outcome.created = [result.value];
   }
+  return euroInvoices;
 }
 
 export async function importStockHistory(rows: StockImportRow[], options: StockImportOptions): Promise<StockImportResult> {
   const prepared = prepare(rows);
   const ordered = stockImportOrder(prepared.filter(p => p.outcome.status === 'ok'));
 
+  // a post runs twice (a preview pass, then the real one), so the list is the last pass's
+  let euroInvoices: StockImportEuroInvoice[] = [];
   await runImportRows({ commit: options.commit }, async (tx, attempt) => {
-    await postInOrder(tx, attempt, ordered, options);
+    euroInvoices = await postInOrder(tx, attempt, ordered, options);
     return prepared.every(p => p.outcome.status === 'ok');
   });
 
   const outcomes = prepared.map(p => p.outcome).sort((a, b) => (a.sheet === b.sheet ? a.rowNo - b.rowNo : a.sheet < b.sheet ? -1 : 1));
   const count = (s: string) => outcomes.filter(o => o.status === s).length;
   const okCount = count('ok');
+  // an invoice with a refused or doubtful line has no total to compare with the file yet
+  const partial = new Set(prepared.filter(p => p.row.kind === 'sale' && p.outcome.status !== 'ok').map(p => String(p.row.invoiceRef ?? '')));
   const committed = options.commit && okCount === outcomes.length;
   if (!committed) for (const o of outcomes) delete o.created;
-  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate') };
+  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate'), euroInvoices: euroInvoices.filter(i => !partial.has(i.invoiceRef)) };
 }
 
 /** Tool 8, the first step of the stock import: the openings entered before the replay, and whether each can be taken back. */
