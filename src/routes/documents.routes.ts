@@ -11,6 +11,7 @@ import { documentLineStock } from '../services/documents/documentSellableGate.js
 import { assertDocumentWorkflowClosed } from '../services/documents/documentOpenWorkflow.js';
 import { recordedSalesType } from '../lib/documents/recordedSalesType.js';
 import { DOCUMENT_TYPE_TITLES } from '../lib/documents/documentTypeTitles.js';
+import { CONVERSION_OWN_WINDOW, CONVERSION_TYPE } from '../lib/documents/itemConversion.js';
 import { isAutoRefNumber } from '../lib/documents/documentRefRules.js';
 import { DOCUMENT_LIST_PAGE_SIZE } from '../lib/documents/documentListPage.js';
 import { DOCUMENT_VERSION_REQUIRED } from '../lib/documents/documentVersion.js';
@@ -125,7 +126,7 @@ export const documentCreateSchema = z.object({
     docType: z.enum(['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'remittance', 'waste'], {
       error: (issue) => issue.input === 'transfer'
         ? 'انتقال بین انبارها فقط از صفحه «انتقال بین انبارها» ثبت می‌شود'
-        : 'نوع سند نامعتبر است'
+        : issue.input === CONVERSION_TYPE ? CONVERSION_OWN_WINDOW : 'نوع سند نامعتبر است'
     }),
     refNumber: z.union([z.string().min(1, 'شماره مرجع الزامی است'), z.number().int().positive()]),
     date: z.string().min(1, 'تاریخ سند الزامی است'),
@@ -261,7 +262,7 @@ export const documentUpdateSchema = z.object({
   }).passthrough()
 }).passthrough();
 
-const DOCUMENT_LIST_TYPES = ['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'transfer', 'remittance', 'waste'] as const;
+const DOCUMENT_LIST_TYPES = ['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'transfer', 'conversion', 'remittance', 'waste'] as const;
 
 export const paramsRefSchema = z.object({
   params: z.object({

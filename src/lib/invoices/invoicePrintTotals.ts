@@ -1,3 +1,4 @@
+import { valuedLines } from '../documents/itemConversion';
 import { fin } from '../financialDecimal';
 import { amountDecimalsOf } from '../currencyScale';
 import { addLineDiscount, addLineGross, addLineQuantity, documentPayableOf, type InvoiceListDocument, type InvoiceListLine } from './invoiceListDocuments';
@@ -46,7 +47,7 @@ const firstNumber = (...values: Array<number | string | null | undefined>): numb
  * مرورگر از ردیف‌ها ساخته و مبالغ ارزی بی رقم اعشار (۲۰۰٫۵ دلار «۲۰۱») چاپ می‌شد.
  */
 export function printTotalsOf(doc: PrintableDocument): PrintTotals {
-  const lines: InvoiceListLine[] = Array.isArray(doc.items) ? doc.items : [];
+  const lines: InvoiceListLine[] = valuedLines(Array.isArray(doc.items) ? doc.items : []);
   const vatAmount = firstNumber(doc.vatAmount, doc.vat_amount);
   const serviceChargeAmount = firstNumber(doc.serviceChargeAmount, doc.service_charge_amount);
   const payableAmount = doc.payableAmount ?? (doc.payable_amount !== undefined && doc.payable_amount !== null ? fin(doc.payable_amount).toNumber() : undefined);

@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import { isoToJalaliDate } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import type { InvoiceListQueryState } from '../../../hooks/invoices/useInvoiceListQuery';
+import { CONVERSION_TITLE, CONVERSION_TYPE } from '../../../lib/documents/itemConversion';
 import { OVERDUE_FILTER, SALES_PROFORMA_FILTER } from '../../../lib/invoices/invoiceListDocuments';
 import { AWAITING_APPROVAL_FILTER, INVOICE_AWAITING_LABEL } from '../../../lib/transactions/invoiceApproval';
 import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
@@ -41,6 +42,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         <option value="purchase_return">برگشت از خرید</option>
         <option value="waste">حواله ضایعات</option>
         <option value="production_receipt">رسید تولید و تحویل محصول</option>
+        <option value={CONVERSION_TYPE}>{CONVERSION_TITLE}</option>
       </select>
 
       {/* Status Filter — v9.0.344 (TD-800): «پیش‌فاکتور فروش» خودش وضعیت پیش‌فاکتور را می‌خواهد */}

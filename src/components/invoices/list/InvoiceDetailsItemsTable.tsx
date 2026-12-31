@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import { formatPersianNumber, formatPersianCode } from '../../../utils';
 import { addLineNet, addLineQuantity, docAmountFormatOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
+import { documentParts, valuedLines } from '../../../lib/documents/itemConversion';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { knownCount, type ReadState } from '../../../lib/readState';
 import { ListStateRow } from '../../common/ListState';
@@ -14,7 +16,7 @@ export function InvoiceDetailsItemsTable({ selectedDocDetails, read }: { selecte
       <div className="bg-slate-100 px-4 py-2 font-bold text-slate-700 text-xs border-b border-slate-200 flex justify-between items-center">
         <span>ریز اقلام و ردیف‌های سند ({knownCount(read, items.length)} قلم)</span>
         <span className="text-[11px] font-mono text-slate-500">
-          مجموع تعداد: {knownCount(read, items.reduce(addLineQuantity, 0))} واحد
+          مجموع تعداد: {knownCount(read, valuedLines(items).reduce(addLineQuantity, 0))} واحد
         </span>
       </div>
       <div className="max-h-60 overflow-y-auto">
@@ -33,28 +35,35 @@ export function InvoiceDetailsItemsTable({ selectedDocDetails, read }: { selecte
           </thead>
           <tbody className="divide-y divide-slate-100">
             {items.length === 0 && <ListStateRow colSpan={8} read={read} failedTitle="ردیف‌های این سند از سرور خوانده نشد" empty="این سند ردیفی ندارد." />}
-            {items.map((it, idx) => {
-              const qty = Number(it.quantity || 0);
-              const price = Number(it.unit_price || 0);
-              const disc = Number(it.discount || 0);
-              // مبلغ ردیف با FinancialDecimal، همان جمع خالص سند (OBS-R1-53)
-              const total = addLineNet(0, it);
+            {documentParts(items).map(({ title, lines }) => (
+              <Fragment key={title ?? 'all'}>
+                {title && lines.length > 0 && (
+                  <tr className="bg-slate-100"><th colSpan={8} scope="rowgroup" className="p-2 text-right text-[11px] font-bold text-slate-700">{title}</th></tr>
+                )}
+                {lines.map((it, idx) => {
+                  const qty = Number(it.quantity || 0);
+                  const price = Number(it.unit_price || 0);
+                  const disc = Number(it.discount || 0);
+                  // مبلغ ردیف با FinancialDecimal، همان جمع خالص سند (OBS-R1-53)
+                  const total = addLineNet(0, it);
 
-              return (
-                <tr key={it.id || idx} className="hover:bg-slate-50">
-                  <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
-                  <td className="p-2.5 font-mono text-[11px] text-slate-700" dir="ltr"><CodeText value={it.code} fallback="-" /></td>
-                  <td className="p-2.5 font-bold text-slate-800">{it.name || `کالای کد ${formatPersianCode(it.item_id)}`}</td>
-                  <td className="p-2.5 text-center font-mono font-bold text-slate-800">{formatPersianNumber(qty)}</td>
-                  <td className="p-2.5 text-center text-slate-600">{it.unit || 'عدد'}</td>
-                  <td className="p-2.5 text-left font-mono font-medium">{amounts.number(price)}</td>
-                  <td className="p-2.5 text-left font-mono text-rose-600">{disc > 0 ? amounts.number(disc) : '-'}</td>
-                  <td className="p-2.5 text-left font-mono font-black text-slate-900 bg-slate-50/50">
-                    {amounts.number(total)}
-                  </td>
-                </tr>
-              );
-            })}
+                  return (
+                    <tr key={it.id || idx} className="hover:bg-slate-50">
+                      <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
+                      <td className="p-2.5 font-mono text-[11px] text-slate-700" dir="ltr"><CodeText value={it.code} fallback="-" /></td>
+                      <td className="p-2.5 font-bold text-slate-800">{it.name || `کالای کد ${formatPersianCode(it.item_id)}`}</td>
+                      <td className="p-2.5 text-center font-mono font-bold text-slate-800">{formatPersianNumber(qty)}</td>
+                      <td className="p-2.5 text-center text-slate-600">{it.unit || 'عدد'}</td>
+                      <td className="p-2.5 text-left font-mono font-medium">{amounts.number(price)}</td>
+                      <td className="p-2.5 text-left font-mono text-rose-600">{disc > 0 ? amounts.number(disc) : '-'}</td>
+                      <td className="p-2.5 text-left font-mono font-black text-slate-900 bg-slate-50/50">
+                        {amounts.number(total)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Fragment>
+            ))}
           </tbody>
         </table>
       </div>

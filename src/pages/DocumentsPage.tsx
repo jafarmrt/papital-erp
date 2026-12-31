@@ -14,12 +14,14 @@ import { StockDocumentDetailsFields } from '../components/documents/stock/StockD
 import { ProjectReservedItemsCard } from '../components/documents/stock/ProjectReservedItemsCard';
 import { StockItemPicker } from '../components/documents/stock/StockItemPicker';
 import { StockSubmitBar } from '../components/documents/stock/StockSubmitBar';
+import { ItemConversionModal } from '../components/documents/conversion/ItemConversionModal';
 import { useStockDocumentReferenceData } from '../hooks/documents/useStockDocumentReferenceData';
 import { useStockDocumentForm } from '../hooks/documents/useStockDocumentForm';
 import { useStockDocumentSubmit } from '../hooks/documents/useStockDocumentSubmit';
 import { createStockDocumentItemActions } from '../hooks/documents/stockDocumentItemActions';
 import { useStockPageAccess } from '../hooks/documents/useStockPageAccess';
 import { stockPageBlockedReason, stockPageNoAccessNotice, stockPageTypeOptions } from '../lib/documents/stockDocumentAccess';
+import { CONVERSION_PERMISSIONS } from '../lib/documents/itemConversion';
 import { stockInLabels } from '../lib/documents/stockInLabels';
 import { hasStockDocumentWork } from '../lib/documents/stockDocumentWork';
 import { confirmLeaveUnsaved, useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
@@ -53,6 +55,10 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
   const mayImportHistory = useHasPermission('warehouse.history_import');
   const canImportHistory = useHistoryImportOpen(mayImportHistory);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // v12: a conversion takes goods out and brings goods in, so it asks for both keys
+  const mayTakeOut = useHasPermission(CONVERSION_PERMISSIONS.out);
+  const mayConvert = useHasPermission(CONVERSION_PERMISSIONS.in) && mayTakeOut;
+  const [converting, setConverting] = useState(false);
   // full review, package 9: leaving a half filled receipt asks first, and so does the switch between «ورود» and «خروج»,
   // which starts an empty form
   const unsaved = hasStockDocumentWork(form);
@@ -76,7 +82,9 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
         totalReservedItemsCount={form.totalReservedItemsCount}
         reservedRead={reservedRead}
         onToggleReservations={() => form.setShowGlobalReservationsModal(!form.showGlobalReservationsModal)}
+        onConvert={mayConvert ? () => setConverting(true) : undefined}
       />
+      {converting && <ItemConversionModal onClose={() => setConverting(false)} />}
 
       {canImportHistory && (
         <div className="flex justify-end">

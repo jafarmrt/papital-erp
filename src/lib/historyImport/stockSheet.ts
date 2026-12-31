@@ -1,6 +1,6 @@
-import { toEnglishDigits } from '../../utils/persianNumber.js';
+import { toEnglishDigits, toPersianDigits } from '../../utils/persianNumber.js';
 import {
-  SALE_EURO_POLICY_MESSAGE, SALE_MIN_UNIT_PRICE_RIAL, euroSaleRefusal, SALE_PRICE_TOO_LOW_MESSAGE, excelInvoiceNumber, isEuroPricePolicy,
+  SALE_EURO_POLICY_MESSAGE, SALE_MIN_UNIT_PRICE_RIAL, euroSaleRefusal, SALE_PRICE_TOO_LOW_MESSAGE, conversionSideOfKind, excelInvoiceNumber, isEuroPricePolicy,
   type StockImportKind, type StockImportRow,
 } from './stockHistoryImport.js';
 import { amountText, headerKey } from './treasurySheet.js';
@@ -10,7 +10,7 @@ import { amountText, headerKey } from './treasurySheet.js';
  * the user mapped once, into a row the server takes. Pure functions shared by the import window and its tests.
  *
  * Sheet «ورود به انبار»: تاریخ · کد کالا · نوع ورود · تعداد · قیمت واحد · تأمین‌کننده · شماره فاکتور مرجع · انبار ·
- * توضیحات. Sheet «خروج دستی»: تاریخ · شماره · کد کالا · نوع خروج · تعداد · گیرنده · انبار · توضیحات. Sheet «اقلام
+ * توضیحات (a «تبدیل» row has the number of its conversion there). Sheet «خروج دستی»: تاریخ · شماره · کد کالا · نوع خروج · تعداد · گیرنده · انبار · توضیحات. Sheet «اقلام
  * فاکتور» (tool 3, one row per invoice line): شماره فاکتور · تاریخ · مشتری · کد کالا · تعداد · سیاست قیمتی · قیمت · جمع
  * کل · وضعیت. Columns are found by their header, so their order and extra columns (نام محصول، واحد شمارش، دسته‌بندی) do
  * not matter.
@@ -177,8 +177,8 @@ export type ResolvedStockRow =
   | { status: 'skipped'; parsed: ParsedStockRow; reason: string }
   | { status: 'unresolved'; parsed: ParsedStockRow; reason: string };
 
-const IN_KINDS: Record<string, StockImportKind> = { 'موجودی اولیه': 'opening', 'خرید جدید': 'purchase', 'خرید': 'purchase', 'تولید': 'production' };
-const OUT_KINDS: Record<string, StockImportKind> = { 'مصرف داخلی': 'consumption', 'تبدیل': 'consumption', 'ضایعات': 'waste', 'انتقال به نمایش': 'transfer' };
+const IN_KINDS: Record<string, StockImportKind> = { 'موجودی اولیه': 'opening', 'خرید جدید': 'purchase', 'خرید': 'purchase', 'تولید': 'production', 'تبدیل': 'conversion_in' };
+const OUT_KINDS: Record<string, StockImportKind> = { 'مصرف داخلی': 'consumption', 'تبدیل': 'conversion_out', 'ضایعات': 'waste', 'انتقال به نمایش': 'transfer' };
 
 const typeKey = (text: string) => text.replace(/[‌\s]+/g, ' ').replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim();
 
@@ -250,6 +250,13 @@ export function resolveStockRow(parsed: ParsedStockRow, mapping: StockImportMapp
   if (kind === 'transfer') {
     if (!mapping.displayWarehouse) return unresolved('انبار «نمایش» را برای «انتقال به نمایش» انتخاب کنید.');
     row.toWarehouse = mapping.displayWarehouse;
+  }
+  if (conversionSideOfKind(kind)) {
+    const number = excelInvoiceNumber(parsed.slipRef);
+    if (!number) return unresolved('شمارهٔ این تبدیل خالی است؛ برای ردیف‌های یک تبدیل، در ستون شمارهٔ «خروج دستی» و ستون «شماره فاکتور مرجع» برگهٔ «ورود به انبار» یک شماره بنویسید.');
+    row.invoiceRef = number;
+    // the made goods take the cost of the consumed ones, whatever the sheet says
+    row.unitCost = null;
   }
   if (kind === 'return') {
     // a sales return goes back on its invoice (recorded by this import from the sales sheet), at that invoice's prices
@@ -355,6 +362,27 @@ export function wholeSalesInvoices(resolved: ResolvedStockRow[], allRows: Parsed
     if (r.parsed.shape !== 'sales' || r.status !== 'ready') return r;
     const why = blocked.get(r.parsed.invoiceRef);
     return why ? { status: 'unresolved', parsed: r.parsed, reason: `فاکتور ${r.parsed.invoiceRef} یک‌جا ثبت می‌شود و ردیف دیگری از آن آماده نیست (${why})؛ آن ردیف را درست کنید یا کل فاکتور را کنار بگذارید.` } : r;
+  });
+}
+
+/**
+ * v12: a conversion of goods is one document of the «تبدیل» rows of the two warehouse sheets with one number and one day, so a
+ * row of it that is left out or waits for a fix holds its other rows. A conversion left out as a whole stays left out.
+ */
+export function wholeConversions(resolved: ResolvedStockRow[]): ResolvedStockRow[] {
+  const keyOf = (p: ParsedStockRow): string | null => {
+    const kind = p.shape === 'sales' ? undefined : (p.shape === 'in' ? IN_KINDS : OUT_KINDS)[typeKey(p.typeText)];
+    const number = excelInvoiceNumber(p.slipRef);
+    return kind && conversionSideOfKind(kind) && number ? `${salesDayKey(p.date)}|${number}` : null;
+  };
+  const blocked = new Map<string, string>();
+  for (const r of resolved) {
+    const key = r.status === 'ready' ? null : keyOf(r.parsed);
+    if (key && r.status !== 'ready' && !blocked.has(key)) blocked.set(key, `ردیف ${toPersianDigits(String(r.parsed.rowNo))} «${r.parsed.sheet}»: ${r.reason}`);
+  }
+  return resolved.map(r => {
+    const why = r.status === 'ready' ? blocked.get(keyOf(r.parsed) ?? '') : undefined;
+    return why ? { status: 'unresolved', parsed: r.parsed, reason: `تبدیل ${toPersianDigits(excelInvoiceNumber(r.parsed.slipRef))} یک‌جا ثبت می‌شود و ردیف دیگری از آن آماده نیست (${why}).` } : r;
   });
 }
 
