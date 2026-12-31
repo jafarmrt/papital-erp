@@ -11320,6 +11320,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runRecordAttachmentsV11Tests(shouldRun));
   const { runHistoryImportSalesV11Tests } = await import('../regression/historyImportSalesV11Tests.js');
   results.push(...await runHistoryImportSalesV11Tests(shouldRun));
+  // request 21: past euro invoices of ordinary customers and the money that settles them
+  const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
+  results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));
   const { runHistoryImportPurchaseRefsV11Tests } = await import('../regression/historyImportPurchaseRefsV11Tests.js');
   results.push(...await runHistoryImportPurchaseRefsV11Tests(shouldRun));
   const { runHistoryImportCloseV11Tests } = await import('../regression/historyImportCloseV11Tests.js');

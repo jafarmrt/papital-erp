@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { TreasuryImportResult } from '../../lib/historyImport/treasuryHistoryImport';
 import { rowKey, type PersonnelUse, type ResolvedTreasuryRow } from '../../lib/historyImport/treasurySheet';
-import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../utils';
 
 /**
  * v11 history import, tool 1: the rows of the file after the server's preview (or post): what each becomes and, for a
@@ -13,6 +13,8 @@ interface Props {
   uses: Record<string, PersonnelUse>;
   accepted: ReadonlySet<string>;
   bankTitle: (id: number) => string;
+  bankCurrency: (id: number) => string;
+  /** a rial amount as the app shows it (rial or toman) */
   amountText: (amount: string) => string;
   onUse: (key: string, use: PersonnelUse) => void;
   onAccept: (key: string, accepted: boolean) => void;
@@ -21,8 +23,10 @@ interface Props {
 const KIND_LABEL: Record<string, string> = { receipt: 'دریافت', payment: 'پرداخت', transfer: 'انتقال', payslip: 'پرداخت فیش حقوق', colleague_expense: 'هزینهٔ پرداختی همکار' };
 export const USE_LABEL: Record<PersonnelUse, string> = { payslip: 'حقوق (از فیش)', advance: 'مساعده', colleague_account: 'حساب جاری همکار (تنخواه یا بازپرداخت)', partner_account: 'حساب جاری شریک (به یورو، با نرخ تسعیر)', other: 'پرداخت دیگر' };
 
-export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTitle, amountText, onUse, onAccept }: Props) {
+export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTitle, bankCurrency, amountText, onUse, onAccept }: Props) {
   const [onlyProblems, setOnlyProblems] = useState(false);
+  // an amount in the currency it is in: rials by the app's setting, any other currency by its own name
+  const moneyText = (amount: string, currency: string) => (currency === 'IRR' ? amountText(amount) : formatPersianPrice(amount, currency, 4));
   const outcomeOf = useMemo(() => {
     const map = new Map<string, TreasuryImportResult['rows'][number]>();
     for (const r of result?.rows ?? []) map.set(`${r.sheet}#${r.rowNo}`, r);
@@ -51,10 +55,15 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTi
         </span>
       );
     }
-    const settled = o.settled?.map(s => `فاکتور ${formatPersianCode(s.refNumber)}: ${amountText(String(s.amount))}`).join('، ');
+    const settled = o.settled?.map(s => `فاکتور ${formatPersianCode(s.refNumber)}: ${moneyText(String(s.amount), s.currency)}`).join('، ');
     return (
       <span className="text-emerald-700 dark:text-emerald-400">
         {result?.committed ? `ثبت شد${o.created?.length ? ` (${o.created.map(formatPersianCode).join('، ')})` : ''}` : 'درست است'}
+        {o.settlement && (
+          <span className="block text-slate-600 dark:text-slate-300">
+            برابر با {moneyText(o.settlement.amount, o.settlement.currency)}، با نرخ هر واحد {amountText(o.settlement.rate)}
+          </span>
+        )}
         {settled && <span className="block text-slate-600 dark:text-slate-300">روی {settled}</span>}
       </span>
     );
@@ -105,7 +114,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTi
                     )}
                   </td>
                   <td className="p-2">{r.parsed.partyName}</td>
-                  <td className="p-2 font-bold whitespace-nowrap">{amountText(r.parsed.amount)}</td>
+                  <td className="p-2 font-bold whitespace-nowrap">{moneyText(r.parsed.amount, r.status === 'ready' && r.row.bankAccountId ? bankCurrency(r.row.bankAccountId) : 'IRR')}</td>
                   <td className="p-2 min-w-[14rem]">{statusCell(r)}</td>
                 </tr>
               );

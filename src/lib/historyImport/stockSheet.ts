@@ -274,7 +274,7 @@ function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, ac
   if (itemTarget?.kind === 'skip') return skipped(`کد «${parsed.code}» کنار گذاشته شد.`);
   if (!parsed.date) return unresolved('تاریخ فاکتور خالی است.');
   if (!parsed.quantity) return unresolved('تعداد خالی است.');
-  // v12 colleague sales part B3: a euro line (a partner's invoice) carries its euro price and rate; the rial «قیمت» is not used
+  // v12 colleague sales part B3: a euro line carries its euro price and rate; the rial «قیمت» is not used
   const euro = !!(parsed.foreignPrice || parsed.rate);
   const euroRefusal = euro ? euroSaleRefusal(parsed.foreignPrice, parsed.rate) : null;
   if (euroRefusal) return unresolved(euroRefusal);

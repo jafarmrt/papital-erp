@@ -254,11 +254,11 @@ export async function runHistoryImportSalesV11Tests(shouldRun: ShouldRun): Promi
         line(4, '82', { unitPrice: '100', currency: 'EUR', exchangeRate: '2000000' }),
         line(5, '82', { quantity: '2', unitPrice: '100', currency: 'EUR', exchangeRate: '2100000' }),
         line(6, '83', { quantity: '3', unitPrice: '2000000' }),
-        // review of #512: an ordinary customer's euro invoice (no owner decision) and a near-zero euro price are refused
+        // request 21: an ordinary customer's euro invoice is taken (refused before); review of #512: a near-zero euro price is not
         { ...line(7, '84', { quantity: '4', unitPrice: '100', currency: 'EUR', exchangeRate: '2000000' }), customerId: plain },
         line(8, '85', { quantity: '5', unitPrice: '0.0001', currency: 'EUR', exchangeRate: '2000000' }),
       ], false);
-      if (rowOf(preview, 7)?.status !== 'error') problems.push(`an ordinary customer's euro invoice read ${JSON.stringify(rowOf(preview, 7))}, expected refused`);
+      if (rowOf(preview, 7)?.status !== 'ok') problems.push(`an ordinary customer's euro invoice read ${JSON.stringify(rowOf(preview, 7))}, expected ok`);
       if (rowOf(preview, 8)?.status !== 'error') problems.push(`a near-zero euro price read ${JSON.stringify(rowOf(preview, 8))}, expected refused`);
       if (rowOf(preview, 4)?.status !== 'error') problems.push(`invoice 82 with two rates read ${JSON.stringify(rowOf(preview, 4))}, expected refused`);
       if (rowOf(preview, 6)?.status !== 'error') problems.push(`a rial invoice of the partner read ${JSON.stringify(rowOf(preview, 6))}, expected refused`);

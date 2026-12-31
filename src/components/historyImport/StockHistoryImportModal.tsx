@@ -3,6 +3,7 @@ import { FileSpreadsheet } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Modal, ModalFooterActions } from '../common/Modal';
 import { ApiError, fetchJson } from '../../api';
+import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import type { Customer } from '../../types';
 import type { WarehouseItem } from '../../hooks/queries/useSettingsQueries';
@@ -35,6 +36,7 @@ const nameKey = (s: string) => s.replace(/[‌\s]+/g, ' ').replace(/ي/g, 'ی').
 
 export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers, customers }: Props) {
   const queryClient = useQueryClient();
+  const rial = useRialDisplay();
   const [step, setStep] = useState<Step>('file');
   const [rows, setRows] = useState<ParsedStockRow[]>([]);
   const [month, setMonth] = useState('');
@@ -152,7 +154,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
         {step === 'file' && (
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
             <p>پروندهٔ اکسل اصلاح‌شدهٔ انبار را انتخاب کنید. هر ردیف همان سندی می‌شود که با دست ثبت می‌شد و سند حسابداری آن پیش‌نویس می‌ماند. موجودی اولیه با تاریخ ۱ فروردین ۱۴۰۵ ثبت می‌شود. پیش از هر ثبت، پیش‌نمایش همهٔ ردیف‌ها را امتحان می‌کند و چیزی نگه نمی‌دارد.</p>
-            <p>گردش انبار و فاکتورهای فروش هر ماه با هم و پیش از دریافت و پرداخت همان ماه وارد می‌شوند. هر فاکتور اکسل یک فاکتور فروش قطعی در تاریخ خودش می‌شود و شمارهٔ اکسلش نگه داشته می‌شود؛ برگشت از فروش («مرجوعی») با «شماره فاکتور مرجع» به همان فاکتور وصل می‌شود و دریافتی که شمارهٔ فاکتور اکسل را دارد اول همان فاکتور را تسویه می‌کند. در «شماره فاکتور مرجع» هر «خرید جدید» عدد ستون «شماره مرجع-فاکتور» ردیف پرداخت همان خرید در برگهٔ «هزینه‌ها» را بنویسید (همان عددی که در آن ستون است، نه شمارهٔ سطر برگه) تا پرداختش به همین رسید بنشیند؛ اگر در چند ردیف پرداخت شده (پیش‌پرداخت و باقی، یا از دو حساب)، همهٔ این عددها را با «،» جدا کنید. خریدی که ردیفی در «هزینه‌ها» ندارد (نسیه، با چک یا از «دریافت و پرداخت») را خالی بگذارید؛ پرداختش مثل قبل از قدیمی‌ترین بدهی آن تأمین‌کننده کم می‌شود.</p>
+            <p>گردش انبار و فاکتورهای فروش هر ماه با هم و پیش از دریافت و پرداخت همان ماه وارد می‌شوند. هر فاکتور اکسل یک فاکتور فروش قطعی در تاریخ خودش می‌شود و شمارهٔ اکسلش نگه داشته می‌شود؛ برگشت از فروش («مرجوعی») با «شماره فاکتور مرجع» به همان فاکتور وصل می‌شود و دریافتی که شمارهٔ فاکتور اکسل را دارد اول همان فاکتور را تسویه می‌کند. فاکتوری که ردیف‌هایش «قیمت ارزی» (یورو برای هر واحد) و «نرخ تسعیر» (ریال برای هر یورو) دارند یورویی ثبت می‌شود و بدهی مشتری به یورو می‌ماند؛ فاکتور شریک فقط یورویی و فاکتور همکار فقط ریالی است. در «شماره فاکتور مرجع» هر «خرید جدید» عدد ستون «شماره مرجع-فاکتور» ردیف پرداخت همان خرید در برگهٔ «هزینه‌ها» را بنویسید (همان عددی که در آن ستون است، نه شمارهٔ سطر برگه) تا پرداختش به همین رسید بنشیند؛ اگر در چند ردیف پرداخت شده (پیش‌پرداخت و باقی، یا از دو حساب)، همهٔ این عددها را با «،» جدا کنید. خریدی که ردیفی در «هزینه‌ها» ندارد (نسیه، با چک یا از «دریافت و پرداخت») را خالی بگذارید؛ پرداختش مثل قبل از قدیمی‌ترین بدهی آن تأمین‌کننده کم می‌شود.</p>
             <input type="file" accept=".xlsx,.xls" aria-label="پرونده اکسل" onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="border-t border-slate-200 pt-2 dark:border-slate-700"><HistoryImportCloseButton onClosed={() => { reset(); onClose(); }} /></div>
           </div>
@@ -185,7 +187,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
           </ul>
         )}
         {step === 'preview' && (
-          <StockImportPreview resolved={resolved} result={stale ? null : result} accepted={accepted} warehouseTitle={warehouseTitle}
+          <StockImportPreview resolved={resolved} result={stale ? null : result} accepted={accepted} warehouseTitle={warehouseTitle} rialText={a => rial.amount(a)}
             onAccept={(key, on) => { setAccepted(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; }); setStale(true); }}
             onMapCode={(code, target) => updateMapping(remapItemCode(mapping, resolved, code, target))} />
         )}
