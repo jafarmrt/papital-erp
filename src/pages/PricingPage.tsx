@@ -342,8 +342,8 @@ export default function PricingPage() {
         // v12 (request 26): it said every price of the file was updated, also when none differed from the saved one
         const changed = Number(res.changed ?? updates.length);
         toast.success(changed === 0
-          ? `هر ${formatPersianNumber(updates.length)} قیمت فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.`
-          : `${formatPersianNumber(changed)} قیمت از ${formatPersianNumber(updates.length)} قیمت فایل عوض شد.`);
+          ? `هر ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.`
+          : `${formatPersianNumber(changed)} قیمت از ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل عوض شد.`);
         await loadData();
       } catch (err: any) {
         console.error(err);

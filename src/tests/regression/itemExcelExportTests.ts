@@ -99,7 +99,10 @@ async function currencyRoundTripCase(ctx: Ctx): Promise<string> {
   return `export wrote عمده IRR and فروشگاه USD in their own columns; re-import kept ${after} and wrote no price`;
 }
 
-/** Request 26: the page wrote one decimal of a price in its field and its file, so the file read back saved 7.4 over 7.35. */
+/**
+ * Request 26: the round trip of both files through the server. The fault itself was on the page (one decimal in its field and
+ * its file); `pricingPageForeignPriceV12.test.tsx` guards that.
+ */
 async function decimalsRoundTripCase(ctx: Ctx): Promise<string> {
   const { createTestItem } = await import('../fixtures/factories.js');
   const code = `1404-B-${ctx.serial()}-04`;

@@ -32,15 +32,21 @@ const PAGE = {
   prices: { 11: PRICES }, strategies: PRICES.map(p => p.title), total: 1, page: 1, limit: 50, totalPages: 1,
 };
 
-async function openPage() {
+/** what an export and a file read: every item, also those beyond the page on the screen */
+const ALL = {
+  ...PAGE, data: [...PAGE.data, { ...PAGE.data[0], id: 12, code: 'P-12', name: 'دستبند' }],
+  prices: { 11: PRICES, 12: [{ id: 4, itemId: 12, title: 'عمده', price: '0.1250', currency: 'EUR' }] }, total: 2,
+};
+
+async function openPage(changed = 0) {
   const saved: Array<Record<string, unknown>> = [];
   fetchJson.mockImplementation((url: string, init?: { body?: string }) => {
-    if (url.startsWith('/items/pricing-page?')) return Promise.resolve(PAGE);
+    if (url.startsWith('/items/pricing-page?')) return Promise.resolve(url.includes('all=true') ? ALL : PAGE);
     if (url === '/items/11/prices/history') return Promise.resolve(PRICES);
     if (url === '/items/prices/batch-update') {
       const { updates } = JSON.parse(init?.body ?? '{}') as { updates: Array<Record<string, unknown>> };
       saved.push(...updates);
-      return Promise.resolve({ success: true, count: updates.length, changed: 0 });
+      return Promise.resolve({ success: true, count: updates.length, changed });
     }
     return Promise.resolve([]);
   });
@@ -67,20 +73,24 @@ describe('a foreign price on the price page (request 26)', () => {
     expect(screen.getByText('۲٬۵۰۰٬۰۰۰ ریال')).toBeTruthy();
   });
 
-  it('its Excel file holds the stored prices, not an unsaved edit, and read back it sends the same prices', async () => {
-    const { container, saved } = await openPage();
+  it.each([
+    [0, 'هر ۴ قیمت خوانده‌شده از فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.'],
+    [1, '۱ قیمت از ۴ قیمت خوانده‌شده از فایل عوض شد.'],
+  ])('its Excel file holds the stored prices of every item, not an unsaved edit; read back, %i changed', async (changed, message) => {
+    const { container, saved } = await openPage(changed);
     fireEvent.change(screen.getAllByPlaceholderText('مبلغ')[0], { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل قیمت/ }));
     await waitFor(() => expect(written).toHaveLength(1));
     const { utils, write } = await vi.importActual<typeof import('xlsx')>('xlsx');
     const book = written[0] as WorkBook;
-    const [row] = utils.sheet_to_json<Record<string, unknown>>(book.Sheets[book.SheetNames[0]]);
+    const [row, second] = utils.sheet_to_json<Record<string, unknown>>(book.Sheets[book.SheetNames[0]]);
     expect([row['قیمت عمده'], row['قیمت فروشگاه'], row['قیمت همکار']]).toEqual([7.35, 12.3457, 2500000]);
+    expect([second['کد کالا'], second['قیمت عمده'], second['ارز - قیمت عمده']]).toEqual(['P-12', 0.125, 'EUR']);
 
     const file = new File([write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], 'prices.xlsx');
     fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
-    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('هر ۳ قیمت فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.'));
-    expect(saved).toEqual(PRICES.map(p => ({ itemId: 11, title: p.title, price: String(Number(p.price)), currency: p.currency })));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(message));
+    expect(saved).toEqual(Object.values(ALL.prices).flat().map(p => ({ itemId: p.itemId, title: p.title, price: String(Number(p.price)), currency: p.currency })));
     expect(toasts.error).not.toHaveBeenCalled();
   });
 });
