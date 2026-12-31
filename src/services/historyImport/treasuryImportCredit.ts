@@ -29,25 +29,25 @@ export const creditKeyOf = (p: PreparedCreditRow): string => [p.isoDate, 'credit
 
 /** The purchases on credit already recorded like one of these rows: same day, supplier and amount */
 export async function bookedCreditKeys(tx: DbExecutor, prepared: readonly PreparedCreditRow[], days: string[]): Promise<string[]> {
-  const suppliers = suppliersOf(prepared.map(p => p.row));
+  const suppliers = suppliersOf(prepared.map(p => p.row), ['credit_purchase']);
   if (suppliers.length === 0) return [];
   const booked = await tx.select({ supplierId: creditPurchases.supplierId, date: creditPurchases.date, amount: creditPurchases.amount }).from(creditPurchases)
     .where(and(inArray(creditPurchases.supplierId, suppliers), inArray(creditPurchases.date, days), eq(creditPurchases.status, 'active')));
   return booked.map(b => [b.date, 'credit', b.supplierId, fin(b.amount).round(4).toString()].join('|'));
 }
 
-const suppliersOf = (rows: readonly TreasuryImportRow[]): number[] =>
-  [...new Set(rows.filter(r => r.kind === 'credit_purchase').map(r => Number(r.partyId)).filter(id => id > 0))];
+const suppliersOf = (rows: readonly TreasuryImportRow[], kinds: ReadonlyArray<TreasuryImportRow['kind']>): number[] =>
+  [...new Set(rows.filter(r => kinds.includes(r.kind)).map(r => Number(r.partyId)).filter(id => id > 0))];
 
 /**
  * What the rows of this file lock, before the first of them takes a voucher number: the colleagues (level 30), then, for the
- * suppliers of the purchases on credit, their open documents and purchases (60) and the payments such a purchase may be settled
+ * suppliers of the purchases on credit and of the goods a colleague paid, their open documents and purchases (60) and the payments such a purchase may be settled
  * from (80). A form that holds one of them never waits for another the import took later.
  */
 export async function lockForCreditRows(tx: DbExecutor, rows: readonly TreasuryImportRow[]): Promise<void> {
   const colleagues = [...new Set(rows.filter(r => r.kind === 'colleague_expense' || r.kind === 'colleague_purchase').map(r => Number(r.personnelId)).filter(id => id > 0))];
   if (colleagues.length > 0) await tx.select({ id: personnel.id }).from(personnel).where(inArray(personnel.id, colleagues)).orderBy(asc(personnel.id)).for('update');
-  const suppliers = suppliersOf(rows);
+  const suppliers = suppliersOf(rows, ['credit_purchase', 'colleague_purchase']);
   if (suppliers.length === 0) return;
   await tx.select({ id: documents.id }).from(documents)
     .where(and(inArray(documents.partyId, suppliers), eq(documents.isDeleted, 0), inArray(documents.type, ['purchase', 'receipt']), inArray(documents.status, [...SETTLEABLE_DOCUMENT_STATUSES])))

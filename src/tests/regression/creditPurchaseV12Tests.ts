@@ -42,6 +42,7 @@ const CAPITAL = 'حساب دیگر';
 const OTHER_NAME = 'نامی دیگر';
 const PAY = 'پرداخت';
 const STOCK_IN = 'ورود به انبار';
+const SECOND_COLLEAGUE = 'همکار دوم آزمون';
 const SECOND_BANK = 'بانک دوم آزمون';
 /** the number 51 as the supplier wrote it, in Persian digits */
 const PERSIAN_51 = '۵۱';
@@ -313,7 +314,7 @@ export async function runCreditPurchaseV12Tests(shouldRun: ShouldRun): Promise<T
     expect('an asset on a petty cash statement', petty, false);
   });
 
-  await scenario('reg_credit_purchase_race_v12', 'v12 request 20: two payments of the whole purchase at once leave it paid once, and a void beside a payment leaves no money on a voided purchase', 'the purchase is locked while money goes on it', async (t, expect) => {
+  await scenario('reg_credit_purchase_race_v12', 'v12 request 20: two payments of the whole purchase at once leave it paid once, and a void beside a payment leaves no money on a voided purchase; a file and the form that pay the same two receipts at once, each in its own order, both go through', 'the purchase is locked while money goes on it', async (t, expect) => {
     const make = async (reference: string) => (await t.admin.post(CREDIT, { supplierId: t.supplier.id, date: '2026-05-01', accountId: await accountId('7009'), amount: '200000', reference })).body as CreditPurchase;
     const pay = (id: number) => t.admin.post('/api/accounting/treasury', { type: 'payment', method: 'bank_transfer', amount: 200000, bankAccountId: t.bank, partyType: 'supplier', partyId: t.supplier.id, partyName: t.supplier.name, date: '2026-05-02', allocations: [{ creditPurchaseId: id, amount: 200000 }] });
     const one = await make('91');
@@ -322,6 +323,14 @@ export async function runCreditPurchaseV12Tests(shouldRun: ShouldRun): Promise<T
     const two = await make('92');
     await Promise.all([pay(two.id), t.admin.post(`${CREDIT}/${two.id}/void`, { reason: 'test' })]);
     expect('live parts of a voided purchase', await count(sql`SELECT count(*)::int AS n FROM settlement_allocations a JOIN credit_purchases p ON p.id = a.credit_purchase_id WHERE a.is_deleted = 0 AND p.status = 'voided'`), 0);
+    const [first, second] = [await t.receive('1405-02-01', 100000, '73'), await t.receive('1405-02-02', 100000, '74')];
+    const other = await newWorker(SECOND_COLLEAGUE);
+    const answers = await Promise.all([1, 2, 3, 4].flatMap(n => [
+      t.send(true, [t.expense('1405-02-16', MATERIAL, COLLEAGUE, String(1000 + n), '74'), t.expense('1405-02-17', MATERIAL, COLLEAGUE, String(1000 + n), '73')]).then(r => (r.committed ? 'ok' : JSON.stringify(r.rows))),
+      t.admin.post(COLLEAGUE_PURCHASE, { personnelId: other, supplierId: t.supplier.id, date: '2026-05-10', amount: 2 * n, allocations: [{ documentId: first, amount: n }, { documentId: second, amount: n }] }).then(r => (ok(r) ? 'ok' : brief(r))),
+    ]));
+    expect('the files and forms at once', [...new Set(answers)].join(' | '), 'ok');
+    expect('the two receipts', `${await t.paid(first)} ${await t.paid(second)}`, '4020/100000 4020/100000');
   });
   return results;
 }
