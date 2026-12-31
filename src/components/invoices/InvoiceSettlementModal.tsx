@@ -28,7 +28,7 @@ import {
 } from '../../utils';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { fin } from '../../lib/financialDecimal';
-import { accountCurrencyOf, defaultSettlementAccountId, settlementAccountsFor, halfRemainingAmount } from '../../lib/invoices/settlementAccounts';
+import { accountCurrencyOf, accountForMethod, defaultSettlementAccountId, settlementAccountsFor, halfRemainingAmount, type SettlementMethod } from '../../lib/invoices/settlementAccounts';
 import { settlementDefaultDescription } from '../../lib/invoices/settlementDescription';
 import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
@@ -111,7 +111,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   const [date, setDate] = useState<string>(getTodayJalaliDate());
   // v8.0.26 (TD-278، تصمیم مالک محصول): تسویه با چک از «مدیریت چک‌های صیادی» ثبت می‌شود، نه از این فرم
   // v12: a bank transfer until the user picks another; what they picked stays for the next document while the page is open
-  const [method, setMethod] = useState<'pos' | 'bank_transfer' | 'cash'>('bank_transfer');
+  const [method, setMethod] = useState<SettlementMethod>('bank_transfer');
   const [trackingNumber, setTrackingNumber] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [createVoucher, setCreateVoucher] = useState<boolean>(true);
@@ -145,9 +145,9 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   useEffect(() => {
     if (!doc || !accounts || !defaultAccountPending.current) return;
     defaultAccountPending.current = false;
-    // v9.0.345 (TD-802): پیش‌فرض از حساب‌های هم‌ارز فاکتور (بانک یا کارت‌خوان مقدم)
-    setSelectedAccountId(defaultSettlementAccountId(accounts, paysRial ? 'IRR' : doc.currency || 'IRR'));
-  }, [doc, accounts, paysRial]);
+    // v9.0.345 (TD-802): پیش‌فرض از حساب‌های هم‌ارز فاکتور ، هم‌نوع روش انتخابی
+    setSelectedAccountId(defaultSettlementAccountId(accounts, paysRial ? 'IRR' : doc.currency || 'IRR', method));
+  }, [doc, accounts, paysRial, method]);
 
   // each failed read of this opening says so once; a closed window and an earlier opening's error stay quiet
   const accountsFailedAt = accountsRead.failedAt;
@@ -177,10 +177,14 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   const rialUnits = paysRial ? rialSettlementUnits(parsedAmount, exchangeRate, remainingAmount) : null;
   const settledUnits = rialUnits ? rialUnits.units : parsedAmount;
 
+  const handleMethodChange = (next: SettlementMethod) => {
+    setMethod(next);
+    setSelectedAccountId(chosen => accountForMethod(bankAccounts, paysRial ? 'IRR' : currency, next, chosen));
+  };
   const handleMoneyChange = (rial: boolean) => {
     if (rial === paysRial) return;
     setPaysRial(rial);
-    setSelectedAccountId(defaultSettlementAccountId(bankAccounts, rial ? 'IRR' : currency));
+    setSelectedAccountId(defaultSettlementAccountId(bankAccounts, rial ? 'IRR' : currency, method));
     setAmountStr(rial ? rialAfterRate('', '', exchangeRate, remainingAmount) : (remainingAmount > 0 ? String(remainingAmount) : ''));
   };
   const handleRateChange = (rate: string) => {
@@ -404,7 +408,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setMethod('pos')}
+                onClick={() => handleMethodChange('pos')}
                 className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-medium transition-all ${
                   method === 'pos'
                     ? 'border-emerald-500 bg-emerald-50/50 text-emerald-800 shadow-sm ring-1 ring-emerald-500'
@@ -417,7 +421,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => setMethod('bank_transfer')}
+                onClick={() => handleMethodChange('bank_transfer')}
                 className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-medium transition-all ${
                   method === 'bank_transfer'
                     ? 'border-emerald-500 bg-emerald-50/50 text-emerald-800 shadow-sm ring-1 ring-emerald-500'
@@ -430,7 +434,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => setMethod('cash')}
+                onClick={() => handleMethodChange('cash')}
                 className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-medium transition-all ${
                   method === 'cash'
                     ? 'border-emerald-500 bg-emerald-50/50 text-emerald-800 shadow-sm ring-1 ring-emerald-500'

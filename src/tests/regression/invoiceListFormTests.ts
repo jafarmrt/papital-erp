@@ -124,10 +124,11 @@ async function summaryCase(h: Harness, wrong: string[]): Promise<string> {
   const refused = await h.get('/api/documents/summary', outsider);
   if (refused.status !== 403) wrong.push(`a user without the documents answered ${brief(refused)}, expected 403`);
   // a stock counter reads the counts and transfers only, on the totals as on the list
-  const counter = await h.sessionWith(['warehouse.audit']);
-  for (const query of ['', '?type=invoice']) {
+  const counter = await h.sessionWith(['audit.view']);
+  for (const query of ['', '?type=invoice', '?types=audit,invoice', '?types=audit,transfer']) {
     const [list, totals] = [await h.get(`/api/documents${query}`, counter), await h.get(`/api/documents/summary${query}`, counter)];
-    if (list.status !== totals.status || totals.status === 200) wrong.push(`a stock counter got the totals ${totals.status} and the list ${list.status} of «${query}», expected the same refusal`);
+    const expected = query === '?types=audit,transfer' ? '200 ' : '403 DOCUMENT_TYPE_NOT_READABLE';
+    for (const [what, res] of [['list', list], ['totals', totals]] as const) expectEqual(wrong, `the ${what} of «${query}» for a stock counter`, `${res.status} ${codeOf(res)}`, expected);
   }
   return `the totals of ${whole.salesCount + whole.purchaseCount + whole.proformaCount + whole.otherCount} documents equal the sum of their rows for six filters`;
 }

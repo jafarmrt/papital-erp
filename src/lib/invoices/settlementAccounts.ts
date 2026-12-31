@@ -3,7 +3,7 @@ import { currencyScale } from '../currencyScale';
 /**
  * v9.0.345 (TD-802، یافته B08-33): حساب تسویه فاکتور به ارز همان فاکتور. سرور تراکنش خزانه‌ای را که ارزش با ارز حساب
  * فرق کند رد می‌کند (`createTreasuryTransaction`)، پس فرم تسویه فقط حساب‌های هم‌ارز را نشان می‌دهد و از میان آن‌ها
- * نخست بانک (از نسخهٔ ۱۲، هم‌راستای روش پیش‌فرض «واریز به حساب») و سپس کارت‌خوان را از پیش برمی‌گزیند؛ پیش‌تر نخستین حساب بی توجه به ارز انتخاب می‌شد. حساب بی ارز ریالی است
+ * حساب هم‌نوع روش انتخابی (از نسخهٔ ۱۲: واریز ← بانک، کارت‌خوان ← کارت‌خوان، نقد ← صندوق) و سپس بانک را از پیش برمی‌گزیند؛ پیش‌تر نخستین حساب بی توجه به ارز انتخاب می‌شد. حساب بی ارز ریالی است
  * (همان قاعده `/accounting/bank-accounts/options`).
  */
 export interface SettlementAccountChoice {
@@ -18,10 +18,22 @@ export function settlementAccountsFor<T extends SettlementAccountChoice>(account
   return accounts.filter(account => accountCurrencyOf(account) === currency);
 }
 
-export function defaultSettlementAccountId(accounts: readonly SettlementAccountChoice[], currency: string): number | '' {
+export type SettlementMethod = 'pos' | 'bank_transfer' | 'cash';
+
+const ACCOUNT_TYPE_OF: Record<SettlementMethod, string> = { bank_transfer: 'bank', pos: 'pos', cash: 'cash' };
+
+/** The account the form starts with: one of the chosen way of paying, then a bank account, a card reader, or the first there is */
+export function defaultSettlementAccountId(accounts: readonly SettlementAccountChoice[], currency: string, method: SettlementMethod = 'bank_transfer'): number | '' {
   const usable = settlementAccountsFor(accounts, currency);
-  const preferred = usable.find(account => account.type === 'bank') ?? usable.find(account => account.type === 'pos') ?? usable[0];
+  const ofType = (type: string) => usable.find(account => account.type === type);
+  const preferred = ofType(ACCOUNT_TYPE_OF[method]) ?? ofType('bank') ?? ofType('pos') ?? usable[0];
   return preferred ? preferred.id : '';
+}
+
+/** Another way of paying takes an account of its own kind; a chosen account of that kind stays, and so does any when there is none */
+export function accountForMethod(accounts: readonly SettlementAccountChoice[], currency: string, method: SettlementMethod, chosen: number | ''): number | '' {
+  const ofMethod = settlementAccountsFor(accounts, currency).filter(account => account.type === ACCOUNT_TYPE_OF[method]);
+  return ofMethod.length === 0 || ofMethod.some(account => account.id === chosen) ? chosen : ofMethod[0].id;
 }
 
 /**

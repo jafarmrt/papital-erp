@@ -16,7 +16,10 @@ export function takesPaperNumber(docType: string | null | undefined): boolean {
   return PAPER_NUMBER_TYPES.includes(docType ?? '');
 }
 
-/** As it is kept: digits in Latin, spaces at the ends and doubled ones gone; '' for none */
+/** Marks a paste brings along that no one sees; the half-space stays between two letters */
+const INVISIBLE = /[\u200B\u200D-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|(?<!\p{L})\u200C|\u200C(?!\p{L})/gu;
+
+/** As it is kept: digits in Latin, invisible marks, spaces at the ends and doubled ones gone; '' for none */
 export function cleanPaperNumber(raw: unknown): string {
-  return toLatinDigits(String(raw ?? '')).replace(/\s+/g, ' ').trim();
+  return toLatinDigits(String(raw ?? '')).replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
 }

@@ -22,7 +22,7 @@ import { isEmptyInvoiceDraft } from '../lib/invoices/invoiceForm';
 import { useInvoiceReferenceData, useItemPricesQuery } from '../hooks/invoices/useInvoiceReferenceData';
 import { recordedSalesType } from '../lib/documents/recordedSalesType';
 import { useInvoiceBuyer } from '../hooks/invoices/useInvoiceBuyer';
-import { useInvoiceDueDay } from '../hooks/invoices/useInvoiceDueDay';
+import { savedDueDay, useInvoiceDueDay } from '../hooks/invoices/useInvoiceDueDay';
 import { useInvoiceSave } from '../hooks/invoices/useInvoiceSave';
 import { reservedQuantityText } from '../lib/inventory/warehouseSellable';
 import { getSellableStock } from '../lib/stockAvailability';
@@ -129,7 +129,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     serviceChargeText,
     docItems,
     project,
-    dueDate: dueDay.written,
+    writtenDueDate: dueDay.written,
     paperNumber,
     // v8.0.111 (TD-388): پیوند پرونده CRM با پیش‌نویس نگه داشته می‌شود
     crmLeadId
@@ -162,7 +162,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       if (typeof loaded.serviceChargeText === 'string') setServiceChargeText(loaded.serviceChargeText);
       if (Number(loaded.crmLeadId) > 0) setCrmLeadId(Number(loaded.crmLeadId));
       setProject(invoiceProjectOf(loaded.project));
-      if (typeof loaded.dueDate === 'string') setDueDate(loaded.dueDate);
+      setDueDate(savedDueDay(loaded));
       if (typeof loaded.paperNumber === 'string') setPaperNumber(loaded.paperNumber);
       if (Array.isArray(loaded.docItems) && loaded.docItems.length > 0) {
         setDocItems(loaded.docItems);

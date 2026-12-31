@@ -5,10 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import CreateInvoicePage from '../../pages/CreateInvoicePage';
 import InvoicePrintView from '../../components/InvoicePrintView';
+import { InvoiceSettlementModal } from '../../components/invoices/InvoiceSettlementModal';
+import { PAYMENT_METHOD_LABELS } from '../../lib/treasury/treasuryExport';
 import { INVOICE_BUYER_TEXT } from '../../components/invoices/create/InvoiceBuyerFields';
 import { INVOICE_SUBMIT_TEXT } from '../../components/invoices/create/InvoiceSubmitBar';
 import { InvoiceDetailsPaperNumber } from '../../components/invoices/list/InvoiceDetailsPaperNumber';
 import { InvoiceListRow } from '../../components/invoices/list/InvoiceListRow';
+import { savedDueDay } from '../../hooks/invoices/useInvoiceDueDay';
 import type { InvoiceListActions } from '../../hooks/invoices/useInvoiceListActions';
 import { planPartySheet, readPartySheet } from '../../lib/customers/partyExcelRows';
 import type { PlannedParty } from '../../lib/customers/partyImportPlan';
@@ -16,7 +19,7 @@ import { PAYMENT_DAYS_ERROR, PAYMENT_DAYS_LABEL, readPaymentDays } from '../../l
 import { cleanPaperNumber, takesPaperNumber } from '../../lib/transactions/paperNumber';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { invoiceSubmitNeeds, NO_RECORD_PERMISSION } from '../../lib/invoices/invoiceSubmitNeeds';
-import { defaultSettlementAccountId } from '../../lib/invoices/settlementAccounts';
+import { accountForMethod, defaultSettlementAccountId } from '../../lib/invoices/settlementAccounts';
 import { defaultDueDay } from '../../lib/transactions/documentDueDate';
 import { getTodayIsoDate } from '../../utils';
 import type { User } from '../../types';
@@ -117,6 +120,10 @@ describe('the due day by the payment days of the customer', () => {
     expect(posted()[0].dueDate).toBeNull();
   });
 
+  it('fills a draft that was saved before the payment days, whose empty day nobody emptied', () => {
+    expect([savedDueDay({ dueDate: '' }), savedDueDay({ dueDate: '2027-01-01' }), savedDueDay({ writtenDueDate: '' }), savedDueDay({ writtenDueDate: null })]).toEqual([null, '2027-01-01', '', null]);
+  });
+
   it('is not written on a proforma, which says when it will be', async () => {
     openForm({ ...draft, status: 'proforma' });
     fireEvent.click(await screen.findByText('بازیابی پیش‌نویس'));
@@ -152,6 +159,9 @@ describe('the number of the paper invoice', () => {
   it('belongs to sales documents and is kept in Latin digits', () => {
     expect(['invoice', 'proforma', 'receipt', 'return', undefined].map(takesPaperNumber)).toEqual([true, true, false, false, false]);
     expect(cleanPaperNumber(' الف-۱۲۳ ')).toBe('الف-123');
+    // marks that no one sees make no number and no second one
+    expect([cleanPaperNumber('\u200c'), cleanPaperNumber('\u200f\u200e'), cleanPaperNumber('\u200f12\u200c0')]).toEqual(['', '', '120']);
+    expect(cleanPaperNumber('سری\u200cب 5')).toBe('سری\u200cب 5');
   });
 
   it('is written and taken off on a recorded document over the version it shows', async () => {
@@ -197,5 +207,25 @@ describe('the account of a quick settlement', () => {
     const account = (id: number, type: string) => ({ id, type, currency: 'IRR' });
     expect(defaultSettlementAccountId([account(1, 'cash'), account(2, 'pos'), account(3, 'bank')], 'IRR')).toBe(3);
     expect(defaultSettlementAccountId([account(1, 'cash'), account(2, 'pos')], 'IRR')).toBe(2);
+  });
+
+  it('goes with the chosen way of paying, also for the next document', async () => {
+    const accounts = [{ id: 1, title: 'بانک الف', type: 'bank', code: '11' }, { id: 2, title: 'بانک ب', type: 'bank', code: '12' }, { id: 3, title: 'دستگاه', type: 'pos', code: '13' }];
+    expect([accountForMethod(accounts, 'IRR', 'pos', 1), accountForMethod(accounts, 'IRR', 'bank_transfer', 2), accountForMethod(accounts, 'IRR', 'cash', 2)]).toEqual([3, 2, 2]);
+    fetchJson.mockImplementation((url: string) => Promise.resolve(url === '/accounting/bank-accounts/options' ? accounts : { success: true }));
+    const settlement = (doc: { id: number } | null) => (
+      <QueryClientProvider client={client}><InvoiceSettlementModal isOpen={doc !== null} onClose={vi.fn()} onSuccess={vi.fn()} document={doc && { ...doc, type: 'invoice', ref_number: 'INV', currency: 'IRR', payableAmount: 1_000, remainingAmount: 1_000 } as never} /></QueryClientProvider>
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(settlement({ id: 9 }));
+    await screen.findByDisplayValue(/بانک الف/);
+    fireEvent.click(screen.getByText(PAYMENT_METHOD_LABELS.pos));
+    rerender(settlement(null));
+    rerender(settlement({ id: 10 }));
+    await screen.findByDisplayValue(/دستگاه/);
+    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/accounting/treasury', expect.anything()));
+    const [, init] = fetchJson.mock.calls.find(([u]) => u === '/accounting/treasury') as [string, { body: string }];
+    expect(JSON.parse(init.body)).toMatchObject({ documentId: 10, method: 'pos', bankAccountId: 3 });
   });
 });

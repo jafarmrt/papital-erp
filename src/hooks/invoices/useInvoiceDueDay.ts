@@ -23,4 +23,10 @@ export function useInvoiceDueDay({ date, status, paymentDays }: { date: string; 
   };
 }
 
+/** The written due day of a saved form draft; one saved before the payment days existed says '' (`dueDate`) for a field nobody touched */
+export function savedDueDay(draft: { writtenDueDate?: unknown; dueDate?: unknown }): string | null {
+  if (typeof draft.writtenDueDate === 'string') return draft.writtenDueDate;
+  return typeof draft.dueDate === 'string' && draft.dueDate ? draft.dueDate : null;
+}
+
 export type InvoiceDueDayFill = ReturnType<typeof useInvoiceDueDay>['filledBy'];
