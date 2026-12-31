@@ -50,11 +50,12 @@ describe('the timeline of a price list', () => {
   it.each(START_CELLS)('a start day cell %j reads as %j', (cell, day) => {
     expect(rowPriceStart({ ' از تاریخ ': cell })).toBe(day);
     expect(rowPriceStart({ 'از تاريخ': cell })).toBe(day);
+    expect(rowPriceStart({ 'تاریخ شروع': cell })).toBe(day);
   });
 
   it('the quick import names a date column of another name', () => {
-    const row = { 'کد کالا': 'A-1', 'قیمت عمده': 10, 'تاریخ شروع': '1405/07/01' };
-    expect(buildQuickPriceUpdates([row], [{ id: 1, code: 'A-1', name: 'الف' }], ['عمده']).unknownColumns).toEqual(['تاریخ شروع']);
+    const row = { 'کد کالا': 'A-1', 'قیمت عمده': 10, 'تاریخ قیمت': '1405/07/01' };
+    expect(buildQuickPriceUpdates([row], [{ id: 1, code: 'A-1', name: 'الف' }], ['عمده']).unknownColumns).toEqual(['تاریخ قیمت']);
   });
 
   it('the quick import dates the prices of a row, and a bad day keeps its row out', () => {

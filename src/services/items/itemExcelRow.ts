@@ -13,7 +13,7 @@ import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { productCardValues, type ProductCardValues } from '../media/productCardWrite.js';
 import { errorMessageOf } from '../../utils.js';
 import { itemHasMovements } from './itemUnitUse.js';
-import { PRICE_START_COLUMN, PRICE_START_MESSAGE, priceInForce, rowPriceStart, rowPriceStartText } from '../../lib/items/priceTimeline.js';
+import { PRICE_START_COLUMN, PRICE_START_MESSAGE, entryInForce, priceInForce, rowPriceStart, rowPriceStartText } from '../../lib/items/priceTimeline.js';
 import { planPriceEntry, writePriceEntry, type PriceEntryPlan, type PriceRow } from './itemPriceTimeline.js';
 import {
   cellDecision, itemFieldText, priceText, pricesByList, quantityText, shownPriceText, type CellDecision, type ItemExportBase, type ItemFieldKey,
@@ -401,7 +401,7 @@ export function planRowPrices(
     }
     const current = priceInForce(list, days.today);
     // a past day with no later start is today's price too, so it is checked against the export like one without a day
-    const setsToday = effectiveFrom <= days.today && priceInForce(list, effectiveFrom)?.id === current?.id;
+    const setsToday = effectiveFrom <= days.today && entryInForce(list, effectiveFrom)?.id === entryInForce(list, days.today)?.id;
     const decision = !setsToday ? 'set' : cellDecision(price.text, shownPriceText(current ? [current] : []), exported);
     if (decision === 'kept') plan.kept.push(`قیمت ${title}`);
     if (decision === 'conflict') plan.conflicts.push(`قیمت ${title}`);

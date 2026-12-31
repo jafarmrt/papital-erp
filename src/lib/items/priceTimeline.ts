@@ -69,7 +69,9 @@ export interface SalePriceOption {
   forDay: boolean;
 }
 
-const isStartColumn = (header: string) => normalizePersianText(header) === PRICE_START_COLUMN;
+/** «تاریخ شروع» is read too: ignored, it would save an old price as today's */
+const START_COLUMNS = [PRICE_START_COLUMN, 'تاریخ شروع'];
+const isStartColumn = (header: string) => START_COLUMNS.includes(normalizePersianText(header));
 
 /** Date columns with another name: they date nothing, and the user is told so */
 export function otherDateColumns(row: Record<string, unknown>): string[] {
