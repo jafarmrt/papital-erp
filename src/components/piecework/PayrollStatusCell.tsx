@@ -64,6 +64,7 @@ export function PayrollStatusCell({ payroll, paidAmount, remainingAmount, onAppr
     if (!canApprovePayroll) return <StatusChip label={payrollStatusLabel(payroll.status)} />;
     // v9.0.269 (TD-816): فیش پیش‌نویس پرداخت نمی‌شود؛ نخست تأیید می‌شود
     return (
+      <div className="flex flex-col items-center gap-1">
       <button
         onClick={onApprove}
         disabled={!!approveRefusal}
@@ -73,6 +74,9 @@ export function PayrollStatusCell({ payroll, paidAmount, remainingAmount, onAppr
         <CheckCircle2 size={12} />
         تأیید فیش
       </button>
+      {/* v12, request 22: why this payslip takes no tick, readable without a mouse */}
+      {approveRefusal && <span className="max-w-40 text-[11px] font-bold leading-4 text-slate-500">{approveRefusal}</span>}
+      </div>
     );
   }
   if (!canPay) return <StatusChip label={payrollStatusLabel(payroll.status)} />;
