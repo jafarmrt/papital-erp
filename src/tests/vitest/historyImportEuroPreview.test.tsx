@@ -31,7 +31,7 @@ describe('euro amounts in the history import previews', () => {
       row: { rowNo, sheet: 'دریافت و پرداخت', date: '1405-05-15', kind: 'receipt', bankAccountId, amount },
     }) as unknown as ResolvedTreasuryRow;
     render(<TreasuryImportPreview resolved={[receipt(2, 1, '400'), receipt(3, 2, '360000000')]} uses={{}} accepted={new Set()} bankTitle={id => `حساب ${id}`}
-      bankCurrency={id => (id === 1 ? 'EUR' : 'IRR')} amountText={a => rial.amount(a)} onUse={vi.fn()} onAccept={vi.fn()}
+      bankCurrency={id => (id === 1 ? 'EUR' : 'IRR')} amountText={a => rial.amount(a)} onUse={vi.fn()} onAccept={vi.fn()} advances={{}} onAdvance={vi.fn()}
       result={{ committed: false, okCount: 2, errorCount: 0, duplicateCount: 0, rows: [
         { rowNo: 2, sheet: 'دریافت و پرداخت', status: 'ok', settled: [{ refNumber: '1405-1', amount: 400, currency: 'EUR' }] },
         { rowNo: 3, sheet: 'دریافت و پرداخت', status: 'ok', settled: [{ refNumber: '1405-1', amount: 200, currency: 'EUR' }], settlement: { currency: 'EUR', rate: '1800000', amount: '200' }, notice: '۵۰ یورو علی‌الحساب می‌ماند.' },

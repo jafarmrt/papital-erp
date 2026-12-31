@@ -35,6 +35,8 @@ const treasuryImportRowSchema = z.object({
   settleOldest: z.boolean().optional(),
   purchaseRef: z.string().max(TEXT_MAX).optional(),
   duplicateAccepted: z.boolean().optional(),
+  // the advance the user accepted on a wages row, compared by the service with what it finds
+  advanceAccepted: z.string().max(40).optional(),
 }).strict().refine(row => (row.kind === 'colleague_expense') === (row.bankAccountId === 0), {
   message: 'حساب نقد و بانک ردیف مشخص نیست', path: ['bankAccountId'],
 }).refine(row => row.kind !== 'colleague_expense' || (!!row.personnelId && !!row.contraAccountId), {

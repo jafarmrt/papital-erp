@@ -67,9 +67,23 @@ export interface TreasuryImportRow {
   purchaseRef?: string;
   /** the user has seen that this row looks like one already recorded and wants it recorded again */
   duplicateAccepted?: boolean;
+  /**
+   * payslip: the part of the amount without an approved payslip that the user accepted as an advance, as the preview's
+   * `wages.advance` showed it; when the part is another by now, the row waits for the user again
+   */
+  advanceAccepted?: string;
 }
 
 export type TreasuryImportRowStatus = 'ok' | 'error' | 'duplicate';
+
+/** What a wages row becomes when a part of it (or all of it) has no approved payslip: the payslips it pays and the advance. */
+export interface TreasuryImportWageSplit {
+  payslips: Array<{ payrollNumber: string; amount: string }>;
+  /** the rest, recorded as the colleague's advance once the user accepts it (decimal text) */
+  advance: string;
+  /** what the user may want to do first: a draft payslip, or an approved one dated after the payment */
+  notes: string[];
+}
 
 export interface TreasuryImportRowOutcome {
   rowNo: number;
@@ -85,6 +99,8 @@ export interface TreasuryImportRowOutcome {
   settlement?: { currency: string; rate: string; amount: string };
   /** an accepted row's remark, in Persian: the foreign money that stays on the customer's account */
   notice?: string;
+  /** a wages row with an advance in it; on a row with status «error» the advance waits for the user's tick */
+  wages?: TreasuryImportWageSplit;
 }
 
 export interface TreasuryImportResult {

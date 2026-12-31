@@ -46,8 +46,12 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
   const [mapping, setMapping] = useState<TreasuryImportMapping>(loadSavedMapping);
   const [uses, setUses] = useState<Record<string, PersonnelUse>>({});
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
+  // the advance accepted on each wages row, as the preview showed it
+  const [advances, setAdvances] = useState<Record<string, string>>({});
   const [result, setResult] = useState<TreasuryImportResult | null>(null);
   const [stale, setStale] = useState(true);
+  // only ticks changed since the preview: its outcomes stay on screen, so several rows are ticked before the next preview
+  const [onlyTicked, setOnlyTicked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const busyRef = useRef(false);
@@ -59,8 +63,8 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     return (code: string) => byCode.get(code) ?? null;
   }, [accounts]);
   const resolved = useMemo(
-    () => monthRows.map(r => resolveTreasuryRow(r, mapping, { uses, accountIdOfCode, accepted })),
-    [monthRows, mapping, uses, accountIdOfCode, accepted],
+    () => monthRows.map(r => resolveTreasuryRow(r, mapping, { uses, accountIdOfCode, accepted, advances })),
+    [monthRows, mapping, uses, accountIdOfCode, accepted, advances],
   );
   const allNames = useMemo(() => unmappedNames(monthRows, { ...mapping, banks: {}, parties: {}, costCentres: {} }), [monthRows, mapping]);
   const ready = resolved.flatMap(r => (r.status === 'ready' ? [r.row] : []));
@@ -68,10 +72,11 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
   const bankTitle = (id: number) => lists.banks.find(b => b.id === id)?.title ?? `#${id}`;
   const bankCurrency = (id: number) => (lists.banks.find(b => b.id === id)?.currency || 'IRR').trim().toUpperCase();
 
-  const updateMapping = (m: TreasuryImportMapping) => { setMapping(m); saveMapping(m); setStale(true); };
+  const outdate = (byTick = false) => { setOnlyTicked(prev => byTick && (!stale || prev)); setStale(true); };
+  const updateMapping = (m: TreasuryImportMapping) => { setMapping(m); saveMapping(m); outdate(); };
 
   const reset = () => {
-    setStep('file'); setRows([]); setMonth(''); setUses({}); setAccepted(new Set()); setResult(null); setStale(true); setError('');
+    setStep('file'); setRows([]); setMonth(''); setUses({}); setAccepted(new Set()); setAdvances({}); setResult(null); outdate(); setError('');
   };
   const close = () => { if (busyRef.current) return; reset(); onClose(); };
 
@@ -173,7 +178,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
         {step === 'file' && (
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
             <p>پرونده اکسل را انتخاب کنید. هر ردیف همان سندی می‌شود که با دست ثبت می‌شد و سند حسابداری آن پیش‌نویس می‌ماند. پیش از هر ثبت، پیش‌نمایش همه ردیف‌ها را امتحان می‌کند و چیزی نگه نمی‌دارد.</p>
-            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید، و حقوق را پس از صدور و تأیید فیش‌های آن ماه. دریافت ریالی که شمارهٔ فاکتور یورویی اکسل را دارد، نرخ توافقی را در «نرخ تسعیر» همان ردیف می‌خواهد (ریال برای هر یورو) و با همان نرخ از فاکتور کم می‌شود؛ پول ریالی که به همان مشتری برمی‌گردد هم همین‌طور به یورو حساب می‌شود.</p>
+            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید. حقوق روی فیش‌های تأییدشده می‌نشیند؛ پولی که فیش تأییدشده‌ای ندارد، با تیک شما در پیش‌نمایش مساعدهٔ همان همکار می‌شود و هنگام صدور فیش کسر می‌شود. دریافت ریالی که شمارهٔ فاکتور یورویی اکسل را دارد، نرخ توافقی را در «نرخ تسعیر» همان ردیف می‌خواهد (ریال برای هر یورو) و با همان نرخ از فاکتور کم می‌شود؛ پول ریالی که به همان مشتری برمی‌گردد هم همین‌طور به یورو حساب می‌شود.</p>
             <input type="file" accept=".xlsx,.xls" aria-label="پرونده اکسل" onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="border-t border-slate-200 pt-2 dark:border-slate-700"><HistoryImportCloseButton onClosed={() => { reset(); onClose(); }} /></div>
           </div>
@@ -183,7 +188,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
             <label className="flex items-center gap-2">
               ماه
               <select aria-label="ماه" className="rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1"
-                value={month} onChange={e => { setMonth(e.target.value); setResult(null); setStale(true); }}>
+                value={month} onChange={e => { setMonth(e.target.value); setResult(null); outdate(); }}>
                 {months.map(m => <option key={m || 'none'} value={m}>{m ? formatPersianCode(m) : 'بی تاریخ'}</option>)}
               </select>
             </label>
@@ -213,7 +218,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
                 <label key={key} className="flex flex-wrap items-center gap-2 text-[11px] text-slate-700 dark:text-slate-200">
                   <span>{r.parsed.sheet} — ردیف {formatPersianNumber(r.parsed.rowNo)} — {r.parsed.partyName} — {r.parsed.description}</span>
                   <select aria-label={`کاربرد ردیف ${formatPersianNumber(r.parsed.rowNo)}`} className="rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-[11px]"
-                    value={uses[key] ?? 'other'} onChange={e => { setUses(u => ({ ...u, [key]: e.target.value as PersonnelUse })); setStale(true); }}>
+                    value={uses[key] ?? 'other'} onChange={e => { setUses(u => ({ ...u, [key]: e.target.value as PersonnelUse })); outdate(); }}>
                     {(Object.keys(USE_LABEL) as PersonnelUse[]).map(u => <option key={u} value={u}>{USE_LABEL[u]}</option>)}
                   </select>
                 </label>
@@ -222,10 +227,11 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
           </div>
         )}
         {step === 'preview' && (
-          <TreasuryImportPreview resolved={resolved} result={stale ? null : result} uses={uses} accepted={accepted}
+          <TreasuryImportPreview resolved={resolved} result={stale && !onlyTicked ? null : result} uses={uses} accepted={accepted} advances={advances}
             bankTitle={bankTitle} bankCurrency={bankCurrency} amountText={a => rial.amount(a)}
-            onUse={(key, use) => { setUses(u => ({ ...u, [key]: use })); setStale(true); }}
-            onAccept={(key, on) => { setAccepted(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; }); setStale(true); }} />
+            onUse={(key, use) => { setUses(u => ({ ...u, [key]: use })); outdate(); }}
+            onAccept={(key, on) => { setAccepted(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; }); outdate(true); }}
+            onAdvance={(key, amount) => { setAdvances(({ [key]: _before, ...rest }) => (amount === null ? rest : { ...rest, [key]: amount })); outdate(true); }} />
         )}
       </div>
     </Modal>

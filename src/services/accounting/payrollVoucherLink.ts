@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
+import type { DbExecutor } from '../../db/drizzle.js';
 import { journalVouchers } from '../../db/schema.js';
 
 /**
@@ -81,4 +82,29 @@ export function pickPayrollVoucher<T extends PayrollVoucherRef>(candidates: T[],
   return candidates
     .filter(v => isLegacyPayrollVoucher(v, payrollId, payrollNumber))
     .sort((a, b) => a.id - b.id)[0];
+}
+
+/** The live voucher of a payslip, read with the caller's transaction; undefined when it has none. */
+export async function readPayrollVoucher(tx: DbExecutor, payrollId: number, payrollNumber: string) {
+  const candidates = await tx
+    .select({
+      id: journalVouchers.id,
+      sourcePayrollId: journalVouchers.sourcePayrollId,
+      referenceId: journalVouchers.referenceId,
+      referenceNumber: journalVouchers.referenceNumber,
+      voucherType: journalVouchers.voucherType,
+      date: journalVouchers.date,
+    })
+    .from(journalVouchers)
+    .where(payrollVouchersWhere(payrollId, payrollNumber));
+  return pickPayrollVoucher(candidates, payrollId, payrollNumber);
+}
+
+/**
+ * v11 phase 6.1a (M12): wages are paid on or after the day the payslip's voucher records them. That day when a payment of
+ * `payIso` comes before it, else null (a legacy voucher without an ISO date refuses nothing).
+ */
+export function payrollAccruedAfter(voucher: { date: string | null } | undefined, payIso: string): string | null {
+  const accruedOn = String(voucher?.date ?? '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(accruedOn) && payIso < accruedOn ? accruedOn : null;
 }
