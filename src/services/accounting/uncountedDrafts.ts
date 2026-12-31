@@ -40,8 +40,10 @@ export async function readUncountedDrafts(
       eq(journalVouchers.status, 'draft'),
       startDate ? gte(journalVouchers.date, startDate) : undefined,
       endDate ? lte(journalVouchers.date, endDate) : undefined,
-      voucherHasCurrencyCondition(params.currency),
-      params.rows && voucherHasRowCondition(params.rows.condition),
+      // one and the same row of the voucher: of the report's rows, and in its currency
+      params.rows
+        ? voucherHasRowCondition(and(params.rows.condition, voucherItemCurrencyCondition(params.currency))!)
+        : voucherHasCurrencyCondition(params.currency),
     ))
     .groupBy(journalVouchers.id)
     .as('drafts');

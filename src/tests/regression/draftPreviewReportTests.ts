@@ -126,9 +126,15 @@ async function previewCase(h: Harness, wrong: string[]): Promise<string> {
   expectEqual(wrong, 'the same draft in the official reports', (await numbers(false)).trial - official.trial, 0);
   const dollars = async (drafts: boolean) => (await read<{ totalRevenue: number }>(h, `/api/accounting/reports/income-statement?startDate=${from}&endDate=${to}&currency=USD${flag(drafts, '&')}`)).totalRevenue;
   expectEqual(wrong, 'the income statement in dollars', `${await dollars(false)} ${await dollars(true)}`, '0 1.125');
+  // in dollars the card names only a draft whose dollar row is of this account: here that row is the other account's
+  await voucher(h, inside, 'draft', [
+    { account: receivable, debit: 2, currency: 'USD', rate: 1_000 }, { account: counter, credit: 2_000 },
+  ]);
+  const inDollars = await read<AccountCardReport>(h, `/api/accounting/reports/ledger?accountId=${counter}&endDate=${to}&currency=USD`);
+  expectEqual(wrong, 'drafts the card in dollars names', waiting(inDollars), '1 1.125 account undefined ');
   const refused = await h.get(`/api/accounting/reports/trial-balance?includeDrafts=yes`);
   expectEqual(wrong, 'an unknown choice', refused.status, 400);
-  return 'With drafts before and inside the period, each report kept its official numbers without the choice; with it all moved by the drafts too, the balance sheet stayed balanced, a waiting prepayment stood with the debts the card marked its draft rows, and a draft in dollars counted at its own rate.';
+  return 'With drafts before and inside the period, each report kept its official numbers without the choice; with it all moved by the drafts too, the balance sheet stayed balanced, a waiting prepayment stood with the debts, the card marked its draft rows, and a draft in dollars counted at its own rate.';
 }
 
 async function projectCase(h: Harness, wrong: string[]): Promise<string> {
