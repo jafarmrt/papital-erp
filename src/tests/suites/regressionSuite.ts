@@ -11106,6 +11106,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentVoidReasonTests(shouldRun));
   const { runPayrollApprovalDutiesTests } = await import('../regression/payrollApprovalDutiesTests.js');
   results.push(...await runPayrollApprovalDutiesTests(shouldRun));
+  const { runPayrollMonthIssueTests } = await import('../regression/payrollMonthIssueTests.js');
+  results.push(...await runPayrollMonthIssueTests(shouldRun));
   const { runPayrollVoidWithReversalTests } = await import('../regression/payrollVoidWithReversalTests.js');
   results.push(...await runPayrollVoidWithReversalTests(shouldRun));
   const { runSalaryByDateTests } = await import('../regression/salaryByDateTests.js');

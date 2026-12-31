@@ -98,12 +98,18 @@ export interface WorkLogParentNames {
 }
 
 /** پرسنل، عنوان کار و پروژه ردیف‌ها زنده‌اند (۴۲۲ با شناسه‌های نادرست)؛ ردیف‌هایشان تا پایان تراکنش `FOR SHARE` قفل است */
-export async function assertWorkLogParentsLive(tx: DbExecutor, entries: readonly Pick<NormalizedWorkLogEntry, 'personnelId' | 'taskId' | 'projectId'>[]): Promise<WorkLogParentNames> {
+export async function assertWorkLogParentsLive(tx: DbExecutor, entries: readonly Pick<NormalizedWorkLogEntry, 'personnelId' | 'taskId' | 'projectId'>[], options: { lockPersonnel: boolean } = { lockPersonnel: true }): Promise<WorkLogParentNames> {
   const names: WorkLogParentNames = { personnel: new Map(), tasks: new Map() };
+  // v12, request 22: the project before the colleague, as a workshop report and a log of a schedule row take them; the other
+  // way round, a log, a report approval and an issue of the month's payslips could wait for each other in a ring
+  const projectIds = sortedUnique(entries.map(e => e.projectId));
+  const liveProjects = projectIds.length === 0 ? [] : await tx.select({ id: productionProjects.id }).from(productionProjects)
+    .where(and(inArray(productionProjects.id, projectIds), eq(productionProjects.isDeleted, 0))).orderBy(asc(productionProjects.id)).for('share');
   const personnelIds = sortedUnique(entries.map(e => e.personnelId));
   if (personnelIds.length > 0) {
-    const live = await tx.select({ id: personnel.id, fullName: personnel.fullName }).from(personnel)
-      .where(and(inArray(personnel.id, personnelIds), eq(personnel.isDeleted, 0))).orderBy(asc(personnel.id)).for('share');
+    const read = tx.select({ id: personnel.id, fullName: personnel.fullName }).from(personnel)
+      .where(and(inArray(personnel.id, personnelIds), eq(personnel.isDeleted, 0))).orderBy(asc(personnel.id));
+    const live = options.lockPersonnel ? await read.for('share') : await read;
     const missing = personnelIds.filter(id => !live.some(r => r.id === id));
     if (missing.length > 0) {
       throw new ValidationError(`پرسنل با شناسه ${idList(missing)} وجود ندارد یا حذف شده است؛ کارکردی ثبت نشد.`, { personnelIds: missing }, 'PIECEWORK_LOG_PERSONNEL_INVALID');
@@ -120,11 +126,8 @@ export async function assertWorkLogParentsLive(tx: DbExecutor, entries: readonly
     }
     for (const r of live) names.tasks.set(r.id, r.title);
   }
-  const projectIds = sortedUnique(entries.map(e => e.projectId));
   if (projectIds.length > 0) {
-    const live = await tx.select({ id: productionProjects.id }).from(productionProjects)
-      .where(and(inArray(productionProjects.id, projectIds), eq(productionProjects.isDeleted, 0))).orderBy(asc(productionProjects.id)).for('share');
-    const missing = projectIds.filter(id => !live.some(r => r.id === id));
+    const missing = projectIds.filter(id => !liveProjects.some(r => r.id === id));
     if (missing.length > 0) {
       throw new ValidationError(`پروژه با شناسه ${idList(missing)} وجود ندارد یا حذف شده است؛ کارکردی ثبت نشد.`, { projectIds: missing }, 'PIECEWORK_LOG_PROJECT_INVALID');
     }

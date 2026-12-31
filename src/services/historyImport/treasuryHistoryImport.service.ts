@@ -20,6 +20,7 @@ import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import { runImportRows } from './importRunner.js';
 import { namedPurchases, receiptCameIn, receiptWait, receiptsWithPurchaseRef, type NamedPurchases } from './treasuryImportPurchases.js';
+import { lockImportProjectsAndColleagues } from './treasuryImportLocks.js';
 import { customerMoneyNotice, namedInvoice, settlementOfNamedInvoice, type NamedInvoice } from './treasuryImportSettlement.js';
 import { bookedWageKeys, payWages, wageKeyOf } from './treasuryImportWages.js';
 
@@ -383,6 +384,7 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
     const bankIds = [...new Set(prepared.flatMap(p => [p.row.bankAccountId, p.row.toBankAccountId ?? 0]).filter(id => id > 0))];
     // the accounts are locked before they are read, so no hand entry or other import moves them between the check and the post
     const banks = await lockTreasuryBanks(tx, bankIds);
+    await lockImportProjectsAndColleagues(tx, prepared.map(p => p.row));
     // request 19: the rows the daily balances count, also when they are refused; not one held or dated too early
     const counted: PreparedRow[] = [];
     const lastDays = await lastMovementDays(tx, bankIds);

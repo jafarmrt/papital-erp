@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, Printer, Trash2, BookOpen, RefreshCw, Wallet, Info, Pencil, FileSpreadsheet, Gift } from 'lucide-react';
+import { Plus, FileSpreadsheet, Gift, CalendarCheck, CheckCircle2 } from 'lucide-react';
 import type { PieceworkPayroll, UpdatePayrollStatus } from '../../types';
-import { formatPersianDate, formatPersianCode } from '../../utils';
+import { formatPersianCode, formatPersianNumber } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
 import { useViewerIdentity } from '../../contexts/AuthContext';
 import { payrollDutyRefusal } from '../../lib/payroll/payrollDuties';
 import { fetchJson } from '../../api';
 import { PayrollPaymentModal } from './PayrollPaymentModal';
-import { PayrollStatusCell, StatusChip } from './PayrollStatusCell';
+import { PieceworkPayrollRow } from './PieceworkPayrollRow';
+import { PayrollMonthIssueModal } from './PayrollMonthIssueModal';
+import { usePayrollSelection } from '../../hooks/usePayrollSelection';
 import { PayrollDraftEditModal } from './PayrollDraftEditModal';
 import { PayrollStatutoryReportModal } from './PayrollStatutoryReportModal';
 import { PayrollEidiModal } from './PayrollEidiModal';
@@ -57,6 +59,9 @@ export function PieceworkPayrollsTab({
   // v10.0.211 (TD-1088): فهرست ماهانه بیمه و مالیات
   const [isReportOpen, setIsReportOpen] = useState(false);
   // v10.0.222 (TD-1089): فیش عیدی و گزارش «عیدی سال»
+  // v12, request 22: the month's payslips together, and the ticks of «تأیید انتخاب‌شده‌ها»
+  const [monthOpen, setMonthOpen] = useState(false);
+  const selection = usePayrollSelection(payrollsList, () => onReload?.());
   const [eidiOpen, setEidiOpen] = useState<'issue' | 'report' | null>(null);
 
   const handleSyncVoucher = async (payrollId: number) => {
@@ -111,6 +116,13 @@ export function PieceworkPayrollsTab({
           </button>
         )}
         {canIssuePayroll && (
+          <button type="button" onClick={() => setMonthOpen(true)}
+            className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+            <CalendarCheck size={16} />
+            <span>صدور فیش‌های ماه</span>
+          </button>
+        )}
+        {canIssuePayroll && (
           <button
             onClick={onOpenPayrollModal}
             className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
@@ -125,12 +137,31 @@ export function PieceworkPayrollsTab({
       {eidiOpen === 'report' && <PayrollEidiReportModal onClose={() => setEidiOpen(null)} />}
       {eidiOpen === 'issue' && <PayrollEidiModal personnelSelectOptions={personnelSelectOptions} onClose={() => setEidiOpen(null)} onIssued={() => onReload?.()} />}
 
+      {monthOpen && <PayrollMonthIssueModal onClose={() => setMonthOpen(false)} onIssued={() => onReload?.()} />}
+
+      {selection.selected.length > 0 && (
+        <div className="bg-indigo-50 p-3 rounded-2xl border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-bold text-indigo-900">{`${formatPersianNumber(selection.selected.length)} فیش انتخاب شده، جمع خالص ${rial.amount(selection.totalNet)}`}</p>
+          <button type="button" onClick={() => void selection.approve()} disabled={selection.approving}
+            className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+            <CheckCircle2 size={16} />
+            <span>{selection.approving ? 'در حال تأیید...' : 'تأیید انتخاب‌شده‌ها'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Payrolls Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-right border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-black">
+                {selection.enabled && (
+                  <th className="p-3 text-center">
+                    <input type="checkbox" aria-label="انتخاب همهٔ فیش‌های پیش‌نویس" disabled={selection.selectable.length === 0 || selection.approving}
+                      checked={selection.selectable.length > 0 && selection.selected.length === selection.selectable.length} onChange={e => selection.toggleAll(e.target.checked)} className="w-4 h-4 cursor-pointer" />
+                  </th>
+                )}
                 <th className="p-3">شماره فیش</th>
                 <th className="p-3">نام پرسنل</th>
                 <th className="p-3">بازه زمانی</th>
@@ -147,126 +178,13 @@ export function PieceworkPayrollsTab({
             </thead>
             <tbody className="divide-y divide-slate-100 font-bold">
               {payrollsList.length === 0 ? (
-                <ListStateRow colSpan={11} read={read} failedTitle="فیش‌های حقوقی از سرور خوانده نشد" empty="هنوز فیش حقوقی صادر نشده است." />
+                <ListStateRow colSpan={selection.enabled ? 12 : 11} read={read} failedTitle="فیش‌های حقوقی از سرور خوانده نشد" empty="هنوز فیش حقوقی صادر نشده است." />
               ) : (
-                payrollsList.map((payroll) => {
-                  const isPaid = payroll.status === 'paid';
-                  const isPartiallyPaid = payroll.status === 'partially_paid';
-                  const paidAmount = Number(payroll.paidAmount ?? (payroll as any).paid_amount ?? 0);
-                  const remainingAmount = Math.max(0, Number(payroll.netPayable || 0) - paidAmount);
-                  const isSyncing = syncingId === payroll.id;
-                  // V1.3.4: ردیف توضیحی حقوق ثابت در خود لیست
-                  const fixedAmount = Number((payroll as any).totalFixedAmount || 0);
-                  const dedupNote = (payroll.notes || '')
-                    .split(' | ')
-                    .find((seg: string) => seg.includes('حقوق ثابت')) || '';
-                  const hasFixedRow = fixedAmount > 0 || dedupNote !== '';
-
-                  return (
-                    <React.Fragment key={payroll.id}>
-                    <tr className="hover:bg-slate-50/80 transition-all text-slate-700">
-                      <td className="p-3 font-mono font-black text-slate-900">{formatPersianCode(payroll.payrollNumber)}</td>
-                      <td className="p-3 font-black text-slate-900">{payroll.personnelName}</td>
-                      <td className="p-3 font-mono text-slate-600">
-                        {formatPersianDate(payroll.startDate)} تا {formatPersianDate(payroll.endDate)}
-                      </td>
-                      <td className="p-3 text-center font-mono text-slate-700">
-                        {rial.number(payroll.totalPieceworkAmount)}
-                      </td>
-                      <td className="p-3 text-center font-mono text-emerald-600">
-                        +{rial.number(payroll.totalBonuses || 0)}
-                      </td>
-                      <td className="p-3 text-center font-mono text-rose-600">
-                        -{rial.number(payroll.totalDeductions || 0)}
-                      </td>
-                      <td className="p-3 text-center font-mono text-indigo-600">-{rial.number((Number(payroll.advanceDeduction) || 0) + (Number(payroll.runningAccountDeduction) || 0))}</td>
-                      <td className="p-3 text-center font-mono text-blue-700 font-black text-sm">
-                        {rial.number(payroll.netPayable)}
-                      </td>
-                      <td className="p-3 text-center">
-                        <PayrollStatusCell
-                          payroll={payroll}
-                          paidAmount={paidAmount}
-                          remainingAmount={remainingAmount}
-                          onApprove={() => onUpdateStatus(payroll, 'approved')}
-                          onOpenPayment={() => setPaymentTarget(payroll)}
-                        />
-                      </td>
-                      <td className="p-3 text-center">
-                        {payroll.voucherNumber ? (
-                          <span
-                            className="px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] inline-flex items-center gap-1 font-mono font-bold"
-                            title={`سند شماره ${formatPersianCode(payroll.voucherNumber)}`}
-                          >
-                            <BookOpen size={12} />
-                            سند #{formatPersianCode(payroll.voucherNumber)}
-                          </span>
-                        ) : !canIssuePayroll ? (
-                          <StatusChip label="بی سند" />
-                        ) : (
-                          <button
-                            onClick={() => handleSyncVoucher(payroll.id)}
-                            disabled={isSyncing}
-                            className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 rounded-lg text-[10px] inline-flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50"
-                            title="صدور یا همگام‌سازی سند حسابداری"
-                          >
-                            <RefreshCw size={11} className={isSyncing ? 'animate-spin' : ''} />
-                            <span>{isSyncing ? 'در حال ثبت...' : 'ثبت سند حسابداری'}</span>
-                          </button>
-                        )}
-                      </td>
-                      <td className="p-3 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => onViewPayslip(payroll.id)}
-                            title="مشاهده و چاپ فیش"
-                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer"
-                          >
-                            <Printer size={16} />
-                          </button>
-                          {canIssuePayroll && payroll.status === 'draft' && (
-                            <button onClick={() => setEditTarget(payroll)} title="ویرایش فیش پیش‌نویس" aria-label="ویرایش فیش پیش‌نویس" className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg cursor-pointer">
-                              <Pencil size={16} />
-                            </button>
-                          )}
-                          {canIssuePayroll && (
-                            <button
-                              onClick={() => onDeletePayroll(payroll.id)}
-                              disabled={isPaid || isPartiallyPaid}
-                              title={isPaid || isPartiallyPaid ? "فیش‌های دارای پرداخت خزانه‌ای قابل حذف نیستند (ابتدا پرداخت را از سابقهٔ پرداخت همین فیش ابطال کنید)" : "ابطال فیش"}
-                              className="p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg cursor-pointer transition-colors"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                    {hasFixedRow && (
-                      <tr className="bg-indigo-50/40">
-                        <td colSpan={11} className="p-2.5 border-b border-indigo-100">
-                          <div className="flex flex-col gap-0.5">
-                            {fixedAmount > 0 && (
-                              <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-800">
-                                <Wallet size={12} className="shrink-0" />
-                                <span>
-                                  سهم حقوق ثابت ماهانه این فیش: <span className="font-mono">+{rial.amount(fixedAmount)}</span> — بابت حقوق پایه ثبت‌شده در پرونده پرسنلی
-                                </span>
-                              </div>
-                            )}
-                            {dedupNote && (
-                              <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-700">
-                                <Info size={11} className="shrink-0" />
-                                <span>{dedupNote}</span>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                    </React.Fragment>
-                  );
-                })
+                payrollsList.map(payroll => (
+                  <PieceworkPayrollRow key={payroll.id} payroll={payroll} selection={selection} isSyncing={syncingId === payroll.id}
+                    onApprove={() => onUpdateStatus(payroll, 'approved')} onOpenPayment={() => setPaymentTarget(payroll)} onSyncVoucher={() => void handleSyncVoucher(payroll.id)}
+                    onView={() => onViewPayslip(payroll.id)} onEdit={() => setEditTarget(payroll)} onDelete={() => onDeletePayroll(payroll.id)} />
+                ))
               )}
             </tbody>
           </table>
