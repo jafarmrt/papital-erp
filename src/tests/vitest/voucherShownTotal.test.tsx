@@ -23,6 +23,12 @@ describe('total shown for a voucher', () => {
     expect(voucherShownTotal({ totalDebit: 5000, currency: '', items: [] })).toEqual({ amount: 5000, currency: 'IRR' });
   });
 
+  it('a voucher of euro rows under a rial header is in euros', () => {
+    for (const currency of ['IRR', null, undefined]) {
+      expect(voucherShownTotal({ totalDebit: 12.345, currency, items: [row(12.345, 0, 'EUR', 700_000), row(0, 12.345, 'EUR', 700_000)] })).toEqual({ amount: 12.345, currency: 'EUR' });
+    }
+  });
+
   it('a voucher of dollars and rials, or of two rates, is worth its rial total', () => {
     expect(voucherShownTotal({ totalDebit: 50_001_000, currency: 'USD', items: WITH_LOSS })).toEqual({ amount: 600_000_000, currency: 'IRR' });
     expect(voucherShownTotal({ totalDebit: 1000, currency: 'USD', items: [row(400, 0, 'USD', 500_000), row(600, 0, 'USD', 600_000), row(0, 1000, 'USD', 560_000)] }))

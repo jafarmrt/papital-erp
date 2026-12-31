@@ -1,11 +1,11 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { fiscalPeriods } from '../../db/schema.js';
-import { fin } from '../../lib/financialDecimal.js';
 import { getDisplayTimezone } from '../../lib/businessClock.js';
 import { zonedDayStartUtc } from '../../lib/serverTimestamp.js';
 import { isoToJalaliDate, jalaliYearBounds } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
+import { LISTED_VOUCHER_ROWS, listedVoucherAmount } from './voucherListedAmount.js';
 import { earliestVoucherYear, fiscalYearsWithVouchers } from './fiscalYearOrder.js';
 import type { HealthCheckTestResult } from '../../types.js';
 
@@ -20,7 +20,9 @@ export interface ManualClosingTypeVoucher {
   status: string;
   referenceNumber: string;
   description: string;
-  totalDebit: string;
+  /** in `currency`, by the rule of the voucher list */
+  amount: number;
+  currency: string;
 }
 
 /**
@@ -31,8 +33,8 @@ export interface ManualClosingTypeVoucher {
 export async function findManualClosingTypeVouchers(): Promise<ManualClosingTypeVoucher[]> {
   const res = await orm.execute(sql`
     SELECT id, voucher_number, date, status, COALESCE(reference_number, '') AS reference_number, COALESCE(description, '') AS description,
-           total_debit::text AS total_debit
-      FROM journal_vouchers
+           total_debit::text AS total_debit, currency, ${LISTED_VOUCHER_ROWS} AS rows
+      FROM journal_vouchers v
      WHERE is_deleted = 0 AND voucher_type = 'closing' AND source_fiscal_year IS NULL
      ORDER BY date, voucher_number`);
   return (res.rows as Array<Record<string, unknown>>).map(r => ({
@@ -42,7 +44,7 @@ export async function findManualClosingTypeVouchers(): Promise<ManualClosingType
     status: String(r.status ?? ''),
     referenceNumber: String(r.reference_number ?? ''),
     description: String(r.description ?? ''),
-    totalDebit: String(r.total_debit ?? '0'),
+    ...listedVoucherAmount({ totalDebit: r.total_debit, currency: r.currency, rows: r.rows }),
   }));
 }
 
@@ -64,7 +66,8 @@ export function buildManualClosingTypeHealthTest(entries: ManualClosingTypeVouch
       code: `سند حسابداری #${e.voucherNumber}`,
       title: e.description || 'سند دستی',
       subtitle: `تاریخ: ${isoToJalaliDate(e.date) || e.date}${e.referenceNumber ? ` | مرجع: ${e.referenceNumber}` : ''}`,
-      amount: fin(e.totalDebit).toNumber(),
+      amount: e.amount,
+      currency: e.currency,
       date: e.date,
       linkType: 'voucher' as const,
       linkId: e.id,

@@ -15,6 +15,7 @@ import { STOCK_IMPORT_KIND_PERMISSIONS, importStockHistory, oldOpeningsBeforeRep
 import { closeHistoryImport, historyImportStatus } from '../services/historyImport/historyImportClose.service.js';
 import { importWorkLogHistory } from '../services/historyImport/workLogHistoryImport.service.js';
 import { PIECEWORK_LOG_IMPORT_PERMISSION, PIECEWORK_LOG_PERMISSION, PIECEWORK_TASKS_PERMISSION } from '../lib/permissions/pieceworkPermissions.js';
+import { RECORD_READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { OPENING_STOCK_PERMISSION } from '../lib/permissions/stockActionPermissions.js';
 import type { StockImportKind } from '../lib/historyImport/stockHistoryImport.js';
 import type { AuthUserPayload } from '../types/auth.types.js';
@@ -68,6 +69,7 @@ router.post('/inventory/history-import', authorizePermission('warehouse.history_
     audit: { req, userId: req.user?.id, username: req.user?.username, userFullName: req.user?.fullName },
     allowedKinds: await allowedStockKinds(req.user),
     mayLinkLeads: await can(req.user, CRM_LEAD_LINK_PERMISSION),
+    mayReadTreasury: await can(req.user, ...RECORD_READ_PERMISSIONS.treasury_transaction),
   });
   sendImportResult(res, result, req.body.commit === true);
 }));

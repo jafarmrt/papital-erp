@@ -3,6 +3,7 @@ import { formatPersianPrice, formatPersianNumber, formatPersianDate, toPersianDi
 import type { FinancialSummaryStats, JournalVoucher, Cheque } from '../../types';
 import { voucherMakerName } from '../../lib/accounting/voucherListViewer';
 import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
+import { isRialCurrency } from '../../lib/rialDisplay';
 import { CashBankTotals } from './CashBankTotals';
 import { DashboardSecondaryStats } from './DashboardSecondaryStats';
 import { OpenBalanceCard } from './OpenBalanceCard';
@@ -245,7 +246,7 @@ export function AccountingDashboard({
                     </div>
                   </div>
                   <div className="text-left font-bold text-xs text-slate-900 dark:text-white">
-                    {formatPersianPrice(c.amount)}
+                    {formatPersianPrice(c.amount, isRialCurrency(c.currency) ? undefined : c.currency ?? undefined)}
                   </div>
                 </div>
               ))}

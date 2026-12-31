@@ -8,7 +8,7 @@ import { QUERY_KEYS } from '../../lib/queryKeys';
 import type { Customer } from '../../types';
 import type { WarehouseItem } from '../../hooks/queries/useSettingsQueries';
 import { STOCK_IMPORT_MAX_ROWS, type StockImportResult } from '../../lib/historyImport/stockHistoryImport';
-import { remapItemCode, resolveStockRow, salesInvoiceKey, wholeSalesInvoices, unissuedSalesInvoices, unmappedStockNames, type ParsedStockRow, type StockImportMapping } from '../../lib/historyImport/stockSheet';
+import { remapItemCode, resolveStockRow, salesInvoiceKey, wholeConversions, wholeSalesInvoices, unissuedSalesInvoices, unmappedStockNames, type ParsedStockRow, type StockImportMapping } from '../../lib/historyImport/stockSheet';
 import { errorMessageOf, formatPersianCode, formatPersianNumber } from '../../utils';
 import { StockImportNames } from './StockImportNames';
 import { StockImportPreview } from './StockImportPreview';
@@ -57,7 +57,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
   }, [warehouses]);
   const months = useMemo(() => [...new Set(rows.map(stockRowMonth))].sort(), [rows]);
   const monthRows = useMemo(() => rows.filter(r => stockRowMonth(r) === month), [rows, month]);
-  const resolved = useMemo(() => wholeSalesInvoices(monthRows.map(r => resolveStockRow(r, mapping, lookups, accepted)), rows), [monthRows, rows, mapping, lookups, accepted]);
+  const resolved = useMemo(() => wholeConversions(wholeSalesInvoices(monthRows.map(r => resolveStockRow(r, mapping, lookups, accepted)), rows)), [monthRows, rows, mapping, lookups, accepted]);
   const names = useMemo(() => unmappedStockNames(monthRows, { ...mapping, warehouses: {}, suppliers: {}, customers: {} }, lookups), [monthRows, mapping, lookups]);
   const unissued = useMemo(() => unissuedSalesInvoices(monthRows), [monthRows]);
   const ready = resolved.flatMap(r => (r.status === 'ready' ? [r.row] : []));
@@ -108,7 +108,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
       setStale(false);
       setStep('preview');
       if (res.committed) {
-        for (const key of [QUERY_KEYS.items.all, QUERY_KEYS.inventory.all, QUERY_KEYS.documents.all, QUERY_KEYS.transactions.all]) {
+        for (const key of [QUERY_KEYS.items.all, QUERY_KEYS.inventory.all, QUERY_KEYS.documents.all, QUERY_KEYS.transactions.all, QUERY_KEYS.accounting.treasury()]) {
           void queryClient.invalidateQueries({ queryKey: key });
         }
       }
@@ -155,6 +155,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
             <p>پروندهٔ اکسل اصلاح‌شدهٔ انبار را انتخاب کنید. هر ردیف همان سندی می‌شود که با دست ثبت می‌شد و سند حسابداری آن پیش‌نویس می‌ماند. موجودی اولیه با تاریخ ۱ فروردین ۱۴۰۵ ثبت می‌شود. پیش از هر ثبت، پیش‌نمایش همهٔ ردیف‌ها را امتحان می‌کند و چیزی نگه نمی‌دارد.</p>
             <p>گردش انبار و فاکتورهای فروش هر ماه با هم و پیش از دریافت و پرداخت همان ماه وارد می‌شوند. هر فاکتور اکسل یک فاکتور فروش قطعی در تاریخ خودش می‌شود و شمارهٔ اکسلش نگه داشته می‌شود؛ برگشت از فروش («مرجوعی») با «شماره فاکتور مرجع» به همان فاکتور وصل می‌شود و دریافتی که شمارهٔ فاکتور اکسل را دارد اول همان فاکتور را تسویه می‌کند. فاکتوری که ردیف‌هایش «قیمت ارزی» (یورو برای هر واحد) و «نرخ تسعیر» (ریال برای هر یورو) دارند یورویی ثبت می‌شود و بدهی مشتری به یورو می‌ماند؛ فاکتور شریک فقط یورویی و فاکتور همکار فقط ریالی است. در «شماره فاکتور مرجع» هر «خرید جدید» عدد ستون «شماره مرجع-فاکتور» ردیف پرداخت همان خرید در برگهٔ «هزینه‌ها» را بنویسید (همان عددی که در آن ستون است، نه شمارهٔ سطر برگه) تا پرداختش به همین رسید بنشیند؛ اگر در چند ردیف پرداخت شده (پیش‌پرداخت و باقی، یا از دو حساب)، همهٔ این عددها را با «،» جدا کنید. خریدی که ردیفی در «هزینه‌ها» ندارد (نسیه، با چک یا از «دریافت و پرداخت») را خالی بگذارید؛ پرداختش مثل قبل از قدیمی‌ترین بدهی آن تأمین‌کننده کم می‌شود.</p>
+            <p>تبدیل کالا یک سند است: کالای مصرف‌شده در «خروج دستی» و کالای ساخته‌شده در «ورود به انبار»، هر دو با نوع «تبدیل»، یک شماره و یک تاریخ. بهای کالای ساخته‌شده از مصرف‌شده حساب می‌شود.</p>
             <input type="file" accept=".xlsx,.xls" aria-label="پرونده اکسل" onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="border-t border-slate-200 pt-2 dark:border-slate-700"><HistoryImportCloseButton onClosed={() => { reset(); onClose(); }} /></div>
           </div>

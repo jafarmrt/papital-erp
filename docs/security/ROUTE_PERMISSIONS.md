@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 740
+تعداد مسیرها: 744
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -83,6 +83,7 @@
 | POST | `/api/accounting/treasury/petty-cash/:id/expenses` | accounting.treasury |
 | GET | `/api/accounting/treasury/petty-cash/expense-accounts` | accounting.treasury |
 | POST | `/api/accounting/treasury/preview-voucher` | accounting.treasury |
+| GET | `/api/accounting/treasury/purchase-advances` | accounting.treasury \| accounting.reports \| accounting.view |
 | POST | `/api/accounting/treasury/reconcile` | accounting.treasury |
 | GET | `/api/accounting/treasury/reconcile-balance` | accounting.treasury |
 | GET | `/api/accounting/treasury/reconcile-cheques` | accounting.treasury |
@@ -147,6 +148,8 @@
 | POST | `/api/crm/leads/:id/attachments` | crm.manage |
 | DELETE | `/api/crm/leads/:id/attachments/:attachmentId` | crm.manage |
 | POST | `/api/crm/leads/:id/convert-to-customer` | crm.manage |
+| POST | `/api/crm/leads/:id/link-invoice` | crm.manage |
+| GET | `/api/crm/leads/:id/linkable-invoices` | crm.manage |
 | GET | `/api/crm/reports/funnel` | crm.view |
 | GET | `/api/crm/stats` | crm.view \| customers.view \| customers.manage |
 | GET | `/api/csrf` | login-only |
@@ -194,6 +197,7 @@
 | GET | `/api/documents/:id/purchase-return` | documents.view \| documents.create \| documents.edit \| workflow.view |
 | GET | `/api/documents/audit-items` | audit.view |
 | GET | `/api/documents/by-ref/:ref` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
+| POST | `/api/documents/conversions` | warehouse.out & warehouse.in |
 | GET | `/api/documents/next-ref` | documents.view \| documents.create \| documents.edit \| documents.finalize \| warehouse.in \| warehouse.out \| warehouse.transfer \| audit.view |
 | GET | `/api/documents/settlement-options` | accounting.treasury \| accounting.cheques |
 | GET | `/api/drafts` | login-only |

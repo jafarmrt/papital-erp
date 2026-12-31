@@ -1,11 +1,10 @@
 /** v11 history import, tool 3: how a past sales invoice is tied to its Excel number and to the sales file it closed. */
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor, DbTransaction } from '../../db/drizzle.js';
 import { crmLeads, documents, historyImportRefs } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
-import { isClosedLead } from '../../lib/crm/leadProformaRule.js';
 import { toPersianDigits } from '../../utils.js';
-import { markLeadWonByInvoice } from '../crm/crmLeadOutcome.js';
+import { leadInvoiceRefusal, linkInvoiceToLead } from '../crm/leadInvoiceLink.js';
 import { permissionHolderUserIdsWith } from '../notifications/notificationRecipients.js';
 
 type Lead = typeof crmLeads.$inferSelect;
@@ -32,6 +31,12 @@ export async function recordExcelRef(tx: DbExecutor, excelRef: string, documentI
     .onConflictDoUpdate({ target: [historyImportRefs.kind, historyImportRefs.excelRef], set: { documentId, createdAt: sql`now()` } });
 }
 
+/** Locks the sales files an import names, in id order: before its items, as every other path takes them */
+export async function lockLeadsOfImport(tx: DbExecutor, leadIds: readonly number[]): Promise<void> {
+  if (leadIds.length === 0) return;
+  await tx.select({ id: crmLeads.id }).from(crmLeads).where(inArray(crmLeads.id, [...leadIds])).orderBy(asc(crmLeads.id)).for('update');
+}
+
 /**
  * «شماره پرونده» of the sales sheet (owner's decision 7 Aban 1405): the invoice closed that sales file, so it is linked to
  * it and the file moves to «فروش موفق», as when the file's proforma becomes a final invoice (the invoice takes the file's
@@ -49,23 +54,19 @@ export async function lockLeadForImportedInvoice(
   const fa = toPersianDigits(String(leadId));
   const invoiceFa = toPersianDigits(invoice.excelRef);
   if (!lead) throw new ValidationError(`پرونده فروش شمارهٔ ${fa} (ستون «شماره پرونده» فاکتور ${invoiceFa}) در برنامه نیست.`, undefined, 'HISTORY_IMPORT_LEAD_NOT_FOUND');
-  if (!lead.customerId) {
-    throw new ValidationError(`پرونده فروش شمارهٔ ${fa} مشتری ندارد؛ اول مشتری پرونده را در «ارتباط با مشتری» تعیین کنید، یا «شماره پرونده» فاکتور ${invoiceFa} را خالی بگذارید.`, undefined, 'HISTORY_IMPORT_LEAD_OTHER_CUSTOMER');
-  }
-  if (lead.customerId !== invoice.customerId) {
-    throw new ValidationError(`پرونده فروش شمارهٔ ${fa} مال مشتری دیگری است؛ «شماره پرونده» فاکتور ${invoiceFa} را درست کنید.`, undefined, 'HISTORY_IMPORT_LEAD_OTHER_CUSTOMER');
-  }
-  if (lead.stage === 'lost' || lead.status === 'lost') {
-    throw new ValidationError(`پرونده فروش شمارهٔ ${fa} «از دست رفته» است و فاکتور ${invoiceFa} به آن وصل نمی‌شود؛ اگر این فروش همان پرونده است، اول پرونده را در «ارتباط با مشتری» باز کنید، وگرنه «شماره پرونده» را خالی بگذارید.`, undefined, 'HISTORY_IMPORT_LEAD_LOST');
-  }
-  if (isClosedLead(lead) || lead.status === 'archived') {
-    throw new ValidationError(`پرونده فروش شمارهٔ ${fa} بسته یا بایگانی است و فاکتور ${invoiceFa} به آن وصل نمی‌شود؛ «شماره پرونده» را درست کنید یا خالی بگذارید.`, undefined, 'HISTORY_IMPORT_LEAD_CLOSED');
-  }
-  const [linked] = await tx.select({ id: documents.id }).from(documents)
-    .where(and(eq(documents.crmLeadId, lead.id), eq(documents.isDeleted, 0), inArray(documents.type, ['invoice', 'proforma']), ne(documents.status, 'voided')))
-    .limit(1);
-  if ((Number(lead.hasProforma) === 1 && lead.proformaId) || linked) {
-    throw new ValidationError(`پرونده فروش شمارهٔ ${fa} پیش‌فاکتور یا فاکتور دیگری دارد؛ هر پرونده فقط یک فاکتور می‌گیرد.`, undefined, 'HISTORY_IMPORT_LEAD_HAS_INVOICE');
+  const refusal = await leadInvoiceRefusal(tx, lead, { customerId: invoice.customerId });
+  switch (refusal?.reason) {
+    case 'no_customer':
+      throw new ValidationError(`پرونده فروش شمارهٔ ${fa} مشتری ندارد؛ اول مشتری پرونده را در «ارتباط با مشتری» تعیین کنید، یا «شماره پرونده» فاکتور ${invoiceFa} را خالی بگذارید.`, undefined, 'HISTORY_IMPORT_LEAD_OTHER_CUSTOMER');
+    case 'other_customer':
+      throw new ValidationError(`پرونده فروش شمارهٔ ${fa} مال مشتری دیگری است؛ «شماره پرونده» فاکتور ${invoiceFa} را درست کنید.`, undefined, 'HISTORY_IMPORT_LEAD_OTHER_CUSTOMER');
+    case 'lost':
+      throw new ValidationError(`پرونده فروش شمارهٔ ${fa} «از دست رفته» است و فاکتور ${invoiceFa} به آن وصل نمی‌شود؛ اگر این فروش همان پرونده است، اول پرونده را در «ارتباط با مشتری» باز کنید، وگرنه «شماره پرونده» را خالی بگذارید.`, undefined, 'HISTORY_IMPORT_LEAD_LOST');
+    case 'closed':
+      throw new ValidationError(`پرونده فروش شمارهٔ ${fa} بسته یا بایگانی است و فاکتور ${invoiceFa} به آن وصل نمی‌شود؛ «شماره پرونده» را درست کنید یا خالی بگذارید.`, undefined, 'HISTORY_IMPORT_LEAD_CLOSED');
+    case 'has_document':
+      throw new ValidationError(`پرونده فروش شمارهٔ ${fa} پیش‌فاکتور یا فاکتور دیگری دارد؛ هر پرونده فقط یک فاکتور می‌گیرد.`, undefined, 'HISTORY_IMPORT_LEAD_HAS_INVOICE');
+    default:
   }
   return lead;
 }
@@ -73,8 +74,5 @@ export async function lockLeadForImportedInvoice(
 /** The imported invoice takes the locked file's proforma place and the file moves to «فروش موفق». */
 export async function closeLeadWithImportedInvoice(tx: DbExecutor, lead: Lead, invoiceId: number, actor: { id: number | null; name: string }): Promise<void> {
   const [doc] = await tx.select({ refNumber: documents.refNumber }).from(documents).where(eq(documents.id, invoiceId));
-  await tx.update(documents).set({ crmLeadId: lead.id }).where(eq(documents.id, invoiceId));
-  await tx.update(crmLeads).set({ hasProforma: 1, proformaId: invoiceId }).where(eq(crmLeads.id, lead.id));
-  await markLeadWonByInvoice(tx as DbTransaction, lead, { id: invoiceId, refNumber: doc?.refNumber ?? null },
-    actor, permissionHolderUserIdsWith);
+  await linkInvoiceToLead(tx as DbTransaction, lead, { id: invoiceId, refNumber: doc?.refNumber ?? null }, actor, permissionHolderUserIdsWith);
 }

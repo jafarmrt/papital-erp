@@ -11,6 +11,7 @@ import { documentLineStock } from '../services/documents/documentSellableGate.js
 import { assertDocumentWorkflowClosed } from '../services/documents/documentOpenWorkflow.js';
 import { recordedSalesType } from '../lib/documents/recordedSalesType.js';
 import { DOCUMENT_TYPE_TITLES } from '../lib/documents/documentTypeTitles.js';
+import { CONVERSION_OWN_WINDOW, CONVERSION_TYPE } from '../lib/documents/itemConversion.js';
 import { isAutoRefNumber } from '../lib/documents/documentRefRules.js';
 import { DOCUMENT_LIST_PAGE_SIZE } from '../lib/documents/documentListPage.js';
 import { DOCUMENT_VERSION_REQUIRED } from '../lib/documents/documentVersion.js';
@@ -25,7 +26,7 @@ import { needsApprovalWorkflow } from '../services/documents/documentApprovalSco
 import { NotFoundError, ForbiddenError, ValidationError } from '../errors/customErrors.js';
 import { extractClientIp, logActivity } from '../lib/auditLogger.js';
 import { orm } from '../db/drizzle.js';
-import { lockLeadForNewProforma, markLeadProforma, releaseLeadOfVoidedDocument } from '../services/crm/leadProforma.js';
+import { lockLeadForNewProforma, markLeadProforma } from '../services/crm/leadProforma.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { parsePagination } from '../lib/pagination.js';
 import { getStockCountSheetItems } from '../services/inventory/stockCountSheet.js';
@@ -123,7 +124,7 @@ export const documentCreateSchema = z.object({
     docType: z.enum(['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'remittance', 'waste'], {
       error: (issue) => issue.input === 'transfer'
         ? 'انتقال بین انبارها فقط از صفحه «انتقال بین انبارها» ثبت می‌شود'
-        : 'نوع سند نامعتبر است'
+        : issue.input === CONVERSION_TYPE ? CONVERSION_OWN_WINDOW : 'نوع سند نامعتبر است'
     }),
     refNumber: z.union([z.string().min(1, 'شماره مرجع الزامی است'), z.number().int().positive()]),
     date: z.string().min(1, 'تاریخ سند الزامی است'),
@@ -249,7 +250,7 @@ export const documentUpdateSchema = z.object({
   }).passthrough()
 }).passthrough();
 
-const DOCUMENT_LIST_TYPES = ['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'transfer', 'remittance', 'waste'] as const;
+const DOCUMENT_LIST_TYPES = ['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'transfer', 'conversion', 'remittance', 'waste'] as const;
 
 export const paramsRefSchema = z.object({
   params: z.object({
@@ -692,13 +693,12 @@ router.delete('/documents/:id', authorizePermission(INVOICE_VOID_PERMISSION, STO
   const sessionUser: (AuthUserPayload & { name?: string }) | undefined = req.user;
   const currentUser = sessionUser?.username || sessionUser?.name || 'system';
   // v9.0.12 (TD-423): پرونده فروش سند در همان تراکنش ابطال، پیش از قفل کالاها و سند، آزاد می‌شود و «فروش موفق» برمی‌گردد
+  // (در خود سرویس ابطال تا ابطال فاکتور سفارش آنلاین هم همان کار را بکند)
   // v9.0.337 (TD-785): تنها ردیف ممیزی ابطال را سرویس درون همین تراکنش با سند پیش از ابطال می‌نویسد (پیش‌تر ردیف دومی
   // پس از commit از این مسیر)؛ آزاد شدن پرونده فروش به شرح همان ردیف می‌رود
   await idempotentTransaction(async (tx) => {
-    const released = await releaseLeadOfVoidedDocument(tx, { id: docId, refNumber: beforeDoc.ref_number ?? null }, req.user?.full_name || req.user?.username || 'سیستم');
     await DocumentService.deleteDocument(docId, currentUser, tx, {
       actor: { userId: req.user?.id, username: req.user?.username, userFullName: req.user?.full_name, ipAddress: extractClientIp(req) },
-      note: released ? `پرونده فروش #${released.leadId} برای پیش‌فاکتور تازه باز شد${released.reopenedFromWon ? ' و از «فروش موفق» برگشت' : ''}` : undefined,
     });
   });
 

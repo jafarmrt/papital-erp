@@ -24,6 +24,7 @@ import { splitPhones } from '../../lib/customers/contactChannels';
 import toast from 'react-hot-toast';
 import { DialogLayer } from '../common/DialogLayer';
 import { activityResultLabel } from '../../lib/crm/crmScreenText';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 
 const NO_DOCUMENTS: CustomerSalesDocument[] = [];
 
@@ -107,7 +108,7 @@ export function CustomerDossierDrawer({
   // v9.0.275 (TD-667): مبالغ ریالی کارت حساب در واحد نمایش (ریال یا تومان)، ارز خارجی با همان ارز
   const ledgerIsRial = isRialCurrency(ledgerCurrency);
   const ledgerLbl = ledgerIsRial ? rial.label : formatCurrencyLabel(ledgerCurrency);
-  const ledgerNumber = (value: number) => (ledgerIsRial ? rial.number(value) : formatPersianPrice(value));
+  const ledgerNumber = (value: number) => (ledgerIsRial ? rial.number(value) : formatPersianPrice(value, undefined, amountDecimalsOf(ledgerCurrency)));
   const rawBalance = financialReport?.finalBalance || 0;
   const netBalance = Math.abs(rawBalance);
   const balanceType = financialReport 

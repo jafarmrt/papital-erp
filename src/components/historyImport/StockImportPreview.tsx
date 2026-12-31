@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { StockImportResult } from '../../lib/historyImport/stockHistoryImport';
 import type { ResolvedStockRow } from '../../lib/historyImport/stockSheet';
 import { rowKey } from '../../lib/historyImport/treasurySheet';
-import { formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../utils';
+import { formatPersianCode, formatPersianDate, formatPersianNumber, formatPersianPrice } from '../../utils';
 import { CodeText } from '../common/CodeText';
 
 /**
@@ -23,7 +23,7 @@ interface Props {
 
 const KIND_LABEL: Record<string, string> = {
   opening: 'موجودی اولیه', purchase: 'رسید خرید', production: 'رسید تولید', consumption: 'حواله مصرف', waste: 'ضایعات', transfer: 'انتقال',
-  sale: 'فاکتور فروش', return: 'برگشت از فروش',
+  conversion_out: 'تبدیل: مصرف‌شده', conversion_in: 'تبدیل: ساخته‌شده', sale: 'فاکتور فروش', return: 'برگشت از فروش',
 };
 
 function CodeFix({ code, onMap }: { code: string; onMap: (target: string) => void }) {
@@ -93,6 +93,15 @@ export function StockImportPreview({ resolved, result, accepted, warehouseTitle,
           {(result?.euroInvoices ?? []).map(i => (
             <li key={i.invoiceRef}>
               فاکتور یورویی {formatPersianCode(i.invoiceRef)} اکسل: {formatPersianNumber(i.lines)} ردیف، جمع <b>{formatPersianPrice(i.total, 'EUR', 4)}</b>، هر یورو {rialText(i.exchangeRate)}، برابر با {rialText(i.rialTotal)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(result?.advances ?? []).length > 0 && (
+        <ul aria-label="رسیدهایی که از پیش‌پرداخت تسویه می‌شوند" className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-800/60">
+          {(result?.advances ?? []).map((a, i) => (
+            <li key={`${a.paymentNumber}#${i}`}>
+              رسید خرید {formatPersianCode(a.slipRef)}: {rialText(a.amount)} از پیش‌پرداخت {formatPersianDate(a.paymentDate)} (تراکنش {formatPersianCode(a.paymentNumber)}) روی آن {result?.committed ? 'نشست' : 'می‌نشیند'}{Number(a.left) > 0 && `؛ ${rialText(a.left)} علی‌الحساب می‌ماند`}
             </li>
           ))}
         </ul>

@@ -39,6 +39,7 @@ import { useCanSettleOnDocuments } from './treasury/SettlementAllocationField';
 import { CashFlowModal } from './treasury/CashFlowModal';
 import { PettyCashExpenseModal } from './treasury/PettyCashExpenseModal';
 import { ColleagueExpenseModal } from './treasury/ColleagueExpenseModal';
+import { PurchaseAdvances } from './treasury/PurchaseAdvances';
 import { PettyCashLinesModal } from './treasury/PettyCashLinesModal';
 import { TreasuryHistoryImportModal } from '../historyImport/TreasuryHistoryImportModal';
 import { useHistoryImportOpen } from '../../hooks/queries/useHistoryImportStatusQuery';
@@ -313,6 +314,10 @@ export function BankAndTreasuryTab({
               ورود سابقه از اکسل
             </button>
           )}
+
+          <PurchaseAdvances appCurrency={appCurrency} onAllocate={canSettleOnDocuments ? a => setSettlementTarget({
+            kind: 'treasury', id: a.treasuryId, number: a.transactionNumber, amount: a.amount, currency: a.currency, partyLabel: 'تامین‌کننده', partyName: a.supplierName,
+          }) : undefined} />
 
           {onSyncAndReconcileBanks && (
             <button

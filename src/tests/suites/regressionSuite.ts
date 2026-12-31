@@ -10801,6 +10801,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runOpeningCorrectionTests(shouldRun));
   const { runPurchaseReturnTests } = await import('../regression/purchaseReturnV12Tests.js');
   results.push(...await runPurchaseReturnTests(shouldRun));
+  // v12: one document that turns goods of the stock into others at the same cost
+  const { runItemConversionTests } = await import('../regression/itemConversionV12Tests.js');
+  results.push(...await runItemConversionTests(shouldRun));
   const { runPurchaseReturnLivesTests } = await import('../regression/purchaseReturnLivesTests.js');
   results.push(...await runPurchaseReturnLivesTests(shouldRun));
   const { runPurchaseReturnReportTests } = await import('../regression/purchaseReturnReportTests.js');
@@ -11329,6 +11332,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));
   const { runHistoryImportPurchaseRefsV11Tests } = await import('../regression/historyImportPurchaseRefsV11Tests.js');
   results.push(...await runHistoryImportPurchaseRefsV11Tests(shouldRun));
+  const { runHistoryImportPurchaseAdvanceV12Tests } = await import('../regression/historyImportPurchaseAdvanceV12Tests.js');
+  results.push(...await runHistoryImportPurchaseAdvanceV12Tests(shouldRun));
+  const { runHistoryImportNamedInvoiceV12Tests } = await import('../regression/historyImportNamedInvoiceV12Tests.js');
+  results.push(...await runHistoryImportNamedInvoiceV12Tests(shouldRun));
   const { runHistoryImportCloseV11Tests } = await import('../regression/historyImportCloseV11Tests.js');
   results.push(...await runHistoryImportCloseV11Tests(shouldRun));
   // v12 work-log import: the colleagues' work of the sheet «کارکرد و پروژه» through the hand entry
@@ -11348,6 +11355,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v11 phase 6.4 (C3, C4, C6, C9): a lead's status follows its stage, a final invoice is its lead's sale, open leads first, orders spread over duplicate rows
   const { runSalesCrmV11Tests } = await import('../regression/salesCrmV11Tests.js');
   results.push(...await runSalesCrmV11Tests(shouldRun));
+  // v12 (request 24): a recorded final invoice is put on an open sales file of its customer
+  const { runLeadInvoiceLinkV12Tests } = await import('../regression/leadInvoiceLinkV12Tests.js');
+  results.push(...await runLeadInvoiceLinkV12Tests(shouldRun));
   // v11 phase 6.1ch (C13): pick lists hold at most the cap; the rows a form lacks are read by id
   const { runPickListCapV11Tests } = await import('../regression/pickListCapV11Tests.js');
   results.push(...await runPickListCapV11Tests(shouldRun));

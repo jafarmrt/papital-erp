@@ -9,6 +9,7 @@ import { VoucherDetailedPicker } from './VoucherDetailedPicker';
 import type { VoucherDetailedType } from '../../lib/accounting/voucherDetailedTypes';
 import type { Account } from '../../types';
 import { rowKeyOf, type KeyedRow } from '../../lib/rowKey';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 
 export interface VoucherItemDraft extends KeyedRow {
   id?: number;
@@ -174,6 +175,7 @@ export function VoucherItemsTable({
                       <FinancialAmountInput
                         ref={itemRefs.current[idx]?.debitRef}
                         value={it.debit}
+                        currency={rowCurrency}
                         variant="table"
                         showTomanEquivalent={rowCurrency === 'IRR'}
                         onFocus={() => setActiveRowIndex(idx)}
@@ -218,6 +220,7 @@ export function VoucherItemsTable({
                       <FinancialAmountInput
                         ref={itemRefs.current[idx]?.creditRef}
                         value={it.credit}
+                        currency={rowCurrency}
                         variant="table"
                         showTomanEquivalent={rowCurrency === 'IRR'}
                         onFocus={() => setActiveRowIndex(idx)}
@@ -291,10 +294,10 @@ export function VoucherItemsTable({
                 مجموع ستون‌ها ({formatCurrencyLabel(balance.currency)}{balance.inRial ? '، هر ردیف ارزی با نرخ خودش' : ''}):
               </td>
               <td className="py-3 px-3 text-left font-mono text-emerald-700 dark:text-emerald-300 font-black text-sm">
-                {formatPersianPrice(balance.totalDebit, undefined, balance.currency === 'IRR' ? 0 : 2)}
+                {formatPersianPrice(balance.totalDebit, undefined, amountDecimalsOf(balance.currency))}
               </td>
               <td className="py-3 px-3 text-left font-mono text-rose-700 dark:text-rose-300 font-black text-sm">
-                {formatPersianPrice(balance.totalCredit, undefined, balance.currency === 'IRR' ? 0 : 2)}
+                {formatPersianPrice(balance.totalCredit, undefined, amountDecimalsOf(balance.currency))}
               </td>
               <td />
             </tr>

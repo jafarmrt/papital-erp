@@ -17,6 +17,7 @@ import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { DialogLayer } from '../common/DialogLayer';
 import { activityResultLabel } from '../../lib/crm/crmScreenText';
 import { CrmAttachmentsPanel } from './CrmAttachmentsPanel';
+import { LinkInvoiceButton } from './LinkInvoiceDialog';
 import { useHasPermission } from '../../contexts/AuthContext';
 import type { CrmAttachmentView } from '../../lib/crm/crmAttachments';
 import { canIssueLeadProforma } from '../../lib/crm/leadProformaRule';
@@ -260,6 +261,7 @@ export function CRMLeadDrawer({
               </button>
             </div>
 
+            <LinkInvoiceButton key={selectedLeadDrawer.id} lead={selectedLeadDrawer} />
             {onConvertToInvoice && canIssueLeadProforma(selectedLeadDrawer) && (
               <button
                 onClick={() => onConvertToInvoice(selectedLeadDrawer)}

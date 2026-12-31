@@ -14,7 +14,6 @@ import {
   formatPersianDateTime, 
   getStrategyCanonicalKey,
   formatStrategyDisplayTitle,
-  cleanDecimalString,
   errorMessageOf,
   codeInText,
 } from '../utils';
@@ -28,11 +27,15 @@ import { knownCount, readStateOf } from '../lib/readState';
 // v10.0.219 (OBS-R1-79): کتابخانه اکسل و پنجره جامع اکسل فقط هنگام نیاز بارگذاری می‌شوند
 const UnifiedExcelModal = lazy(() => import('../components/UnifiedExcelModal'));
 import { buildQuickPriceUpdates } from '../lib/items/quickPriceImport';
-import { priceSaveUpdates, type PriceFieldEdit } from '../lib/items/priceInput';
+import { priceFieldText, priceSaveUpdates, type PriceFieldEdit } from '../lib/items/priceInput';
 import { ITEM_WAC_COLUMN, priceExportCells } from '../lib/items/excelPriceColumns';
 import { priceMarginPercent } from '../lib/items/priceMargin';
 import { PRICING_PAGE_SIZE, pricingPageUrl, type PricingPage, type PricingPageQuery, type PricingPagePrice } from '../lib/items/pricingPage';
 import { DECIMAL_INPUT_MAX_SCALE, DECIMAL_INPUT_MAX_WHOLE_DIGITS } from '../lib/numericInput';
+
+/** the saved price of a list among the prices of one item */
+const savedPriceOf = (itemPrices: PricingPagePrice[] | undefined, title: string) =>
+  itemPrices?.find(p => getStrategyCanonicalKey(p.title) === getStrategyCanonicalKey(title));
 
 export default function PricingPage() {
   // v9.0.209 (O14): ورود سریع، فیلدهای قیمت و ذخیره فقط با مجوز مسیرهای ذخیره قیمت سرور، نه نقش «viewer»
@@ -113,9 +116,7 @@ export default function PricingPage() {
   };
 
   // Get effective price and currency for an item and strategy
-  const getFieldValue = (
-    itemId: number, strategyTitle: string, savedPrices: Record<number, PricingPagePrice[]> = prices,
-  ): { price: string; currency: string } => {
+  const getFieldValue = (itemId: number, strategyTitle: string): { price: string; currency: string } => {
     const targetCanonical = getStrategyCanonicalKey(strategyTitle);
 
     // Check local unsaved edits first
@@ -130,12 +131,11 @@ export default function PricingPage() {
     }
 
     // Check existing prices loaded from DB
-    const itemPricesList = savedPrices[itemId] || [];
-    const existing = itemPricesList.find(p => getStrategyCanonicalKey(p.title) === targetCanonical);
+    const existing = savedPriceOf(prices[itemId], strategyTitle);
 
     if (existing) {
       return {
-        price: existing.price !== undefined && existing.price !== null ? cleanDecimalString(existing.price, 1) : '',
+        price: priceFieldText(existing.price),
         currency: existing.currency || 'IRR'
       };
     }
@@ -274,7 +274,8 @@ export default function PricingPage() {
         };
 
         // v9.0.207 (O12): ارز هر فهرست در ستون خودش؛ ورود سریع همان ستون را می‌خواند
-        Object.assign(row, priceExportCells(allStrategies, title => getFieldValue(item.id, title, all.prices)));
+        // v12 (request 26): the price as it is stored, never an edit not saved yet, so the file read back changes no price
+        Object.assign(row, priceExportCells(allStrategies, title => savedPriceOf(all.prices[item.id], title)));
         return row;
       });
 
@@ -338,7 +339,11 @@ export default function PricingPage() {
           body: JSON.stringify({ updates })
         });
 
-        toast.success(`تعداد ${formatPersianNumber(res.count || updates.length)} قیمت از اکسل بارگذاری و به‌روزرسانی شد.`);
+        // v12 (request 26): it said every price of the file was updated, also when none differed from the saved one
+        const changed = Number(res.changed ?? updates.length);
+        toast.success(changed === 0
+          ? `هر ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.`
+          : `${formatPersianNumber(changed)} قیمت از ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل عوض شد.`);
         await loadData();
       } catch (err: any) {
         console.error(err);

@@ -35,7 +35,7 @@ export async function currencyWorld(admin: Awaited<ReturnType<typeof sandboxAdmi
     if (res.status !== 201) throw new Error(`setup: a ${type} of ${amount} ${currency} returned ${brief(res)}`);
     return { id: Number(res.body?.id), voucherId: Number(res.body?.voucherId) };
   };
-  const document = (docType: 'invoice' | 'receipt' | 'return', party: Party, items: object[], extra: object = {}) => admin.post('/api/documents', {
+  const document = (docType: 'proforma' | 'invoice' | 'receipt' | 'return', party: Party, items: object[], extra: object = {}) => admin.post('/api/documents', {
     docType, status: 'final', refNumber: 'auto', date: w.today, location: w.main, buyer_name: party.name, partyId: party.id,
     inOut: docType === 'invoice' ? 'out' : 'in', currency: 'USD', exchangeRate: RATE, items, ...extra,
   });

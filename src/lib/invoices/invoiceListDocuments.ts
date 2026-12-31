@@ -5,8 +5,10 @@
  * v7.0.98 (TD-235 بند ۴): جمع و تفریق مبالغ و تعدادها با FinancialDecimal است، نه `+` جاوااسکریپت
  * (مثلاً ۰٫۱ + ۰٫۲ دلار دقیقاً ۰٫۳ می‌شود)؛ مقدار نامعتبر صفر حساب می‌شود.
  */
+import { amountDecimalsOf } from '../currencyScale';
 import { fin } from '../financialDecimal';
 import { isOverdue } from '../transactions/documentDueDate';
+import { CONVERSION_TITLE, CONVERSION_TYPE, valuedLines, type ConversionSide } from '../documents/itemConversion';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
 import { PURCHASE_RETURN_TYPE } from '../transactions/correctedRowTypes';
 import { isRialCurrency, type RialDisplay } from '../rialDisplay';
@@ -25,6 +27,8 @@ export interface InvoiceListLine {
   quantity?: number | string | null;
   unit_price?: number | string | null;
   discount?: number | string | null;
+  /** v12: the part of a conversion of goods the line belongs to */
+  conversionSide?: ConversionSide | null;
 }
 
 /** یک سند در لیست GET /documents (و همان سند با اقلام کامل در مودال جزئیات) */
@@ -59,6 +63,8 @@ export interface InvoiceListDocument {
   vatAmount?: number;
   /** v7.0.103 (TD-191): هزینه ارسال و کارمزد فاکتور (سفارش ووکامرس) */
   serviceChargeAmount?: number;
+  /** v12: the extra cost of a conversion of goods, inside the value of the made goods */
+  conversionExtraCost?: number;
   payableAmount?: number;
   /** v12: what the corrections of the purchase price added to `payableAmount` */
   correctedAmount?: number;
@@ -98,7 +104,7 @@ export const addLineQuantity = (acc: number, i: InvoiceListLine): number => fin(
 export function documentAmountOf(d: InvoiceListDocument): number {
   return Number(d.totalAmount !== undefined
     ? d.totalAmount
-    : (d.items?.reduce(addLineNet, 0) || 0)
+    : (valuedLines(d.items ?? []).reduce(addLineNet, 0))
   );
 }
 
@@ -119,14 +125,6 @@ export function documentStatusLabelOf(status: string | undefined, finalLabel = '
   if (status === 'proforma') return 'پیش‌فاکتور';
   if (status === 'draft') return 'پیش‌نویس';
   return finalLabel;
-}
-
-/**
- * v7.0.96 (TD-235 بند ۲): رقم اعشار مبالغ یک سند؛ سند ارزی تا ۲ رقم (مثل ۲۰۰٫۵ دلار)، ریالی بدون اعشار.
- * پیش‌تر مبلغ و مانده ردیف بدون ارز قالب‌بندی و اعشار سند ارزی گرد می‌شد.
- */
-export function amountDecimalsOf(currency: string | undefined): number {
-  return currency && currency !== 'IRR' ? 2 : 0;
 }
 
 /** how one document's amounts read on a screen: the figure without its unit, and the unit for the column or line */
@@ -231,7 +229,7 @@ export function invoiceListTypeFilter(filterType: string, filterStatus: string):
   return { type: filterType, status: filterStatus };
 }
 
-export type InvoiceTypeBadgeKind = 'stock' | 'receipt' | 'invoice' | 'proforma' | 'remittance' | 'return' | 'purchase_return' | 'waste' | 'production_receipt';
+export type InvoiceTypeBadgeKind = 'stock' | 'receipt' | 'invoice' | 'proforma' | 'remittance' | 'return' | 'purchase_return' | 'waste' | 'production_receipt' | 'conversion';
 
 export interface InvoiceRowFigures {
   isReceipt: boolean;
@@ -263,13 +261,13 @@ export function resolveInvoiceRowFigures(doc: InvoiceListDocument): InvoiceRowFi
   else if (isReturn) badgeKind = 'return';
   else if (isWaste) badgeKind = 'waste';
   // v10.0.141 (TD-1203): رسید تولید پروژه نام خودش را دارد، نه «سند انبار»
-  else if (doc.type === 'production_receipt' || doc.type === PURCHASE_RETURN_TYPE) badgeKind = doc.type;
+  else if (doc.type === 'production_receipt' || doc.type === PURCHASE_RETURN_TYPE || doc.type === CONVERSION_TYPE) badgeKind = doc.type;
 
   // Numerical Calculations
   const itemsCount = doc.itemsCount !== undefined ? doc.itemsCount : (doc.items?.length || 0);
   const totalQty = doc.totalQuantity !== undefined
     ? doc.totalQuantity
-    : (doc.items?.reduce(addLineQuantity, 0) || 0);
+    : valuedLines(doc.items ?? []).reduce(addLineQuantity, 0);
 
   const totalDocAmount = documentPayableOf(doc);
 
@@ -293,6 +291,7 @@ export const INVOICE_TYPE_BADGES: Record<InvoiceTypeBadgeKind, { label: string; 
   purchase_return: { label: 'برگشت از خرید', bg: 'bg-orange-50 text-orange-800 border-orange-200 font-bold' },
   waste: { label: 'حواله ضایعات', bg: 'bg-rose-50 text-rose-800 border-rose-200 font-bold' },
   production_receipt: { label: 'رسید تولید', bg: 'bg-teal-50 text-teal-800 border-teal-200 font-bold' },
+  conversion: { label: CONVERSION_TITLE, bg: 'bg-cyan-50 text-cyan-800 border-cyan-200 font-bold' },
 };
 
 /** متن طرف حساب در ردیف جدول */
@@ -310,6 +309,7 @@ export function detailsTitleOf(type: string | undefined, status?: string | null)
   if (type === 'receipt') return status === 'proforma' ? 'پیش‌فاکتور خرید' : 'رسید ورود و فاکتور خرید';
   if (status === 'proforma' || type === 'proforma') return 'پیش‌فاکتور فروش';
   if (type === PURCHASE_RETURN_TYPE) return 'برگشت از خرید';
+  if (type === CONVERSION_TYPE) return CONVERSION_TITLE;
   return type === 'invoice' ? 'صورتحساب فروش کالا' : 'جزئیات سند انبارداری';
 }
 

@@ -37,6 +37,8 @@ const treasuryImportRowSchema = z.object({
   duplicateAccepted: z.boolean().optional(),
   // the advance the user accepted on a wages row, compared by the service with what it finds
   advanceAccepted: z.string().max(40).optional(),
+  // request 18: the purchase numbers whose goods have not come in, compared by the service with what it finds
+  receiptAwaited: z.string().max(TEXT_MAX).optional(),
 }).strict().refine(row => (row.kind === 'colleague_expense') === (row.bankAccountId === 0), {
   message: 'حساب نقد و بانک ردیف مشخص نیست', path: ['bankAccountId'],
 }).refine(row => row.kind !== 'colleague_expense' || (!!row.personnelId && !!row.contraAccountId), {
@@ -61,7 +63,7 @@ const stockImportRowSchema = z.object({
   rowNo: z.coerce.number().int().positive(),
   sheet: z.string().trim().min(1).max(100),
   date: z.string().max(40),
-  kind: z.enum(['opening', 'purchase', 'production', 'consumption', 'waste', 'transfer', 'sale', 'return']),
+  kind: z.enum(['opening', 'purchase', 'production', 'consumption', 'waste', 'transfer', 'conversion_out', 'conversion_in', 'sale', 'return']),
   itemCode: z.string().trim().min(1, 'کد کالای ردیف خالی است').max(100),
   // the quantity and cost are read again by the service, which names the row in its message
   quantity: decimalText,

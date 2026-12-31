@@ -1,5 +1,7 @@
+import type { SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
+import type { ConversionSide } from '../../lib/documents/itemConversion.js';
 
 export type DbClient = DbExecutor;
 
@@ -18,12 +20,16 @@ export interface GetDocumentsFilter {
   buyerName?: string;
   /** v9.0.336 (TD-778): اسناد یک طرف حساب با شناسه، و سند پیشین بی شناسه با نام برابر */
   party?: { id: number; legacyName: string | null };
+  /** documents listed whatever their party or buyer name (the ones a receipt or cheque already settles) */
+  alsoIds?: number[];
   /** v9.0.6 (TD-417): چند نوع سند با هم (مثلاً نوع‌های فروش پرونده مشتری) */
   types?: string[];
   /** v10.0.103 (TD-1197): چند وضعیت با هم */
   statuses?: string[];
   /** v12: only the documents whose payment due day has passed and that still have an unpaid part */
   overdue?: boolean;
+  /** v12: a further condition on the row of `documents`, given by a service (never from a request) */
+  where?: SQL;
 }
 
 export interface DocumentLineItemInput {
@@ -156,6 +162,8 @@ export interface FormattedDocumentItem {
   system_stock?: number;
   /** v12: the line is donated goods */
   donated?: boolean;
+  /** v12: the part of a conversion of goods the line belongs to */
+  conversionSide?: ConversionSide | null;
 }
 
 export interface FormattedDocument {
@@ -179,6 +187,8 @@ export interface FormattedDocument {
   buyer_address: string | null;
   currency: string | null;
   exchangeRate?: number | null;
+  /** v12: rials beside the cost of the consumed goods, on a conversion of goods */
+  conversionExtraCost?: number;
   /** v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش */
   returnOfDocumentId?: number | null;
   /** v12: the number of the invoice or receipt a return is of; only on one document, not in lists */

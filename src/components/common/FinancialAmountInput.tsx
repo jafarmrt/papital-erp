@@ -6,13 +6,25 @@ import {
   parseCleanNumber
 } from '../../utils';
 import { copyToClipboard } from '../../utils/clipboard';
-import { currencyScale } from '../../lib/currencyScale';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 import { amountTextOf, groupAmountText, readAmountText } from '../../lib/amountText';
 import {
   caretAfterSignificant, editWithoutFieldSeparators, persianDigitsOf, significantCharsBefore, stepOverGroupSeparator
 } from '../../lib/numberFieldDisplay';
 import { groupSeparatorError } from '../../lib/decimalInputText';
+import { normalizeDecimalString } from '../../lib/numericInput';
 import { RialEquivalent } from './RialEquivalent';
+
+/** `text` is `held` with some characters deleted */
+function isWhatIsLeftOf(text: string, held: string): boolean {
+  let from = 0;
+  for (const char of text) {
+    const at = held.indexOf(char, from);
+    if (at < 0) return false;
+    from = at + 1;
+  }
+  return true;
+}
 
 export interface FinancialAmountInputProps {
   /** مقدار عددی مبلغ به واحد پولی مشخص‌شده (مثلاً ریال یا دلار) */
@@ -109,8 +121,8 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
   }, [value]);
 
   // v9.0.244 (TD-665): متن خام کادر تا پایان ویرایش جدا از عدد نگه داشته می‌شود («12.» و «12.5» از دست نمی‌روند)؛
-  // اعشار مجاز از ارز می‌آید (ریال ۰، ارز ۲) و قالب از مقدار فقط وقتی ساخته می‌شود که متن با مقدار والد نخواند.
-  const scale = currencyScale(currency);
+  // اعشار مجاز از ارز می‌آید (ریال ۰، ارز ۴) و قالب از مقدار فقط وقتی ساخته می‌شود که متن با مقدار والد نخواند.
+  const scale = amountDecimalsOf(currency);
   const allowNegative = min !== undefined && min < 0;
   const [draft, setDraft] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
@@ -190,7 +202,14 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
     const edit = typedGroupText !== null
       ? { text: input.value, caret: cursor }
       : editWithoutFieldSeparators(displayFormatted, input.value, cursor);
-    const result = readAmountText(edit.text, { scale, allowNegative });
+    // v12: a value that already has more decimals than its currency takes (12.345 of a row switched from euro to rial) can be
+    // shortened key by key (every such key was refused); it takes no other decimals
+    const held = draftMatchesValue && draft !== null ? draft : amountTextOf(value);
+    const typed = normalizeDecimalString(edit.text);
+    const typedDecimals = typed.split('.')[1]?.length ?? 0;
+    const shortens = (held.split('.')[1]?.length ?? 0) > scale && typed.length < held.length && isWhatIsLeftOf(typed, held);
+    const text = shortens && typedDecimals === 0 ? edit.text.replace(/[.٫]\s*$/, '') : edit.text;
+    const result = readAmountText(text, { scale: shortens ? Math.max(scale, typedDecimals) : scale, allowNegative });
     if (!result.ok) {
       setInputError(result.error);
       // فقط خطای «٬» نابه‌جا روی کادر می‌ماند؛ حرف، اعشار بیش از ارز یا منفی همچنان کلید را نمی‌پذیرد (TD-666)

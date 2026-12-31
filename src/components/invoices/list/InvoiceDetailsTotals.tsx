@@ -1,5 +1,6 @@
 import { DollarSign } from 'lucide-react';
 import { addLineGross, addLineDiscount, docAmountFormatOf, documentPayableOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
+import { valuedLines } from '../../../lib/documents/itemConversion';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 
 /**
@@ -12,6 +13,8 @@ export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetail
   const vatAmount = Number(selectedDocDetails.vatAmount || 0);
   const serviceChargeAmount = Number(selectedDocDetails.serviceChargeAmount || 0);
   const correctedAmount = Number(selectedDocDetails.correctedAmount || 0);
+  const lines = valuedLines(selectedDocDetails.items ?? []);
+  const extraCost = Number(selectedDocDetails.conversionExtraCost || 0);
   const amounts = docAmountFormatOf(selectedDocDetails.currency, useShownRial());
   return (
     <div className="bg-slate-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -31,13 +34,13 @@ export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetail
         <div className="text-right">
           <span className="text-[11px] text-slate-300 block">جمع ناخالص:</span>
           <span className="font-mono text-slate-200 font-bold">
-            {amounts.number((selectedDocDetails.items || []).reduce(addLineGross, 0))}
+            {amounts.number(lines.reduce(addLineGross, 0))}
           </span>
         </div>
         <div className="text-right">
           <span className="text-[11px] text-slate-300 block">مجموع تخفیف:</span>
           <span className="font-mono text-rose-400 font-bold">
-            {amounts.number((selectedDocDetails.items || []).reduce(addLineDiscount, 0))}
+            {amounts.number(lines.reduce(addLineDiscount, 0))}
           </span>
         </div>
         {correctedAmount !== 0 && (
@@ -45,6 +48,14 @@ export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetail
             <span className="text-[11px] text-slate-300 block">اصلاح بهای خرید:</span>
             <span className="font-mono text-emerald-300 font-bold" dir="ltr">
               {amounts.number(correctedAmount)}
+            </span>
+          </div>
+        )}
+        {extraCost > 0 && (
+          <div className="text-right">
+            <span className="text-[11px] text-slate-300 block">هزینهٔ جانبی (داخل همین بها):</span>
+            <span className="font-mono text-sky-300 font-bold">
+              {amounts.number(extraCost)}
             </span>
           </div>
         )}

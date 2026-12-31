@@ -28,6 +28,7 @@ import { DocumentStockEngine } from './documentStockEngine.service.js';
 import { releaseReservationsForDocument, restoreReservationsForDocument } from './projectReservationRelease.js';
 import { assertVoidKeepsStockHistory } from '../inventory/voidStockHistory.js';
 import { assertVoidHasNoPriceCorrection, assertVoidHasNoReturns, assertVoidHasNoTreasuryRows, recordVoidEvents } from './voidDependents.js';
+import { releaseAdvancesOfReceipt } from '../accounting/treasury/purchaseAdvances.js';
 import { assertPayableCoversSettlement, documentIsSettled } from './settledDocumentEdit.js';
 import { stampDocumentRunningAccount, syncRunningAccountAfterFinalize } from './documentRunningAccount.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
@@ -42,7 +43,7 @@ import { assertOutflowWithinSellable } from './documentSellableGate.js';
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { documentAuditSnapshot, type DocumentAuditChange, type DocumentAuditSnapshot, type DocumentVoidAudit } from './documentAudit.js';
 import { assertNameNotOtherKind, hasPricedLine, linkKnownDocumentParty } from './documentParty.js';
-import { assertLinkedLeadUnchanged, lockLinkedLead, markLinkedLeadSold } from './linkedLeadHooks.js';
+import { assertLinkedLeadUnchanged, assertNoLeadLinkedMeanwhile, lockLinkedLead, markLinkedLeadSold, releaseLinkedLead } from './linkedLeadHooks.js';
 import { assertNoOpenSiteOrder } from './siteOrderLock.js';
 import { lockRequisitionOfOrder, releaseVoidedProcurementOrder } from './procurementOrderVoid.js';
 import { documentVoidVoucherReason } from '../../lib/documents/documentTypeName.js';
@@ -329,9 +330,11 @@ export class DocumentLifecycleService {
    */
   static async deleteDocument(id: number, user?: string, externalTx?: DbExecutor, audit?: DocumentVoidAudit): Promise<void> {
     const execute = async (tx: DbExecutor): Promise<void> => {
-      const [peek] = await tx.select({ projectId: documents.projectId, procurementRequisitionId: documents.procurementRequisitionId }).from(documents)
+      const [peek] = await tx.select({ projectId: documents.projectId, procurementRequisitionId: documents.procurementRequisitionId, refNumber: documents.refNumber }).from(documents)
         .where(and(eq(documents.id, id), eq(documents.isDeleted, 0)));
       if (!peek) return;
+      // v9.0.12 (TD-423), v12 (request 24): the lead first (lead, items, project, document), on every path that voids
+      const leadNote = await releaseLinkedLead(tx, { id, refNumber: peek.refNumber }, audit?.actor?.userFullName || user || 'سیستم');
       // v10.0.99 (TD-1195): درخواست خرید سفارش پیش از کالاها و سند، همان ترتیب تحویل سفارش
       await lockRequisitionOfOrder(tx, peek.procurementRequisitionId);
 
@@ -357,6 +360,7 @@ export class DocumentLifecycleService {
         .where(and(eq(documents.id, id), eq(documents.isDeleted, 0)))
         .for('update');
       if (!doc) return;
+      await assertNoLeadLinkedMeanwhile(tx, id);
       // v12 phase 7: an open site order's proforma is voided only by cancelling the order (its SMS, discount use and
       // receipts). A document that is no longer a proforma (finalized or made a draft before this guard) may still be
       // voided here: that is the way out for its order, which the reservation sweep then cancels.
@@ -369,8 +373,10 @@ export class DocumentLifecycleService {
       await assertVoidHasNoReturns(tx, { id: doc.id, refNumber: doc.refNumber });
       // v8.0.6 (TD-265، تصمیم مالک محصول): ابطال سند ورودی‌ای که موجودی‌اش با خروجِ تاریخ‌دار بعدی مصرف شده رد می‌شود
       // (پیش از هر نوشتن)؛ پیش‌تر فقط موجودی لحظه ابطال سنجیده می‌شد و کاردکس به ترتیب تاریخ منفی می‌ماند
-      await assertVoidKeepsStockHistory(tx, { id: doc.id, refNumber: doc.refNumber });
+      await assertVoidKeepsStockHistory(tx, { id: doc.id, type: doc.type, refNumber: doc.refNumber });
       await assertVoidHasNoPriceCorrection(tx, { id: doc.id, type: doc.type, refNumber: doc.refNumber });
+      // v12 request 18: the payment made before the goods of this receipt waits for its number again
+      await releaseAdvancesOfReceipt(tx, { id: doc.id, refNumber: doc.refNumber }, { username: user, ...audit?.actor });
       // v9.0.272 (TD-779، ت۴ الف): و نه سندی که دریافت یا پرداخت زنده خزانه دارد (۴۰۹ با فهرست آن‌ها)
       await assertVoidHasNoTreasuryRows(tx, { id: doc.id, refNumber: doc.refNumber });
       // v9.0.337 (TD-785): سند و ردیف‌هایش پیش از ابطال برای تنها ردیف ممیزی ابطال
@@ -533,7 +539,7 @@ export class DocumentLifecycleService {
         action: 'DELETE',
         entity: 'اسناد انبار',
         entityId: id,
-        description: `ابطال سند شماره "${doc.refNumber || id}" (نوع: ${doc.type || ''}، خریدار: ${doc.buyerName || '—'})${audit?.note ? ` — ${audit.note}` : ''}`,
+        description: `ابطال سند شماره "${doc.refNumber || id}" (نوع: ${doc.type || ''}، خریدار: ${doc.buyerName || '—'})${[audit?.note, leadNote].filter(Boolean).map(note => ` — ${note}`).join('')}`,
         details: {
           documentId: id,
           refNumber: doc.refNumber,

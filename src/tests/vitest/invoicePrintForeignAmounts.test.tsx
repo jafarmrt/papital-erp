@@ -26,7 +26,7 @@ describe('printed foreign-currency invoice (TD-383)', () => {
     expect(printLineAmounts({ quantity: 3, unit_price: 0.1, discount: 0 }).total).toBe(0.3);
     expect(printLineAmounts({ quantity: 0.7, unit_price: 15, discount: 0.5 }).net).toBe(10);
     const t = printTotalsOf(usdInvoice);
-    expect(t.decimals).toBe(2);
+    expect(t.decimals).toBe(4);
     expect(t.payable).toBe(218.55);
   });
 
