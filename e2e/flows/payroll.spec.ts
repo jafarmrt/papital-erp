@@ -25,6 +25,13 @@ const TEXT = {
   paid: 'پرداخت‌شده',
   logRows: 'ردیف',
   modalTitle: 'صدور فیش حقوقی کارکرد پرسنل',
+  monthPayrolls: 'صدور فیش‌های ماه',
+  monthTick: 'صدور فیش',
+  tickAll: 'انتخاب همه',
+  bonus: 'پاداش',
+  issueTwo: 'صدور ۲ فیش پیش‌نویس',
+  approveSelected: 'تأیید انتخاب‌شده‌ها',
+  confirmTwo: 'تأیید ۲ فیش',
 } as const;
 
 // Account mapping defaults (src/lib/accounting/accountMappingConcepts.ts) and the bank's ledger account under 10.
@@ -205,4 +212,66 @@ test('issue a payslip from work logs, approve it and pay it from a bank account'
 
   const logs = await db<{ status: string }>(`SELECT status FROM piecework_logs WHERE id = ANY($1::int[])`, [setup.logIds]);
   expect(logs.map(l => l.status), 'work logs paid').toEqual(QUANTITIES.map(() => 'paid'));
+});
+
+/** The last day of the Jalali month before today's: its ISO day, year and month number */
+function lastJalaliMonth(): { iso: string; year: number; month: number } {
+  const jalali = (day: Date) => {
+    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', timeZone: 'UTC' }).formatToParts(day);
+    return { year: Number(parts.find(p => p.type === 'year')?.value), month: Number(parts.find(p => p.type === 'month')?.value) };
+  };
+  const day = new Date(`${businessToday().iso}T00:00:00Z`);
+  const now = jalali(day).month;
+  while (jalali(day).month === now) day.setUTCDate(day.getUTCDate() - 1);
+  return { iso: day.toISOString().slice(0, 10), ...jalali(day) };
+}
+
+/** v12, request 22: a month's payslips issued with one choice of month and approved with one press */
+test('issue the payslips of a month together and approve the selected ones together', async ({ page }) => {
+  const last = lastJalaliMonth();
+  const people: Array<{ id: number; name: string }> = [];
+  for (const name of ['A', 'B']) {
+    const suffix = `${name}${uniqueSuffix()}`;
+    const person = dataOf(await admin.send('post', '/api/personnel', {
+      firstName: 'E2E', lastName: `Month ${suffix}`, fullName: `E2E Month ${suffix}`, personnelCode: `E2E-MO-${suffix}`,
+      nationalId: nationalId(), salaryType: 'piecework', jobTitle: 'E2E',
+    }));
+    const task = dataOf(await admin.send('post', '/api/piecework/tasks', { code: `E2E-MT-${suffix}`, title: `E2E month task ${suffix}`, defaultRate: String(RATE), unit: 'عدد' }));
+    await admin.send('post', '/api/piecework/logs', { items: QUANTITIES.map(quantity => ({ personnelId: Number(person.id), taskId: Number(task.id), date: last.iso, quantity })) });
+    people.push({ id: Number(person.id), name: `E2E Month ${suffix}` });
+  }
+
+  await signIn(page);
+  await page.goto('/piecework');
+  await page.getByRole('button', { name: TEXT.payrollsTab }).click();
+  await page.getByRole('button', { name: TEXT.monthPayrolls }).click();
+  const window = page.getByRole('dialog', { name: TEXT.monthPayrolls });
+  await window.getByLabel('سال').selectOption(String(last.year));
+  await window.getByLabel('ماه', { exact: true }).selectOption(String(last.month));
+  // the month may hold colleagues of other flows: only the two of this one are ticked
+  await expect(window.getByLabel(`${TEXT.monthTick} ${people[0].name}`)).toBeChecked();
+  await window.getByLabel(TEXT.tickAll).check();
+  await window.getByLabel(TEXT.tickAll).uncheck();
+  for (const person of people) await window.getByLabel(`${TEXT.monthTick} ${person.name}`).check();
+  await window.getByLabel(`${TEXT.bonus} ${people[1].name}`).fill('50000');
+
+  const issued = page.waitForResponse(r => /\/api\/piecework\/payrolls\/month$/.test(r.url()) && r.request().method() === 'POST');
+  await window.getByRole('button', { name: TEXT.issueTwo }).click();
+  expect((await issued).status(), "the month's issue status").toBe(201);
+  await expect(window).toBeHidden();
+  const slips = [(await payrollOf(people[0].id))[0], (await payrollOf(people[1].id))[0]];
+  expect(slips.map(slip => [slip.status, Number(slip.net)]), 'two drafts with their own net').toEqual([['draft', NET], ['draft', NET + 50_000]]);
+
+  for (const person of people) await page.locator('tr', { hasText: person.name }).getByRole('checkbox').check();
+  await page.getByRole('button', { name: TEXT.approveSelected }).click();
+  const approved = page.waitForResponse(r => r.url().endsWith('/api/piecework/payrolls/approve-selected'));
+  await page.getByRole('button', { name: TEXT.confirmTwo }).click();
+  expect((await approved).status(), 'the approval of the selected status').toBe(200);
+  for (const person of people) await expect(page.locator('tr', { hasText: person.name }).getByRole('button', { name: TEXT.registerPayment })).toBeVisible();
+  for (const [i, slip] of slips.entries()) {
+    const rows = await voucherRowsOf('source_payroll_id', slip.id);
+    expectBalanced(rows);
+    expect(new Set(rows.map(r => r.voucherId)).size, 'each payslip has its own voucher').toBe(1);
+    expect((await payrollOf(people[i].id))[0].status, 'payslip approved').toBe('approved');
+  }
 });

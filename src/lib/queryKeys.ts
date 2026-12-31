@@ -185,6 +185,8 @@ export const QUERY_KEYS = {
     payroll: (payrollId: number) => ['piecework', 'payrolls', payrollId] as const,
     /** the signed-in user's own payslips (`GET /piecework/payrolls/mine`) */
     myPayrolls: () => ['piecework', 'payrolls', 'mine'] as const,
+    /** the payslips a month would give with the amounts typed so far (`POST /piecework/payrolls/month/preview`) */
+    payrollMonth: (year: number, month: number, entries: ReadonlyArray<object>) => ['piecework', 'payroll-month', year, month, entries] as const,
     advanceBalance: (personnelId: number) => ['piecework', 'advance-balance', personnelId] as const,
     eidiPreview: (personnelId: number, year: number) => ['piecework', 'eidi-preview', personnelId, year] as const,
     statutoryPreview: (params: Record<string, unknown> | object) => ['piecework', 'statutory-preview', params] as const,
