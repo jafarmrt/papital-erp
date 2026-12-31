@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS credit_purchases (
   voided_by_id integer REFERENCES users(id),
   created_by_id integer REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_credit_purchases_date_datefmt CHECK (erp_date_text_ok(date, 'iso'::text)),
   CONSTRAINT chk_credit_purchases_amount CHECK (amount > 0),
   CONSTRAINT chk_credit_purchases_status CHECK (status IN ('active', 'voided'))
 );
