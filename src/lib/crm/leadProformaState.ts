@@ -31,11 +31,18 @@ export interface LeadProformaState {
 }
 
 /** What the notes of a proforma opened from a sales file began with before this */
-const LEAD_ORIGIN_LINE = /^\s*صادره از پرونده فروش #[0-9۰-۹]+ - .*$/u;
+const LEAD_ORIGIN = /صادره از پرونده فروش #[0-9۰-۹]+ - .*$/u;
 
-/** The notes of a document as its buyer reads them: without the line that named the sales file (older documents have it) */
+/** The notes of a document as its buyer reads them: without what named the sales file, up to the end of its line (older documents have it) */
 export function printedNotes(notes: string | null | undefined): string {
-  return (notes ?? '').split('\n').filter(line => !LEAD_ORIGIN_LINE.test(line)).join('\n').trim();
+  return (notes ?? '').split(/\r?\n/)
+    .flatMap(line => (LEAD_ORIGIN.test(line) ? [line.replace(LEAD_ORIGIN, '').trimEnd()].filter(Boolean) : [line]))
+    .join('\n').trim();
+}
+
+/** A line of these notes is not printed: the screen says so, because something meant for the buyer may stand on it */
+export function hidesNotesLine(notes: string | null | undefined): boolean {
+  return (notes ?? '').split(/\r?\n/).some(line => LEAD_ORIGIN.test(line));
 }
 
 export function leadProformaState(lead: LeadForProforma, customer: CustomerForProforma | null | undefined): LeadProformaState {

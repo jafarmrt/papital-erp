@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -16,12 +16,14 @@ vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction: () => Prom
 vi.mock('../../components/workflow/WorkflowStepperWidget', () => ({ WorkflowStepperWidget: () => null }));
 
 import CRMPage from '../../pages/CRMPage';
+import { useCRMData } from '../../hooks/useCRMData';
+import { QUERY_KEYS } from '../../lib/queryKeys';
 import CreateInvoicePage from '../../pages/CreateInvoicePage';
 import { OpenProformasPanel } from '../../components/invoices/create/OpenProformasPanel';
 import { LostReasonDialog } from '../../components/crm/LostReasonFields';
 import InvoicePrintView from '../../components/InvoicePrintView';
 import {
-  defaultValidUntil, isProformaExpired, proformaExpiredLink, proformaExpiredNotice, proformaExpiryWindow, takesValidUntil, validUntilError,
+  defaultValidUntil, isProformaExpired, proformaExpiredLink, proformaExpiredNotice, takesValidUntil, validUntilError,
 } from '../../lib/documents/proformaValidity';
 import { messengerLinkPath, messengerNotificationText } from '../../lib/notifications/notificationCategories';
 import { isDefaultSettingValue, proformaValidDaysError, readProformaValidDays } from '../../lib/settings/settingValues';
@@ -100,13 +102,15 @@ describe('the proforma of a sales file in its window', () => {
 describe('a sales file that is lost with its proforma open', () => {
   const dialog = (hasOpenProforma: boolean) => {
     const answers: unknown[] = [];
-    wrap(<LostReasonDialog leadTitle="سفارش میز" hasOpenProforma={hasOpenProforma} onCancel={() => undefined} onConfirm={answer => { answers.push(answer); }} />);
+    wrap(<LostReasonDialog leadId={31} leadTitle="سفارش میز" hasOpenProforma={hasOpenProforma} onCancel={() => undefined} onConfirm={answer => { answers.push(answer); }} />);
     fireEvent.click(screen.getByLabelText('قیمت'));
     return { answers, submit: () => fireEvent.click(screen.getByRole('button', { name: /ثبت «از دست رفته»/ })) };
   };
 
   it('asks what becomes of it: cancel unless the seller keeps it; nothing is asked without a proforma', async () => {
+    serve();
     const first = dialog(true);
+    await waitFor(() => expect((screen.getByLabelText(/پیش‌فاکتور هم لغو شود/) as HTMLInputElement).checked).toBe(true));
     first.submit();
     await waitFor(() => expect(first.answers).toEqual([{ lostReason: 'price', lostReasonNote: '', proformaDecision: 'cancel' }]));
     cleanup();
@@ -121,12 +125,41 @@ describe('a sales file that is lost with its proforma open', () => {
     await waitFor(() => expect(none.answers).toEqual([{ lostReason: 'price', lostReasonNote: '' }]));
   });
 
-  it('a user who may not cancel is told that it stays, and that is what is sent', async () => {
-    held.keys = ['crm.view', 'crm.manage'];
+  it('a colleague\'s proforma, which the user may not cancel, stays: the window says so and sends that', async () => {
+    serve(url => (url === '/crm/leads/31' ? { ...lead, document: { ...proforma, canCancel: false }, activities: [] } : undefined));
     const { answers, submit } = dialog(true);
-    expect(screen.getByTestId('lost-lead-proforma').textContent).toContain('باز می‌ماند');
+    await waitFor(() => expect(screen.getByTestId('lost-lead-proforma').textContent).toContain('باز می‌ماند'));
     submit();
     await waitFor(() => expect(answers).toEqual([{ lostReason: 'price', lostReasonNote: '', proformaDecision: 'keep' }]));
+  });
+
+  it('an answer that could not be read leaves both choices open and sends none of them by itself', async () => {
+    fetchJson.mockRejectedValue(new Error('offline'));
+    const { answers, submit } = dialog(true);
+    submit();
+    expect(answers).toEqual([]);
+    fireEvent.click(screen.getByLabelText(/پیش‌فاکتور بماند/));
+    submit();
+    await waitFor(() => expect(answers).toEqual([{ lostReason: 'price', lostReasonNote: '', proformaDecision: 'keep' }]));
+  });
+});
+
+describe('what the other screens read again after a lost file', () => {
+  it('documents, items and approvals are read again when its proforma was cancelled, and not when it was kept', async () => {
+    serve();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useCRMData({ id: 1, username: 'sales' } as User), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}><MemoryRouter>{children}</MemoryRouter></QueryClientProvider>,
+    });
+    const keys = [QUERY_KEYS.documents.all, QUERY_KEYS.items.all, QUERY_KEYS.workflow.all];
+    const stale = () => keys.map(key => client.getQueryState([...key, 'open screen'])?.isInvalidated);
+    const close = async (proformaDecision: 'cancel' | 'keep') => {
+      for (const key of keys) client.setQueryData([...key, 'open screen'], []);
+      await act(() => result.current.handleStageChange(31, 'lost', { lostReason: 'price', lostReasonNote: '', proformaDecision }));
+      return stale();
+    };
+    expect(await close('keep')).toEqual([false, false, false]);
+    expect(await close('cancel')).toEqual([true, true, true]);
   });
 });
 
@@ -162,7 +195,9 @@ describe('the last valid day of a proforma', () => {
     expect(proformaValidDaysError('')).toBeNull();
     expect(proformaValidDaysError('1.5')).toContain('از ۱ تا ۳۶۵ روز');
     expect([isDefaultSettingValue('proforma_valid_days', ''), isDefaultSettingValue('proforma_valid_days', '7')]).toEqual([true, false]);
-    expect([defaultValidUntil('2026-10-28', 10), defaultValidUntil('2026-10-28', null)]).toEqual(['2026-11-07', '']);
+    expect([defaultValidUntil('2026-10-28', 10, '2026-10-28'), defaultValidUntil('2026-10-28', null, '2026-10-28')]).toEqual(['2026-11-07', '']);
+    // a proforma dated in the past never starts with a day that has passed
+    expect(defaultValidUntil('2026-10-01', 5, '2026-10-28')).toBe('2026-11-02');
   });
 
   it('the notice names the number and the day only, and the messenger neither', () => {
@@ -170,7 +205,7 @@ describe('the last valid day of a proforma', () => {
     expect(notice.message).toContain('شمارهٔ ۷۰ تا ۱۴۰۵/۰۷/۱۳');
     expect(messengerNotificationText({ recipientName: 'x', category: 'proforma_expired', ...notice })).not.toMatch(/۷۰|۱۴۰۵/);
     expect(messengerLinkPath('proforma_expired', proformaExpiredLink(70, '2026-10-05'))).toBe('/invoices');
-    expect(proformaExpiryWindow('2026-10-10')).toEqual({ from: '2026-10-03', to: '2026-10-09' });
+    expect(proformaExpiredLink(70, '2026-10-05', 31)).toBe('/crm?leadId=31&document=70&until=2026-10-05');
   });
 
   it('is printed on a proforma, not on its invoice', () => {

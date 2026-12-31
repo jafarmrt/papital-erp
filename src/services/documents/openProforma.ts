@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { crmLeads, documents, personnel } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
@@ -26,14 +26,20 @@ export async function readLeadDocument(db: DbExecutor, documentId: number) {
   };
 }
 
+/** The live sales file of a document, by either link (an older proforma is named only by `crm_leads.proforma_id`); more than one row on old data */
+export const fileOfDocument = and(
+  eq(crmLeads.isDeleted, 0),
+  or(eq(crmLeads.id, documents.crmLeadId), and(eq(crmLeads.proformaId, documents.id), eq(crmLeads.hasProforma, 1))),
+);
+
 /** The user recorded this document, or its sales file is assigned to them */
 export async function isOwnProforma(db: DbExecutor, documentId: number, userId: number | undefined): Promise<boolean> {
   if (!userId) return false;
-  const [doc] = await db.select({ createdById: documents.createdById, sellerId: personnel.userId }).from(documents)
-    .leftJoin(crmLeads, and(eq(crmLeads.id, documents.crmLeadId), eq(crmLeads.isDeleted, 0)))
+  const rows = await db.select({ createdById: documents.createdById, sellerId: personnel.userId }).from(documents)
+    .leftJoin(crmLeads, fileOfDocument)
     .leftJoin(personnel, eq(personnel.id, crmLeads.assignedPersonnelId))
     .where(eq(documents.id, documentId));
-  return doc !== undefined && (doc.createdById === userId || doc.sellerId === userId);
+  return rows.some(row => row.createdById === userId || row.sellerId === userId);
 }
 
 /**

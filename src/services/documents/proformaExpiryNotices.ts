@@ -1,15 +1,16 @@
-import { and, asc, between, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { crmLeads, documents, notifications, personnel, users } from '../../db/schema.js';
 import { ADVISORY_LOCK_KEYS, withAdvisoryLock } from '../../lib/advisoryLock.js';
 import { businessNowIsoDateTime } from '../../lib/businessClock.js';
 import {
-  PROFORMA_EXPIRED_FROM_HOUR, PROFORMA_EXPIRED_NOTICE, proformaExpiredLink, proformaExpiredNotice, proformaExpiryWindow,
+  PROFORMA_EXPIRED_FROM_HOUR, PROFORMA_EXPIRED_NOTICE, proformaExpiredLink, proformaExpiredNotice,
 } from '../../lib/documents/proformaValidity.js';
 import { RESERVING_DOCUMENT_STATUS, RESERVING_DOCUMENT_TYPES } from '../../lib/documents/reservingDocuments.js';
 import { businessMomentOf } from '../../lib/treasury/chequeReminder.js';
 import { logger } from '../../middleware/logger.js';
 import { permissionHolderUserIdsWith } from '../auth/permissionHolders.js';
+import { fileOfDocument } from './openProforma.js';
 import { createNotifications, type NewNotification } from '../notifications/notificationCreator.js';
 
 /**
@@ -18,6 +19,9 @@ import { createNotifications, type NewNotification } from '../notifications/noti
  * told to the holders of `crm.manage`. Its bell row is unique (`uq_notifications_proforma_expired`), kept when dismissed; the
  * first one of a user in a run also goes to their messenger, whose fixed sentence says «یک یا چند پیش‌فاکتور».
  */
+/** The proforma and its day, whichever page the link opens */
+const noticeKey = (link: string | null | undefined) => String(link ?? '').replace(/^.*[?&](?=document=)/, '');
+
 const PROFORMA_EXPIRY_INTERVAL_MS = 10 * 60_000;
 
 /** The notices due at this moment; returns how many bell rows were written */
@@ -25,32 +29,35 @@ export async function sendProformaExpiryNotices(moment?: { day: string; hour: nu
   const { day: today, hour } = moment ?? businessMomentOf(await businessNowIsoDateTime());
   if (hour < PROFORMA_EXPIRED_FROM_HOUR) return 0;
   return orm.transaction(async tx => {
-    const window = proformaExpiryWindow(today);
-    const expired = await tx.select({
-      id: documents.id, refNumber: documents.refNumber, validUntil: documents.validUntil, createdById: documents.createdById, sellerId: personnel.userId,
+    const rows = await tx.select({
+      id: documents.id, leadId: crmLeads.id, refNumber: documents.refNumber, validUntil: documents.validUntil, createdById: documents.createdById, sellerId: personnel.userId,
     }).from(documents)
-      .leftJoin(crmLeads, and(eq(crmLeads.id, documents.crmLeadId), eq(crmLeads.isDeleted, 0)))
+      .leftJoin(crmLeads, fileOfDocument)
       .leftJoin(personnel, eq(personnel.id, crmLeads.assignedPersonnelId))
       .where(and(
         eq(documents.isDeleted, 0), eq(documents.status, RESERVING_DOCUMENT_STATUS), inArray(documents.type, [...RESERVING_DOCUMENT_TYPES]),
-        between(documents.validUntil, window.from, window.to),
+        lt(documents.validUntil, today),
       ))
-      .orderBy(asc(documents.validUntil), asc(documents.id));
-    if (expired.length === 0) return 0;
+      .orderBy(asc(documents.validUntil), asc(documents.id), asc(crmLeads.id));
+    if (rows.length === 0) return 0;
+    const expired = [...Map.groupBy(rows, row => row.id).values()].map(([first, ...others]) => ({
+      ...first, sellerIds: [first.createdById, first.sellerId, ...others.map(row => row.sellerId)],
+    }));
 
-    const named = [...new Set(expired.flatMap(doc => [doc.createdById, doc.sellerId]).filter((id): id is number => id !== null))];
+    const named = [...new Set(expired.flatMap(doc => doc.sellerIds).filter((id): id is number => id !== null))];
     const active = new Set(named.length === 0 ? [] : (await tx.select({ id: users.id }).from(users)
       .where(and(inArray(users.id, named), eq(users.isDeleted, 0)))).map(u => u.id));
     const managers = await permissionHolderUserIdsWith(tx, 'crm.manage');
+    const listReaders = new Set(await permissionHolderUserIdsWith(tx, 'documents.view'));
 
     const perUser = new Map<number, NewNotification[]>();
     for (const doc of expired) {
-      const sellers = [...new Set([doc.createdById, doc.sellerId])].filter((id): id is number => id !== null && active.has(id));
+      const sellers = [...new Set(doc.sellerIds)].filter((id): id is number => id !== null && active.has(id));
       const validUntil = String(doc.validUntil);
       for (const userId of sellers.length > 0 ? sellers : managers) {
         perUser.set(userId, [...(perUser.get(userId) ?? []), {
           userId, category: 'proforma_expired', type: PROFORMA_EXPIRED_NOTICE, senderId: null, senderName: 'پیش‌فاکتورها',
-          link: proformaExpiredLink(doc.id, validUntil), ...proformaExpiredNotice({ refNumber: doc.refNumber, validUntil }),
+          link: proformaExpiredLink(doc.id, validUntil, listReaders.has(userId) ? null : doc.leadId), ...proformaExpiredNotice({ refNumber: doc.refNumber, validUntil }),
         }]);
       }
     }
@@ -58,10 +65,10 @@ export async function sendProformaExpiryNotices(moment?: { day: string; hour: nu
     if (recipients.length === 0) return 0;
     const sent = await tx.select({ userId: notifications.userId, link: notifications.link }).from(notifications)
       .where(and(inArray(notifications.userId, recipients), eq(notifications.type, PROFORMA_EXPIRED_NOTICE)));
-    const known = new Set(sent.map(n => `${n.userId}|${n.link}`));
+    const known = new Set(sent.map(n => `${n.userId}|${noticeKey(n.link)}`));
 
     const items = recipients.flatMap(userId => (perUser.get(userId) ?? [])
-      .filter(n => !known.has(`${userId}|${n.link}`))
+      .filter(n => !known.has(`${userId}|${noticeKey(n.link)}`))
       .map((notice, index) => ({ ...notice, bellOnly: index > 0 })));
     return items.length === 0 ? 0 : (await createNotifications(tx, items, { skipExisting: true })).length;
   });

@@ -83,10 +83,10 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const [project, setProject] = useState<InvoiceProject | null>(null);
   const [dueDate, setDueDate] = useState('');
   // v12 evaluation: «معتبر تا» of a new proforma follows its day by the setting until the seller writes one (null: not written)
-  const { data: settings } = useSettingsQuery();
+  const { data: settings, isError: settingsUnread } = useSettingsQuery();
   const validDays = readProformaValidDays(settings?.find(s => s.key === PROFORMA_VALID_DAYS_KEY)?.value) ?? null;
   const [validUntilOverride, setValidUntil] = useState<string | null>(null);
-  const validUntil = validUntilOverride ?? defaultValidUntil(date, validDays);
+  const validUntil = validUntilOverride ?? defaultValidUntil(date, validDays, getTodayIsoDate());
   const [currency, setCurrency] = useState('IRR');
   const [exchangeRate, setExchangeRate] = useState(0);
 
@@ -552,7 +552,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
             status={status} onStatusChange={setStatus} finalDisabled={!canFinalizeSales || isEditing} finalOptionNote={finalOptionNote}
             currency={currency} onCurrencyChange={handleCurrencyChange} exchangeRate={exchangeRate} onExchangeRateChange={setExchangeRate}
             warehouses={warehouses} warehousesRead={warehousesRead} location={location} onLocationChange={handleLocationChange} multiWarehouseEdit={multiWarehouseEdit}
-            refNumber={refNumber} date={date} onDateChange={setDate} dueDate={dueDate} onDueDateChange={setDueDate} validUntil={validUntil} onValidUntilChange={setValidUntil} project={project} onProjectChange={setProject}
+            refNumber={refNumber} date={date} onDateChange={setDate} dueDate={dueDate} onDueDateChange={setDueDate} validUntil={validUntil} validDaysUnread={settingsUnread && validUntilOverride === null} onValidUntilChange={setValidUntil} project={project} onProjectChange={setProject}
           />
 
           <InvoiceBuyerFields

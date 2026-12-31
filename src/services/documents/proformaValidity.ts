@@ -2,7 +2,8 @@ import { and, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documents } from '../../db/schema.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
-import { takesValidUntil, VALID_UNTIL_LABEL, validUntilError } from '../../lib/documents/proformaValidity.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { takesValidUntil, VALID_DAY_PASSED, VALID_UNTIL_LABEL, validUntilError } from '../../lib/documents/proformaValidity.js';
 import { nextVersion } from '../../lib/occHelper.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
 import { assertRecordVersion } from '../recordVersion.js';
@@ -47,7 +48,8 @@ export function editedValidUntil(
 
 /**
  * Changes the last valid day of an open proforma (`null`: no end), also while it is in review: its lines and amounts stay as
- * they are. A later day holds the goods again; `warnings` say what is missing for them now, as the save of a proforma does.
+ * they are. A later day holds the goods again; `warnings` say what is missing for them now, as the save of a proforma does,
+ * and that a day in the past holds nothing.
  */
 export async function updateDocumentValidUntil(tx: DbExecutor, id: number, validUntil: string | null, expectedVersion?: number): Promise<DocumentAuditChange & { warnings: string[] }> {
   const [doc] = await tx.select().from(documents).where(and(eq(documents.id, id), eq(documents.isDeleted, 0))).for('update');
@@ -58,5 +60,6 @@ export async function updateDocumentValidUntil(tx: DbExecutor, id: number, valid
   const before = await documentAuditSnapshot(tx, id);
   if (next === doc.validUntil) return { before, after: before, warnings: [] };
   await tx.update(documents).set({ validUntil: next, version: nextVersion(doc.version) }).where(eq(documents.id, id));
-  return { before, after: await documentAuditSnapshot(tx, id), warnings: await proformaStockWarnings(tx, id) };
+  const passed = next !== null && next < await businessTodayIsoDate() ? [VALID_DAY_PASSED] : [];
+  return { before, after: await documentAuditSnapshot(tx, id), warnings: [...passed, ...await proformaStockWarnings(tx, id)] };
 }

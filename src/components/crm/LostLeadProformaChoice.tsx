@@ -1,19 +1,19 @@
-import { PROFORMA_CANCEL_PERMISSIONS } from '../../lib/permissions/documentPermissions';
 import type { LostLeadProformaDecision } from '../../lib/crm/lostLeadProforma';
-import { useHasAnyPermission } from '../../contexts/AuthContext';
 
 interface LostLeadProformaChoiceProps {
-  value: LostLeadProformaDecision;
+  /** null: nothing is chosen yet */
+  value: LostLeadProformaDecision | null;
+  /** null while it is read, or when it could not be read: both answers are offered and the server decides */
+  mayCancel: boolean | null;
   onChange: (next: LostLeadProformaDecision) => void;
 }
 
 /** v12 evaluation: what becomes of the open proforma of a sales file that is lost; its goods stay reserved unless it is cancelled */
-export function LostLeadProformaChoice({ value, onChange }: LostLeadProformaChoiceProps) {
-  const mayCancel = useHasAnyPermission(PROFORMA_CANCEL_PERMISSIONS);
-  if (!mayCancel) {
+export function LostLeadProformaChoice({ value, mayCancel, onChange }: LostLeadProformaChoiceProps) {
+  if (mayCancel === false) {
     return (
       <p className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-xs leading-6 text-amber-900" data-testid="lost-lead-proforma">
-        پیش‌فاکتور این پرونده باز می‌ماند و کالای آن رزرو است. برای آزاد شدن کالا، از فروشنده یا مدیر بخواهید پیش‌فاکتور را لغو کند.
+        پیش‌فاکتور این پرونده باز می‌ماند و کالای آن رزرو است. برای آزاد شدن کالا، از همکاری که آن را ثبت کرده یا از مدیر بخواهید پیش‌فاکتور را لغو کند.
       </p>
     );
   }

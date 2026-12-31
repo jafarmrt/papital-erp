@@ -13,7 +13,7 @@ import { businessTodayIsoDate, systemNowUtcIso } from '../lib/businessClock.js';
 import { z } from 'zod';
 import { validate, paramsIdSchema, numericIdString, decimalInput } from '../middleware/validate.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { NotFoundError, BadRequestError, ForbiddenError } from '../errors/customErrors.js';
+import { NotFoundError, BadRequestError } from '../errors/customErrors.js';
 import { logger } from '../middleware/logger.js';
 import { money } from '../lib/money.js';
 import { linkCustomerForLead, notesWithPartyDifferences } from '../services/crm/crmCustomerLink.js';
@@ -35,11 +35,11 @@ import { canSeePartyBankInfo, withoutBankInfo } from '../services/customers/part
 import { permissionHolderUserIdsWith } from '../services/notifications/notificationRecipients.js';
 import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStageStatus } from '../services/crm/crmLeadOutcome.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
-import { documentOfLead, proformaOfLostLead } from '../services/crm/lostLeadProforma.js';
+import { assertMayCancelWithLead, documentOfLead, proformaOfLostLead, type ProformaCancelRights } from '../services/crm/lostLeadProforma.js';
 import { leadDocuments } from '../services/crm/leadDocumentPort.js';
 import { LOST_LEAD_PROFORMA_DECISIONS } from '../lib/crm/lostLeadProforma.js';
 import { INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS } from '../lib/permissions/documentPermissions.js';
-import { permissionRequiredMessage } from '../lib/permissions/permissionMessages.js';
+import type { AuthUserPayload } from '../types.js';
 import { resolveAssignee } from '../services/crm/crmAssignee.js';
 import { activityAuditDetails, activityAuditSnapshot, softDeleteActivity, updateActivity } from '../services/crm/crmActivityEdit.js';
 import { foldedContains } from '../lib/search/searchSql.js';
@@ -73,6 +73,8 @@ const leadPartyDecisionInput = z.union([
 ], { message: 'پاسخ «همان مشتری یا مشتری تازه» نامعتبر است' }).optional();
 
 // v12 evaluation: what becomes of the open proforma of a file that is saved as lost
+const proformaCancelRights = async (user: AuthUserPayload | undefined): Promise<ProformaCancelRights> =>
+  ({ any: await can(user, INVOICE_VOID_PERMISSION), own: await can(user, ...PROFORMA_CANCEL_PERMISSIONS) });
 const proformaDecisionInput = z.enum(LOST_LEAD_PROFORMA_DECISIONS, { message: 'پاسخ «لغو پیش‌فاکتور یا ماندن آن» نامعتبر است' }).optional();
 
 const createCrmLeadSchema = z.object({
@@ -364,9 +366,7 @@ router.get('/crm/leads/:id', authorizePermission('crm.view', 'customers.view', '
     .orderBy(desc(crmActivities.createdAt));
 
   // v12 evaluation: the proforma or invoice of the file, for those who may read a document
-  const document = (await can(req.user, ...READ_PERMISSIONS.documentRecord)) ? await documentOfLead(orm, lead, req.user?.id, {
-    any: await can(req.user, INVOICE_VOID_PERMISSION), own: await can(req.user, ...PROFORMA_CANCEL_PERMISSIONS),
-  }) : null;
+  const document = (await can(req.user, ...READ_PERMISSIONS.documentRecord)) ? await documentOfLead(orm, lead, req.user?.id, await proformaCancelRights(req.user)) : null;
 
   // v10.2 package 7: the attachments of the file and of each activity, for `crm.view` holders only (the key of the files)
   if (!(await can(req.user, 'crm.view'))) {
@@ -577,9 +577,7 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
   if (stage !== undefined && stage !== existing.stage) await assertSoldLeadStaysWon(tx, existing, targetStage);
   const lostProforma = await proformaOfLostLead(tx, existing, targetStage, req.body.proformaDecision);
   const cancelsProforma = lostProforma?.decision === 'cancel';
-  if (cancelsProforma && !(await can(req.user, ...PROFORMA_CANCEL_PERMISSIONS))) {
-    throw new ForbiddenError(permissionRequiredMessage([...PROFORMA_CANCEL_PERMISSIONS]), { permissions: [...PROFORMA_CANCEL_PERMISSIONS] }, 'PROFORMA_CANCEL_NOT_ALLOWED');
-  }
+  if (lostProforma && cancelsProforma) await assertMayCancelWithLead(tx, lostProforma.document, req.user?.id, await proformaCancelRights(req.user));
   const newStatus = resolved.status;
 
   let [updated] = await tx.update(crmLeads).set({

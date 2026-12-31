@@ -1,11 +1,12 @@
 import type request from 'supertest';
 import { and, eq } from 'drizzle-orm';
-import { orm } from '../../db/drizzle.js';
+import { orm, pool } from '../../db/drizzle.js';
 import { activityLogs, crmActivities, crmLeads, customers, documents, notifications, personnel, workflowInstances } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { DocumentLifecycleService } from '../../services/documents/documentLifecycle.service.js';
-import { proformaExpiredLink } from '../../lib/documents/proformaValidity.js';
+import { proformaExpiredLink, VALID_DAY_PASSED } from '../../lib/documents/proformaValidity.js';
 import { sendProformaExpiryNotices } from '../../services/documents/proformaExpiryNotices.js';
+import { WorkflowTransitionExecutor } from '../../services/workflow/workflowTransitionExecutor.js';
 import { WorkflowEngineService } from '../../services/workflow/workflowEngineService.js';
 import { getDefaultWarehouseCode } from '../../services/inventory/warehouseResolver.js';
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
@@ -178,8 +179,75 @@ export async function runLeadProformaLifeV12Tests(shouldRun: ShouldRun): Promise
     const theirs = await file('manager');
     const held = await issue(1, theirs.id);
     const refused = await manager.put(`/api/crm/leads/${theirs.id}`, { ...lost, proformaDecision: 'cancel' });
-    expect(problems, 'a cancel by who issues none', [refused.status, codeOf(refused), (await leadRow(theirs.id)).stage, (await documentRow(held)).isDeleted], [403, 'PROFORMA_CANCEL_NOT_ALLOWED', 'proposal', 0]);
+    expect(problems, 'a cancel by who issues none', [refused.status, codeOf(refused), (await leadRow(theirs.id)).stage, (await documentRow(held)).isDeleted], [403, 'PROFORMA_CANCEL_NOT_OWN', 'proposal', 0]);
+
+    // closing a file is no way round it: a seller who may cancel their own keeps a colleague's, and their own goes with the file
+    const colleagues = await seller.put(`/api/crm/leads/${theirs.id}`, { ...lost, proformaDecision: 'cancel' });
+    expect(problems, 'a colleague\'s, with its file', [codeOf(colleagues), (await leadRow(theirs.id)).stage, (await documentRow(held)).isDeleted], ['PROFORMA_CANCEL_NOT_OWN', 'proposal', 0]);
+    expect(problems, 'a colleague\'s, kept', (await seller.put(`/api/crm/leads/${theirs.id}`, { ...lost, proformaDecision: 'keep' })).status, 200);
+    const mine = await file('mine');
+    const ownOfFile = await issue(1, mine.id, seller);
+    expect(problems, 'their own, with its file', [(await seller.put(`/api/crm/leads/${mine.id}`, { ...lost, proformaDecision: 'cancel' })).status, (await documentRow(ownOfFile)).isDeleted], [200, 1]);
+
+    // an older proforma that only its file names is still that of the file's seller
+    const older = await newLead({ title: 'older', customerId: lead.customerId, assignedPersonnelId: person.id });
+    const unnamed = await issue(1, older.id);
+    await orm.update(documents).set({ crmLeadId: null }).where(eq(documents.id, unnamed));
+    expect(problems, 'an older proforma of the seller\'s file', [(await seller.get(`/api/crm/leads/${older.id}`)).body.document?.canCancel, (await cancel(seller, unnamed)).status], [true, 200]);
     return 'own and assigned cancelled with the file freed; a colleague, an older version and an invoice refused';
+  });
+
+  await run('reg_cancel_during_approval_v12', 'a proforma cancelled with its file while its last approval is being signed: one of the two waits, neither ends in a deadlock', async problems => {
+    const admin = await sandboxAdminClient();
+    const { file, issue, item } = await shop(admin);
+    const lead = await file('signed now');
+    const id = await issue(2, lead.id);
+    const waiting = async () => (await orm.select().from(workflowInstances).where(and(eq(workflowInstances.entityType, 'document'), eq(workflowInstances.entityId, String(id)))))[0];
+    type Graph = { states: { id: number; stateKey: string }[]; transitions: { id: number; fromStateId: number; toStateId: number }[] };
+    const next = async (): Promise<{ instanceId: number; transitionId: number; to: string }> => {
+      const instance = await waiting();
+      const graph = instance.snapshotDsl as unknown as Graph;
+      const keyOf = (stateId: number) => graph.states.find(s => s.id === stateId)?.stateKey ?? '';
+      const step = graph.transitions.find(t => t.fromStateId === instance.currentStateId && !['rejected', 'draft'].includes(keyOf(t.toStateId)));
+      if (!step) throw new Error(`no way on from ${keyOf(Number(instance.currentStateId))}`);
+      return { instanceId: instance.id, transitionId: step.id, to: keyOf(step.toStateId) };
+    };
+    const sign = (step: { instanceId: number; transitionId: number }) => WorkflowTransitionExecutor.executeTransition({
+      instanceId: step.instanceId, transitionId: step.transitionId, userName: 'approver', userRole: 'admin', userPermissions: ['*'],
+    }).then(() => 'signed', (err: { code?: string; cause?: { code?: string } }) => `refused ${err.cause?.code ?? err.code ?? String(err)}`);
+    let last = await next();
+    for (let i = 0; i < 5 && last.to !== 'approved'; i++) {
+      expect(problems, `the step to ${last.to}`, await sign(last), 'signed');
+      last = await next();
+    }
+
+    const waiters = async (wanted: number) => {
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query ILIKE ANY (ARRAY['%crm_leads%', '%"items"%', '%documents%', '%workflow_instances%'])`);
+        if (rows[0].n >= wanted) return;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+    };
+    // the goods are held, so the cancel stops with the file locked and the approval comes behind it
+    const holder = await pool.connect();
+    let outcome: [request.Response, string];
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM items WHERE id = $1 FOR UPDATE', [item.id]);
+      const closing = admin.put(`/api/crm/leads/${lead.id}`, { ...lost, proformaDecision: 'cancel' }).then(r => r);
+      await waiters(1);
+      const signing = sign(last);
+      await waiters(2);
+      await holder.query('COMMIT');
+      outcome = await Promise.all([closing, signing]);
+    } finally {
+      await holder.query('ROLLBACK').catch(() => undefined);
+      holder.release();
+    }
+    const [closed, signed] = outcome;
+    expect(problems, 'the cancel that was first', [closed.status, (await leadRow(lead.id)).stage, (await documentRow(id)).isDeleted, (await waiting()).status === 'IN_PROGRESS'], [200, 'lost', 1, false]);
+    if (signed === 'signed' || /40P01|DEADLOCK/i.test(signed)) problems.push(`the approval behind it: ${signed}`);
+    return `the file closed with its proforma; the approval that waited was told: ${signed}`;
   });
 
   await run('reg_lead_document_view_v12', 'a sales file shows the number, amount, status and last valid day of its proforma, and of its invoice once it is won', async problems => {
@@ -238,6 +306,23 @@ export async function runLeadProformaLifeV12Tests(shouldRun: ShouldRun): Promise
     expect(problems, 'the next buyer after the day', await finalize(other), 'final');
     await sendProformaExpiryNotices({ day: today, hour: 9 });
     expect(problems, 'told again for the new day', (await bell()).length, 2);
+
+    // one that ended long ago (it was a draft then, or the day was written late) is told too
+    await past(id, -40);
+    await sendProformaExpiryNotices({ day: today, hour: 9 });
+    await sendProformaExpiryNotices({ day: today, hour: 10 });
+    expect(problems, 'told late, once', (await bell()).length, 3);
+
+    // a proforma of an earlier day: the answer says that a day in the past holds nothing, and who may not open the list gets the file
+    const [person] = await orm.insert(personnel).values({ fullName: 'seller of the file', userId: seller.userId }).returning({ id: personnel.id });
+    const file = await newLead({ title: 'late', assignedPersonnelId: person.id });
+    const old = await admin.post('/api/documents', document({ date: day(-10), items: lines(1), crmLeadId: file.id }));
+    if (!ok(old)) throw new Error(brief(old));
+    const late = Number(old.body.docId);
+    const passed = await setDay(late, day(-5));
+    expect(problems, 'a day in the past', [passed.status, (passed.body.warnings ?? []).includes(VALID_DAY_PASSED)], [200, true]);
+    await sendProformaExpiryNotices({ day: today, hour: 11 });
+    expect(problems, 'the link of a seller who may not open the list', (await bell()).some(n => n.link === proformaExpiredLink(late, day(-5), file.id)), true);
 
     const short = await setDay(id, day(5));
     expect(problems, 'extended without enough stock: the seller is warned', [short.status, (short.body.warnings ?? []).length], [200, 1]);

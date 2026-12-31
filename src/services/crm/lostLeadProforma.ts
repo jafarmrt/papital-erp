@@ -1,7 +1,9 @@
 import type { DbExecutor } from '../../db/drizzle.js';
 import type { crmLeads } from '../../db/schema.js';
-import { ConflictError } from '../../errors/customErrors.js';
+import { ConflictError, ForbiddenError } from '../../errors/customErrors.js';
 import { LOST_LEAD_PROFORMA_CODE, type LostLeadProformaDecision } from '../../lib/crm/lostLeadProforma.js';
+import { INVOICE_VOID_PERMISSION } from '../../lib/permissions/documentPermissions.js';
+import { permissionRequiredMessage } from '../../lib/permissions/permissionMessages.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { leadDocuments, type LeadDocument } from './leadDocumentPort.js';
 
@@ -9,17 +11,28 @@ type Lead = typeof crmLeads.$inferSelect;
 
 const OPEN_STATUSES = ['draft', 'proforma'];
 
+/** What a user may cancel: any open proforma («حذف فاکتور»), or one of their own (`documents.create`) */
+export interface ProformaCancelRights {
+  any: boolean;
+  own: boolean;
+}
+
+/** One rule for the window of the file, for closing it as lost and for `POST /documents/:id/cancel-proforma` */
+async function mayCancelProforma(db: DbExecutor, documentId: number, userId: number | undefined, may: ProformaCancelRights): Promise<boolean> {
+  return may.any || (may.own && await leadDocuments().isOwn(db, documentId, userId));
+}
+
 /**
  * The document the window of a sales file shows: its proforma, or the invoice of a won one. `canCancel` is for the person who
  * asks: the proforma is still open and theirs, or they may void any document (`POST /documents/:id/cancel-proforma`).
  */
 export async function documentOfLead(
-  db: DbExecutor, lead: Pick<Lead, 'proformaId'>, userId: number | undefined, may: { any: boolean; own: boolean },
+  db: DbExecutor, lead: Pick<Lead, 'proformaId'>, userId: number | undefined, may: ProformaCancelRights,
 ): Promise<(LeadDocument & { canCancel: boolean }) | null> {
   const document = lead.proformaId ? await leadDocuments().read(db, lead.proformaId) : null;
   if (!document) return null;
   const open = OPEN_STATUSES.includes(document.status);
-  return { ...document, canCancel: open && (may.any || (may.own && await leadDocuments().isOwn(db, document.id, userId))) };
+  return { ...document, canCancel: open && await mayCancelProforma(db, document.id, userId, may) };
 }
 
 /** The open proforma of a sales file (a rejected one is a draft), or null: none, voided, or already an invoice */
@@ -48,4 +61,13 @@ export async function proformaOfLostLead(
     );
   }
   return { document, decision };
+}
+
+/** A lost file cancels the proforma its user could cancel by itself; a colleague's is kept, or its cancel is refused before any write */
+export async function assertMayCancelWithLead(tx: DbExecutor, document: LeadDocument, userId: number | undefined, may: ProformaCancelRights): Promise<void> {
+  if (await mayCancelProforma(tx, document.id, userId, may)) return;
+  throw new ForbiddenError(
+    `پیش‌فاکتور شمارهٔ ${toPersianDigits(document.refNumber)} را همکار دیگری ثبت کرده است؛ «پیش‌فاکتور بماند» را انتخاب کنید یا از او بخواهید لغوش کند. ${permissionRequiredMessage([INVOICE_VOID_PERMISSION])}`,
+    { permissions: [INVOICE_VOID_PERMISSION], documentId: document.id }, 'PROFORMA_CANCEL_NOT_OWN',
+  );
 }

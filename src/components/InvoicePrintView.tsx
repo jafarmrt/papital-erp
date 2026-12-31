@@ -11,7 +11,7 @@ import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion'
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
 import { takesValidUntil, VALID_UNTIL_LABEL } from '../lib/documents/proformaValidity';
-import { printedNotes } from '../lib/crm/leadProformaState';
+import { hidesNotesLine, printedNotes } from '../lib/crm/leadProformaState';
 
 const NO_SIGNATURES: DocSignature[] = [];
 const DEFAULT_COMPANY_NAME = 'سامانه جامع مدیریت کارگاه پاپیتال';
@@ -232,6 +232,12 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
           ))}
         </tbody>
       </table>
+
+      {hidesNotesLine(printedDoc.notes) && (
+        <p className="mt-2 p-2 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900 print:hidden">
+          «صادره از پرونده فروش …» و هرچه پس از آن در همان خط یادداشت است چاپ نمی‌شود. اگر چیزی برای خریدار در همان خط نوشته‌اید، آن را به خط بعد ببرید.
+        </p>
+      )}
 
       {/* Summary Footer */}
       <table className="w-full mt-2 border-collapse print:text-[13px] break-inside-avoid">

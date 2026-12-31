@@ -8,7 +8,7 @@ import { JalaliDateInput } from '../common/JalaliDateInput';
 import { IranianPhoneInput } from '../common';
 import { DecimalInput } from '../common/DecimalInput';
 import { LostReasonFields } from './LostReasonFields';
-import { useLostLeadProformaDefault } from '../../hooks/crm/useLostLeadProformaDefault';
+import { useLostLeadProforma } from '../../hooks/crm/useLostLeadProforma';
 import { LostLeadProformaChoice } from './LostLeadProformaChoice';
 import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
@@ -62,7 +62,8 @@ export function CRMLeadModal({
   currentLoggedInUser
 }: CRMLeadModalProps) {
   const fieldId = useId();
-  const proformaDefault = useLostLeadProformaDefault();
+  const asksProforma = hasOpenProforma && leadForm.stage === 'lost' && editingLead?.stage !== 'lost';
+  const proforma = useLostLeadProforma(asksProforma && editingLead ? editingLead.id : null, leadForm.proformaDecision || null);
   // TD-1321: a saved seller the list does not hold (left, or beyond its cap) keeps their name on the picker, never the
   // placeholder; the name stored on the file, else the personnel's name read by id
   const assignedId = leadForm.assignedPersonnelId ? Number(leadForm.assignedPersonnelId) : null;
@@ -308,9 +309,9 @@ export function CRMLeadModal({
                   note={leadForm.lostReasonNote || ''}
                   onChange={({ reason, note }) => setLeadForm({ ...leadForm, lostReason: reason, lostReasonNote: note })}
                 />
-                {hasOpenProforma && editingLead?.stage !== 'lost' && (
+                {asksProforma && (
                   <div className="mt-2">
-                    <LostLeadProformaChoice value={leadForm.proformaDecision || proformaDefault} onChange={proformaDecision => setLeadForm({ ...leadForm, proformaDecision })} />
+                    <LostLeadProformaChoice value={proforma.answer} mayCancel={proforma.mayCancel} onChange={proformaDecision => setLeadForm({ ...leadForm, proformaDecision })} />
                   </div>
                 )}
               </div>

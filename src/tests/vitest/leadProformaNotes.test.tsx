@@ -35,6 +35,15 @@ describe('the notes of a proforma from a sales file', () => {
     expect(screen.getByText('تحویل دو هفته پس از پیش‌پرداخت')).toBeTruthy();
   });
 
+  it('the screen says that a line is not printed, whatever its line ending; words before the file\'s name are printed', () => {
+    print('تحویل فوری، صادره از پرونده فروش #7 - مشتری چانه‌زن\r\nخط دوم');
+    expect(screen.getByText(/تحویل فوری،\s+خط دوم/)).toBeTruthy();
+    expect(screen.getByText(/چاپ نمی‌شود/).className).toContain('print:hidden');
+    cleanup();
+    print('خط دوم');
+    expect(screen.queryByText(/چاپ نمی‌شود/)).toBeNull();
+  });
+
   it('one with only that line is printed as one without notes', () => {
     print('صادره از پرونده فروش #7 - مشتری چانه‌زن');
     expect(screen.getByText('توضیحات خاصی ثبت نشده است.')).toBeTruthy();

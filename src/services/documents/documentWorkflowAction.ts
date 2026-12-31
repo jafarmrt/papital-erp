@@ -8,6 +8,7 @@ import {
 import { SALES_FINALIZE_PERMISSION } from '../../lib/permissions/documentPermissions.js';
 import { permissionToFinalizeDocument } from './documentRecordRule.js';
 import { DocumentLifecycleService } from './documentLifecycle.service.js';
+import { lockDocumentOfWorkflow } from './documentWorkflowLock.js';
 import { documentAuditDetails, documentAuditSnapshot } from './documentAudit.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { RESERVING_DOCUMENT_STATUS } from '../../lib/documents/reservingDocuments.js';
@@ -135,6 +136,7 @@ async function finalizePermissionsOfStep(target: WorkflowActionTarget, entity: W
 
 export function registerDocumentWorkflowAction(): void {
   registerWorkflowTransitionAction(['document'], {
+    lockEntity: lockDocumentOfWorkflow,
     run: runDocumentTransition,
     entityExists: documentExists,
     // v9.0.35 (TD-445، ت۳): قطعی‌سازی از گردش‌کار همان مجوز `PUT /documents/:id/finalize` را می‌خواهد؛ از v9.0.125

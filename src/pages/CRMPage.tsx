@@ -421,6 +421,7 @@ export default function CRMPage({ user }: { user: any }) {
 
       {crm.lostPromptLeadId !== null && (
         <LostReasonDialog
+          leadId={crm.lostPromptLeadId}
           leadTitle={crm.leads.find((l) => l.id === crm.lostPromptLeadId)?.title ?? ''}
           hasOpenProforma={crm.leadHasProforma(crm.leads.find((l) => l.id === crm.lostPromptLeadId))}
           onCancel={() => crm.setLostPromptLeadId(null)}

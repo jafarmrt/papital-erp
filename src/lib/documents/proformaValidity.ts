@@ -46,25 +46,24 @@ function addDays(isoDay: string, days: number): string {
   return day.toISOString().slice(0, 10);
 }
 
-/** The day the form proposes for a new proforma: this many days after its own day; '' when the setting is empty */
-export function defaultValidUntil(documentDay: string, days: number | null): string {
-  return days === null || !isDueDay(documentDay.slice(0, 10)) ? '' : addDays(documentDay.slice(0, 10), days);
+/** The day the form proposes for a new proforma: this many days after its own day, or after today for an earlier one; '' when the setting is empty */
+export function defaultValidUntil(documentDay: string, days: number | null, todayIso: string): string {
+  const day = documentDay.slice(0, 10);
+  return days === null || !isDueDay(day) ? '' : addDays(day < todayIso ? todayIso : day, days);
 }
+
+export const VALID_DAY_PASSED = `«${VALID_UNTIL_LABEL}» گذشته است و کالای این پیش‌فاکتور رزرو نمی‌شود؛ برای رزرو، روز دیرتری بنویسید.`;
 
 export const PROFORMA_EXPIRED_NOTICE = 'proforma_expired';
 /** The notices of a new day go out from this hour of the business day, not at midnight */
 export const PROFORMA_EXPIRED_FROM_HOUR = 8;
-/** A day the server was off on is still told this many days later */
-export const PROFORMA_EXPIRED_LATE_DAYS = 7;
 
-/** The last valid days whose end is told on this day */
-export function proformaExpiryWindow(todayIso: string): { from: string; to: string } {
-  return { from: addDays(todayIso, -PROFORMA_EXPIRED_LATE_DAYS), to: addDays(todayIso, -1) };
-}
-
-/** The list of documents opens this one («/invoices?document=…»); the day makes the notice of an extended proforma its own */
-export function proformaExpiredLink(documentId: number, validUntil: string): string {
-  return `/invoices?document=${documentId}&until=${validUntil}`;
+/**
+ * The list of documents opens this one («/invoices?document=…»); who may not open that list gets the sales file, whose window
+ * shows the proforma. The day makes the notice of an extended proforma its own
+ */
+export function proformaExpiredLink(documentId: number, validUntil: string, leadId: number | null = null): string {
+  return `${leadId === null ? '/invoices?' : `/crm?leadId=${leadId}&`}document=${documentId}&until=${validUntil}`;
 }
 
 /** The bell's text: the proforma's number and day, never its amount or its buyer */
