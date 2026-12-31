@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { awaitedReceiptKey, type TreasuryImportResult, type TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport';
 import { rowKey, type PersonnelUse, type ResolvedTreasuryRow } from '../../lib/historyImport/treasurySheet';
 import { formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../utils';
+import { jalaliMonthLabel } from '../../utils/calendarDate';
 
 /**
  * v11 history import, tool 1: the rows of the file after the server's preview (or post): what each becomes and, for a
@@ -86,17 +87,18 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
     );
   };
 
-  /** a wages row whose money is more than its approved payslips: the two amounts, and the tick that accepts the advance */
+  /** a wages row: the payslips its money goes on, and when it is more than they take, the advance and the tick that accepts it */
   const wageSplit = (r: ResolvedTreasuryRow, o: TreasuryImportRowOutcome) => {
     if (!o.wages) return null;
     const { payslips, advance, notes } = o.wages;
+    const hasAdvance = Number(advance) > 0;
     const key = rowKey(r.parsed);
     return (
       <div className="mt-1 space-y-1 font-normal text-slate-700 dark:text-slate-200">
-        {payslips.map(p => <span key={p.payrollNumber} className="block">پرداخت فیش {formatPersianCode(p.payrollNumber)}: {amountText(p.amount)}</span>)}
-        <span className="block">مساعده: {amountText(advance)}</span>
+        {payslips.map(p => <span key={p.payrollNumber} className="block">پرداخت فیش {formatPersianCode(p.payrollNumber)} ({p.isEidi ? 'عیدی، ' : ''}{jalaliMonthLabel(p.month)}): {amountText(p.amount)}</span>)}
+        {hasAdvance && <span className="block">مساعده: {amountText(advance)}</span>}
         {notes.map(n => <span key={n} className="block text-amber-700 dark:text-amber-400">{n}</span>)}
-        {!result?.committed && (
+        {hasAdvance && !result?.committed && (
           <label className="flex items-center gap-1 font-bold">
             <input type="checkbox" checked={advances[key] === advance} onChange={e => onAdvance(key, e.target.checked ? advance : null)} />
             {amountText(advance)} مساعده ثبت شود
