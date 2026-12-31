@@ -104,7 +104,7 @@ export async function runHistoryImportWagesV12Tests(shouldRun: ShouldRun): Promi
       if (rowOf(asAdvance, 9)?.status !== 'duplicate') problems.push(`the row again as an advance reads ${JSON.stringify(asAdvance.rows)}, expected duplicate`);
       // and with the use the row's text suggested before the user changed it to wages
       const asCurrent = await post(admin, [{ rowNo: 9, sheet: SHEET, date: '1405-02-20', kind: 'payment', bankAccountId: bank, amount: '103000', partyType: 'personnel', partyId: above, partyName: '', purpose: 'colleague_account' }], false);
-      if (rowOf(asCurrent, 9)?.status !== 'duplicate') problems.push(`the row again as «حساب جاری همکار» reads ${JSON.stringify(asCurrent.rows)}, expected duplicate`);
+      if (rowOf(asCurrent, 9)?.status !== 'duplicate') problems.push(`the row again as a running account payment reads ${JSON.stringify(asCurrent.rows)}, expected duplicate`);
       // another colleague's payment of the same whole amount is not that row
       const stranger = await post(admin, [wages(10, none, '103000', { advanceAccepted: '103000' })], false);
       if (rowOf(stranger, 10)?.status !== 'ok') problems.push(`another colleague's row of the same amount reads ${JSON.stringify(stranger.rows)}, expected ok`);

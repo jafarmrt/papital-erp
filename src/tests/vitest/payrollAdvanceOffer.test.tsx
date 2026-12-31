@@ -51,7 +51,7 @@ function answer() {
     if (init?.method) return Promise.resolve({ payrollNumber: 'P-1' });
     if (url === '/personnel') return Promise.resolve([{ id: 5, fullName: 'رضا', salaryType: 'piecework' }, { id: 6, fullName: 'سارا', salaryType: 'piecework' }]);
     const balance = /^\/piecework\/personnel\/(\d+)\/advance-balance$/.exec(url);
-    if (balance) return balanceFails ? Promise.reject(new Error('خطای آزمون')) : Promise.resolve({ outstandingAdvance: ADVANCES[Number(balance[1])], runningAccountDebt: 0 });
+    if (balance) return balanceFails ? Promise.reject(new Error('the balance could not be read')) : Promise.resolve({ outstandingAdvance: ADVANCES[Number(balance[1])], runningAccountDebt: 0 });
     // 100 of insurance and 20 of tax come off the net; the employer's share does not
     if (url.startsWith('/piecework/statutory-preview')) return Promise.resolve({ suggestion: { employeeInsurance: '100', employerInsurance: '230', incomeTax: '20' }, warning: null, covered: { insurance: true, tax: true } });
     if (url.startsWith('/piecework/logs/summary')) return Promise.resolve({ totalAmount: 0, pendingAmount: 0, logCount: 0, projects: [] });
