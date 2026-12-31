@@ -88,6 +88,12 @@ export async function runHistoryImportWagesV12Tests(shouldRun: ShouldRun): Promi
       if (await paidRows(none) !== `${day} ${bank} advance 70000 -`) problems.push(`the row without a payslip made ${await paidRows(none)}`);
       if ((await slipOf(slip.payroll.id)).status !== 'paid') problems.push(`the payslip is ${(await slipOf(slip.payroll.id)).status}, expected paid`);
       if (await owes(above) !== 53_000 || await owes(none) !== 70_000 || await owes(two) !== 0) problems.push(`the advances owed are ${[await owes(above), await owes(none), await owes(two)]}, expected 53000, 70000, 0`);
+      // the advance carries the colleague's name in the treasury list and on the voucher line, as a hand entry's does
+      const names = (await orm.execute(sql`
+        SELECT t.party_name AS party, i.detailed_name AS line FROM treasury_transactions t
+          JOIN journal_voucher_items i ON i.voucher_id = t.voucher_id AND i.detailed_type = 'personnel'
+         WHERE t.party_id = ${none} AND t.party_type = 'personnel' AND t.purpose = 'advance'`)).rows as Array<{ party: string; line: string }>;
+      if (names.length !== 1 || !names[0].party.startsWith('همکار بی فیش') || names[0].line !== names[0].party) problems.push(`the advance names ${JSON.stringify(names)}, expected the colleague on the row and its voucher line`);
       if (rowOf(posted, 2)?.created?.length !== 2) problems.push(`row 2 names ${JSON.stringify(rowOf(posted, 2)?.created)}, expected its two rows`);
 
       // the same file again: every row is known by its whole amount, also the one that paid two payslips
@@ -96,6 +102,9 @@ export async function runHistoryImportWagesV12Tests(shouldRun: ShouldRun): Promi
       // and as advances written by hand in Excel
       const asAdvance = await post(admin, [{ rowNo: 9, sheet: SHEET, date: '1405-02-20', kind: 'payment', bankAccountId: bank, amount: '103000', partyType: 'personnel', partyId: above, partyName: '', purpose: 'advance' }], false);
       if (rowOf(asAdvance, 9)?.status !== 'duplicate') problems.push(`the row again as an advance reads ${JSON.stringify(asAdvance.rows)}, expected duplicate`);
+      // and with the use the row's text suggested before the user changed it to wages
+      const asCurrent = await post(admin, [{ rowNo: 9, sheet: SHEET, date: '1405-02-20', kind: 'payment', bankAccountId: bank, amount: '103000', partyType: 'personnel', partyId: above, partyName: '', purpose: 'colleague_account' }], false);
+      if (rowOf(asCurrent, 9)?.status !== 'duplicate') problems.push(`the row again as «حساب جاری همکار» reads ${JSON.stringify(asCurrent.rows)}, expected duplicate`);
       // another colleague's payment of the same whole amount is not that row
       const stranger = await post(admin, [wages(10, none, '103000', { advanceAccepted: '103000' })], false);
       if (rowOf(stranger, 10)?.status !== 'ok') problems.push(`another colleague's row of the same amount reads ${JSON.stringify(stranger.rows)}, expected ok`);
@@ -135,6 +144,19 @@ export async function runHistoryImportWagesV12Tests(shouldRun: ShouldRun): Promi
       const posted = await post(admin, [wages(2, approved, { advanceAccepted: '90000' }), wages(3, draft, { advanceAccepted: '90000' })], true);
       if (!posted.committed) problems.push(`the ticked rows read ${JSON.stringify(posted.rows)}`);
       if (fin((await slipOf(slip.payroll.id)).paidAmount ?? 0).toNumber() !== 0 || await owes(approved) !== 90_000) problems.push('the payslip dated after the payment was paid by it');
+
+      // a payslip another user pays while the file is posted: the money never counts twice, whichever comes first
+      const raced = await newWorker('همکار هم‌زمان');
+      await addLog(raced, task, '2026-04-05', 1_000);
+      const contested = await issueApproved({ personnelId: raced, startDate: '2026-04-01', endDate: '2026-04-20', username: 'inv' });
+      if (!contested.payroll) throw new Error('setup: the contested payslip was refused');
+      const till = await fundedBank();
+      const [hand, file] = await Promise.all([
+        PayrollPaymentService.registerPayrollPayment({ payrollId: contested.payroll.id, bankAccountId: till, method: 'bank_transfer', amount: '400', paymentDate: '2026-05-11', username: 'inv' }).then(() => true, () => false),
+        post(admin, [wages(6, raced, { date: '1405-02-21', amount: '1000' })], true),
+      ]);
+      const paid = fin((await slipOf(contested.payroll.id)).paidAmount ?? 0).toNumber();
+      if (paid !== (hand ? 400 : 0) + (file.committed ? 1_000 : 0) || paid > 1_000 || await owes(raced) !== 0) problems.push(`a payment by hand beside the import left ${paid} paid and ${await owes(raced)} owed (hand ${hand}, file ${file.committed})`);
 
       const tooMuch = await post(admin, [wages(4, approved, { date: '1405-02-21', amount: '9000000', advanceAccepted: '9000000' })], false);
       if (rowOf(tooMuch, 4)?.status !== 'error' || !rowOf(tooMuch, 4)?.message?.includes('مانده') || rowOf(tooMuch, 4)?.wages) problems.push(`a payment above the bank's balance reads ${JSON.stringify(tooMuch.rows)}, expected refused for the balance`);

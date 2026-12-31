@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { bankAccounts, pieceworkPayrolls, treasuryTransactions } from '../../db/schema.js';
+import { bankAccounts, personnel, pieceworkPayrolls, treasuryTransactions } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
@@ -87,6 +87,8 @@ export async function payWages(tx: DbExecutor, wage: WageRow, actor: WageActor):
   if (!isPayrollBankCurrency(bank?.currency)) {
     throw new ValidationError('حساب این ردیف ارزی است؛ حقوق و مساعدهٔ خودکار آن فقط از حساب ریالی ثبت می‌شود. کاربرد ردیف یا حساب آن را درست کنید.', undefined, 'HISTORY_IMPORT_PAYSLIP_REMAINING');
   }
+  // the treasury row and the voucher line keep the name they are given, as a hand entry gives the colleague's
+  const [colleague] = await tx.select({ fullName: personnel.fullName }).from(personnel).where(eq(personnel.id, personnelId));
   const advance = left.round(4).toString();
   const paid = await TreasuryTransactionService.createTreasuryTransaction({
     type: 'payment',
@@ -96,7 +98,7 @@ export async function payWages(tx: DbExecutor, wage: WageRow, actor: WageActor):
     bankAccountId: row.bankAccountId,
     partyType: 'personnel',
     partyId: personnelId,
-    partyName: '',
+    partyName: colleague?.fullName ?? '',
     purpose: 'advance',
     trackingNumber: (row.invoiceRef ?? '').trim(),
     description: [wage.description, '(مساعده)'].filter(Boolean).join(' '),
@@ -117,10 +119,13 @@ export async function payWages(tx: DbExecutor, wage: WageRow, actor: WageActor):
 
 const wageKey = (day: string, bankAccountId: number, personnelId: number, amount: string) => [day, bankAccountId, 'wages', personnelId, amount].join('|');
 
-/** The key a wages or advance row is looked up with among `bookedWageKeys`; null for any other row. */
+/**
+ * The key a payment to a colleague is looked up with among `bookedWageKeys`, whatever its use: the user may have changed the
+ * use before the first post and the same file opens with the use its text suggests. Null for any other row.
+ */
 export function wageKeyOf(row: TreasuryImportRow, isoDate: string, amount: string): string | null {
   const personnelId = row.kind === 'payslip' ? row.personnelId
-    : row.kind === 'payment' && row.partyType === 'personnel' && row.purpose === 'advance' ? row.partyId : null;
+    : row.kind === 'payment' && row.partyType === 'personnel' ? row.partyId : null;
   return personnelId ? wageKey(isoDate, row.bankAccountId, Number(personnelId), fin(amount).round(4).toString()) : null;
 }
 
