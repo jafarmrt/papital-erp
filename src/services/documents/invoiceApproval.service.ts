@@ -8,6 +8,7 @@ import { nextVersion } from '../../lib/occHelper.js';
 import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { invoiceVoucherCondition } from '../accounting/invoiceApprovalGate.js';
+import { voucherActiveReversals } from '../accounting/voucherSource.js';
 import { assertRecordVersion } from '../recordVersion.js';
 import type { DocumentAuditActor } from './documentAudit.js';
 
@@ -50,10 +51,12 @@ export async function setInvoiceAwaiting(
   const byName = actor.userFullName || actor.username || 'سیستم';
   if (change.awaiting) {
     // the same row lock the approval of a voucher takes, so the voucher read here is a draft until the mark is written
-    const vouchers = await tx.select({ voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status }).from(journalVouchers)
+    const vouchers = await tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status }).from(journalVouchers)
       .where(and(invoiceVoucherCondition(documentId, doc.refNumber), eq(journalVouchers.isDeleted, 0)))
       .orderBy(asc(journalVouchers.id)).for('update');
-    const approved = vouchers.find(v => v.status !== 'draft');
+    // one that a reversal already took out of the books is no voucher of the invoice any more
+    const reversals = await voucherActiveReversals(tx, vouchers);
+    const approved = vouchers.find(v => v.status !== 'draft' && reversals.get(v.id)?.pending !== false);
     if (approved) {
       throw new ConflictError(
         `سند حسابداری فاکتور ${number} (شماره ${toPersianDigits(approved.voucherNumber)}) تأیید شده است؛ فقط فاکتوری که سندش هنوز پیش‌نویس است «منتظر تأیید» می‌شود.`,

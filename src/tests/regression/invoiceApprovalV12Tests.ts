@@ -181,6 +181,10 @@ async function markCase(h: Harness, wrong: string[]): Promise<string> {
   const lateLegacy = await approval(h, legacy, true);
   if (lateLegacy.status !== 409 || codeOf(lateLegacy) !== 'INVOICE_VOUCHER_APPROVED') wrong.push(`a mark over an approved old voucher answered ${brief(lateLegacy)}, expected 409 INVOICE_VOUCHER_APPROVED`);
 
+  const reversed = await h.post(`/api/accounting/vouchers/${legacyVoucher}/reverse`, { reason: 'Entered twice' });
+  const afterReversal = await approval(h, legacy, true);
+  if (reversed.status >= 300 || afterReversal.status !== 200) wrong.push(`after its old voucher was reversed (${brief(reversed)}) the mark answered ${brief(afterReversal)}, expected 200`);
+
   const proforma = await created(h, f.doc('invoice', 'proforma', line));
   const purchase = await created(h, f.doc('receipt', 'final', line));
   for (const [id, what] of [[proforma, 'a proforma'], [purchase, 'a purchase']] as const) {
