@@ -11104,6 +11104,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Payroll duties plan PR 1 (v10.0.21+): voucher approval permission and maker-checker
   const { runVoucherApprovalDutiesTests } = await import('../regression/voucherApprovalDutiesTests.js');
   results.push(...await runVoucherApprovalDutiesTests(shouldRun));
+  // v12: every draft of a voucher filter approved together, after a preview
+  const { runVoucherListApprovalTests } = await import('../regression/voucherListApprovalTests.js');
+  results.push(...await runVoucherListApprovalTests(shouldRun));
   // v10.1.11 (TD-1263, D-06 part B): a manual voucher enters its workflow on create; the page waits for the workflow
   const { runVoucherWorkflowStartTests } = await import('../regression/voucherWorkflowStartTests.js');
   results.push(...await runVoucherWorkflowStartTests(shouldRun));

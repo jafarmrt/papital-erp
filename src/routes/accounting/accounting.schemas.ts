@@ -230,8 +230,15 @@ export const batchFinalizeVouchersSchema = z.object({
 // Batch Approve Vouchers (تایید گروهی اسناد پیش‌نویس توسط حسابدار/مدیر مالی)
 export const batchApproveVouchersSchema = z.object({
   body: z.object({
-    ids: z.array(z.coerce.number().int().positive('شناسه سند نامعتبر است')).min(1, 'حداقل یک سند باید انتخاب شود')
-  })
+    ids: z.array(z.coerce.number().int().positive('شناسه سند نامعتبر است')).min(1, 'حداقل یک سند باید انتخاب شود'),
+    // v12: from the preview of a whole filter: the version of each voucher as the user saw it, in the order of `ids`
+    versions: z.array(z.number().int().positive()).optional(),
+  }).refine(body => !body.versions || body.versions.length === body.ids.length, { message: 'برای هر سند یک نسخه لازم است', path: ['versions'] })
+});
+
+// v12: the filters of the voucher list, whose drafts are approved together
+export const voucherApprovalPreviewSchema = z.object({
+  query: vouchersQuerySchema.shape.query.unwrap().pick({ search: true, voucherType: true, startDate: true, endDate: true, currency: true }).optional()
 });
 
 // Status change route (تغییر وضعیت سند حسابداری: پیش‌نویس، تایید شده، دائم و قطعی)
