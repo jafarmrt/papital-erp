@@ -144,13 +144,15 @@ export function chainedConversions<T extends { isoDate: string; itemId: number; 
     const takes = (group: T[], from: T[]) => group.some(r => r.row.kind === 'conversion_out' && from.some(m => m.row.kind === 'conversion_in' && m.itemId === r.itemId));
     /** a conversion this one waits for */
     const before = ([key, group]: [string, T[]]) => ofDay.find(([other, others]) => other !== key && takes(group, others));
-    // from the first one back to one that waits for nothing; in a circle, to one of the circle
-    let next = ofDay[0];
-    const passed = new Set<string>();
-    for (let earlier = before(next); earlier && !passed.has(next[0]); earlier = before(next)) {
-      passed.add(next[0]);
+    // the first that waits for nothing; when all wait, back from the first one to a circle, and there the first in the sheets
+    let next = ofDay.find(one => !before(one)) ?? ofDay[0];
+    const walked: string[] = [];
+    for (let earlier = before(next); earlier && !walked.includes(next[0]); earlier = before(next)) {
+      walked.push(next[0]);
       next = earlier;
     }
+    const circle = walked.slice(walked.indexOf(next[0]));
+    next = ofDay.find(([key]) => circle.includes(key)) ?? next;
     ordered.push(...next[1]);
     waiting.delete(next[0]);
   }

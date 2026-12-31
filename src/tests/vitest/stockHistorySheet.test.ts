@@ -211,6 +211,9 @@ describe('stock import order and documents', () => {
     const order = (...groups: ReturnType<typeof conversion>[]) => chainedConversions(groups.flat()).map(r => r.row.invoiceRef).filter((_, i) => i % 2 === 0).join();
     expect(order(conversion('1', 30, 40), conversion('2', 20, 30), conversion('3', 10, 20))).toBe('3,2,1');
     expect(order(conversion('1', 30, 40), conversion('2', 10, 30), conversion('3', 30, 10))).toBe('2,1,3');
+    // in a circle, the one that stands first in the sheets
+    const [toFour, back] = [conversion('1', 20, 40), conversion('3', 50, 10)];
+    expect(order([...toFour, { ...toFour[0], itemId: 30 }, toFour[1]], conversion('2', 10, 50), [...back, back[0], { ...back[1], itemId: 30 }])).toBe('2,3,3,1,1');
     const [before, after] = [{ isoDate: '2026-03-29', itemId: 9, row: row(4, 'sale') }, { isoDate: '2026-03-30', itemId: 40, row: row(5, 'transfer') }];
     const mixed = chainedConversions([before, ...conversion('1', 30, 40), ...conversion('2', 20, 30), after]);
     expect(mixed.map(r => r.row.invoiceRef ?? r.row.kind)).toEqual(['sale', '2', '2', '1', '1', 'transfer']);
