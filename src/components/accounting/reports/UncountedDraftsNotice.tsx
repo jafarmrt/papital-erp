@@ -38,14 +38,14 @@ export function UncountedDraftsNotice({ drafts, missingFrom, remark }: Uncounted
       <p className="flex-1 min-w-[220px] leading-6">
         {drafts.counted && <><strong>پیش‌نمایش:</strong> </>}
         <strong>{formatPersianNumber(drafts.count)} سند پیش‌نویس</strong>
-        {drafts.projectRowsOnly && ' با ردیف پروژه'}
+        {drafts.rowsOf && ` با ردیف ${drafts.rowsOf === 'project' ? 'پروژه' : 'این حساب'}`}
         {range && ` ${range}`} به مبلغ <strong><Money amount={drafts.amount} currency={drafts.currency} /></strong>{' '}
         {drafts.counted
           ? `هنوز تأیید نشده ولی ${missingFrom} شمرده شده است؛ این عددها رسمی نیست و با ویرایش یا حذف پیش‌نویس‌ها عوض می‌شود.`
           : <>هنوز تأیید نشده و {missingFrom} نیامده است.{remark && ` ${remark}`}</>}
       </p>
-      {/* the voucher list has no filter for the vouchers of projects */}
-      {canOpenVouchers && !drafts.projectRowsOnly && (
+      {/* the voucher list has no filter for the vouchers of an account or of projects */}
+      {canOpenVouchers && !drafts.rowsOf && (
         <Link to={draftVouchersAddress(drafts)} className="no-print font-bold underline underline-offset-4 hover:no-underline">
           دیدن این سندها
         </Link>

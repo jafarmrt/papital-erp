@@ -11,8 +11,8 @@ export interface UncountedDrafts {
   endDate: string;
   /** the report was read «با پیش‌نویس‌ها»: these vouchers are in its numbers, so it is a preview */
   counted?: boolean;
-  /** only the vouchers with a row that names a project, and those rows' amount (the project report) */
-  projectRowsOnly?: boolean;
+  /** only the vouchers with a row of the account card on screen, or one that names a project, and those rows' amount */
+  rowsOf?: 'account' | 'project';
 }
 
 /** the report on screen holds vouchers that are not approved; false when it had none to add */

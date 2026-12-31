@@ -86,9 +86,8 @@ export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.m
                 ? 'اختلاف این حساب‌ها فقط از سند حسابداری پیش‌نویس دریافت یا پرداخت است و با تأیید سند برطرف می‌شود.'
                 : isHealthy
                 ? 'تمامی مانده‌های صندوق‌ها و بانک‌ها مستقیماً با مجموع گردش اسناد حسابداری تأییدشده تراز هستند.'
-                : pendingApprovalAccountsCount > 0
-                ? `مغایرت معمولاً از این‌هاست: تراکنشی بی سند حسابداری ثبت شده، یا مانده اولیه در سند افتتاحیه نیامده است. ${formatPersianNumber(pendingApprovalAccountsCount)} حساب دیگر فقط ${BANK_PENDING_APPROVAL_LABEL} است و مغایرت ندارد.`
                 : 'مغایرت معمولاً از این‌هاست: سند حسابداری دریافت یا پرداخت هنوز پیش‌نویس است و تا تأیید در دفاتر شمرده نمی‌شود؛ تراکنشی بی سند حسابداری ثبت شده؛ یا مانده اولیه در سند افتتاحیه نیامده است.'}
+              {!isHealthy && pendingApprovalAccountsCount > 0 && ` ${formatPersianNumber(pendingApprovalAccountsCount)} حساب دیگر فقط ${BANK_PENDING_APPROVAL_LABEL} است و مغایرت ندارد.`}
             </p>
           </div>
         </div>

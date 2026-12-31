@@ -10,6 +10,7 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { openBalance } from '../../services/reports/agingReport.service.js';
+import { projectRowSql } from '../../services/accounting/voucherItemAmount.js';
 import type { FinancialSummaryStats } from '../../types.js';
 import { orm } from '../../db/drizzle.js';
 import { eq, and, asc, desc } from 'drizzle-orm';
@@ -205,7 +206,7 @@ router.get('/accounting/reports/project-summary', authorizePermission('accountin
   const includeDrafts = (req.query as ValidatedQuery<typeof draftPreviewQuerySchema>)?.includeDrafts === 'true';
   const [data, drafts] = await Promise.all([
     AccountingService.getProjectSummaryReport({ includeDrafts }),
-    AccountingService.readUncountedDrafts({ includeDrafts, projectRowsOnly: true }),
+    AccountingService.readUncountedDrafts({ includeDrafts, rows: { of: 'project', condition: projectRowSql } }),
   ]);
   res.json({ data, drafts });
 }));

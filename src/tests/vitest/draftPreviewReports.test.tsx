@@ -73,18 +73,23 @@ describe('the box that counts the drafts', () => {
   });
 
   it('the account card follows the box: on its own tab, and when it changed on another report', () => {
-    const shownReports = { trial: null, income: null, balance: null, ledger: { accountId: 5, startDate: '2026-03-21' } };
-    const p = reportsTab({ shownReports });
+    const askedLedger = { accountId: 5, startDate: '2026-03-21' };
+    const p = reportsTab({ askedLedger });
     fireEvent.click(screen.getByText('دفاتر کل و معین'));
     expect(p.onFetchLedger).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText(BOX));
     expect(p.onFetchLedger).toHaveBeenLastCalledWith(5, '2026-03-21', undefined, true);
     cleanup();
-    const q = reportsTab({ shownReports });
+    const q = reportsTab({ askedLedger });
     fireEvent.click(screen.getByLabelText(BOX));
     expect(q.onFetchLedger).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('دفاتر کل و معین'));
     expect(q.onFetchLedger).toHaveBeenLastCalledWith(5, '2026-03-21', undefined, true);
+    cleanup();
+    // a preview is on its way while the card without drafts is still on screen: the box is off, so the card is asked for again
+    const r = reportsTab({ askedLedger: { ...askedLedger, includeDrafts: true }, shownReports: { trial: null, income: null, balance: null, ledger: askedLedger } });
+    fireEvent.click(screen.getByText('دفاتر کل و معین'));
+    expect(r.onFetchLedger).toHaveBeenLastCalledWith(5, '2026-03-21', undefined, false);
   });
 
   it('the reports ask the server for it, an unticked box for nothing', async () => {
@@ -101,13 +106,14 @@ describe('the box that counts the drafts', () => {
   it('the card marks the rows of drafts and calls itself a preview', () => {
     const row = { voucherId: 1, voucherNumber: 12, date: '2026-04-01', description: 'waiting sale', accountName: '', accountCode: '', debit: 5, credit: 0, runningBalance: 5 };
     reportsTab({
-      shownReports: { trial: null, income: null, balance: null, ledger: { accountId: 5, includeDrafts: true } },
-      ledgerReport: { items: [{ ...row, isDraft: true }, { ...row, voucherId: 2, description: 'approved sale' }], openingBalance: 0, totalDebit: 10, totalCredit: 0, finalBalance: 10, currency: 'IRR', total: 2, page: 1, limit: 200 },
+      ledgerReport: { drafts: drafts({ count: 1, amount: '5', counted: true, rowsOf: 'account' }), items: [{ ...row, isDraft: true }, { ...row, voucherId: 2, description: 'approved sale' }], openingBalance: 0, totalDebit: 10, totalCredit: 0, finalBalance: 10, currency: 'IRR', total: 2, page: 1, limit: 200 },
     });
     fireEvent.click(screen.getByText('دفاتر کل و معین'));
     expect(screen.getByText('waiting sale', { exact: false }).textContent).toContain('پیش‌نویس');
     expect(screen.getByText('approved sale', { exact: false }).textContent).not.toContain('پیش‌نویس');
-    expect(screen.getByText(/ردیف سندهای پیش‌نویس هم در گردش و مانده شمرده شده است/)).toBeTruthy();
+    expect(notice()).toContain('پیش‌نمایش: ۱ سند پیش‌نویس با ردیف این حساب به مبلغ');
+    expect(notice()).toContain('در این دفتر شمرده شده است');
+    expect(screen.getByTestId('report-print-header').textContent).toContain('پیش‌نمایش');
   });
 });
 
@@ -155,7 +161,7 @@ describe('a page that holds drafts says that it is a preview', () => {
 });
 
 describe('the project report', () => {
-  const projectDrafts = (extra: Partial<UncountedDrafts> = {}) => drafts({ count: 2, projectRowsOnly: true, ...extra });
+  const projectDrafts = (extra: Partial<UncountedDrafts> = {}) => drafts({ count: 2, rowsOf: 'project', ...extra });
   it('names its drafts, also when nothing else is there', async () => {
     fetchJson.mockResolvedValue({ data: [], drafts: projectDrafts() });
     show(<ProjectReportView />);
@@ -181,6 +187,44 @@ describe('the project report', () => {
   });
 });
 
+describe('a choice that was left and taken again', () => {
+  const stateful = () => {
+    const server = { approved: 1 };
+    fetchJson.mockImplementation((url: string) => Promise.resolve(url.startsWith('/accounting/summary')
+      ? { stats: { totalVouchersCount: server.approved, drafts: drafts(url.includes('includeDrafts') ? { counted: true } : {}) } }
+      : url.includes('project-summary')
+        ? { data: url.includes('includeDrafts') ? [{ projectId: 3, projectCode: 'P', projectTitle: 'Frame', entriesCount: 1, totalDebit: 5, totalCredit: 0, balance: 5 }] : [], drafts: drafts({ count: server.approved, rowsOf: 'project' }) }
+        : url.includes('project-detail') ? { detail: [] } : []));
+    return server;
+  };
+
+  it('is read again on the overview, not shown as it was', async () => {
+    const server = stateful();
+    show(<AccountingPage userPermissions={{ permissions: [], isAdmin: true }} />, '/accounting/dashboard');
+    await screen.findByText(/^۱ سند مالی/);
+    fireEvent.click(screen.getByLabelText(BOX));
+    await screen.findByText('سود خالص دوره (پیش‌نمایش)');
+    server.approved = 2;
+    fireEvent.click(screen.getByLabelText(BOX));
+    expect(await screen.findByText(/^۲ سند مالی/)).toBeTruthy();
+  });
+
+  it('is read again on the project report, and a project of drafts only closes with it', async () => {
+    const server = stateful();
+    const cache = client();
+    const page = (includeDrafts: boolean) => <QueryClientProvider client={cache}><MemoryRouter><ProjectReportView includeDrafts={includeDrafts} /></MemoryRouter></QueryClientProvider>;
+    const { rerender } = render(page(false));
+    await waitFor(() => expect(notice()).toContain('۱ سند پیش‌نویس'));
+    rerender(page(true));
+    fireEvent.click(await screen.findByRole('cell', { name: 'Frame' }));
+    expect(screen.getByText(/ریز گردش پروژه/)).toBeTruthy();
+    server.approved = 2;
+    rerender(page(false));
+    await waitFor(() => expect(notice()).toContain('۲ سند پیش‌نویس'));
+    expect(screen.queryByText(/ریز گردش پروژه/)).toBeNull();
+  });
+});
+
 describe('the treasury banner and a difference that only waits for a voucher (red number)', () => {
   const account = (id: number, syncStatus: string, discrepancy: number, currency = 'IRR') =>
     ({ id, title: `Bank ${id}`, currency, ledgerBalance: 0, treasuryBalance: discrepancy, discrepancy, syncStatus } as unknown as BankAccount);
@@ -199,7 +243,7 @@ describe('the treasury banner and a difference that only waits for a voucher (re
   it('counts only the real differences in the red number', () => {
     expect(banner([account(1, 'pending_approval', 300), account(2, 'discrepant', 50), account(3, 'pending_approval', 7, 'USD')]))
       .toEqual({ red: '۵۰ ریال', waiting: '۳۰۰ ریال۷ دلار' });
-    expect(screen.getByText(/۲ حساب دیگر فقط در انتظار تأیید سند است/)).toBeTruthy();
+    expect(screen.getByText(/۲ حساب دیگر فقط در انتظار تأیید سند است/).textContent).toContain('هنوز پیش‌نویس است');
   });
 });
 
@@ -229,6 +273,10 @@ describe('the health check of the balances', () => {
     expect(test.items!.map(i => i.id)).toEqual([1, 2]);
     expect(test.items![0].subtitle).toContain('با تأیید سندهای پیش‌نویس درست می‌شود');
     expect(test.items![1].subtitle).toContain('با احتساب سندهای پیش‌نویس');
+    expect(judge([balance(1, 'debit', [0, 1_000], [0, 9_000])], 4).items![0].subtitle).toContain('(۱٬۰۰۰ ریال) | با احتساب سندهای پیش‌نویس: ۹٬۰۰۰ ریال');
+    const many = Array.from({ length: 60 }, (_, i) => balance(i + 1, 'debit', [0, 500], [0, 500]));
+    expect(judge([...many, balance(99, 'debit', [0, 0], [0, 700])], 4)).toMatchObject({ count: 61 });
+    expect(judge([...many, balance(99, 'debit', [0, 0], [0, 700])], 4).items!.at(-1)!.id).toBe(99);
     expect(judge([balance(4, 'debit', [0, 0], [0, 700], '102')], 4)).toMatchObject({ status: 'warning', scoreImpact: 0 });
     expect(judge([balance(4, 'debit', [0, 700], [0, 700], '102')])).toMatchObject({ status: 'error', scoreImpact: -15 });
   });

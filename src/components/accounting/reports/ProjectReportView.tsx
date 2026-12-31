@@ -18,9 +18,11 @@ export const ProjectReportView: React.FC<{ includeDrafts?: boolean }> = ({ inclu
   const rial = useRialDisplay();
   const curLbl = rial.label;
 
-  const [selectedProjectId, setSelectedProjectId] = useState<number | ''>('');
+  const [chosenProjectId, setSelectedProjectId] = useState<number | ''>('');
   // React Query: پروژه انتخاب‌شده بخشی از کلید است؛ پاسخ دیررس پروژه قبلی جای ریز پروژه تازه را نمی‌گیرد
   const summaryQuery = useProjectSummaryQuery(includeDrafts);
+  // a project of drafts only leaves the list, and its rows with it, once the drafts are not counted
+  const selectedProjectId = summaryQuery.data?.rows.some(s => s.projectId === chosenProjectId) ? chosenProjectId : '';
   const detailQuery = useProjectDetailQuery(selectedProjectId === '' ? null : Number(selectedProjectId), includeDrafts);
   const summaryRead = readStateOf(summaryQuery);
   const detailRead = readStateOf(detailQuery);

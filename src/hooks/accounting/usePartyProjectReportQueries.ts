@@ -98,6 +98,8 @@ export function useProjectSummaryQuery(includeDrafts = false) {
       return { rows: safeExtractArray<ProjectSummaryRow>(res), drafts: res?.drafts };
     },
     ...REPORT_OPTIONS,
+    // another choice of drafts, or another project, is read again when it is chosen
+    staleTime: 0,
     placeholderData: keepPreviousData,
   });
 }
@@ -113,6 +115,8 @@ export function useProjectDetailQuery(projectId: number | null, includeDrafts = 
       return Array.isArray(res?.detail) ? (res.detail as ProjectDetailRow[]) : [];
     },
     ...REPORT_OPTIONS,
+    // another choice of drafts, or another project, is read again when it is chosen
+    staleTime: 0,
     placeholderData: keepPreviousData,
   });
 }

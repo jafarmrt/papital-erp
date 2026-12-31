@@ -113,9 +113,22 @@ async function previewCase(h: Harness, wrong: string[]): Promise<string> {
     `${openingBalance} ${finalBalance} ${total} ${items.filter(i => !i.isOpening).map(i => `${i.debit - i.credit}${i.isDraft ? ' draft' : ''}`).join('/')}`;
   expectEqual(wrong, 'official card', described(await card(false)), '-3000 -3500 1 -500');
   expectEqual(wrong, 'preview card', described(await card(true)), '-13000 -14800 3 -2000 draft/-500/700 draft');
+  const waiting = ({ drafts }: AccountCardReport) => `${drafts?.count} ${drafts?.amount} ${drafts?.rowsOf} ${drafts?.counted} ${drafts?.startDate}`;
+  expectEqual(wrong, 'drafts the card names', waiting(await card(false)), '3 12700 account undefined ');
+  expectEqual(wrong, 'drafts the preview card names', waiting(await card(true)), '3 12700 account true ');
+
+  // a draft in dollars: in rials at its own rate, and in the view of dollars with its own amount
+  await voucher(h, inside, 'draft', [
+    { account: receivable, debit: 1.125, currency: 'USD', rate: 1_000_000 }, { account: counter, credit: 1.125, currency: 'USD', rate: 1_000_000 },
+  ]);
+  const rials = await numbers(true);
+  expectEqual(wrong, 'a draft of 1.125 dollars at 1,000,000 in the preview', `${rials.trial - preview.trial} ${rials.income - preview.income} ${rials.gap}`, `1125000 1125000 ${preview.gap}`);
+  expectEqual(wrong, 'the same draft in the official reports', (await numbers(false)).trial - official.trial, 0);
+  const dollars = async (drafts: boolean) => (await read<{ totalRevenue: number }>(h, `/api/accounting/reports/income-statement?startDate=${from}&endDate=${to}&currency=USD${flag(drafts, '&')}`)).totalRevenue;
+  expectEqual(wrong, 'the income statement in dollars', `${await dollars(false)} ${await dollars(true)}`, '0 1.125');
   const refused = await h.get(`/api/accounting/reports/trial-balance?includeDrafts=yes`);
   expectEqual(wrong, 'an unknown choice', refused.status, 400);
-  return 'With drafts before and inside the period, each report kept its official numbers without the choice; with it all moved by the drafts too, the balance sheet stayed balanced, a waiting prepayment stood with the debts and the card marked its draft rows.';
+  return 'With drafts before and inside the period, each report kept its official numbers without the choice; with it all moved by the drafts too, the balance sheet stayed balanced, a waiting prepayment stood with the debts the card marked its draft rows, and a draft in dollars counted at its own rate.';
 }
 
 async function projectCase(h: Harness, wrong: string[]): Promise<string> {
@@ -140,7 +153,7 @@ async function projectCase(h: Harness, wrong: string[]): Promise<string> {
   expectEqual(wrong, 'project with drafts only', own(waiting), 'absent');
   expectEqual(wrong, 'more drafts with a project row', waiting.drafts.count - was.count, 1);
   expectEqual(wrong, 'their amount', Number(waiting.drafts.amount) - Number(was.amount), 400);
-  expectEqual(wrong, 'the notice of the project report', `${waiting.drafts.projectRowsOnly} ${waiting.drafts.counted}`, 'true undefined');
+  expectEqual(wrong, 'the notice of the project report', `${waiting.drafts.rowsOf} ${waiting.drafts.counted}`, 'project undefined');
   expectEqual(wrong, 'official detail', (await detail()).length, 0);
 
   const preview = await summary('?includeDrafts=true');

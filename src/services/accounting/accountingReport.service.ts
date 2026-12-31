@@ -23,6 +23,7 @@ import { readPartyAdvances } from './partyAdvances.js';
 import { readPartyDraftRows } from './partyDraftRows.js';
 import { buildFinancialRatios, readRatioPeriod, type RatiosParams } from './financialRatios.js';
 import type { VoucherChoice } from './countedVouchers.js';
+import { readUncountedDrafts } from './uncountedDrafts.js';
 import { buildIncomeStatement } from './incomeStatement.js';
 import type { FinancialRatiosReport } from '../../lib/accounting/financialRatios.js';
 import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosingVouchers.js';
@@ -504,30 +505,28 @@ export class AccountingReportService {
     }
     const countedStatus = countedVoucherStatusSql(params.includeDrafts && !params.party);
     // V2.0.0: فیلترهای دوره — مانده ابتدای دوره جداگانه محاسبه می‌شود
-    const periodConditions = [
-      eq(journalVouchers.isDeleted, 0),
-      eq(journalVoucherItems.isDeleted, 0),
-      countedStatus,
-    ];
+    const rowFilters: SQL[] = [];
 
     // v9.0.117 (TD-570): حساب گروه یا کل با همه زیرحساب‌هایش (کلیک ردیف تراز آزمایشی، «مرور حساب‌ها»)
     if (params.accountId) {
-      periodConditions.push(accountSubtreeCondition(journalVoucherItems.accountId, params.accountId));
+      rowFilters.push(accountSubtreeCondition(journalVoucherItems.accountId, params.accountId));
     }
     if (params.detailedType && params.detailedType !== 'all') {
-      periodConditions.push(eq(journalVoucherItems.detailedType, params.detailedType));
+      rowFilters.push(eq(journalVoucherItems.detailedType, params.detailedType));
     }
     if (params.detailedId) {
-      periodConditions.push(eq(journalVoucherItems.detailedId, params.detailedId));
+      rowFilters.push(eq(journalVoucherItems.detailedId, params.detailedId));
     }
     if (params.detailedName) {
       // v11 phase 6.3p (U8): one search rule (`foldedContains`)
       const named = foldedContains([journalVoucherItems.detailedName], params.detailedName);
-      if (named) periodConditions.push(named);
+      if (named) rowFilters.push(named);
     }
     if (params.party) {
-      periodConditions.push(partyDetailedRowsCondition(params.party));
+      rowFilters.push(partyDetailedRowsCondition(params.party));
     }
+    const cardRows = and(...rowFilters) ?? sql`true`;
+    const periodConditions: SQL[] = [eq(journalVouchers.isDeleted, 0), eq(journalVoucherItems.isDeleted, 0), countedStatus, cardRows];
     if (params.startDate) {
       periodConditions.push(gte(journalVouchers.date, params.startDate));
     }
@@ -601,13 +600,10 @@ export class AccountingReportService {
           eq(journalVouchers.isDeleted, 0),
           eq(journalVoucherItems.isDeleted, 0),
           countedStatus,
+          cardRows,
+          partyPermanent,
+          currencyCondition,
         ];
-        if (params.accountId) priorConds.push(accountSubtreeCondition(journalVoucherItems.accountId, params.accountId));
-        if (params.detailedType && params.detailedType !== 'all') priorConds.push(eq(journalVoucherItems.detailedType, params.detailedType));
-        if (params.detailedId) priorConds.push(eq(journalVoucherItems.detailedId, params.detailedId));
-        if (params.detailedName) priorConds.push(foldedContains([journalVoucherItems.detailedName], params.detailedName));
-        if (params.party) priorConds.push(partyDetailedRowsCondition(params.party), partyPermanent);
-        priorConds.push(currencyCondition);
         if (params.startDate) priorConds.push(lt(journalVouchers.date, params.startDate));
 
         const [prior] = await tx.select({ balance: sql<string>`COALESCE(SUM(${debitAmount} - ${creditAmount}), 0)::text` })
@@ -706,7 +702,10 @@ export class AccountingReportService {
           startDate: params.startDate, endDate: params.endDate, debitAmount, creditAmount, reportCurrency, allCurrencies,
           approvedBalance: finalDec.toNumber(),
         }),
-      } : {}),
+      } : {
+        // v12: the opening balance holds every day before the period, so the drafts have no start
+        drafts: await readUncountedDrafts({ endDate: params.endDate, currency: params.currency, includeDrafts: params.includeDrafts, rows: { of: 'account', condition: cardRows } }),
+      }),
     };
   }
 

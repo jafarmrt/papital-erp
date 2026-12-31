@@ -64,6 +64,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
     setIncludeDrafts,
     reads,
     shownReports,
+    askedLedger,
     accounts,
     treeAccounts,
     vouchers,
@@ -339,6 +340,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               loading={loading}
               reads={reads}
               shownReports={shownReports}
+              askedLedger={askedLedger}
               onFetchTrialBalance={fetchTrialBalance}
               onFetchIncomeStatement={fetchIncomeStatement}
               onFetchBalanceSheet={fetchBalanceSheet}

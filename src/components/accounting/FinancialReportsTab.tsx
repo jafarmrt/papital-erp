@@ -57,6 +57,8 @@ interface FinancialReportsTabProps {
   reads: { trial: ReadState; income: ReadState; balance: ReadState; ledger: ReadState };
   /** what each of them was read for */
   shownReports?: ReturnType<typeof useAccountingReports>['shownReports'];
+  /** the account card last asked for, on screen or on its way */
+  askedLedger?: ReturnType<typeof useAccountingReports>['askedLedger'];
   onFetchTrialBalance: (level?: string, startDate?: string, endDate?: string, counted?: CountedVouchersParam) => Promise<void>;
   onFetchIncomeStatement: (startDate?: string, endDate?: string, counted?: CountedVouchersParam) => Promise<void>;
   onFetchBalanceSheet: (asOfDate?: string, counted?: CountedVouchersParam) => Promise<void>;
@@ -82,6 +84,7 @@ export function FinancialReportsTab({
   loading,
   reads,
   shownReports,
+  askedLedger,
   onFetchTrialBalance,
   onFetchIncomeStatement,
   onFetchBalanceSheet,
@@ -176,19 +179,15 @@ export function FinancialReportsTab({
     void onFetchLedger(accountId, from || undefined, to || undefined, choice.includeDrafts);
   };
 
-  /** the card of the chosen account (or the one on screen) again, by this choice of drafts */
+  /** the card last asked for again, when it was asked for with the other choice of drafts */
   const refreshLedger = (choice = counted) => {
-    const shown = shownReports?.ledger;
-    const accountId = Number(selectedLedgerAccountId) || shown?.accountId;
-    if (!accountId) return;
-    const period = shown?.accountId === accountId ? shown : { startDate, endDate };
-    fetchLedger(accountId, period.startDate, period.endDate, choice);
+    if (askedLedger && Boolean(askedLedger.includeDrafts) !== choice.includeDrafts) fetchLedger(askedLedger.accountId, askedLedger.startDate, askedLedger.endDate, choice);
   };
 
   const handleOpenLedger = () => {
     setActiveSubTab('ledger');
     // the box may have changed on another report since the card was read
-    if (shownReports?.ledger && Boolean(shownReports.ledger.includeDrafts) !== counted.includeDrafts) refreshLedger();
+    refreshLedger();
   };
 
   const handleApplyLedgerFilter = () => {
@@ -213,6 +212,7 @@ export function FinancialReportsTab({
     : activeSubTab === 'income_statement' ? incomeStatement?.drafts
     : activeSubTab === 'balance_sheet' ? balanceSheet?.drafts
     : activeSubTab === 'ratios' ? ratiosData?.drafts
+    : activeSubTab === 'ledger' ? ledgerReport?.drafts
     : null;
 
   const showsDraftsToggle = activeSubTab === 'ledger' || activeSubTab === 'project';
@@ -436,14 +436,14 @@ export function FinancialReportsTab({
       {activeSubTab === 'journal_book' && <PeriodPrintHeader wide title="دفتر روزنامه" period={periodOf(journalShown)} page={journalBookData} />}
       {activeSubTab === 'income_statement' && <PeriodPrintHeader title="صورت سود و زیان" period={periodOf(shownReports?.income)} includeClosing={Boolean(shownReports?.income?.includeClosing)} includeDrafts={isDraftPreview(shownDrafts)} />}
       {activeSubTab === 'balance_sheet' && <AsOfPrintHeader title="ترازنامه" asOfDate={shownReports?.balance?.asOfDate ?? ''} includeClosing={Boolean(shownReports?.balance?.includeClosing)} includeDrafts={isDraftPreview(shownDrafts)} />}
-      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" account={accounts.find(a => a.id === shownReports?.ledger?.accountId)} period={periodOf(shownReports?.ledger)} includeDrafts={Boolean(shownReports?.ledger?.includeDrafts)} />}
+      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" account={accounts.find(a => a.id === shownReports?.ledger?.accountId)} period={periodOf(shownReports?.ledger)} includeDrafts={isDraftPreview(shownDrafts)} />}
       {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosShown?.asOfDate ?? ''} currency={ratiosShown?.currency ?? ''} includeClosing={Boolean(ratiosShown?.includeClosing)} includeDrafts={isDraftPreview(shownDrafts)} />}
       {activeSubTab === 'audit' && <ReportPrintHeader title="بازرس سلامت مالی و ممیزی دفاتر" meta={[]} />}
       {activeSubTab === 'automation' && <ReportPrintHeader title="وضعیت صدور خودکار اسناد" meta={[]} />}
 
       <UncountedDraftsNotice
         drafts={shownDrafts}
-        missingFrom="در این گزارش"
+        missingFrom={activeSubTab === 'ledger' ? 'در این دفتر' : 'در این گزارش'}
         remark={activeSubTab === 'income_statement' ? 'از این‌ها فقط سندهایی که ردیف درآمد، بهای تمام‌شده یا هزینه دارند، سود و زیان را تغییر می‌دهند.' : undefined}
       />
 
@@ -526,7 +526,6 @@ export function FinancialReportsTab({
           setSelectedLedgerAccountId={setSelectedLedgerAccountId}
           onApplyLedgerFilter={handleApplyLedgerFilter}
           onFetchLedger={fetchLedger}
-          draftsCounted={Boolean(shownReports?.ledger?.includeDrafts)}
           onPageChange={(page) => { void onLedgerPageChange(page); }}
           loading={loading}
           startDate={startDate}

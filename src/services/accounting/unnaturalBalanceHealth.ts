@@ -57,6 +57,7 @@ function wrongSide({ nature }: Pick<AccountBalances, 'nature'>, { debit, credit 
   return over.greaterThan(100) ? over : fin(0);
 }
 
+/** of each of the two groups */
 const LISTED_ACCOUNTS = 50;
 
 export function buildUnnaturalBalanceHealthTest(
@@ -73,12 +74,14 @@ export function buildUnnaturalBalanceHealthTest(
   const issue = ({ account, ...row }: typeof judged[number], of: 'approved' | 'withDrafts'): HealthCheckIssueItem => {
     const amount = row[of];
     const [expected, actual] = account.nature === 'debit' ? ['بدهکار', 'بستانکار'] : ['بستانکار', 'بدهکار'];
-    const settled = of === 'approved' && row.withDrafts.isZero() ? ' | با تأیید سندهای پیش‌نویس درست می‌شود' : '';
+    const afterApproval = of === 'withDrafts' || row.withDrafts.equals(amount) ? ''
+      : row.withDrafts.isZero() ? ' | با تأیید سندهای پیش‌نویس درست می‌شود'
+      : ` | با احتساب سندهای پیش‌نویس: ${formatPersianPrice(row.withDrafts.toString())} ریال`;
     return {
       id: account.id,
       code: account.code,
       title: `حساب ${codeInText(account.code)} - ${account.name}`,
-      subtitle: `${of === 'withDrafts' ? 'با احتساب سندهای پیش‌نویس | ' : ''}ماهیت استاندارد: ${expected} | مانده: ${actual} (${formatPersianPrice(amount.toString())} ریال)${settled}`,
+      subtitle: `${of === 'withDrafts' ? 'با احتساب سندهای پیش‌نویس | ' : ''}ماهیت استاندارد: ${expected} | مانده: ${actual} (${formatPersianPrice(amount.toString())} ریال)${afterApproval}`,
       amount: amount.toNumber(),
       details: `گردش بدهکار: ${formatPersianPrice(account[of].debit)} | گردش بستانکار: ${formatPersianPrice(account[of].credit)}`,
       linkType: 'account',
@@ -112,7 +115,10 @@ export function buildUnnaturalBalanceHealthTest(
     message: [measured, ...found].filter(Boolean).join(' '),
     ...(count > 0 ? {
       quickFixHint: 'بررسی کارت حساب و صدور اسناد اصلاحی یا ثبت واریزی‌های معوق',
-      items: [...inBooks.map(row => issue(row, 'approved')), ...onlyWithDrafts.map(row => issue(row, 'withDrafts'))].slice(0, LISTED_ACCOUNTS),
+      items: [
+        ...inBooks.slice(0, LISTED_ACCOUNTS).map(row => issue(row, 'approved')),
+        ...onlyWithDrafts.slice(0, LISTED_ACCOUNTS).map(row => issue(row, 'withDrafts')),
+      ],
     } : {}),
     metrics: { accountsChecked: scanned.totalAccounts, unnaturalCount: inBooks.length, unnaturalWithDraftsCount: onlyWithDrafts.length },
   };

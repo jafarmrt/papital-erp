@@ -62,6 +62,8 @@ export function useAccountingReports() {
     ledgerRead: ledger.read,
     /** what each report on screen was read for (its period, level and counted vouchers), for its heading */
     shownReports: { trial: trial.shownParams, income: income.shownParams, balance: balance.shownParams, ledger: ledger.shownParams },
+    /** the card last asked for: until its answer comes, another one may be on screen */
+    askedLedger: ledger.params,
     trialBalance: trial.data,
     incomeStatement: income.data,
     balanceSheet: balance.data,

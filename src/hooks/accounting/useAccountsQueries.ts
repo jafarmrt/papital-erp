@@ -31,6 +31,8 @@ export function useAccountingSummaryQuery({ enabled = true, includeDrafts = fals
     ...ACCOUNTING_LIST_QUERY_OPTIONS,
     // the cards keep their numbers, and their label, until the other choice is read
     placeholderData: keepPreviousData,
+    // the two choices are two entries of the cache: each is read again when it is chosen, never shown as it was before the other
+    staleTime: 0,
     enabled,
   });
 }
