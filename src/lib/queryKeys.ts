@@ -275,7 +275,8 @@ export const QUERY_KEYS = {
   // V9 Phase 5.1 — Item Pricing
   prices: {
     all: ['prices'] as const,
-    byItem: (itemId?: number | null) => ['prices', 'by-item', itemId ?? 'none'] as const,
+    /** the prices of an item for the day of a document; without a day, today's */
+    byItem: (itemId?: number | null, day?: string) => ['prices', 'by-item', itemId ?? 'none', day || 'today'] as const,
   },
 
   // v10.1.8 (D-03): گزارش‌های مدیریتی؛ پارامترهای هر گزارش بخشی از کلیدند

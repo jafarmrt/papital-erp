@@ -1,16 +1,16 @@
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { eq, and, desc } from 'drizzle-orm';
 import { orm } from '../db/drizzle.js';
-import { itemPrices } from '../db/schema.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, decimalInput } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, decimalInput, storageDateParam } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { PRICE_AMOUNT_MESSAGE, PRICE_CURRENCIES, PRICE_CURRENCY_MESSAGE, normalizePriceCurrency } from '../lib/items/priceInput.js';
 import { authorizePermission } from '../middleware/authorize.js';
 import { logActivity } from '../lib/auditLogger.js';
-import { ItemsService } from '../services/items.service.js';
-import { ItemPricingService } from '../services/items/itemPricing.service.js';
+import { ItemPricingService, correctPriceStart, withdrawPrice, type ItemPriceChange, type PriceCorrection } from '../services/items/itemPricing.service.js';
+import { itemPriceHistory, pricesInForce, salePriceOptions } from '../services/items/itemPriceTimeline.js';
+import { PRICE_REASON_MAX } from '../lib/items/priceTimeline.js';
+import { formatPersianDate } from '../utils/dateUtils.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { priceListMatcher } from '../lib/items/excelPriceColumns.js';
 import { NotFoundError, ValidationError } from '../errors/customErrors.js';
@@ -19,6 +19,9 @@ import { PRICING_PAGE_MAX_LIMIT, PRICING_PAGE_SIZE, PRICING_PRICE_FILTERS } from
 import { idempotency, idempotentTransaction } from '../middleware/idempotency.js';
 
 const router = Router();
+
+/** The start day and the reason of a price in its audit row */
+const startOf = (change: ItemPriceChange) => ({ effectiveFrom: change.effectiveFrom, ...(change.reason ? { reason: change.reason } : {}) });
 
 function unknownPriceListError(titles: string[]): ValidationError {
   return new ValidationError(
@@ -38,11 +41,18 @@ const priceAmount = decimalInput('قیمت')
   .refine(v => v === undefined || fin(v).isPositive(), PRICE_AMOUNT_MESSAGE);
 const priceCurrency = z.preprocess(normalizePriceCurrency, z.enum(PRICE_CURRENCIES, { message: PRICE_CURRENCY_MESSAGE }));
 
+// v12 (request 25): the day the price starts (today without it) and why it changed
+const priceStart = {
+  effectiveFrom: storageDateParam,
+  reason: z.string().trim().max(PRICE_REASON_MAX, `دلیل تغییر حداکثر ${PRICE_REASON_MAX} نویسه است`).optional(),
+};
+
 export const itemPriceSchema = z.object({
   body: z.object({
     title: z.string().min(1, 'عنوان قیمت الزامی است'),
     price: priceAmount,
-    currency: priceCurrency
+    currency: priceCurrency,
+    ...priceStart,
   }),
   params: z.object({
     id: numericIdString
@@ -54,7 +64,8 @@ const batchPriceUpdate = z.object({
   title: z.string().min(1, 'عنوان قیمت الزامی است'),
   remove: z.literal(true).optional(),
   price: z.union([z.number(), z.string()]).optional(),
-  currency: priceCurrency
+  currency: priceCurrency,
+  ...priceStart,
 }).superRefine((u, ctx) => {
   if (u.remove) {
     if (u.price !== undefined && u.price !== '') ctx.addIssue({ code: 'custom', path: ['price'], message: 'حذف قیمت مبلغ نمی‌گیرد.' });
@@ -98,45 +109,35 @@ router.get('/items/pricing-page', authorizePermission(...READ_PERMISSIONS.itemPr
 
 // GET /items/prices/all
 router.get('/items/prices/all', authorizePermission(...READ_PERMISSIONS.itemPrices), asyncHandler(async (req, res) => {
-  const prices = await orm.select().from(itemPrices).where(eq(itemPrices.isDeleted, 0));
-  const activeStrategies = await ItemsService.getPricingStrategies();
-  const activePrices = ItemsService.filterActivePrices(prices, activeStrategies);
-
-  const grouped: Record<number, Array<typeof itemPrices.$inferSelect>> = {};
-  for (const p of activePrices) {
-    const itId = Number(p.itemId || p.item_id);
-    if (!itId) continue;
-    if (!grouped[itId]) grouped[itId] = [];
-    grouped[itId].push(p as typeof itemPrices.$inferSelect);
-  }
-  res.json(grouped);
+  const strategies = await ItemPricingService.getPricingStrategies();
+  const activePrices = ItemPricingService.filterActivePrices(await pricesInForce(orm), strategies);
+  res.json(Object.fromEntries(Map.groupBy(activePrices, p => Number(p.itemId))));
 }));
 
-// GET /items/:id/prices
-router.get('/items/:id/prices', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(paramsIdSchema), asyncHandler(async (req, res) => {
-  const prices = await orm.select().from(itemPrices).where(and(eq(itemPrices.itemId, Number(req.params.id)), eq(itemPrices.isDeleted, 0)));
-  const activeStrategies = await ItemsService.getPricingStrategies();
-  const activePrices = ItemsService.filterActivePrices(prices, activeStrategies);
-  res.json(activePrices);
+const salePricesSchema = z.object({ params: z.object({ id: numericIdString }), query: z.object({ date: storageDateParam }) });
+
+// GET /items/:id/prices?date=: today's prices, or those of the day of a document (v12, request 25)
+router.get('/items/:id/prices', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(salePricesSchema), asyncHandler(async (req, res) => {
+  const strategies = await ItemPricingService.getPricingStrategies();
+  res.json(await salePriceOptions(orm, Number(req.params.id), strategies, req.query.date as string | undefined));
 }));
 
 // GET /items/:id/prices/history
 router.get('/items/:id/prices/history', authorizePermission(...READ_PERMISSIONS.itemPrices), validate(paramsIdSchema), asyncHandler(async (req, res) => {
-  const prices = await orm.select().from(itemPrices).where(eq(itemPrices.itemId, Number(req.params.id))).orderBy(desc(itemPrices.id));
-  res.json(prices);
+  res.json(await itemPriceHistory(orm, Number(req.params.id)));
 }));
 
 // POST /items/:id/prices
 // v9.0.175 (TD-660): نوشتن در `ItemPricingService.applyPriceWrites`، درون تراکنش و زیر قفل ردیف کالا، با ردیف ممیزی در همان تراکنش
 router.post('/items/:id/prices', authorizePermission('products.edit_price'), idempotency({ scope: 'items' }), validate(itemPriceSchema), asyncHandler(async (req, res) => {
-  const { title, price, currency = 'IRR' } = req.body;
+  const { title, price, currency = 'IRR', effectiveFrom, reason } = req.body;
   const itemId = Number(req.params.id);
   const saved = await idempotentTransaction(async (tx) => {
     const strategies = await ItemPricingService.getPricingStrategies(tx);
     // v9.0.152 (TD-647، ت۱ الف): فقط فهرست قیمت تنظیم‌شده
     const configuredTitle = priceListMatcher(strategies).match(String(title));
     if (!configuredTitle) throw unknownPriceListError([String(title)]);
-    const result = await ItemPricingService.applyPriceWrites(tx, [{ itemId, title: configuredTitle, price, currency }], strategies);
+    const result = await ItemPricingService.applyPriceWrites(tx, [{ itemId, title: configuredTitle, price, currency, effectiveFrom, reason }], strategies);
     if (result.missingItemIds.length > 0) throw new NotFoundError('کالای مورد نظر یافت نشد یا حذف شده است');
     const change = result.changes[0];
     if (change) {
@@ -146,13 +147,14 @@ router.post('/items/:id/prices', authorizePermission('products.edit_price'), ide
         action: 'UPDATE',
         entity: 'قیمت کالا',
         entityId: itemId,
-        description: `تنظیم قیمت "${configuredTitle}" برای کالای "${change.itemName}" به مبلغ ${price} ${currency}`,
+        description: `تنظیم قیمت "${configuredTitle}" برای کالای "${change.itemName}" به مبلغ ${price} ${currency} از ${formatPersianDate(change.effectiveFrom)}`,
         details: {
           itemId,
           itemCode: change.itemCode,
           itemName: change.itemName,
           title: configuredTitle,
           currency,
+          ...startOf(change),
           before: change.beforePrice ? { price: change.beforePrice, currency: change.beforeCurrency } : null,
           after: { price: change.afterPrice, currency: change.currency }
         }
@@ -170,7 +172,7 @@ router.post('/items/:id/prices', authorizePermission('products.edit_price'), ide
 // v9.0.175 (TD-660): همه تغییرها و ردیف ممیزی‌شان در یک تراکنش، زیر قفل ردیف کالاها (پیش‌تر قفل ردیف قیمت‌های موجود جلوی
 // درج هم‌زمان قیمت تازه را نمی‌گرفت و ممیزی بیرون از تراکنش نوشته می‌شد)
 router.post('/items/prices/batch-update', authorizePermission('products.edit_price'), idempotency({ scope: 'items' }), validate(batchPriceUpdateSchema), asyncHandler(async (req, res) => {
-  const updates = req.body.updates as Array<{ itemId: number; title: string; remove?: true; price?: string; currency: string }>;
+  const updates = req.body.updates as z.infer<typeof batchPriceUpdateSchema>['body']['updates'];
   const changes = await idempotentTransaction(async (tx) => {
     const strategies = await ItemPricingService.getPricingStrategies(tx);
     // v9.0.152 (TD-647، ت۱ الف): قیمت فقط برای فهرست تنظیم‌شده ثبت می‌شود؛ حذف قیمت هر عنوانی را می‌پذیرد تا ردیف‌های
@@ -180,7 +182,7 @@ router.post('/items/prices/batch-update', authorizePermission('products.edit_pri
     const unknownTitles = [...new Set(updates.filter(u => !u.remove && !matcher.match(u.title)).map(u => u.title))];
     if (unknownTitles.length > 0) throw unknownPriceListError(unknownTitles);
 
-    const writes = updates.map(u => ({ itemId: u.itemId, title: u.title, remove: u.remove === true, price: u.price, currency: u.currency }));
+    const writes = updates.map(u => ({ ...u, remove: u.remove === true }));
     const result = await ItemPricingService.applyPriceWrites(tx, writes, strategies);
     if (result.changes.length > 0) {
       await logActivity({
@@ -199,7 +201,8 @@ router.post('/items/prices/batch-update', authorizePermission('products.edit_pri
             beforePrice: c.beforePrice,
             afterPrice: c.afterPrice ?? 0,
             ...(c.currency ? { currency: c.currency } : {}),
-            action: c.action
+            action: c.action,
+            ...startOf(c),
           }))
         }
       });
@@ -207,7 +210,52 @@ router.post('/items/prices/batch-update', authorizePermission('products.edit_pri
     return result.changes;
   });
 
-  res.json({ success: true, count: updates.length, changed: changes.length });
+  res.json({ success: true, count: updates.length, changed: changes.length, current: changes.filter(c => c.currentChanged).length });
+}));
+
+const priceParams = z.object({ id: numericIdString, priceId: numericIdString });
+const correctStartSchema = z.object({
+  params: priceParams,
+  body: z.object({ ...priceStart, effectiveFrom: storageDateParam.refine(day => Boolean(day), 'تاریخ شروع قیمت را وارد کنید') }),
+});
+
+const correctionDetails = ({ row, replacement, ...c }: PriceCorrection, itemId: number) => {
+  const audited = (price: PriceCorrection['row']) => ({
+    priceId: price.id, price: price.price, currency: price.currency, isRemoval: price.isRemoval, effectiveFrom: price.effectiveFrom, reason: price.reason,
+  });
+  return { itemId, itemCode: c.itemCode, itemName: c.itemName, title: c.title, before: audited(row), after: replacement && audited(replacement) };
+};
+
+// v12 (request 25): the corrections of «تاریخچه»; the corrected or withdrawn row stays in the history
+router.post('/items/:id/prices/:priceId/start-day', authorizePermission('products.edit_price'), idempotency({ scope: 'items' }), validate(correctStartSchema), asyncHandler(async (req, res) => {
+  const itemId = Number(req.params.id);
+  const { effectiveFrom, reason } = req.body as { effectiveFrom: string; reason?: string };
+  const result = await idempotentTransaction(async (tx) => {
+    const correction = await correctPriceStart(tx, { itemId, priceId: Number(req.params.priceId), effectiveFrom, reason });
+    if (correction.replacement) {
+      await logActivity({
+        req, tx, action: 'UPDATE', entity: 'قیمت کالا', entityId: itemId,
+        description: `اصلاح تاریخ شروع قیمت "${correction.title}" کالای "${correction.itemName}" از ${formatPersianDate(correction.row.effectiveFrom)} به ${formatPersianDate(effectiveFrom)}`,
+        details: correctionDetails(correction, itemId),
+      });
+    }
+    return correction;
+  });
+  res.json({ success: true, changed: result.replacement !== null, currentChanged: result.currentChanged });
+}));
+
+router.post('/items/:id/prices/:priceId/withdraw', authorizePermission('products.edit_price'), idempotency({ scope: 'items' }), validate(z.object({ params: priceParams, body: z.object({}).strict() })), asyncHandler(async (req, res) => {
+  const itemId = Number(req.params.id);
+  const result = await idempotentTransaction(async (tx) => {
+    const correction = await withdrawPrice(tx, { itemId, priceId: Number(req.params.priceId) });
+    await logActivity({
+      req, tx, action: 'UPDATE', entity: 'قیمت کالا', entityId: itemId,
+      description: `برداشتن قیمت "${correction.title}" کالای "${correction.itemName}" که از ${formatPersianDate(correction.row.effectiveFrom)} شروع می‌شد`,
+      details: correctionDetails(correction, itemId),
+    });
+    return correction;
+  });
+  res.json({ success: true, currentChanged: result.currentChanged });
 }));
 
 export default router;

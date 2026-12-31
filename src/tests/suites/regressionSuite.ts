@@ -10730,6 +10730,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runServerPagingV11Tests(shouldRun));
   const { runItemPriceTests } = await import('../regression/itemPriceTests.js');
   results.push(...await runItemPriceTests(shouldRun));
+  const { runItemPriceStartDayV12Tests } = await import('../regression/itemPriceStartDayV12Tests.js');
+  results.push(...await runItemPriceStartDayV12Tests(shouldRun));
   const { runItemCategoryTests } = await import('../regression/itemCategoryTests.js');
   results.push(...await runItemCategoryTests(shouldRun));
   const { runItemPerformanceTests } = await import('../regression/itemPerformanceTests.js');

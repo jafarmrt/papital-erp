@@ -1,13 +1,19 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { appSettings, itemPrices, items } from '../../db/schema.js';
+import { appSettings, items } from '../../db/schema.js';
 import { getStrategyCanonicalKey, formatStrategyDisplayTitle, normalizeStrategyTitle } from '../../utils.js';
 import type { DecimalValue } from '../../lib/financialDecimal.js';
 import { money, type Money } from '../../lib/money.js';
 import { priceListMatcher } from '../../lib/items/excelPriceColumns.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
-import { ConflictError } from '../../errors/customErrors.js';
+import { ConflictError, NotFoundError } from '../../errors/customErrors.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { priceInForce } from '../../lib/items/priceTimeline.js';
+import { formatPersianDate } from '../../utils/dateUtils.js';
+import {
+  closePriceRows, insertPriceRow, planPriceEntry, priceListKey, priceRowOf, priceTimelines, writePriceEntry, type PriceRow,
+} from './itemPriceTimeline.js';
 
 export interface PriceItemRecord {
   id?: number | string;
@@ -28,6 +34,9 @@ export interface ItemPriceWrite {
   price?: DecimalValue;
   currency?: string;
   remove?: boolean;
+  /** v12 (request 25): the day it starts, past or future; today without it */
+  effectiveFrom?: string;
+  reason?: string;
 }
 
 export interface ItemPriceChange {
@@ -42,6 +51,10 @@ export interface ItemPriceChange {
   currency: string | null;
   /** شناسه ردیف تازه (تنظیم) */
   priceId?: number;
+  effectiveFrom: string;
+  reason: string | null;
+  /** whether today's price of the list is another one now; a past price behind a later one and a future price leave it */
+  currentChanged: boolean;
 }
 
 export interface ItemPriceWriteResult {
@@ -114,6 +127,8 @@ export class ItemPricingService {
    * پیش‌تر `POST` بی تراکنش و قفل می‌خواند، نرم حذف و درج می‌کرد و پنج ذخیره هم‌زمان «عمده» چهار ردیف فعال ساخت؛ قفل
    * ردیف قیمت‌های موجود در `batch-update` هم جلوی درج هم‌زمان قیمت تازه را نمی‌گرفت.
    * قیمتی که تنها قیمت فعال فهرستش با همان مبلغ و ارز است دوباره نوشته نمی‌شود (همان قاعده ورود اکسل، TD-662).
+   * v12 (request 25): a write starts on its `effectiveFrom` (today without it) and leaves the prices of other days alone
+   * (`planPriceEntry`); `beforePrice` is the price the list had on that day.
    */
   static async applyPriceWrites(tx: DbExecutor, writes: ItemPriceWrite[], strategies: string[]): Promise<ItemPriceWriteResult> {
     const itemIds = [...new Set(writes.map(w => Number(w.itemId)).filter(id => Number.isInteger(id) && id > 0))];
@@ -122,59 +137,112 @@ export class ItemPricingService {
     const liveItems = await tx.select({ id: items.id, name: items.name, code: items.code }).from(items)
       .where(and(inArray(items.id, itemIds), eq(items.isDeleted, 0)));
     const itemById = new Map(liveItems.map(i => [i.id, i]));
-    const active = await tx.select().from(itemPrices)
-      .where(and(inArray(itemPrices.itemId, itemIds), eq(itemPrices.isDeleted, 0)))
-      .orderBy(asc(itemPrices.id));
+    const timelines = await priceTimelines(tx, itemIds);
     const matcher = priceListMatcher(strategies);
-    const nowIso = new Date().toISOString();
+    const today = await businessTodayIsoDate();
     const changes: ItemPriceChange[] = [];
     const priceIds: Array<number | null> = [];
 
     for (const w of writes) {
-      priceIds.push(null);
       const item = itemById.get(Number(w.itemId));
-      if (!item) continue;
+      if (!item) {
+        priceIds.push(null);
+        continue;
+      }
       const title = matcher.match(String(w.title)) ?? normalizeStrategyTitle(String(w.title));
-      const canKey = getStrategyCanonicalKey(title);
-      const matching = active.filter(p => p.itemId === item.id && getStrategyCanonicalKey(p.title) === canKey);
-      const before = matching[matching.length - 1];
-      const base = { itemId: item.id, itemCode: item.code, itemName: item.name, title, beforePrice: before?.price ?? null, beforeCurrency: before?.currency ?? null };
-
-      if (w.remove) {
-        if (matching.length === 0) continue;
-        await ItemPricingService.retirePrices(tx, matching.map(m => m.id), nowIso);
-        removeRows(active, matching);
-        changes.push({ ...base, action: 'DELETED', afterPrice: null, currency: null });
-        continue;
-      }
-
-      const amount = money(w.price ?? 0);
+      const key = priceListKey({ itemId: item.id, title });
+      const list = timelines.get(key) ?? [];
+      const effectiveFrom = w.effectiveFrom || today;
       const currency = String(w.currency || 'IRR');
-      if (matching.length === 1 && before.price.equals(amount) && (before.currency || 'IRR') === currency) {
-        priceIds[priceIds.length - 1] = before.id;
+      const plan = planPriceEntry(list, { price: w.remove ? null : { amount: money(w.price ?? 0), currency }, effectiveFrom, reason: w.reason });
+      if (!plan) {
+        priceIds.push(w.remove ? null : priceInForce(list, effectiveFrom)?.id ?? null);
         continue;
       }
-      await ItemPricingService.retirePrices(tx, matching.map(m => m.id), nowIso);
-      removeRows(active, matching);
-      const [inserted] = await tx.insert(itemPrices).values({
-        itemId: item.id, title, price: amount, currency, createdAt: nowIso, updatedAt: nowIso, isDeleted: 0,
-      }).returning();
-      active.push(inserted);
-      priceIds[priceIds.length - 1] = inserted.id;
-      changes.push({ ...base, action: before ? 'UPDATED' : 'CREATED', afterPrice: amount.toNumber(), currency, priceId: inserted.id });
+      const inserted = await writePriceEntry(tx, item.id, title, plan);
+      const next = [...list.filter(row => !plan.replaces.includes(row)), ...(inserted ? [inserted] : [])];
+      timelines.set(key, next);
+      priceIds.push(w.remove ? null : inserted?.id ?? null);
+      changes.push({
+        itemId: item.id, itemCode: item.code, itemName: item.name, title,
+        beforePrice: plan.before?.price ?? null, beforeCurrency: plan.before?.currency ?? null,
+        action: w.remove ? 'DELETED' : plan.before ? 'UPDATED' : 'CREATED',
+        afterPrice: w.remove ? null : money(w.price ?? 0).toNumber(),
+        currency: w.remove ? null : currency,
+        ...(w.remove || !inserted ? {} : { priceId: inserted.id }),
+        effectiveFrom, reason: w.reason?.trim() || null,
+        currentChanged: priceInForce(list, today)?.id !== priceInForce(next, today)?.id,
+      });
     }
     return { changes, missingItemIds: itemIds.filter(id => !itemById.has(id)), priceIds };
   }
-
-  private static async retirePrices(tx: DbExecutor, ids: number[], nowIso: string): Promise<void> {
-    if (ids.length === 0) return;
-    await tx.update(itemPrices).set({ isDeleted: 1, updatedAt: nowIso }).where(inArray(itemPrices.id, ids));
-  }
 }
 
-function removeRows<T>(list: T[], rows: T[]): void {
-  for (const r of rows) {
-    const at = list.indexOf(r);
-    if (at >= 0) list.splice(at, 1);
+/**
+ * v12 (request 25): the corrections of a price in «تاریخچه»: another start day, or withdrawing a price that should never have
+ * been recorded. The old row stays in the history with the reason it left, and the audit row holds both.
+ */
+export interface PriceCorrection {
+  itemCode: string;
+  itemName: string;
+  title: string;
+  row: PriceRow;
+  /** the row with the new start day; null when the price was withdrawn or already started on that day */
+  replacement: PriceRow | null;
+  /** whether today's price of the list is another one now */
+  currentChanged: boolean;
+}
+
+/** The row under the lock of its item, with the other live rows of its list */
+async function lockedRow(tx: DbExecutor, itemId: number, priceId: number) {
+  await lockStockItems(tx, [itemId]);
+  const [item] = await tx.select({ code: items.code, name: items.name }).from(items).where(and(eq(items.id, itemId), eq(items.isDeleted, 0)));
+  if (!item) throw new NotFoundError('کالای مورد نظر یافت نشد یا حذف شده است');
+  const row = await priceRowOf(tx, itemId, priceId);
+  if (!row) throw new NotFoundError('این قیمت در تاریخچهٔ کالا پیدا نشد');
+  if (row.isDeleted !== 0) {
+    throw new ConflictError('این قیمت در این فاصله اصلاح، جایگزین یا برداشته شده است؛ تاریخچه را دوباره باز کنید.', undefined, 'OCC_CONFLICT');
   }
+  const others = ((await priceTimelines(tx, [itemId])).get(priceListKey(row)) ?? []).filter(other => other.id !== row.id);
+  return { item, row, others, title: formatStrategyDisplayTitle(row.title) };
+}
+
+export async function correctPriceStart(
+  tx: DbExecutor,
+  input: { itemId: number; priceId: number; effectiveFrom: string; reason?: string },
+): Promise<PriceCorrection> {
+  const { item, row, others, title } = await lockedRow(tx, input.itemId, input.priceId);
+  const base = { itemCode: item.code, itemName: item.name, title, row };
+  if (row.effectiveFrom === input.effectiveFrom) return { ...base, replacement: null, currentChanged: false };
+  if (others.some(other => other.effectiveFrom === input.effectiveFrom)) {
+    throw new ConflictError(
+      `فهرست «${title}» برای ${formatPersianDate(input.effectiveFrom)} قیمت دیگری دارد. اول آن را از تاریخچه بردارید یا تاریخش را اصلاح کنید.`,
+      undefined, 'PRICE_START_TAKEN',
+    );
+  }
+  const today = await businessTodayIsoDate();
+  await closePriceRows(tx, [row.id], 'corrected');
+  const replacement = await insertPriceRow(tx, {
+    itemId: row.itemId, title: row.title, price: row.price, currency: row.currency, isRemoval: row.isRemoval,
+    effectiveFrom: input.effectiveFrom, reason: input.reason?.trim() || row.reason,
+  });
+  return {
+    ...base, replacement,
+    currentChanged: currentPriceText([...others, row], today) !== currentPriceText([...others, replacement], today),
+  };
+}
+
+export async function withdrawPrice(tx: DbExecutor, input: { itemId: number; priceId: number }): Promise<PriceCorrection> {
+  const { item, row, others, title } = await lockedRow(tx, input.itemId, input.priceId);
+  const today = await businessTodayIsoDate();
+  await closePriceRows(tx, [row.id], 'withdrawn');
+  return {
+    itemCode: item.code, itemName: item.name, title, row, replacement: null,
+    currentChanged: currentPriceText([...others, row], today) !== currentPriceText(others, today),
+  };
+}
+
+function currentPriceText(rows: readonly PriceRow[], today: string): string {
+  const row = priceInForce(rows, today);
+  return row ? `${row.price.toString()} ${row.currency || 'IRR'}` : '';
 }

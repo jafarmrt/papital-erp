@@ -1,5 +1,7 @@
 import { normalizePersianText } from '../../utils/formatters.js';
 import { extractRowPriceColumns } from './excelPriceColumns.js';
+import { codeInText } from '../../utils/persianNumber.js';
+import { rowPriceStart, rowPriceStartText } from './priceTimeline.js';
 import { parsePriceAmount, priceAmountFits, priceCurrencyOf } from './priceInput.js';
 
 /**
@@ -18,6 +20,8 @@ export interface QuickPriceUpdate {
   /** مبلغ با ارقام لاتین، بزرگ‌تر از صفر */
   price: string;
   currency: string;
+  /** v12 (request 25): «از تاریخ» of the row; without it the price starts today */
+  effectiveFrom?: string;
 }
 
 /** v9.0.176 (TD-657): سلول قیمتی که عدد بزرگ‌تر از صفر یا ارز پشتیبانی‌شده ندارد؛ فرستاده نمی‌شود */
@@ -35,6 +39,8 @@ export interface QuickPriceImportResult {
   /** ردیف‌هایی که کالایشان پیدا نشد */
   unmatchedRows: number;
   invalidCells: QuickPriceInvalidCell[];
+  /** the start days that could not be read; no price of their rows is sent */
+  invalidStarts: string[];
 }
 
 export function buildQuickPriceUpdates(
@@ -52,6 +58,7 @@ export function buildQuickPriceUpdates(
   const updates: QuickPriceUpdate[] = [];
   const unknown = new Set<string>();
   const invalidCells: QuickPriceInvalidCell[] = [];
+  const invalidStarts: string[] = [];
   let unmatchedRows = 0;
   for (const row of rows) {
     const rawCode = row['کد کالا'] ?? row['کد'] ?? row['code'] ?? row['Code'];
@@ -64,6 +71,11 @@ export function buildQuickPriceUpdates(
     }
     const { prices, unknownColumns } = extractRowPriceColumns(row, strategies);
     unknownColumns.forEach(c => unknown.add(c));
+    const effectiveFrom = rowPriceStart(row);
+    if (effectiveFrom === null) {
+      if (prices.length > 0) invalidStarts.push(`${codeInText(String(item.code ?? item.id))}: ${rowPriceStartText(row)}`);
+      continue;
+    }
     for (const cell of prices) {
       // v9.0.176 (TD-657): پیش‌تر سلول «۰» حذف قیمت فرستاده می‌شد و «۲٬۵۰۰٬۰۰۰» یا ارز «XYZ» بی‌صدا رد یا ذخیره می‌شد
       const price = parsePriceAmount(cell.value);
@@ -73,8 +85,8 @@ export function buildQuickPriceUpdates(
         invalidCells.push({ code: String(item.code ?? item.id), title: cell.title, value: String(cell.value), currency: cell.currency });
         continue;
       }
-      updates.push({ itemId: item.id, title: cell.title, price, currency });
+      updates.push({ itemId: item.id, title: cell.title, price, currency, ...(effectiveFrom ? { effectiveFrom } : {}) });
     }
   }
-  return { updates, unknownColumns: [...unknown], unmatchedRows, invalidCells };
+  return { updates, unknownColumns: [...unknown], unmatchedRows, invalidCells, invalidStarts };
 }

@@ -11,7 +11,7 @@ import {
 import { 
   cn, 
   formatPersianNumber, 
-  formatPersianDateTime, 
+  getTodayIsoDate,
   getStrategyCanonicalKey,
   formatStrategyDisplayTitle,
   errorMessageOf,
@@ -21,13 +21,16 @@ import { useSearch } from '../SearchContext';
 import { useHasPermission } from '../contexts/AuthContext';
 import { QUERY_KEYS } from '../lib/queryKeys';
 import PriceHistoryModal from '../components/pricing/PriceHistoryModal';
+import { PriceSaveDialog, type PriceStart } from '../components/pricing/PriceSaveDialog';
 import { PricingGridView, PricingTableView } from '../components/pricing/PricingViews';
 import { ReadNotice } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
 // v10.0.219 (OBS-R1-79): کتابخانه اکسل و پنجره جامع اکسل فقط هنگام نیاز بارگذاری می‌شوند
 const UnifiedExcelModal = lazy(() => import('../components/UnifiedExcelModal'));
 import { buildQuickPriceUpdates } from '../lib/items/quickPriceImport';
-import { priceFieldText, priceSaveUpdates, type PriceFieldEdit } from '../lib/items/priceInput';
+import { priceFieldText, priceSaveUpdates, type PriceFieldEdit, type PriceSaveUpdate } from '../lib/items/priceInput';
+import { PRICE_START_MESSAGE, type PriceHistoryRow } from '../lib/items/priceTimeline';
+import { pricesSavedMessage, type PriceSaveCounts } from '../lib/items/priceStartMessages';
 import { ITEM_WAC_COLUMN, priceExportCells } from '../lib/items/excelPriceColumns';
 import { priceMarginPercent } from '../lib/items/priceMargin';
 import { PRICING_PAGE_SIZE, pricingPageUrl, type PricingPage, type PricingPageQuery, type PricingPagePrice } from '../lib/items/pricingPage';
@@ -60,7 +63,8 @@ export default function PricingPage() {
   }, [debouncedSearchQuery, tab, selectedCategory, priceFilter]);
   
   const [historyItem, setHistoryItem] = useState<Item | null>(null);
-  const [historyData, setHistoryData] = useState<any[]>([]);
+  const [historyData, setHistoryData] = useState<PriceHistoryRow[]>([]);
+  const [correctingHistory, setCorrectingHistory] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyStrategyFilter, setHistoryStrategyFilter] = useState<string>('all');
   
@@ -68,6 +72,8 @@ export default function PricingPage() {
   const [localEdits, setLocalEdits] = useState<Record<number, Record<string, { title: string; price: string; currency: string }>>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
   const [isSavingAll, setIsSavingAll] = useState<boolean>(false);
+  /** edits waiting for their start day; `itemId` null saves every edit of the page */
+  const [pendingSave, setPendingSave] = useState<{ itemId: number | null; updates: PriceSaveUpdate[] } | null>(null);
 
   // v10.0.219 (OBS-R1-79): یک صفحه از کالاها با قیمت‌ها و فهرست‌های قیمتشان از سرور؛ پالایش، شمارش و صفحه‌بندی در سرور
   const pageQueryInput: PricingPageQuery = {
@@ -182,77 +188,91 @@ export default function PricingPage() {
     }));
   };
 
+  /** today's and the coming prices of one item, read again without moving the item out of the filtered page */
+  const refreshItemPrices = async (itemId: number) => {
+    const [currentPrices, history] = await Promise.all([fetchJson(`/items/${itemId}/prices`), fetchJson(`/items/${itemId}/prices/history`)]);
+    const upcoming = Array.isArray(history) ? (history as PriceHistoryRow[]).filter(h => h.status === 'upcoming').reverse().map(h => ({ ...h, itemId })) : [];
+    queryClient.setQueryData<PricingPage>(pageQueryKey, (prev) => prev && ({
+      ...prev,
+      prices: { ...prev.prices, [itemId]: Array.isArray(currentPrices) ? currentPrices : [] },
+      upcoming: { ...prev.upcoming, [itemId]: upcoming },
+    }));
+  };
+
+  const dropEdits = (itemId: number) => setLocalEdits((prev) => {
+    const next = { ...prev };
+    delete next[itemId];
+    return next;
+  });
+
   const handleSaveItemPrices = async (itemId: number) => {
-    setSavingId(itemId);
     const itemLocal = localEdits[itemId] || {};
+    // v9.0.176 (TD-657): خانه خالی حذف صریح است و عدد نامعتبر فرستاده نمی‌شود (پیش‌تر صفر می‌رفت و قیمت پاک می‌شد)
+    const edits: PriceFieldEdit[] = [];
+    for (const st of strategies) {
+      const cleanTitle = formatStrategyDisplayTitle(st);
+      const fieldEdit = itemLocal[getStrategyCanonicalKey(cleanTitle)];
+      if (fieldEdit !== undefined) edits.push({ title: cleanTitle, price: fieldEdit.price, currency: fieldEdit.currency || 'IRR' });
+    }
+    const { updates, errors } = priceSaveUpdates(edits.map(edit => ({ itemId, edit })));
+    if (errors.length > 0) {
+      toast.error(errors[0]);
+      return;
+    }
+    if (updates.length > 0) {
+      setPendingSave({ itemId, updates });
+      return;
+    }
+    setSavingId(itemId);
     try {
-      // v9.0.176 (TD-657): خانه خالی حذف صریح است و عدد نامعتبر فرستاده نمی‌شود (پیش‌تر صفر می‌رفت و قیمت پاک می‌شد)
-      const edits: PriceFieldEdit[] = [];
-      for (const st of strategies) {
-        const cleanTitle = formatStrategyDisplayTitle(st);
-        const fieldEdit = itemLocal[getStrategyCanonicalKey(cleanTitle)];
-        if (fieldEdit !== undefined) edits.push({ title: cleanTitle, price: fieldEdit.price, currency: fieldEdit.currency || 'IRR' });
-      }
-      const { updates, errors } = priceSaveUpdates(edits.map(edit => ({ itemId, edit })));
-      if (errors.length > 0) {
-        toast.error(errors[0]);
-        return;
-      }
-
-      if (updates.length > 0) {
-        await fetchJson('/items/prices/batch-update', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ updates })
-        });
-      }
-
-      const currentPrices = await fetchJson(`/items/${itemId}/prices`);
-      queryClient.setQueryData<PricingPage>(pageQueryKey, (prev) => prev && ({
-        ...prev,
-        prices: { ...prev.prices, [itemId]: Array.isArray(currentPrices) ? currentPrices : [] },
-      }));
-
-      setLocalEdits(prev => {
-        const next = { ...prev };
-        delete next[itemId];
-        return next;
-      });
-      toast.success('قیمت‌های این کالا با موفقیت ذخیره شدند.');
-    } catch(err: any) { 
-      toast.error(err.message || 'خطا در ذخیره قیمت‌ها'); 
+      await refreshItemPrices(itemId);
+      dropEdits(itemId);
+      toast.success('قیمت‌های این کالا به‌روز شد.');
+    } catch (err) {
+      toast.error(errorMessageOf(err) || 'خطا در خواندن قیمت‌ها');
     } finally {
       setSavingId(null);
     }
   };
 
-  const handleSaveAllLocalEdits = async () => {
-    const { updates: allUpdates, errors } = priceSaveUpdates(Object.entries(localEdits).flatMap(([itemIdStr, stMap]) =>
+  const handleSaveAllLocalEdits = () => {
+    const { updates, errors } = priceSaveUpdates(Object.entries(localEdits).flatMap(([itemIdStr, stMap]) =>
       Number(itemIdStr) ? Object.values(stMap).map(edit => ({ itemId: Number(itemIdStr), edit })) : []));
 
     if (errors.length > 0) {
       toast.error(errors.length > 1 ? `${errors[0]} (و ${formatPersianNumber(errors.length - 1)} خانه دیگر)` : errors[0]);
       return;
     }
-    if (allUpdates.length === 0) {
+    if (updates.length === 0) {
       toast('هیچ تغییر ذخیره‌نشده‌ای وجود ندارد.');
       return;
     }
+    setPendingSave({ itemId: null, updates });
+  };
 
-    setIsSavingAll(true);
+  /** v12 (request 25): the edits are saved once their start day is chosen */
+  const savePending = async (start: PriceStart) => {
+    if (!pendingSave) return;
+    const { itemId, updates } = pendingSave;
+    setSavingId(itemId);
+    setIsSavingAll(itemId === null);
     try {
-      await fetchJson('/items/prices/batch-update', {
+      const saved: PriceSaveCounts = await fetchJson('/items/prices/batch-update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ updates: allUpdates })
+        body: JSON.stringify({ updates: updates.map(u => ({ ...u, ...start })) })
       });
-
-      setLocalEdits({});
-      await loadData();
-      toast.success(`تمام تغییرات قیمت (${formatPersianNumber(allUpdates.length)} مورد) با موفقیت ذخیره گردید.`);
-    } catch (err: any) {
-      toast.error('خطا در ذخیره‌سازی تغییرات: ' + (err.message || 'خطای نامشخص'));
+      setPendingSave(null);
+      if (itemId === null) setLocalEdits({});
+      else dropEdits(itemId);
+      if (start.effectiveFrom) toast.success(pricesSavedMessage(saved, start.effectiveFrom, getTodayIsoDate()));
+      else if (itemId === null) toast.success(`تمام تغییرات قیمت (${formatPersianNumber(updates.length)} مورد) با موفقیت ذخیره گردید.`);
+      else toast.success('قیمت‌های این کالا با موفقیت ذخیره شدند.');
+      await (itemId === null ? loadData() : refreshItemPrices(itemId));
+    } catch (err) {
+      toast.error(errorMessageOf(err) || 'خطا در ذخیره قیمت‌ها');
     } finally {
+      setSavingId(null);
       setIsSavingAll(false);
     }
   };
@@ -317,7 +337,7 @@ export default function PricingPage() {
         }
 
         // v9.0.152 (TD-647): فقط ستون‌های فهرست‌های قیمت تنظیم‌شده؛ ستون دیگرِ «قیمت …» نادیده گرفته و گزارش می‌شود
-        const { updates, unknownColumns, invalidCells } = buildQuickPriceUpdates(rawData, all.data, all.strategies.map(formatStrategyDisplayTitle).filter(Boolean));
+        const { updates, unknownColumns, invalidCells, invalidStarts } = buildQuickPriceUpdates(rawData, all.data, all.strategies.map(formatStrategyDisplayTitle).filter(Boolean));
         if (unknownColumns.length > 0) {
           toast.error(`این ستون‌ها فهرست قیمت تنظیم‌شده‌ای نیستند و نادیده گرفته شدند: ${unknownColumns.join('، ')}`);
         }
@@ -326,6 +346,10 @@ export default function PricingPage() {
           const sample = invalidCells.slice(0, 3).map(c => `${codeInText(c.code)} «${c.title}»: ${c.value} ${c.currency}`).join('، ');
           // v11 phase 6.3b: the message names the bound of a price (14 whole digits, 4 decimals, v11 phase 6.1a)
           toast.error(`${formatPersianNumber(invalidCells.length)} قیمت عدد بزرگ‌تر از صفر (حداکثر ${formatPersianNumber(DECIMAL_INPUT_MAX_WHOLE_DIGITS)} رقم صحیح و ${formatPersianNumber(DECIMAL_INPUT_MAX_SCALE)} رقم اعشار) یا ارز پشتیبانی‌شده نداشت و ثبت نشد: ${sample}`);
+        }
+
+        if (invalidStarts.length > 0) {
+          toast.error(`${PRICE_START_MESSAGE}. قیمت ${formatPersianNumber(invalidStarts.length)} ردیف ثبت نشد: ${invalidStarts.slice(0, 3).join('، ')}`);
         }
 
         if (updates.length === 0) {
@@ -343,7 +367,10 @@ export default function PricingPage() {
         const changed = Number(res.changed ?? updates.length);
         toast.success(changed === 0
           ? `هر ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.`
-          : `${formatPersianNumber(changed)} قیمت از ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل عوض شد.`);
+          : updates.some(u => u.effectiveFrom)
+            // v12 (request 25): a dated price may start before a later one or on a coming day
+            ? `${formatPersianNumber(changed)} قیمت از ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل با تاریخ شروع خودش ثبت شد؛ قیمت امروز ${formatPersianNumber(Number(res.current ?? 0))} فهرست عوض شد.`
+            : `${formatPersianNumber(changed)} قیمت از ${formatPersianNumber(updates.length)} قیمت خوانده‌شده از فایل عوض شد.`);
         await loadData();
       } catch (err: any) {
         console.error(err);
@@ -380,6 +407,24 @@ export default function PricingPage() {
     historyAbortRef.current?.abort();
     setHistoryItem(null);
     setLoadingHistory(false);
+  };
+  /** v12 (request 25): a correction of the history, then the history and the prices of the item read again */
+  const correctHistory = async (row: PriceHistoryRow, action: 'start-day' | 'withdraw', body: object, done: string): Promise<boolean> => {
+    if (!historyItem) return false;
+    const opened = historyAbortRef.current;
+    setCorrectingHistory(true);
+    try {
+      await fetchJson(`/items/${historyItem.id}/prices/${row.id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      toast.success(done);
+      const [data] = await Promise.all([fetchJson(`/items/${historyItem.id}/prices/history`), refreshItemPrices(historyItem.id)]);
+      if (!opened?.signal.aborted) setHistoryData(Array.isArray(data) ? data : []);
+      return true;
+    } catch (err) {
+      toast.error(errorMessageOf(err) || 'اصلاح قیمت انجام نشد');
+      return false;
+    } finally {
+      setCorrectingHistory(false);
+    }
   };
 
   // Calculate profit margin % relative to WAC
@@ -459,7 +504,7 @@ export default function PricingPage() {
             </button>
 
             {canEditPrices && (
-              <label className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold px-3 py-2.5 rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer">
+              <label title="ستون اختیاری «از تاریخ» روز شروع قیمت‌های هر ردیف است؛ خالی یعنی از امروز" className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold px-3 py-2.5 rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer">
                 <Upload size={15} className="text-blue-400" />
                 ورود سریع اکسل قیمت
                 <input
@@ -589,6 +634,7 @@ export default function PricingPage() {
           <PricingGridView
             items={items}
             strategies={strategies}
+            upcoming={pageQuery.data?.upcoming ?? {}}
             localEdits={localEdits}
             savingId={savingId}
             canEditPrices={canEditPrices}
@@ -606,6 +652,7 @@ export default function PricingPage() {
           <PricingTableView
             items={items}
             strategies={strategies}
+            upcoming={pageQuery.data?.upcoming ?? {}}
             localEdits={localEdits}
             savingId={savingId}
             canEditPrices={canEditPrices}
@@ -664,8 +711,15 @@ export default function PricingPage() {
         onStrategyFilterChange={setHistoryStrategyFilter}
         getStrategyCanonicalKey={getStrategyCanonicalKey}
         formatStrategyDisplayTitle={formatStrategyDisplayTitle}
-        formatPersianDateTime={formatPersianDateTime}
+        canEdit={canEditPrices}
+        correcting={correctingHistory}
+        onCorrect={(row, effectiveFrom) => correctHistory(row, 'start-day', { effectiveFrom }, 'تاریخ شروع قیمت اصلاح شد.')}
+        onWithdraw={row => correctHistory(row, 'withdraw', {}, 'قیمت برداشته شد.')}
       />
+
+      {pendingSave && (
+        <PriceSaveDialog updates={pendingSave.updates} saving={isSavingAll || savingId !== null} onClose={() => setPendingSave(null)} onSave={savePending} />
+      )}
 
 
       {showExcelModal && (
