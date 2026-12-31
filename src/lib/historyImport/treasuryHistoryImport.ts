@@ -116,6 +116,25 @@ export interface TreasuryImportRowOutcome {
   awaitsReceipt?: { refs: string[]; amount: string };
 }
 
+/**
+ * v12 request 19: one account of the file, day by day, as if every row the file holds went through, a row refused for want of
+ * money included. Amounts are decimal text in the account's currency, days ISO.
+ */
+export interface TreasuryImportAccountDays {
+  bankAccountId: number;
+  currency: string;
+  /** what the account holds in the books before the file */
+  opening: string;
+  /** the balance at the end of each day the file moves the account on */
+  days: Array<{ date: string; balance: string }>;
+  /** the lowest of `days`, the first one when several are equal */
+  lowest?: { date: string; balance: string };
+  /** the first day the money runs out: how much is missing that day, and the row that takes the account below zero */
+  shortfall?: { date: string; amount: string; sheet: string; rowNo: number };
+  /** rows of the account that are not counted: like one in the books or in the file, dated too early, unreadable or never postable */
+  leftOut: number;
+}
+
 export interface TreasuryImportResult {
   /** true only when every row was posted */
   committed: boolean;
@@ -123,6 +142,8 @@ export interface TreasuryImportResult {
   okCount: number;
   errorCount: number;
   duplicateCount: number;
+  /** request 19, for the eyes only: a shortage here refuses nothing by itself */
+  accounts: TreasuryImportAccountDays[];
 }
 
 const KIND_ORDER: Record<TreasuryImportKind, number> = { receipt: 0, transfer: 1, payment: 2, colleague_expense: 2, payslip: 3 };

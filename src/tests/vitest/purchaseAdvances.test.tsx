@@ -21,7 +21,7 @@ const fetchJson = vi.fn(async (url: string, init?: RequestInit): Promise<unknown
     ...(r.receiptAwaited === '15+16' ? { status: 'ok' as const } : { status: 'error' as const, message: 'رسید خرید نیست' }),
   }));
   const okCount = out.filter(o => o.status === 'ok').length;
-  return { committed: commit && okCount === rows.length, rows: out, okCount, errorCount: rows.length - okCount, duplicateCount: 0 } satisfies TreasuryImportResult;
+  return { committed: commit && okCount === rows.length, rows: out, okCount, errorCount: rows.length - okCount, duplicateCount: 0, accounts: [] } satisfies TreasuryImportResult;
 });
 vi.mock('../../api', () => ({ fetchJson: (url: string, init?: RequestInit) => fetchJson(url, init), ApiError: class extends Error {} }));
 vi.mock('../../hooks/useAppCurrency', async () => {

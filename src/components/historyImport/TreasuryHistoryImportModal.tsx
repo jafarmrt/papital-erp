@@ -16,6 +16,7 @@ import {
 import { errorMessageOf, formatPersianCode, formatPersianNumber } from '../../utils';
 import { TreasuryImportNames, type TreasuryImportLists } from './TreasuryImportNames';
 import { TreasuryImportPreview, USE_LABEL } from './TreasuryImportPreview';
+import { TreasuryImportDailyBalances } from './TreasuryImportDailyBalances';
 import { loadSavedMapping, monthOf, readTreasuryWorkbook, saveMapping } from './treasuryImportWorkbook';
 import { HistoryImportCloseButton } from './HistoryImportCloseButton';
 
@@ -190,7 +191,8 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
       title="ورود سابقهٔ دریافت و پرداخت از اکسل"
       subtitle="برگه‌های «دریافت و پرداخت» و «هزینه‌ها»؛ ماه به ماه و به ترتیب تاریخ"
       icon={<FileSpreadsheet className="w-5 h-5 text-emerald-600" />}>
-      <div className="space-y-4">
+      {/* nothing changes while the server reads the rows, so an answer always belongs to the month, names and ticks on screen */}
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
         {error && <p role="alert" className="text-xs font-bold text-rose-600">{error}</p>}
         {step === 'file' && (
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
@@ -243,6 +245,9 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
             })}
           </div>
         )}
+        {step === 'preview' && result && (!stale || onlyTicked) && (
+          <TreasuryImportDailyBalances accounts={result.accounts} outdated={stale} bankTitle={bankTitle} rialText={a => rial.amount(a)} />
+        )}
         {step === 'preview' && (
           <TreasuryImportPreview resolved={resolved} result={stale && !onlyTicked ? null : result} uses={uses} accepted={accepted} advances={advances} awaited={awaited}
             bankTitle={bankTitle} bankCurrency={bankCurrency} amountText={a => rial.amount(a)}
@@ -251,7 +256,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
             onAdvance={(key, amount) => { setAdvances(prev => ticked(prev, key, amount)); outdate(true); }}
             onAwait={(key, refs) => { setAwaited(prev => ticked(prev, key, refs)); outdate(true); }} />
         )}
-      </div>
+      </fieldset>
     </Modal>
   );
 }
