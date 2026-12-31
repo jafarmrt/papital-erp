@@ -9,7 +9,8 @@ import {
 } from '../../lib/search/globalSearchResult';
 import type { GlobalSearchHit } from '../../lib/search/globalSearchTarget';
 import { CASH_FLOW_ACCOUNT_TYPES } from '../../lib/treasury/cashFlowReport';
-import { formatPersianCode, formatPersianDate, formatPersianNumber } from '../../utils';
+import { codeInText, formatPersianCode, formatPersianDate, formatPersianNumber } from '../../utils';
+import { ListState } from '../common/ListState';
 import { CodeText } from '../common/CodeText';
 import { SafeImage } from '../SafeImage';
 
@@ -81,7 +82,7 @@ const VIEWS: { [S in GlobalSearchSection]: SectionView<S> } = {
     row: person => ({
       hit: { kind: 'personnel', name: person.fullName || '' },
       title: person.fullName,
-      detail: joined(person.personnelCode && `کد: ${formatPersianCode(person.personnelCode)}`, person.jobTitle, person.employmentStatus) || 'همکار',
+      detail: joined(person.personnelCode && `کد: ${codeInText(person.personnelCode)}`, person.jobTitle, person.employmentStatus) || 'همکار',
     }),
   },
   vouchers: {
@@ -180,9 +181,8 @@ export function GlobalSearchResultList({ results, loading, onSelect }: {
         </div>
       )}
       {!loading && found.length === 0 && results.failedSections.length === 0 && (
-        <div className="p-8 text-center text-slate-400 text-xs font-medium">
-          هیچ موردی متناسب با جست‌وجوی شما یافت نشد.
-        </div>
+        // the wait and a failed section are said by the search itself
+        <ListState read="local" empty="هیچ موردی متناسب با جست‌وجوی شما یافت نشد." />
       )}
       {found.map(section => (
         <ResultSection key={section} section={section} records={results[section]} rial={rial} onSelect={onSelect} />
