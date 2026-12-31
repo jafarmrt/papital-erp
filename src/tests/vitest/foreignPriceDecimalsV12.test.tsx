@@ -92,8 +92,8 @@ describe('the screens that cut a foreign price to a whole number', () => {
   });
 
   it('the price history of an item', () => {
-    render(<PriceHistoryModal historyItem={{ id: 1, name: 'کالا', code: 'P-1' }} onClose={vi.fn()} historyData={[{ id: 1, title: 'عمده', price: '12.3450', currency: 'EUR' }]}
-      loadingHistory={false} strategyFilter="all" onStrategyFilterChange={vi.fn()} getStrategyCanonicalKey={t => t} formatStrategyDisplayTitle={t => t} formatPersianDateTime={() => ''} />);
+    render(<PriceHistoryModal historyItem={{ id: 1, name: 'کالا', code: 'P-1' }} onClose={vi.fn()} historyData={[{ id: 1, title: 'عمده', price: '12.3450', currency: 'EUR', effectiveFrom: '2026-10-01', isRemoval: 0, reason: null, createdAt: null, status: 'current' }]}
+      loadingHistory={false} strategyFilter="all" onStrategyFilterChange={vi.fn()} getStrategyCanonicalKey={t => t} formatStrategyDisplayTitle={t => t} canEdit={false} correcting={false} onCorrect={vi.fn()} onWithdraw={vi.fn()} />);
     expect(screen.getByText(`${EURO} یورو`)).toBeTruthy();
   });
 

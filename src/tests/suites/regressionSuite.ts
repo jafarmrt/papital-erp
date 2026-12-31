@@ -6754,8 +6754,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v10.0.254 (TD-971): ۱ قید مهاجرت 0108 (cheques.reconciled_at)؛ v10.3.19 (OBS-R1-65): ۱ قید مهاجرت 0134 (bank_accounts.opening_date)؛
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
-      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date) و ۱ قید خرید نسیه (credit_purchases.date)
-      if (covered !== 37) violations.push(`number of validated date format constraints: ${covered} (expected 37)`);
+      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)
+      if (covered !== 38) violations.push(`number of validated date format constraints: ${covered} (expected 38)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -10730,6 +10730,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runServerPagingV11Tests(shouldRun));
   const { runItemPriceTests } = await import('../regression/itemPriceTests.js');
   results.push(...await runItemPriceTests(shouldRun));
+  const { runItemPriceStartDayV12Tests } = await import('../regression/itemPriceStartDayV12Tests.js');
+  results.push(...await runItemPriceStartDayV12Tests(shouldRun));
   const { runItemCategoryTests } = await import('../regression/itemCategoryTests.js');
   results.push(...await runItemCategoryTests(shouldRun));
   const { runItemPerformanceTests } = await import('../regression/itemPerformanceTests.js');

@@ -1,6 +1,5 @@
-import { inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { items, itemPrices, warehouses } from '../../db/schema.js';
+import { items, warehouses } from '../../db/schema.js';
 import { normalizeStrategyTitle, getStrategyCanonicalKey } from '../../utils.js';
 import { DocumentService } from '../document.service.js';
 import { fin } from '../../lib/financialDecimal.js';
@@ -14,6 +13,8 @@ import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { productCardValues, type ProductCardValues } from '../media/productCardWrite.js';
 import { errorMessageOf } from '../../utils.js';
 import { itemHasMovements } from './itemUnitUse.js';
+import { PRICE_START_COLUMN, PRICE_START_MESSAGE, entryInForce, priceInForce, rowPriceStart, rowPriceStartText } from '../../lib/items/priceTimeline.js';
+import { planPriceEntry, writePriceEntry, type PriceEntryPlan, type PriceRow } from './itemPriceTimeline.js';
 import {
   cellDecision, itemFieldText, priceText, pricesByList, quantityText, shownPriceText, type CellDecision, type ItemExportBase, type ItemFieldKey,
 } from './itemExportStamp.js';
@@ -351,6 +352,7 @@ export function readRowPrices(row: Row, strategies: string[], push: (message: st
     } else if (currency === null) invalid.push(`ارز «${cell.currency}» برای قیمت «${cell.title}» پشتیبانی نمی‌شود؛ یکی از IRR، USD، EUR، AED یا GBP را بنویسید`);
     else extracted.set(cell.title, { price: amount, currency, text });
   }
+  if (rowPriceStart(row) === null) invalid.push(`${PRICE_START_MESSAGE} (مقدار فایل: «${rowPriceStartText(row)}»)`);
   if (invalid.length > 0) {
     push(`${invalid.join('؛ ')}. این ردیف ثبت نشد.`);
     return null;
@@ -358,56 +360,63 @@ export function readRowPrices(row: Row, strategies: string[], push: (message: st
   return extracted;
 }
 
-/** یک ردیف قیمت فعال کالا، چنان که طرح ورود می‌خواند */
-export type ActivePrice = Pick<typeof itemPrices.$inferSelect, 'id' | 'itemId' | 'title' | 'price' | 'currency'>;
-
-export interface RowPriceChange {
+export interface RowPriceChange extends PriceEntryPlan {
   title: string;
   price: RowPrice;
-  /** the active rows the new price takes the place of */
-  replaces: ActivePrice[];
+  effectiveFrom: string;
+  /** the start day was written in the row; without it the price starts today */
+  dated: boolean;
 }
 
 export interface PricePlan {
   changes: RowPriceChange[];
   kept: string[];
   conflicts: string[];
+  /** what the start day of the row did not do, so that no one takes it for applied (v12, request 25) */
+  notes: string[];
 }
 
 /**
  * قیمت‌هایی از ردیف که با قیمت فعال فعلی فرق دارند. v9.0.153 (TD-662): قیمت بی‌تغییر (همان مبلغ و ارز) دوباره نوشته نمی‌شود؛
  * پیش‌تر هر ورود همان فایل هر قیمت را نرم حذف و دوباره درج می‌کرد و تاریخچه قیمت با ردیف‌های تکراری پر می‌شد.
  * v12 full review, package 5: with the export mark a price the user left as exported stays what it is in the app now.
+ * v12 (request 25): with a start day in the row (`start`) every price of the row starts on that day and is compared with the
+ * price of that day; a price the user left as exported does not take the day.
  */
-export function planRowPrices(active: readonly ActivePrice[], prices: Map<string, RowPrice>, base: ItemExportBase | null): PricePlan {
-  const plan: PricePlan = { changes: [], kept: [], conflicts: [] };
-  const lists = pricesByList(active);
+export function planRowPrices(
+  timeline: readonly PriceRow[], prices: Map<string, RowPrice>, base: ItemExportBase | null, days: { today: string; start: string },
+): PricePlan {
+  const plan: PricePlan = { changes: [], kept: [], conflicts: [], notes: [] };
+  const undated: string[] = [];
+  const lists = pricesByList(timeline);
+  const dated = days.start !== '' && days.start !== days.today;
+  const effectiveFrom = dated ? days.start : days.today;
   for (const [listTitle, price] of prices) {
     const title = normalizeStrategyTitle(listTitle);
-    const replaces = lists.get(getStrategyCanonicalKey(title)) ?? [];
-    const decision = cellDecision(price.text, shownPriceText(replaces), base?.price(title) ?? null);
-    if (decision === 'set') plan.changes.push({ title, price, replaces });
+    const list = lists.get(getStrategyCanonicalKey(title)) ?? [];
+    const exported = base?.price(title) ?? null;
+    if (dated && exported !== null && cellDecision(price.text, '', exported) === 'kept') {
+      undated.push(`قیمت ${title}`);
+      continue;
+    }
+    const current = priceInForce(list, days.today);
+    // a past day with no later start is today's price too, so it is checked against the export like one without a day
+    const setsToday = effectiveFrom <= days.today && entryInForce(list, effectiveFrom)?.id === entryInForce(list, days.today)?.id;
+    const decision = !setsToday ? 'set' : cellDecision(price.text, shownPriceText(current ? [current] : []), exported);
     if (decision === 'kept') plan.kept.push(`قیمت ${title}`);
     if (decision === 'conflict') plan.conflicts.push(`قیمت ${title}`);
+    if (decision !== 'set') continue;
+    const entry = planPriceEntry(list, { price: { amount: money(price.price), currency: price.currency }, effectiveFrom });
+    if (entry) plan.changes.push({ ...entry, title, price, effectiveFrom, dated });
+  }
+  if (days.start && prices.size === 0) plan.notes.push(`ستون «${PRICE_START_COLUMN}» این ردیف به کار نرفت، چون ردیف قیمتی ندارد.`);
+  if (undated.length > 0) {
+    plan.notes.push(`«${PRICE_START_COLUMN}» فقط برای قیمت‌هایی است که در فایل عوض کرده‌اید. این‌ها همان قیمت زمان گرفتن فایل‌اند و دست نمی‌خورند: ${undated.join('، ')}.`);
   }
   return plan;
 }
 
 export async function saveRowPrices(tx: DbExecutor, itemId: number, changes: readonly RowPriceChange[]): Promise<number> {
-  const nowIso = new Date().toISOString();
-  for (const c of changes) {
-    if (c.replaces.length > 0) {
-      await tx.update(itemPrices).set({ isDeleted: 1, updatedAt: nowIso }).where(inArray(itemPrices.id, c.replaces.map(r => r.id)));
-    }
-    await tx.insert(itemPrices).values({
-      itemId,
-      title: c.title,
-      price: money(c.price.price),
-      currency: c.price.currency,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      isDeleted: 0,
-    });
-  }
+  for (const c of changes) await writePriceEntry(tx, itemId, c.title, c);
   return changes.length;
 }

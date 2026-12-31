@@ -124,6 +124,10 @@ export interface ItemPrice {
   title: string;
   price: number;
   currency: string;
+  /** v12 (request 25): the day it starts */
+  effectiveFrom?: string;
+  /** false: the list has no price for the day of the document; this is today's price */
+  forDay?: boolean;
 }
 
 /**
