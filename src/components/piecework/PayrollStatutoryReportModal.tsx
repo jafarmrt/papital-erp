@@ -7,6 +7,7 @@ import { toLatinDigits } from '../../lib/numericInput';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { statutoryReportFileName, statutoryReportSheetRows, statutoryReportWithoutNote, type StatutoryReport } from '../../lib/payroll/statutoryReport';
 import { DialogLayer } from '../common/DialogLayer';
+import { JalaliMonthSelect } from '../common/JalaliMonthSelect';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { STATUTORY_REMITTANCE_KINDS, STATUTORY_REMITTANCE_PERMISSION, STATUTORY_REMITTANCE_TEXT, type StatutoryRemittanceKind } from '../../lib/treasury/statutoryRemittance';
 import { StatutoryRemittanceModal } from './StatutoryRemittanceModal';
@@ -19,8 +20,6 @@ import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
  * (TD-1269) پرسنل بی بیمه و مالیات در فهرست نمی‌آید و فقط شمارش آن نشان داده می‌شود. از v10.1.36 (TD-1243، ت۳۳ الف) دارنده
  * «خزانه» بیمه یا مالیات کل ماه را با یک پرداخت به نام هر نفر می‌پردازد.
  */
-const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
-
 export function PayrollStatutoryReportModal({ onClose }: { onClose: () => void }) {
   const rial = useRialDisplay();
   const today = toLatinDigits(getTodayJalaliDate());
@@ -50,7 +49,6 @@ export function PayrollStatutoryReportModal({ onClose }: { onClose: () => void }
     }
   };
 
-  const years = [year - 1, year, year + 1].filter((y, i, a) => a.indexOf(y) === i);
   const cell = 'px-3 py-2 text-xs font-bold text-slate-700';
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
@@ -61,12 +59,7 @@ export function PayrollStatutoryReportModal({ onClose }: { onClose: () => void }
           <button type="button" onClick={onClose} aria-label="بستن" className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-5 flex flex-wrap items-center gap-2 shrink-0">
-          <select aria-label="سال" value={year} onChange={(e) => setYear(Number(e.target.value))} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold">
-            {years.map(y => <option key={y} value={y}>{toPersianDigits(String(y))}</option>)}
-          </select>
-          <select aria-label="ماه" value={month} onChange={(e) => setMonth(Number(e.target.value))} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold">
-            {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-          </select>
+          <JalaliMonthSelect year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m ?? month); }} />
           <button type="button" onClick={() => void exportExcel()} disabled={!report || report.rows.length === 0}
             className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
             <FileSpreadsheet size={14} /> خروجی اکسل
