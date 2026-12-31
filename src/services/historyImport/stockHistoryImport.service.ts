@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { assertInvoiceMoney, euroInvoiceSummary, invoiceMoneyOf, rialInvoiceForReturn, saleLineRefusal } from './stockImportEuro.js';
-import { DOC_TITLE_OF, DOC_TYPE_OF, kardexRowsOf, KIND_TITLE } from './stockImportKinds.js';
+import { bookedKeys, isBooked } from './stockImportBooked.js';
+import { DOC_TITLE_OF, DOC_TYPE_OF, KIND_TITLE } from './stockImportKinds.js';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documents, historyImportPurchaseRefs } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
@@ -124,28 +125,6 @@ function prepare(rows: StockImportRow[]): PreparedRow[] {
     return { row, itemId: 0, isoDate, quantity, unitCost, unitPrice, outcome };
   });
 }
-
-/** Kardex rows already in the books that look like an imported row: same day, item, direction, document type and quantity. */
-async function bookedKeys(tx: DbExecutor, prepared: PreparedRow[]): Promise<Set<string>> {
-  const keys = new Set<string>();
-  const itemIds = [...new Set(prepared.map(p => p.itemId))];
-  const days = [...new Set(prepared.map(p => p.isoDate))];
-  if (itemIds.length === 0 || days.length === 0) return keys;
-  const res = await tx.execute(sql`
-    SELECT t.item_id AS "itemId", t.type, t.document_type AS "documentType", t.quantity::text AS quantity,
-           to_char(t.date, 'YYYY-MM-DD') AS day
-      FROM transactions t
-     WHERE t.item_id IN (${sql.join(itemIds.map(id => sql`${id}`), sql`, `)})
-       AND to_char(t.date, 'YYYY-MM-DD') IN (${sql.join(days.map(d => sql`${d}`), sql`, `)})
-       AND ${LEDGER_ROW_FILTER}`);
-  for (const r of (res.rows ?? []) as Array<{ itemId: number; type: string; documentType: string | null; quantity: string; day: string }>) {
-    keys.add([r.day, Number(r.itemId), r.type, r.documentType ?? '', fin(r.quantity).round(4).toString()].join('|'));
-  }
-  return keys;
-}
-
-const isBooked = (booked: ReadonlySet<string>, p: PreparedRow) => kardexRowsOf(p.row.kind)
-  .some(k => booked.has([p.isoDate, p.itemId, k.type, k.documentType, p.quantity].join('|')));
 
 /**
  * The opening of an item: only while the item has not moved (no live Kardex row but opening rows) and has no opening
