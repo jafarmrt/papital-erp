@@ -11332,6 +11332,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));
   const { runHistoryImportPurchaseRefsV11Tests } = await import('../regression/historyImportPurchaseRefsV11Tests.js');
   results.push(...await runHistoryImportPurchaseRefsV11Tests(shouldRun));
+  const { runHistoryImportPurchaseAdvanceV12Tests } = await import('../regression/historyImportPurchaseAdvanceV12Tests.js');
+  results.push(...await runHistoryImportPurchaseAdvanceV12Tests(shouldRun));
   const { runHistoryImportCloseV11Tests } = await import('../regression/historyImportCloseV11Tests.js');
   results.push(...await runHistoryImportCloseV11Tests(shouldRun));
   // v12 work-log import: the colleagues' work of the sheet «کارکرد و پروژه» through the hand entry

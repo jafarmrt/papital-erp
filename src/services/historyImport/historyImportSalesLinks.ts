@@ -1,5 +1,5 @@
 /** v11 history import, tool 3: how a past sales invoice is tied to its Excel number and to the sales file it closed. */
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { DbExecutor, DbTransaction } from '../../db/drizzle.js';
 import { crmLeads, documents, historyImportRefs } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
@@ -30,6 +30,12 @@ export async function documentOfExcelRef(tx: DbExecutor, excelRef: string): Prom
 export async function recordExcelRef(tx: DbExecutor, excelRef: string, documentId: number): Promise<void> {
   await tx.insert(historyImportRefs).values({ kind: SALES_INVOICE_REF_KIND, excelRef, documentId })
     .onConflictDoUpdate({ target: [historyImportRefs.kind, historyImportRefs.excelRef], set: { documentId, createdAt: sql`now()` } });
+}
+
+/** Locks the sales files an import names, in id order: before its items, as every other path takes them */
+export async function lockLeadsOfImport(tx: DbExecutor, leadIds: readonly number[]): Promise<void> {
+  if (leadIds.length === 0) return;
+  await tx.select({ id: crmLeads.id }).from(crmLeads).where(inArray(crmLeads.id, [...leadIds])).orderBy(asc(crmLeads.id)).for('update');
 }
 
 /**

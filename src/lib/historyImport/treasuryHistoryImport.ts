@@ -62,7 +62,7 @@ export interface TreasuryImportRow {
   settleOldest?: boolean;
   /**
    * tool 6: a supplier payment of the «هزینه‌ها» sheet that names the supplier's invoice («شماره مرجع-فاکتور»): it settles
-   * the purchase receipts the warehouse import recorded with that number first; a number with no receipt is refused
+   * the purchase receipts the warehouse import recorded with that number first; a number with no receipt waits for the user (`receiptAwaited`)
    */
   purchaseRef?: string;
   /** the user has seen that this row looks like one already recorded and wants it recorded again */
@@ -72,7 +72,15 @@ export interface TreasuryImportRow {
    * `wages.advance` showed it; when the part is another by now, the row waits for the user again
    */
   advanceAccepted?: string;
+  /**
+   * a supplier payment (`purchaseRef`): the numbers whose goods the user said have not come in, as the preview's
+   * `awaitsReceipt.refs` showed them (`awaitedReceiptKey`); when other numbers have no receipt by now, the row waits again
+   */
+  receiptAwaited?: string;
 }
+
+/** The form in which the user's word on numbers without a receipt is sent back */
+export const awaitedReceiptKey = (refs: readonly string[]): string => refs.join('+');
 
 export type TreasuryImportRowStatus = 'ok' | 'error' | 'duplicate';
 
@@ -101,6 +109,12 @@ export interface TreasuryImportRowOutcome {
   notice?: string;
   /** a wages row with an advance in it; on a row with status «error» the advance waits for the user's tick */
   wages?: TreasuryImportWageSplit;
+  /**
+   * a supplier payment that names numbers no purchase receipt has: the numbers and the money that stays on account for them
+   * (decimal text); on a row with status «error» it waits for the user's tick. No numbers: every receipt came in since the
+   * tick (`receiptAwaited`), which the window drops
+   */
+  awaitsReceipt?: { refs: string[]; amount: string };
 }
 
 /**

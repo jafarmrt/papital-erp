@@ -13,7 +13,7 @@ import { STOCK_OPENING_DAY } from '../../lib/historyImport/stockSheet.js';
 import {
   SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, conversionSideOfKind, excelInvoiceNumber, stockImportDocumentKey,
   chainedConversions, stockImportDuplicateKey, stockImportNotes, stockImportOrder,
-  type StockImportEuroInvoice, type StockImportKind, type StockImportResult, type StockImportRow, type StockImportRowOutcome,
+  type StockImportAdvance, type StockImportEuroInvoice, type StockImportKind, type StockImportResult, type StockImportRow, type StockImportRowOutcome,
 } from '../../lib/historyImport/stockHistoryImport.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
 import { DocumentService } from '../document.service.js';
@@ -23,6 +23,8 @@ import { postImportedConversion } from './stockImportConversion.js';
 import { OPENING_STOCK_PERMISSION } from '../../lib/permissions/stockActionPermissions.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import type { DocumentAuditActor } from '../documents/documentAudit.js';
+import { lockPurchaseAdvances, settleReceiptFromAdvances } from '../accounting/treasury/purchaseAdvances.js';
+import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { ItemOpeningService, itemIdsWithOpeningVoucher } from '../inventory/itemOpening.service.js';
 import { OPENING_KARDEX_ROW } from '../inventory/itemOpeningValue.js';
@@ -32,7 +34,7 @@ import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { getDefaultWarehouseCode } from '../inventory/warehouseResolver.js';
 import { ImportItemIndex } from '../items/itemImportIndex.js';
 import { lockHistoryImport, runImportRows, type RowAttempt } from './importRunner.js';
-import { closeLeadWithImportedInvoice, documentOfExcelRef, lockLeadForImportedInvoice, recordExcelRef } from './historyImportSalesLinks.js';
+import { closeLeadWithImportedInvoice, documentOfExcelRef, lockLeadForImportedInvoice, lockLeadsOfImport, recordExcelRef } from './historyImportSalesLinks.js';
 import { REPLAY_OPENING_NOTES, listOldOpenings, withdrawOldOpenings } from '../inventory/itemOpeningReplay.js';
 import { orm } from '../../db/drizzle.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
@@ -62,6 +64,8 @@ export interface StockImportOptions {
   allowedKinds: ReadonlySet<StockImportKind>;
   /** whether the user may link a document to a sales file (`crm.manage`, as the invoice form asks); computed in the route */
   mayLinkLeads?: boolean;
+  /** whether the user may read treasury rows: only then the answer names the payments a receipt was settled from */
+  mayReadTreasury?: boolean;
 }
 
 interface PreparedRow {
@@ -206,6 +210,7 @@ function assertOneInvoice(group: PreparedRow[]): void {
 interface PostedDocument {
   refNumber: string;
   euroInvoice?: StockImportEuroInvoice | null;
+  advances?: StockImportAdvance[];
 }
 
 /** One document of the warehouse form (or a sales invoice or return) from the rows that share it. */
@@ -260,13 +265,18 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
   if (lead) await closeLeadWithImportedInvoice(tx, lead, docId, { id: options.userId ?? null, name: options.username || 'سیستم' });
   // tool 6: a past supplier payment that names one of these numbers settles this receipt first
   const purchaseRefs = kind === 'purchase' ? purchaseRefKeys(first.row.slipRef) : [];
+  let advances: StockImportAdvance[] = [];
   if (purchaseRefs.length > 0 && first.row.supplierId) {
     await tx.insert(historyImportPurchaseRefs)
       .values(purchaseRefs.map(excelRef => ({ documentId: docId, supplierId: first.row.supplierId!, excelRef })))
       .onConflictDoNothing();
+    // request 18: a payment made before these goods came in settles their receipt now
+    const settled = await settleReceiptFromAdvances(tx, { documentId: docId, refNumber: await refOf(tx, docId), supplierId: first.row.supplierId, refs: purchaseRefs },
+      { userId: options.userId, username: options.audit?.username ?? options.username, userFullName: options.audit?.userFullName, req: options.audit?.req as TreasuryAuditActor['req'] });
+    advances = settled.map(a => ({ slipRef: (first.row.slipRef ?? '').trim(), paymentNumber: a.transactionNumber, paymentDate: a.date, amount: a.amount, left: a.left }));
   }
   const amounts = kind === 'sale' && first.row.currency === 'EUR' ? await readDocumentPayableAndSettled(tx, docId) : null;
-  return { refNumber: await refOf(tx, docId), euroInvoice: amounts && euroInvoiceSummary(group.map(p => p.row), amounts.payable) };
+  return { refNumber: await refOf(tx, docId), euroInvoice: amounts && euroInvoiceSummary(group.map(p => p.row), amounts.payable), advances };
 }
 
 async function postTransfer(tx: DbExecutor, p: PreparedRow, options: StockImportOptions, defaultWarehouse: string): Promise<PostedDocument> {
@@ -315,7 +325,8 @@ function markError(rows: PreparedRow[], message: string): void {
 }
 
 /** Each row's item by its code, with the rule of the item Excel import (exact code, else the one code equal but for letter
- * case, else the item that held this code before a code change). A code that names no item, or several, refuses its row. */
+ * case, else the item that held this code before a code change). A code that names no item, or several, refuses its row.
+ * The items stay locked for the import. */
 async function resolveItems(tx: DbExecutor, rows: PreparedRow[]): Promise<PreparedRow[]> {
   const index = await ImportItemIndex.load(tx, rows.map(p => p.row.itemCode.trim()), []);
   return rows.filter(p => {
@@ -354,8 +365,12 @@ export const STOCK_IMPORT_KIND_PERMISSIONS: ReadonlyArray<readonly [StockImportK
   ['return', permissionToCreateDocument({ docType: 'return', status: 'final' })],
 ];
 
-async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions, all: PreparedRow[]): Promise<StockImportEuroInvoice[]> {
+async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions, all: PreparedRow[]): Promise<{ euroInvoices: StockImportEuroInvoice[]; advances: StockImportAdvance[] }> {
+  // the sales files, the items (`resolveItems`, level 40) and then the payments (80), all at once and before the first
+  // document: the order the void of a document takes them in
+  await lockLeadsOfImport(tx, prepared.flatMap(p => (p.row.kind === 'sale' && p.row.leadId ? [p.row.leadId] : [])));
   const ordered = chainedConversions(await resolveItems(tx, prepared));
+  await lockPurchaseAdvances(tx, ordered.flatMap(p => (p.row.kind === 'purchase' && p.row.supplierId ? [{ supplierId: p.row.supplierId, refs: purchaseRefKeys(p.row.slipRef) }] : [])));
   const defaultWarehouse = (await getDefaultWarehouseCode(tx)) ?? '';
   const booked = await bookedKeys(tx, ordered);
   const inFile = new Map<string, number>();
@@ -377,6 +392,7 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
   const done = new Set<PreparedRow>();
   const openingsByDay = new Map<string, PreparedRow[]>();
   const euroInvoices: StockImportEuroInvoice[] = [];
+  const advances: StockImportAdvance[] = [];
   for (const p of ready) {
     if (done.has(p)) continue;
     const docKey = stockImportDocumentKey(p.isoDate, p.row);
@@ -412,6 +428,7 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
       continue;
     }
     if (result.value.euroInvoice) euroInvoices.push(result.value.euroInvoice);
+    if (options.mayReadTreasury) advances.push(...result.value.advances ?? []);
     if (options.commit) for (const q of group) q.outcome.created = [result.value.refNumber];
   }
 
@@ -420,17 +437,18 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
     if (!result.ok) markError(rows, `سند افتتاحیهٔ موجودی ${faDate(isoDate)} صادر نشد: ${result.message}`);
     else if (options.commit && result.value) for (const p of rows) p.outcome.created = [result.value];
   }
-  return euroInvoices;
+  return { euroInvoices, advances };
 }
 
 export async function importStockHistory(rows: StockImportRow[], options: StockImportOptions): Promise<StockImportResult> {
   const prepared = prepare(rows);
   const ordered = stockImportOrder(prepared.filter(p => p.outcome.status === 'ok'));
 
-  // a post runs twice (a preview pass, then the real one), so the list is the last pass's
+  // a post runs twice (a preview pass, then the real one), so the lists are the last pass's
   let euroInvoices: StockImportEuroInvoice[] = [];
+  let advances: StockImportAdvance[] = [];
   await runImportRows({ commit: options.commit }, async (tx, attempt) => {
-    euroInvoices = await postInOrder(tx, attempt, ordered, options, prepared);
+    ({ euroInvoices, advances } = await postInOrder(tx, attempt, ordered, options, prepared));
     return prepared.every(p => p.outcome.status === 'ok');
   });
 
@@ -441,7 +459,7 @@ export async function importStockHistory(rows: StockImportRow[], options: StockI
   const partial = new Set(prepared.filter(p => p.row.kind === 'sale' && p.outcome.status !== 'ok').map(p => String(p.row.invoiceRef ?? '')));
   const committed = options.commit && okCount === outcomes.length;
   if (!committed) for (const o of outcomes) delete o.created;
-  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate'), euroInvoices: euroInvoices.filter(i => !partial.has(i.invoiceRef)) };
+  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate'), euroInvoices: euroInvoices.filter(i => !partial.has(i.invoiceRef)), advances };
 }
 
 /** Tool 8, the first step of the stock import: the openings entered before the replay, and whether each can be taken back. */

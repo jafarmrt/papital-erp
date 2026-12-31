@@ -70,6 +70,8 @@ const COMPOSITION_ROOTS = new Set([
   'src/services/historyImport/treasuryImportWages.ts',
   // its conversions of goods («تبدیل»), a part of the stock import kept in its own file
   'src/services/historyImport/stockImportConversion.ts',
+  // its supplier payments that name purchase receipts, kept in its own file the same way
+  'src/services/historyImport/treasuryImportPurchases.ts',
   // its sales invoices close their CRM sales file (tool 3, «شماره پرونده»)
   'src/services/historyImport/historyImportSalesLinks.ts',
   // v12 work-log import: replays the hand entry of work logs (piecework) through `PieceworkService.logWorkEntries`, the same way

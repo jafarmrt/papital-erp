@@ -28,6 +28,7 @@ import { DocumentStockEngine } from './documentStockEngine.service.js';
 import { releaseReservationsForDocument, restoreReservationsForDocument } from './projectReservationRelease.js';
 import { assertVoidKeepsStockHistory } from '../inventory/voidStockHistory.js';
 import { assertVoidHasNoPriceCorrection, assertVoidHasNoReturns, assertVoidHasNoTreasuryRows, recordVoidEvents } from './voidDependents.js';
+import { releaseAdvancesOfReceipt } from '../accounting/treasury/purchaseAdvances.js';
 import { assertPayableCoversSettlement, documentIsSettled } from './settledDocumentEdit.js';
 import { stampDocumentRunningAccount, syncRunningAccountAfterFinalize } from './documentRunningAccount.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
@@ -371,6 +372,8 @@ export class DocumentLifecycleService {
       // (پیش از هر نوشتن)؛ پیش‌تر فقط موجودی لحظه ابطال سنجیده می‌شد و کاردکس به ترتیب تاریخ منفی می‌ماند
       await assertVoidKeepsStockHistory(tx, { id: doc.id, type: doc.type, refNumber: doc.refNumber });
       await assertVoidHasNoPriceCorrection(tx, { id: doc.id, type: doc.type, refNumber: doc.refNumber });
+      // v12 request 18: the payment made before the goods of this receipt waits for its number again
+      await releaseAdvancesOfReceipt(tx, { id: doc.id, refNumber: doc.refNumber }, { username: user, ...audit?.actor });
       // v9.0.272 (TD-779، ت۴ الف): و نه سندی که دریافت یا پرداخت زنده خزانه دارد (۴۰۹ با فهرست آن‌ها)
       await assertVoidHasNoTreasuryRows(tx, { id: doc.id, refNumber: doc.refNumber });
       // v9.0.337 (TD-785): سند و ردیف‌هایش پیش از ابطال برای تنها ردیف ممیزی ابطال

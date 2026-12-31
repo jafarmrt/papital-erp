@@ -252,6 +252,14 @@ function partsText(parts: readonly SettlementAllocationView[], refs: Map<number,
   return parts.map(p => `«${refs.get(p.documentId) ?? p.refNumber}» ${formatPersianNumber(p.amount, 4)}`).join('، ');
 }
 
+/** The window replaces the whole set, so a set changed since it opened (another user, or an import that settled a receipt) is not overwritten unseen */
+function assertOpenedParts(openedWith: readonly SettlementAllocationInput[] | undefined, now: ReadonlyArray<{ documentId: number; amount: DecimalValue }>): void {
+  if (!openedWith) return;
+  const key = (parts: ReadonlyArray<{ documentId: number; amount: DecimalValue }>) => parts.map(p => `${p.documentId}:${fin(p.amount).round(4).toString()}`).sort().join(' ');
+  if (key(openedWith) === key(now)) return;
+  throw new ConflictError('سهم سندها از وقتی این پنجره باز شد عوض شده است؛ پنجره را ببندید، دوباره باز کنید و سهم‌ها را از نو ببینید.', undefined, 'SETTLEMENT_PARTS_CHANGED');
+}
+
 /**
  * `PUT /accounting/settlement/treasury/:id` and `/cheques/:id`: the new set of parts of one receipt or cheque, in place
  * of the old one (an empty set puts it all on account). Each change writes one activity row with the parts before and
@@ -260,6 +268,8 @@ function partsText(parts: readonly SettlementAllocationView[], refs: Map<number,
 export async function replaceSourceAllocations(params: {
   source: { treasuryId: number } | { chequeId: number };
   allocations: readonly SettlementAllocationInput[];
+  /** the parts the window opened on, when it says them */
+  openedWith?: readonly SettlementAllocationInput[];
   userId?: number;
   username?: string;
   audit?: TreasuryAuditActor;
@@ -273,7 +283,7 @@ export async function replaceSourceAllocations(params: {
 async function replaceTreasuryAllocations(
   tx: DbExecutor,
   id: number,
-  params: { allocations: readonly SettlementAllocationInput[]; userId?: number; audit?: TreasuryAuditActor },
+  params: { allocations: readonly SettlementAllocationInput[]; openedWith?: readonly SettlementAllocationInput[]; userId?: number; audit?: TreasuryAuditActor },
 ): Promise<SourceAllocations> {
   validateLockOrder([
     { name: 'document', hierarchyLevel: LockHierarchyLevel.DOCUMENTS },
@@ -302,6 +312,8 @@ async function replaceTreasuryAllocations(
   const previousDocumentId = row.documentId ?? null;
   // v11 phase 7.2 (F2): what a row dated in a closed year settles does not change
   const beforeParts = previousDocumentId !== null ? [...before, { documentId: previousDocumentId, amount: side.amount }] : before;
+  // a direct link may be to a document the window does not list, so only the parts are compared
+  assertOpenedParts(params.openedWith?.filter(p => p.documentId !== previousDocumentId), before);
   const changedTreasuryDocuments = changedSettlementDocuments(beforeParts, parts);
   if (changedTreasuryDocuments.length > 0) {
     await assertSettlementOutsideClosedYears(tx, { sourceDate: String(row.date), action: `نشاندن تراکنش «${row.transactionNumber}» روی سندها` });
@@ -343,7 +355,7 @@ async function replaceTreasuryAllocations(
 async function replaceChequeAllocations(
   tx: DbExecutor,
   id: number,
-  params: { allocations: readonly SettlementAllocationInput[]; userId?: number; audit?: TreasuryAuditActor },
+  params: { allocations: readonly SettlementAllocationInput[]; openedWith?: readonly SettlementAllocationInput[]; userId?: number; audit?: TreasuryAuditActor },
 ): Promise<SourceAllocations> {
   validateLockOrder([
     { name: 'cheque', hierarchyLevel: LockHierarchyLevel.CHEQUES },
@@ -363,6 +375,7 @@ async function replaceChequeAllocations(
 
   const view = { kind: 'cheque' as const, id: cheque.id, number: cheque.chequeNumber, date: String(cheque.issueDate).slice(0, 10), status: cheque.status ?? '' };
   const before = await sourceAllocationViews(tx, view);
+  assertOpenedParts(params.openedWith, before);
   // v11 phase 7.2 (F2): as for a treasury row, with the cheque's issue date
   const changedChequeDocuments = changedSettlementDocuments(before, parts);
   if (changedChequeDocuments.length > 0) {

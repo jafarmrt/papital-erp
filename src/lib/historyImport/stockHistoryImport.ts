@@ -91,6 +91,21 @@ export interface StockImportEuroInvoice {
   rialTotal: string;
 }
 
+/**
+ * Request 18: a purchase receipt of the file settled from a supplier payment recorded before the goods came in (decimal text,
+ * rials)
+ */
+export interface StockImportAdvance {
+  /** «شماره فاکتور مرجع» of the receipt, as written */
+  slipRef: string;
+  paymentNumber: string;
+  /** ISO day of the payment */
+  paymentDate: string;
+  amount: string;
+  /** what of the payment still stays on account */
+  left: string;
+}
+
 export interface StockImportResult {
   /** true only when every row was posted */
   committed: boolean;
@@ -100,6 +115,8 @@ export interface StockImportResult {
   duplicateCount: number;
   /** the euro invoices that were accepted, so the user can compare each total with the Excel file */
   euroInvoices: StockImportEuroInvoice[];
+  /** the receipts settled from earlier payments; empty for a user who may not read treasury rows */
+  advances: StockImportAdvance[];
 }
 
 /**

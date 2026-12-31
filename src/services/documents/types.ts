@@ -19,6 +19,8 @@ export interface GetDocumentsFilter {
   buyerName?: string;
   /** v9.0.336 (TD-778): اسناد یک طرف حساب با شناسه، و سند پیشین بی شناسه با نام برابر */
   party?: { id: number; legacyName: string | null };
+  /** documents listed whatever their party or buyer name (the ones a receipt or cheque already settles) */
+  alsoIds?: number[];
   /** v9.0.6 (TD-417): چند نوع سند با هم (مثلاً نوع‌های فروش پرونده مشتری) */
   types?: string[];
   /** v10.0.103 (TD-1197): چند وضعیت با هم */
