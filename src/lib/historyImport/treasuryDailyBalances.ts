@@ -1,5 +1,4 @@
 import { fin, type DecimalValue } from '../financialDecimal.js';
-import { isPayrollBankCurrency } from '../payroll/payrollCurrency.js';
 import type { TreasuryImportAccountDays, TreasuryImportRow } from './treasuryHistoryImport.js';
 
 /**
@@ -35,7 +34,7 @@ function movesOf({ row }: DailyBalanceRow): Array<{ id: number; out: boolean }> 
  */
 function neverPosted({ row }: DailyBalanceRow, currencyOf: ReadonlyMap<number, string>): boolean {
   const from = currencyOf.get(row.bankAccountId);
-  if (row.kind === 'payslip') return !isPayrollBankCurrency(from);
+  if (row.kind === 'payslip') return from !== 'IRR'; // as `isPayrollBankCurrency` says; the payroll package is not imported here
   return row.kind === 'transfer' && (row.toBankAccountId === row.bankAccountId || !from || currencyOf.get(Number(row.toBankAccountId)) !== from);
 }
 
