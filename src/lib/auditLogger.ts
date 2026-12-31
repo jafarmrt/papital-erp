@@ -4,7 +4,7 @@ import { logger } from '../middleware/logger.js';
 import { systemNowUtcIso } from '../lib/businessClock.js';
 import { sql, lt, and, inArray, notInArray, count, not, type SQL } from 'drizzle-orm';
 import type { Request } from 'express';
-import { getRequestContext } from './requestContext.js';
+import { getRequestContext, requestClientOf } from './requestContext.js';
 import { ValidationError } from '../errors/customErrors.js';
 import { toPersianDigits } from '../utils/persianNumber.js';
 import { CRITICAL_AUDIT_ACTIONS, MIN_AUDIT_RETENTION_DAYS, PURGEABLE_AUDIT_ENTITIES } from './audit/auditRetention.js';
@@ -105,19 +105,28 @@ export interface AuditLogResult {
   error?: unknown;
 }
 
+/** `details` with the browser of the request; the caller's own `userAgent` and details that are no plain object stay as they are */
+function withUserAgent(details: unknown, userAgent: string): unknown {
+  if (!userAgent || typeof details !== 'object' || details === null || Array.isArray(details) || 'userAgent' in details) return details;
+  return { ...details, userAgent };
+}
+
 /**
  * Persistently writes a hardened, sanitized audit log record to the database.
  * Supports transactional execution, strict error propagation, and emergency structured fallback logging.
  */
 export async function logActivity(params: AuditLogParams): Promise<AuditLogResult> {
-  const ipAddress = params.ipAddress || (params.req ? extractClientIp(params.req) : '');
+  // most callers pass no `req`: the address and browser then come from the request the row is written in
+  const client = requestClientOf(params.req);
+  const contextClient = getRequestContext()?.client;
+  const ipAddress = params.ipAddress || client?.ip || contextClient?.ip || '';
   const reqUser = params.req?.user as { id?: number; username?: string; full_name?: string } | undefined;
   const userId = params.userId ?? reqUser?.id;
   const username = params.username || reqUser?.username || 'سیستم';
   const userFullName = params.userFullName || reqUser?.full_name || '';
 
   // Guarantee full sanitization on all recorded metadata
-  const sanitizedDetails = sanitizeSensitiveData(params.details || {});
+  const sanitizedDetails = sanitizeSensitiveData(withUserAgent(params.details || {}, client?.userAgent || contextClient?.userAgent || ''));
   const nowTimestamp = systemNowUtcIso();
   // v10.0.198 (TD-963): the request's trace id (the one in the error answer and the log files), else none
   const traceId = String(params.req?.requestId || getRequestContext()?.requestId || '');

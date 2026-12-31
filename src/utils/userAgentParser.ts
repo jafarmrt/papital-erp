@@ -33,9 +33,13 @@ export function parseUserAgent(uaString?: string | null): ParsedUserAgent {
   } else if (/mobile|iphone|ipod|android.*mobile|blackberry|phone|iemobile/i.test(ua)) {
     deviceType = 'mobile';
     deviceLabel = 'موبایل (Mobile)';
-  } else if (/bot|crawler|spider|curl|wget/i.test(ua)) {
+  } else if (/bot|crawler|spider|curl|wget|wordpress|woocommerce|undici|^node\b/i.test(ua)) {
+    // a call made by a program (the shop's webhook, a script), not by a person's browser
     deviceType = 'bot';
     deviceLabel = 'ربات سیستمی (Bot)';
+  } else if (!/windows|macintosh|mac os x|linux|cros|x11/i.test(ua)) {
+    deviceType = 'unknown';
+    deviceLabel = 'نامشخص';
   }
 
   // 2. Operating System
@@ -60,7 +64,7 @@ export function parseUserAgent(uaString?: string | null): ParsedUserAgent {
   }
 
   // 3. Browser
-  let browser = 'مرورگر استاندارد';
+  let browser = deviceType === 'bot' || deviceType === 'unknown' ? 'نامشخص' : 'مرورگر استاندارد';
   if (/edg\/([0-9.]+)/i.test(ua)) {
     browser = 'Edge';
   } else if (/samsungbrowser\/([0-9.]+)/i.test(ua)) {

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
+import { SESSION_USER_AGENT_MAX } from './auth/deviceLabel.js';
 
 /**
  * v10.2.35: the resubmission key of a payroll or piecework request, set by the `idempotency` middleware once the key is
@@ -14,6 +15,12 @@ export interface RequestIdempotencyKey {
   completedInTx: boolean;
   /** an `idempotentTransaction` of this request has started; a request completes its key from one transaction only */
   claimed?: boolean;
+}
+
+/** Where a request came from; `ip` is Express's own (`TRUST_PROXY`), never a raw client header */
+export interface RequestClient {
+  ip: string;
+  userAgent: string;
 }
 
 export interface RequestContextStore {
@@ -33,6 +40,8 @@ export interface RequestContextStore {
   transactionId?: string;
   action?: string;
   idempotency?: RequestIdempotencyKey;
+  /** the address and browser of the request, kept with every audit row it writes; none for background work and for site buyers */
+  client?: RequestClient;
   startTime: number;
 }
 
@@ -47,6 +56,13 @@ export function updateRequestContext(updates: Partial<RequestContextStore>): voi
   if (store) {
     Object.assign(store, updates);
   }
+}
+
+/** The address and browser of a request, or undefined when it names neither (a call made by code, not by a browser) */
+export function requestClientOf(req: { ip?: string; socket?: { remoteAddress?: string }; headers?: Record<string, unknown> } | null | undefined): RequestClient | undefined {
+  const ip = req?.ip || req?.socket?.remoteAddress || '';
+  const userAgent = String(req?.headers?.['user-agent'] ?? '').slice(0, SESSION_USER_AGENT_MAX);
+  return ip || userAgent ? { ip, userAgent } : undefined;
 }
 
 export const CLIENT_TRACE_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -78,6 +94,7 @@ export const requestContextMiddleware = (req: Request, res: Response, next: Next
     userId: (req as any).user?.id,
     username: (req as any).user?.username,
     route: `${req.method} ${(req.originalUrl || '').split('?')[0]}`,
+    client: requestClientOf(req),
     startTime: Date.now()
   };
 

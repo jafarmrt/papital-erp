@@ -15,6 +15,13 @@ export interface ActivityLogFilters {
   endDate?: string;
 }
 
+/** a name that has written audit rows; `isAccount`: it is a live user account */
+export interface ActivityLogUserOption {
+  username: string;
+  fullName: string;
+  isAccount: boolean;
+}
+
 export interface ActivityLogItem {
   id: number;
   username: string;
@@ -86,7 +93,7 @@ export function useActivityLogFilterOptionsQuery() {
     queryFn: async ({ signal }) => {
       const res = await fetchJson('/activity-logs/filters', { signal });
       return {
-        users: Array.isArray(res?.users) ? res.users : [],
+        users: (Array.isArray(res?.users) ? res.users : []) as ActivityLogUserOption[],
         actions: Array.isArray(res?.actions) ? res.actions : [],
         entities: Array.isArray(res?.entities) ? res.entities : [],
       };

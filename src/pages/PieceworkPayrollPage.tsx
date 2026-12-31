@@ -52,6 +52,7 @@ export function PieceworkPayrollPage() {
     setStartDateFilter,
     endDateFilter,
     setEndDateFilter,
+    showAllLogMonths,
     statusFilter,
     setStatusFilter,
     logSearchQuery,
@@ -212,6 +213,7 @@ export function PieceworkPayrollPage() {
           onStartDateChange={setStartDateFilter}
           endDateFilter={endDateFilter}
           onEndDateChange={setEndDateFilter}
+          onShowAllMonths={showAllLogMonths}
           personnelSelectOptions={personnelSelectOptions}
           projectSelectOptions={projectSelectOptions}
           onOpenAddModal={handleOpenAddLogModal}

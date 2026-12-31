@@ -22,7 +22,7 @@ export function PieceworkStatsCards({
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
         <div>
-          <span className="text-xs text-slate-500 font-bold block">مجموع کارکرد ثبت‌شده</span>
+          <span className="text-xs text-slate-500 font-bold block">مجموع کارکرد همهٔ ماه‌ها</span>
           <span className="text-lg font-black text-slate-900 mt-1 block font-mono">
             {totalLoggedAmount === null ? UNKNOWN_NUMBER : rial.amount(totalLoggedAmount)}
           </span>
@@ -34,7 +34,7 @@ export function PieceworkStatsCards({
 
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
         <div>
-          <span className="text-xs text-slate-500 font-bold block">در انتظار تسویه و فیش</span>
+          <span className="text-xs text-slate-500 font-bold block">در انتظار تسویه (همهٔ ماه‌ها)</span>
           <span className="text-lg font-black text-amber-600 mt-1 block font-mono">
             {pendingLoggedAmount === null ? UNKNOWN_NUMBER : rial.amount(pendingLoggedAmount)}
           </span>

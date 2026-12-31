@@ -40,5 +40,49 @@ export async function runAuditTraceTests(shouldRun: ShouldRun): Promise<TestCase
     });
   }
 
+  if (shouldRun('sec_audit_row_device_v12', 'security', 'audit', 'device')) {
+    await runCase(results, {
+      id: 'sec_audit_row_device_v12',
+      name: 'v12: an audit row holds the address and browser of its request, also when its writer passes no request',
+      details: 'v12 evaluation 3c: only rows written with `req` had an address and only sign-ins had a browser; now logActivity reads both from the request context, leaves background rows and details of their own alone, and the user list tells accounts from other names',
+    }, async (h, wrong) => {
+      const agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36';
+      const code = `V12DEV-${h.tag}`;
+      const created = await request(h.app as Parameters<typeof request>[0]).post('/api/transfers')
+        .set('Cookie', h.admin.cookie).set('x-csrf-token', h.admin.csrfToken).set('User-Agent', agent)
+        .send({ code, title: `device ${h.tag}`, version: null });
+      if (created.status >= 300) throw new Error(`creating the transfer returned ${created.status}`);
+      const [row] = await h.q(`SELECT ip_address, details FROM activity_logs WHERE entity_id = $1 ORDER BY id LIMIT 1`, [code]);
+      if (!row) throw new Error('the transfer wrote no audit row');
+      if (!row.ip_address) wrong.push('the audit row of a browser request has no address');
+      if ((row.details as { userAgent?: unknown }).userAgent !== agent) wrong.push(`the audit row holds the browser ${JSON.stringify((row.details as { userAgent?: unknown }).userAgent)}`);
+
+      const { logActivity } = await import('../../lib/auditLogger.js');
+      const { requestContextStorage } = await import('../../lib/requestContext.js');
+      const store = { requestId: `v12dev${h.tag}`, correlationId: `v12dev${h.tag}`, startTime: Date.now() };
+      const write = async (client: { ip: string; userAgent: string } | undefined, extra: Record<string, unknown> = {}) => {
+        const logged = await requestContextStorage.run({ ...store, client }, () =>
+          logActivity({ username: `v12dev-${h.tag}`, action: 'UPDATE', entity: 'ترنسفر', entityId: `${code}-ctx`, description: 'device check', strict: true, ...extra }));
+        const [saved] = await h.q('SELECT ip_address, details FROM activity_logs WHERE id = $1', [logged.id]);
+        return JSON.stringify([saved.ip_address, saved.details]);
+      };
+      const client = { ip: '10.9.8.7', userAgent: agent };
+      const expected: Array<[string, string, unknown]> = [
+        ['a writer without a request', await write(client), ['10.9.8.7', { userAgent: agent }]],
+        ['a writer that names both', await write(client, { ipAddress: '10.1.1.1', details: { userAgent: 'own' } }), ['10.1.1.1', { userAgent: 'own' }]],
+        ['a list as details', await write(client, { details: [1, 2] }), ['10.9.8.7', [1, 2]]],
+        ['background work', await write(undefined), ['', {}]],
+      ];
+      for (const [what, got, want] of expected) if (got !== JSON.stringify(want)) wrong.push(`${what}: ${got}, expected ${JSON.stringify(want)}`);
+
+      const { ActivityLogQueryService } = await import('../../services/system/activityLogQuery.service.js');
+      const { users } = await ActivityLogQueryService.getFilterOptions();
+      const accounts = new Set((await h.q('SELECT username FROM users WHERE is_deleted = 0', [])).map(u => String(u.username)));
+      const misread = users.filter(u => u.isAccount !== accounts.has(u.username)).map(u => u.username);
+      if (misread.length > 0) wrong.push(`names read wrongly as account or not: ${misread.join(', ')}`);
+      if (users.find(u => u.username === `v12dev-${h.tag}`)?.isAccount !== false) wrong.push('a name without an account is counted as one');
+    });
+  }
+
   return results;
 }
