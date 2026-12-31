@@ -20,7 +20,8 @@
 #
 #  Environment: SOURCE_DIR, SITE_ROOT (default /opt/papital-storefront), ENV_FILE (default
 #  /etc/papital-storefront/storefront.env), NODE_BIN (default: the release's own bin/node, else `node` on PATH),
-#  KEEP_RELEASES (default 3), HEALTH_TIMEOUT (seconds, default 60).
+#  KEEP_RELEASES (default 3), HEALTH_TIMEOUT (seconds, default 60), ALLOW_ERP_MISMATCH=1 (build the site although the
+#  ERP running from SOURCE_DIR was not built from its present source: an ERP update that did not finish).
 #  On the first install only, STOREFRONT_API_URL, STOREFRONT_API_KEY, STOREFRONT_SITE_URL and STOREFRONT_NOINDEX given
 #  in the environment are written into the new settings file (prefer editing the file: a key on the command line stays
 #  in the shell history).
@@ -50,7 +51,7 @@ success() { log "OK: $*"; }
 warn()    { log "WARN: $*"; }
 die()     { log "ERROR: $*"; exit 1; }
 
-usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 need_root() { [ "$(id -u)" -eq 0 ] || die "Please run as root (sudo)."; }
 
@@ -93,6 +94,14 @@ build_release() {
     || die "${SOURCE_DIR} has no storefront/ and src/lib/storefront: set SOURCE_DIR to the papital-erp checkout, or use --bundle."
   command -v npm >/dev/null 2>&1 || die "npm was not found; building a release needs Node.js with npm (or use --bundle)."
   local build_node; build_node="$(node_for "$SOURCE_DIR")"
+  # v12: the updater's own helpers of the same checkout (functions only)
+  # shellcheck source=scripts/update-steps.sh
+  source "${SOURCE_DIR}/scripts/update-steps.sh"
+  # the four server commands are often pasted together, so this one also runs after an ERP update that stopped half way:
+  # the new site would then ask an old ERP for things it does not have
+  if [ "${ALLOW_ERP_MISMATCH:-0}" != "1" ] && ! update_build_matches_source "$SOURCE_DIR"; then
+    die "The ERP running here is older than the source in ${SOURCE_DIR}: its update did not finish. Nothing was changed on the site. Finish the ERP update first (cd ${SOURCE_DIR} && sudo ./update.sh --rehearse), then run this again. Only to build the site anyway: ALLOW_ERP_MISMATCH=1."
+  fi
   WORK_DIR="$(mktemp -d "${SITE_ROOT}/.build.XXXXXX")"
   local work="$WORK_DIR"
   log "Copying the storefront source to ${work} ..."
@@ -101,11 +110,14 @@ build_release() {
   # checkout must never reach the public build, where anyone could download it
   (cd "${SOURCE_DIR}/storefront" && tar --exclude=./node_modules --exclude=./build --exclude=./.react-router --exclude='*[Dd][Oo][Rr][Aa][Nn]*.woff2' --exclude='*[Dd][Oo][Rr][Aa][Nn]*.woff' --exclude='*[Dd][Oo][Rr][Aa][Nn]*.ttf' --exclude='*[Dd][Oo][Rr][Aa][Nn]*.otf' -cf - .) | tar -xf - -C "${work}/storefront"
   cp -a "${SOURCE_DIR}/src/lib" "${work}/src/lib"
-  log "Installing packages (npm ci) and building (react-router build) with node $("$build_node" -v) ..."
-  (cd "${work}/storefront" && npm ci --no-audit --no-fund --loglevel=error && npx --no-install react-router build) \
+  local build_log="${SITE_ROOT}/last-build.log"
+  ( umask 077; : > "$build_log" )
+  log "Installing packages (npm ci) and building (react-router build) with node $("$build_node" -v). This takes a minute or so; the output goes only to ${build_log} ..."
+  (cd "${work}/storefront" && update_run_quiet "$build_log" "" npm ci --no-audit --no-fund --loglevel=error \
+    && update_run_quiet "$build_log" "" npx --no-install react-router build) \
     || die "The storefront build failed; nothing was changed."
   log "Keeping only the packages the server needs (npm prune --omit=dev) ..."
-  (cd "${work}/storefront" && npm prune --omit=dev --no-audit --no-fund --loglevel=error) || die "npm prune failed; nothing was changed."
+  (cd "${work}/storefront" && update_run_quiet "$build_log" "" npm prune --omit=dev --no-audit --no-fund --loglevel=error) || die "npm prune failed; nothing was changed."
   mkdir -p "$dest"
   cp -a "${work}/storefront/build" "${work}/storefront/node_modules" "${work}/storefront/server.mjs" \
     "${work}/storefront/package.json" "${work}/storefront/package-lock.json" "$dest/"
@@ -246,7 +258,8 @@ activate() {
   fi
   systemctl restart "$SERVICE_NAME"
   if wait_healthy; then
-    success "Release $(basename "$release") is live on 127.0.0.1:$(site_port)."
+    local version; version="$(sed -n 's/^erp_version=//p' "${release}/RELEASE" 2>/dev/null | head -n 1)"
+    success "Release $(basename "$release")${version:+ (v${version})} is live on 127.0.0.1:$(site_port)."
     report_erp_link
     return 0
   fi
@@ -337,6 +350,8 @@ cmd_update() {
   make_release "$bundle"; local release="$RELEASE_DIR"
   activate "$release"
   prune_releases
+  # with an empty key activate only put the release in place and said so
+  if api_key_set; then log "The site is updated. If something looks wrong on it, go back to the release before: sudo bash $0 rollback"; fi
 }
 
 cmd_rollback() {

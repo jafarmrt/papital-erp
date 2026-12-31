@@ -9,7 +9,7 @@ set -euo pipefail
 # v11 (phase 5.3): what the installer makes is not writable for other users (the service user among them)
 umask 022
 
-LOG_FILE="install-$(date +%Y%m%d-%H%M%S).log"
+LOG_FILE="$PWD/install-$(date +%Y%m%d-%H%M%S).log"
 ( umask 077; : >> "$LOG_FILE" )
 exec > >(tee -a "$LOG_FILE") 2>&1
 
@@ -252,10 +252,13 @@ for dir in "$(state_dir "$(env_file_get .env LOG_DIR)")" "$UPLOADS_STATE" \
 done
 
 # ---------- 5) Install & build ----------
-log "[4/7] Installing npm dependencies (npm ci)..."
-npm ci
-log "[5/7] Building application..."
-npm run build
+# v12: what npm and the build print goes to the log file; on the terminal only when one of them fails
+# shellcheck source=scripts/update-steps.sh
+source scripts/update-steps.sh
+log "[4/7] Installing npm dependencies (npm ci). This takes a minute or two; its output goes only to the log file..."
+update_run_quiet "$LOG_FILE" "" npm ci --no-audit --no-fund || die "npm ci failed (its last lines are above). Check the network and run install.sh again."
+log "[5/7] Building application. This takes a minute or two; its output goes only to the log file..."
+NODE_ENV=production update_run_quiet "$LOG_FILE" "" npm run build || die "The build failed (its last lines are above). The service was not installed."
 success "Build completed (dist/server.cjs)."
 # v11 (phase 5.3): the code stays out of reach of the service user whatever modes a zip or an odd umask gave it; the
 # folders of that user are left alone
@@ -341,6 +344,7 @@ log "  Service      : systemctl status ${SERVICE_NAME}"
 log "  Logs         : journalctl -u ${SERVICE_NAME} -f   |   installer log: $LOG_FILE"
 log "  Update later : ./update.sh   (never run db:push — migrations are automatic)"
 log "  Port         : ${APP_PORT} answers on every address until setup-domain.sh puts Nginx in front (it then listens on 127.0.0.1 only)"
+log "  Keep safe    : copy ERP_SECRETS_KEY of ${APP_DIR}/.env to a place off this server; without it the stored passwords of other systems cannot be read from a backup"
 log "  Backups      : daily at 02:30 to /var/backups/erp; set up the encrypted Google Drive copy and alerts: docs/OFFSITE_BACKUP.md"
 log "==================================================================================="
 exit 0
