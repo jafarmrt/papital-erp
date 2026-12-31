@@ -71,6 +71,16 @@ describe('TD-529 Persian validation messages', () => {
     expect(r.message).not.toContain('discountCode');
   });
 
+  it('the same message is shown once, and the item fields have their names', async () => {
+    const unlabelled = z.object({ body: z.object({ fieldOne: z.string(), fieldTwo: z.string(), fieldThree: z.string() }) });
+    const r = await messageFor(unlabelled, { body: {} });
+    expect(r.message).toBe(`خطای اعتبارسنجی: ${UNLABELLED_FIELD} را وارد کنید`);
+    expect(r.issues).toHaveLength(3);
+    const item = z.object({ body: z.object({ color: z.string(), material: z.string(), size: z.string() }) });
+    const named = await messageFor(item, { body: { color: null, material: null, size: null } });
+    expect(named.message).toBe('خطای اعتبارسنجی: رنگ را وارد کنید | جنس را وارد کنید | اندازه را وارد کنید');
+  });
+
   it('a message written by the schema itself is kept', async () => {
     const custom = z.object({ body: z.object({ password: z.string().min(8, 'رمز عبور باید حداقل ۸ کاراکتر باشد') }) });
     const r = await messageFor(custom, { body: { password: 'short' } });

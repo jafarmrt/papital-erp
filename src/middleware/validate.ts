@@ -207,11 +207,12 @@ export const validate = (schema: ZodSchema) => {
       if (error instanceof ZodError) {
         // برچسب فیلد فقط وقتی پیش از پیام می‌آید که خود پیام نامش را نیاورده باشد. v11 phase 6.3a (U21): فیلد بی‌برچسب فارسی
         // پیشوندی نمی‌گیرد؛ پیش‌تر نام خام فیلد پیش از پیام می‌آمد («خطای اعتبارسنجی: (partyName) نام طرف حساب الزامی است»)
-        const detailMessages = error.issues.map(e => {
+        // v12: the same message is shown once; before, three fields without a label gave one sentence three times
+        const detailMessages = [...new Set(error.issues.map(e => {
           const key = issueFieldKey(e.path);
           const translatedField = key === null ? '' : (FIELD_LABELS[key] || '');
           return !translatedField || e.message.includes(translatedField) ? e.message : `(${translatedField}) ${e.message}`;
-        }).join(' | ');
+        }))].join(' | ');
         return res.status(400).json({
           code: 'VALIDATION_ERROR',
           message: `خطای اعتبارسنجی: ${detailMessages}`,

@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- The reorder point window saves an item without a colour, material or size (no migration): «ویرایش نقطه سفارش کالا» sent the whole row of the alert list, and the server refused the empty fields of the item, so no such item could be saved there. It now sends the item's version and the new reorder point only. A validation message names the colour, material and size, and a sentence that repeats is shown once.
 - Automatic advance in the treasury import (request 13 of the 1405 data entry; no migration): a wages row of the treasury Excel pays the colleague's approved payslips up to what they have left and records the rest as their advance (مساعده), on the same day and from the same account; without an approved payslip the whole amount is an advance. The preview shows the two amounts and the row waits for the user's tick, which holds for the amount shown; several rows can be ticked on one preview. An approved payslip dated after the payment, and a draft one, are named. The same file is found again by the whole amount of each row, also when it became several treasury rows. The payslip issue form starts «کسر مساعده» with what the colleague owes, at most the payslip's net, and the user may lower it or write zero.
 
 ### v12.6.7 — اصلاح بهای موجودی اولیه پس از گردش کالا، و پیام‌های روشن‌تر نصب و به‌روزرسانی
