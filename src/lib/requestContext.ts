@@ -65,6 +65,12 @@ export function requestClientOf(req: { ip?: string; socket?: { remoteAddress?: s
   return ip || userAgent ? { ip, userAgent } : undefined;
 }
 
+/** Runs work done for someone else (a replayed event) under the same trace, without the device of the request that started it */
+export function withoutRequestClient<T>(work: () => T): T {
+  const context = getRequestContext();
+  return context?.client ? requestContextStorage.run({ ...context, client: undefined }, work) : work();
+}
+
 export const CLIENT_TRACE_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 
 export function acceptedTraceId(value: string | string[] | undefined): string | undefined {

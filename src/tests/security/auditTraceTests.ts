@@ -75,6 +75,16 @@ export async function runAuditTraceTests(shouldRun: ShouldRun): Promise<TestCase
       ];
       for (const [what, got, want] of expected) if (got !== JSON.stringify(want)) wrong.push(`${what}: ${got}, expected ${JSON.stringify(want)}`);
 
+      // a row that names another user than the one of the request holds no device, and one that names the same user does
+      const [owner] = await h.q('SELECT id FROM users WHERE is_deleted = 0 ORDER BY id LIMIT 1', []);
+      const asUser = async (contextUser: number) => {
+        const logged = await requestContextStorage.run({ ...store, client, userId: contextUser }, () =>
+          logActivity({ userId: Number(owner.id), username: `v12dev-${h.tag}`, action: 'UPDATE', entity: 'ترنسفر', description: 'device owner check', strict: true }));
+        return String((await h.q('SELECT ip_address FROM activity_logs WHERE id = $1', [logged.id]))[0].ip_address);
+      };
+      const own = await asUser(Number(owner.id)), others = await asUser(Number(owner.id) + 1_000_000);
+      if (own !== client.ip || others !== '') wrong.push(`address of a user's own row «${own}», of a row that names someone else «${others}»`);
+
       const { ActivityLogQueryService } = await import('../../services/system/activityLogQuery.service.js');
       const { users } = await ActivityLogQueryService.getFilterOptions();
       const accounts = (await h.q('SELECT username, full_name FROM users WHERE is_deleted = 0', [])).map(u => ({ username: String(u.username), fullName: String(u.full_name).trim() }));

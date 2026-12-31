@@ -116,12 +116,14 @@ function withUserAgent(details: unknown, userAgent: string): unknown {
  * Supports transactional execution, strict error propagation, and emergency structured fallback logging.
  */
 export async function logActivity(params: AuditLogParams): Promise<AuditLogResult> {
-  // most callers pass no `req`: the address and browser then come from the request the row is written in
-  const client = requestClientOf(params.req);
-  const contextClient = getRequestContext()?.client;
-  const ipAddress = params.ipAddress || client?.ip || contextClient?.ip || '';
   const reqUser = params.req?.user as { id?: number; username?: string; full_name?: string } | undefined;
   const userId = params.userId ?? reqUser?.id;
+  // most callers pass no `req`: the address and browser then come from the request the row is written in
+  const client = requestClientOf(params.req);
+  const context = getRequestContext();
+  // a row that names another user than the one signed in holds no device: it would be the wrong person's
+  const contextClient = context?.userId && userId && Number(userId) !== context.userId ? undefined : context?.client;
+  const ipAddress = params.ipAddress || client?.ip || contextClient?.ip || '';
   const username = params.username || reqUser?.username || 'سیستم';
   const userFullName = params.userFullName || reqUser?.full_name || '';
 

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { LIVE_EVENT_BUFFER_SIZE } from '../../lib/events/liveEventBuffer.js';
 import { logger } from '../../middleware/logger.js';
-import { getRequestContext, requestContextStorage, type RequestContextStore } from '../../lib/requestContext.js';
+import { getRequestContext, requestContextStorage, withoutRequestClient, type RequestContextStore } from '../../lib/requestContext.js';
 import { 
   BaseDomainEvent, 
   DomainEventType, 
@@ -115,10 +115,10 @@ class DomainEventBusEmitter extends EventEmitter {
     // the event, so their audit rows and log lines carry it. A replay started from a request keeps that request's id.
     // It never lends its device: the handlers' audit rows name the user of the event, not the person who replays it.
     const context = getRequestContext();
-    if (!context || context.client) {
-      const store = context ? { ...context, client: undefined } : eventRequestContext(event as BaseDomainEvent);
-      return requestContextStorage.run(store, () => this.dispatchTracked(event, alreadyCompleted));
+    if (!context) {
+      return requestContextStorage.run(eventRequestContext(event as BaseDomainEvent), () => this.dispatchTracked(event, alreadyCompleted));
     }
+    if (context.client) return withoutRequestClient(() => this.dispatchTracked(event, alreadyCompleted));
     const validation = validateDomainEvent(event);
     if (!validation.valid) {
       throw new Error(`اعتبارسنجی قرارداد رویداد با خطا مواجه شد: ${validation.errors.join(' | ')}`);
