@@ -88,10 +88,11 @@ export async function createColleagueExpense(input: ColleagueExpenseInput, execu
       { name: 'personnel', hierarchyLevel: LockHierarchyLevel.PARTIES },
       { name: 'journalVoucher', hierarchyLevel: LockHierarchyLevel.JOURNAL_VOUCHERS },
     ]);
-    const colleague = await lockColleague(tx, input.personnelId);
     const accountsById = await assertPurchaseAccounts(tx, lines.map(l => l.accountId));
     assertProjectOnExpense(lines, accountsById);
+    // the projects before the colleague, as the history import and a work log lock them
     const projects = await resolveExpenseProjects(tx, lines.map(l => l.projectId));
+    const colleague = await lockColleague(tx, input.personnelId);
     return postColleagueExpense(tx, {
       colleague,
       date,
