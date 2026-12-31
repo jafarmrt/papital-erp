@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { StockImportResult } from '../../lib/historyImport/stockHistoryImport';
 import type { ResolvedStockRow } from '../../lib/historyImport/stockSheet';
 import { rowKey } from '../../lib/historyImport/treasurySheet';
-import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../utils';
 import { CodeText } from '../common/CodeText';
 
 /**
@@ -15,6 +15,8 @@ interface Props {
   result: StockImportResult | null;
   accepted: ReadonlySet<string>;
   warehouseTitle: (code: string | null | undefined) => string;
+  /** a rial amount as the app shows it (rial or toman) */
+  rialText: (amount: string) => string;
   onAccept: (key: string, accepted: boolean) => void;
   onMapCode: (code: string, target: string) => void;
 }
@@ -36,7 +38,7 @@ function CodeFix({ code, onMap }: { code: string; onMap: (target: string) => voi
   );
 }
 
-export function StockImportPreview({ resolved, result, accepted, warehouseTitle, onAccept, onMapCode }: Props) {
+export function StockImportPreview({ resolved, result, accepted, warehouseTitle, rialText, onAccept, onMapCode }: Props) {
   const [onlyProblems, setOnlyProblems] = useState(false);
   const outcomeOf = useMemo(() => {
     const map = new Map<string, StockImportResult['rows'][number]>();
@@ -86,6 +88,15 @@ export function StockImportPreview({ resolved, result, accepted, warehouseTitle,
         <input type="checkbox" checked={onlyProblems} onChange={e => setOnlyProblems(e.target.checked)} />
         فقط ردیف‌های دارای ایراد
       </label>
+      {(result?.euroInvoices ?? []).length > 0 && (
+        <ul aria-label="فاکتورهای یورویی" className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-800/60">
+          {(result?.euroInvoices ?? []).map(i => (
+            <li key={i.invoiceRef}>
+              فاکتور یورویی {formatPersianCode(i.invoiceRef)} اکسل: {formatPersianNumber(i.lines)} ردیف، جمع <b>{formatPersianPrice(i.total, 'EUR', 4)}</b>، هر یورو {rialText(i.exchangeRate)}، برابر با {rialText(i.rialTotal)}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="overflow-x-auto max-h-[55vh]">
         <table className="w-full text-xs text-right">
           <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 sticky top-0">
@@ -107,6 +118,7 @@ export function StockImportPreview({ resolved, result, accepted, warehouseTitle,
                 <td className="p-2">
                   {r.status === 'ready' ? KIND_LABEL[r.row.kind] : r.parsed.typeText}
                   {r.status === 'ready' && r.row.invoiceRef && ` ${formatPersianCode(r.row.invoiceRef)} اکسل`}
+                  {r.status === 'ready' && r.row.currency === 'EUR' && <span className="block text-slate-500">هر واحد {formatPersianPrice(r.row.unitPrice, 'EUR', 4)}</span>}
                 </td>
                 <td className="p-2 whitespace-nowrap" dir="ltr"><CodeText value={r.status === 'ready' ? r.row.itemCode : r.parsed.code} /></td>
                 <td className="p-2 font-bold whitespace-nowrap">{formatPersianCode(r.parsed.quantity)}</td>

@@ -70,6 +70,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
   const ready = resolved.flatMap(r => (r.status === 'ready' ? [r.row] : []));
   const unresolved = resolved.filter(r => r.status === 'unresolved');
   const bankTitle = (id: number) => lists.banks.find(b => b.id === id)?.title ?? `#${id}`;
+  const bankCurrency = (id: number) => (lists.banks.find(b => b.id === id)?.currency || 'IRR').trim().toUpperCase();
 
   const outdate = (byTick = false) => { setOnlyTicked(prev => byTick && (!stale || prev)); setStale(true); };
   const updateMapping = (m: TreasuryImportMapping) => { setMapping(m); saveMapping(m); outdate(); };
@@ -177,7 +178,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
         {step === 'file' && (
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
             <p>پرونده اکسل را انتخاب کنید. هر ردیف همان سندی می‌شود که با دست ثبت می‌شد و سند حسابداری آن پیش‌نویس می‌ماند. پیش از هر ثبت، پیش‌نمایش همه ردیف‌ها را امتحان می‌کند و چیزی نگه نمی‌دارد.</p>
-            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید. حقوق روی فیش‌های تأییدشده می‌نشیند؛ پولی که فیش تأییدشده‌ای ندارد، با تیک شما در پیش‌نمایش مساعدهٔ همان همکار می‌شود و هنگام صدور فیش کسر می‌شود.</p>
+            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید. حقوق روی فیش‌های تأییدشده می‌نشیند؛ پولی که فیش تأییدشده‌ای ندارد، با تیک شما در پیش‌نمایش مساعدهٔ همان همکار می‌شود و هنگام صدور فیش کسر می‌شود. دریافت ریالی که شمارهٔ فاکتور یورویی اکسل را دارد، نرخ توافقی را در «نرخ تسعیر» همان ردیف می‌خواهد (ریال برای هر یورو) و با همان نرخ از فاکتور کم می‌شود؛ پول ریالی که به همان مشتری برمی‌گردد هم همین‌طور به یورو حساب می‌شود.</p>
             <input type="file" accept=".xlsx,.xls" aria-label="پرونده اکسل" onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="border-t border-slate-200 pt-2 dark:border-slate-700"><HistoryImportCloseButton onClosed={() => { reset(); onClose(); }} /></div>
           </div>
@@ -227,7 +228,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
         )}
         {step === 'preview' && (
           <TreasuryImportPreview resolved={resolved} result={stale && !onlyTicked ? null : result} uses={uses} accepted={accepted} advances={advances}
-            bankTitle={bankTitle} amountText={a => rial.amount(a)}
+            bankTitle={bankTitle} bankCurrency={bankCurrency} amountText={a => rial.amount(a)}
             onUse={(key, use) => { setUses(u => ({ ...u, [key]: use })); outdate(); }}
             onAccept={(key, on) => { setAccepted(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; }); outdate(true); }}
             onAdvance={(key, amount) => { setAdvances(({ [key]: _before, ...rest }) => (amount === null ? rest : { ...rest, [key]: amount })); outdate(true); }} />

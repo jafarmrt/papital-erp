@@ -47,8 +47,8 @@ export interface StockImportRow {
   /** sale only: the unit price in rials, as decimal text (in euros on a euro invoice) */
   unitPrice?: string | null;
   /**
-   * v12 colleague sales part B3: a euro invoice (a partner's, whose debt is fixed in euros): its lines carry «قیمت ارزی»
-   * as `unitPrice` and «نرخ تسعیر» (rials per euro) as `exchangeRate`; every line of one invoice shares them
+   * v12 colleague sales part B3: a euro invoice (always for a partner; for an ordinary customer since request 21): its
+   * lines carry «قیمت ارزی» as `unitPrice` and «نرخ تسعیر» (rials per euro) as `exchangeRate`; every line of one invoice shares them
    */
   currency?: 'EUR' | null;
   exchangeRate?: string | null;
@@ -75,6 +75,16 @@ export interface StockImportRowOutcome {
   unknownCode?: string;
 }
 
+/** A euro invoice of the file as the server recorded it (or tried it): decimal text, the rate in rials per euro */
+export interface StockImportEuroInvoice {
+  invoiceRef: string;
+  lines: number;
+  /** the invoice's amount in euros */
+  total: string;
+  exchangeRate: string;
+  rialTotal: string;
+}
+
 export interface StockImportResult {
   /** true only when every row was posted */
   committed: boolean;
@@ -82,6 +92,8 @@ export interface StockImportResult {
   okCount: number;
   errorCount: number;
   duplicateCount: number;
+  /** the euro invoices that were accepted, so the user can compare each total with the Excel file */
+  euroInvoices: StockImportEuroInvoice[];
 }
 
 /**
@@ -151,7 +163,7 @@ export function excelInvoiceNumber(cell: string | null | undefined): string {
 
 /**
  * A sales line's unit price below this many rials is taken for a price in euros or thousands of tomans (Excel invoice 55
- * was priced in euros under «قیمت یورویی»): the import records rials only, so it asks for the rial price.
+ * was priced in euros under «قیمت یورویی»), so the import asks for the rial price; a euro price has its own column.
  */
 export const SALE_MIN_UNIT_PRICE_RIAL = 1000;
 
