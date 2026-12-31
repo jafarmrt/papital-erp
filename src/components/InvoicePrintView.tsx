@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { formatPersianPrice, formatPersianNumber, formatPersianCode, formatCurrencyLabel, formatPersianDate, financialAmountToPersianWords } from '../utils';
 import { CodeText } from './common/CodeText';
+import { EnteredQuantity } from './common/UnitChoice';
 import { usePublicSettingsQuery, useSettingsQuery } from '../hooks/queries/useSettingsQueries';
 import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDocumentQueries';
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
@@ -210,7 +211,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
                     <td className="border p-1 font-medium bg-slate-50">{formatPersianNumber(idx + 1)}</td>
                     <td className="border p-1 font-mono text-[11px]" dir="ltr"><CodeText value={item.code} fallback="-" /></td>
                     <td className="border p-1 font-bold text-right pr-3 text-slate-800">{item.name}</td>
-                    <td className="border p-1 font-bold font-mono">{formatPersianNumber(itemQty)}</td>
+                    <td className="border p-1 font-bold font-mono">{formatPersianNumber(itemQty)}<EnteredQuantity line={item} /></td>
                     <td className="border p-1 text-slate-600">{item.unit || 'عدد'}</td>
                     {hasMonetaryValues && <td className="border p-1 font-mono">{price(itemUnitPrice)}</td>}
                     {hasMonetaryValues && <td className="border p-1 font-mono">{price(total)}</td>}

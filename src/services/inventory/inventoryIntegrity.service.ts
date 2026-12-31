@@ -89,17 +89,7 @@ export class InventoryIntegrityService {
   /**
    * Executes inter-warehouse stock transfer
    */
-  static async executeWarehouseTransfer(params: {
-    itemId: number;
-    fromLocation: string;
-    toLocation: string;
-    quantity: number;
-    date?: string;
-    notes?: string;
-    createdBy?: string;
-    user?: string;
-    allowBackdate?: boolean;
-  }) {
+  static async executeWarehouseTransfer(params: Parameters<typeof InventoryStockRepairService.executeWarehouseTransfer>[0]) {
     return InventoryStockRepairService.executeWarehouseTransfer(params);
   }
 

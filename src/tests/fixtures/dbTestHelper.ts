@@ -285,6 +285,8 @@ export async function cleanupAllTestFixtures(): Promise<void> {
     await orm.execute(sql`DELETE FROM treasury_transactions WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND}) OR party_name ILIKE ${MARKER_PAT}`);
     await orm.execute(sql`DELETE FROM document_items WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND})`);
     await orm.execute(sql`DELETE FROM transactions WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND}) OR item_id IN (SELECT id FROM items WHERE ${TEST_ITEM_COND}) OR document_ref ILIKE 'V9-%' OR document_ref ILIKE 'DIAG-%' OR document_ref ILIKE 'REVERSAL-%'`);
+    await orm.execute(sql`DELETE FROM history_import_refs WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND})`);
+    await orm.execute(sql`DELETE FROM invoice_approvals WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND})`);
     await orm.execute(sql`DELETE FROM documents WHERE ${TEST_DOC_COND}`);
   } catch (err: any) {
     logger.error(`[TestDbHelper] Document fixtures left behind: ${err.message}`);
@@ -344,6 +346,7 @@ export async function cleanupAllTestFixtures(): Promise<void> {
     await orm.execute(sql`UPDATE workflow_history_logs SET performed_by = NULL WHERE performed_by IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE workflow_instances SET started_by = NULL WHERE started_by IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE journal_vouchers SET created_by_id = NULL, approved_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond}) OR approved_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
+    await orm.execute(sql`UPDATE invoice_approvals SET marked_by_id = NULL, approved_by_id = NULL WHERE marked_by_id IN (SELECT id FROM users WHERE ${testUserCond}) OR approved_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE treasury_transactions SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE piecework_logs SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE piecework_payrolls SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);

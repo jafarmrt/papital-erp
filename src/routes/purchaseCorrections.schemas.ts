@@ -25,6 +25,7 @@ const correctionBody = z.object({
     documentItemId: z.coerce.number().int().positive(),
     unitPrice: price('قیمت واحد'),
     discount: price('تخفیف'),
+    enteredUnit: z.string().trim().max(50).nullish(),
     donated: z.boolean().optional(),
   })).min(1, 'هیچ ردیفی برای اصلاح فرستاده نشده است').max(500),
 });

@@ -547,6 +547,20 @@
       "when": 1800343500000,
       "tag": "0077_item_conversion",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1800353500000,
+      "tag": "0078_item_second_unit",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1800363500000,
+      "tag": "0079_invoice_approvals",
+      "breakpoints": true
     }
   ]
 }

@@ -54,7 +54,7 @@ export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]
     .from(documents).where(inArray(documents.id, documentIds));
   const nets = await db.select({
     documentId: documentItems.documentId,
-    net: sql<string>`COALESCE(SUM(${documentItems.quantity} * COALESCE(${documentItems.unitPrice}, 0) - COALESCE(${documentItems.discount}, 0)), 0)::text`,
+    net: sql<string>`ROUND(COALESCE(SUM(${documentItems.quantity} * COALESCE(${documentItems.unitPrice}, 0) - COALESCE(${documentItems.discount}, 0)), 0), 4)::text`,
   }).from(documentItems)
     .where(and(inArray(documentItems.documentId, documentIds), eq(documentItems.isDeleted, 0)))
     .groupBy(documentItems.documentId);

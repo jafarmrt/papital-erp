@@ -5,13 +5,17 @@ import { Item } from '../../types';
 import { STOCK_OUT_EMPTY_HINT, STOCK_VOUCHER_DRAFT_NOTE, stockInLabels } from '../../lib/documents/stockInLabels';
 import { RESERVATIONS_NOT_READ } from '../../lib/readState';
 import { DecimalInput } from '../common/DecimalInput';
+import { MainQuantityNote, UnitChoice } from '../common/UnitChoice';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { isRialCurrency } from '../../lib/rialDisplay';
 
 export interface DocItemRow {
   item: Item;
+  /** as typed, in `enteredUnit` */
   quantity: number;
   unitPrice: number;
+  /** v12 (request 7): the second unit of the item, when the quantity and the price are typed in it */
+  enteredUnit?: string;
 }
 
 interface DocItemsTableProps {
@@ -23,10 +27,13 @@ interface DocItemsTableProps {
     reservedForSelectedProject: number;
     reservedForOtherProjects: number;
     maxAllowedForExit?: number;
+    locationStock?: number;
     matchingReservations?: any[];
   };
   onUpdateItemQty: (index: number, newQty: number) => void;
   onUpdateItemPrice: (index: number, newPrice: number) => void;
+  /** absent where the lines are always in the main unit */
+  onUpdateItemUnit?: (index: number, enteredUnit: string) => void;
   onRemove: (itemId: number) => void;
   onEditItem?: (item: Item) => void;
   canEditItem?: boolean;
@@ -50,6 +57,7 @@ export function DocItemsTable({
   getItemReservationSummary,
   onUpdateItemQty,
   onUpdateItemPrice,
+  onUpdateItemUnit,
   onRemove,
   onEditItem,
   canEditItem = false,
@@ -148,8 +156,11 @@ export function DocItemsTable({
                         className="w-24 border border-slate-200 rounded-xl px-2.5 py-1 text-center font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" 
                         dir="ltr"
                       />
-                      <span className="text-slate-500 font-bold">{d.item.unit}</span>
+                      {onUpdateItemUnit && !priceLocked
+                        ? <UnitChoice item={d.item} value={d.enteredUnit} onChange={unit => onUpdateItemUnit(i, unit)} label={`واحد مقدار ${d.item.name}`} />
+                        : <span className="text-slate-500 font-bold">{d.enteredUnit ?? d.item.unit}</span>}
                     </div>
+                    <MainQuantityNote item={d.item} quantity={d.quantity} enteredUnit={d.enteredUnit} held={resSummary.locationStock} way={actionType} className="text-center mt-1" />
                   </td>
                   {actionType === 'in' && (
                     <>

@@ -71,6 +71,8 @@ export interface StockPickItem {
   name: string;
   code: string;
   unit: string;
+  secondUnit?: string | null;
+  secondUnitRatio?: number | null;
   current_stock?: number;
   currentStock?: number;
   stocks?: Record<string, number>;

@@ -14,6 +14,7 @@ import { idempotentTransactionIn } from '../../../middleware/idempotency.js';
 import { formatPersianNumber } from '../../../utils/persianNumber.js';
 import { syncConversionVoucher } from '../../accounting/conversionVoucher.js';
 import { FiscalPeriodService } from '../../accounting/fiscalPeriod.service.js';
+import { linesInMainUnit, type EnteredAmounts } from '../../inventory/enteredUnits.js';
 import { lockStockItems } from '../../inventory/stockItemLocks.js';
 import { createWarehouseResolver } from '../../inventory/warehouseResolver.js';
 import { logDocumentCreated, type DocumentAuditActor } from '../documentAudit.js';
@@ -49,6 +50,7 @@ interface Line {
   quantity: FinancialDecimal;
   location: string;
   share: FinancialDecimal | null;
+  entered?: EnteredAmounts;
 }
 
 const refuse = (message: string, code: string, details?: Record<string, unknown>) => new ValidationError(message, details, code);
@@ -62,6 +64,16 @@ function readLines(side: ConversionSide, input: ReadonlyArray<ConversionLineInpu
     if (!quantity.isPositive()) throw refuse(`تعداد ${rowOf(side, place)} باید بزرگ‌تر از صفر باشد.`, 'CONVERSION_QUANTITY', { side, place });
     const share = line.share === undefined || line.share === null || line.share === '' ? null : fin(line.share);
     return { itemId: line.itemId, quantity, location: resolve(line.location), share };
+  });
+}
+
+/** The lines written in the second unit of their items, in the main one (the items are locked) */
+async function inMainUnit(tx: DbExecutor, lines: Line[], input: readonly ConversionLineInput[], way: 'out' | 'in', date: string): Promise<Line[]> {
+  const written = lines.map((line, place) => ({ itemId: line.itemId, quantity: line.quantity, location: line.location, enteredUnit: input[place].enteredUnit, enteredRatio: input[place].enteredRatio }));
+  const turned = await linesInMainUnit(tx, written, { date, way, warehouseOf: line => line.location });
+  return lines.map((line, place) => {
+    const main = turned.get(place);
+    return main ? { ...line, quantity: fin(main.quantity), entered: main.entered } : line;
   });
 }
 
@@ -107,12 +119,14 @@ async function record(tx: DbExecutor, input: ConversionInput, actor: ConversionA
   const extraCost = fin(input.extraCost || 0).round(4);
   if (extraCost.isNegative()) throw refuse('هزینهٔ جانبی نمی‌تواند منفی باشد.', 'CONVERSION_EXTRA_COST');
   const resolve = await createWarehouseResolver(tx);
-  const consumed = readLines('out', input.consumed.map(({ itemId, quantity, location }) => ({ itemId, quantity, location })), resolve);
-  const made = readLines('in', input.made, resolve);
-  weightsOf(made);
+  const sentOut = readLines('out', input.consumed.map(({ itemId, quantity, location }) => ({ itemId, quantity, location })), resolve);
+  const sentIn = readLines('in', input.made, resolve);
+  weightsOf(sentIn);
 
   // the order of every stock document: the items by id, then the fiscal year, the number, the document
-  await lockStockItems(tx, [...consumed, ...made].map(line => line.itemId));
+  await lockStockItems(tx, [...sentOut, ...sentIn].map(line => line.itemId));
+  const consumed = await inMainUnit(tx, sentOut, input.consumed, 'out', date);
+  const made = await inMainUnit(tx, sentIn, input.made, 'in', date);
   const names = await assertKnownItems(tx, consumed, made);
   await FiscalPeriodService.assertOpen(date, tx);
   await assertOutflowWithinSellable(tx, consumed.map(line => ({ itemId: line.itemId, quantity: line.quantity.toString(), location: line.location })), {});
@@ -129,7 +143,7 @@ async function record(tx: DbExecutor, input: ConversionInput, actor: ConversionA
     });
     const [row] = await tx.select({ unitPrice: transactions.unitPrice, totalPrice: transactions.totalPrice }).from(transactions).where(eq(transactions.id, transactionId));
     await tx.insert(documentItems).values({
-      documentId: doc.id, itemId: line.itemId, quantity: line.quantity.toNumber(), unitPrice: money(row.unitPrice ?? 0), discount: money(0), location: line.location, conversionSide: side,
+      documentId: doc.id, itemId: line.itemId, quantity: line.quantity.toNumber(), unitPrice: money(row.unitPrice ?? 0), discount: money(0), location: line.location, conversionSide: side, ...line.entered,
     });
     return fin(row.totalPrice ?? 0);
   };

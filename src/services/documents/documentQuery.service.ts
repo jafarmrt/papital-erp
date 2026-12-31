@@ -1,6 +1,6 @@
 import { sql, eq, and, desc, inArray, gte, lte, isNull, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { documents, documentItems, items, productionProjects, transactions, treasuryTransactions, warehouses } from '../../db/schema.js';
+import { documents, documentItems, items, productionProjects, treasuryTransactions } from '../../db/schema.js';
 import { isConsumedLine, type ConversionSide } from '../../lib/documents/itemConversion.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { Money } from '../../lib/money.js';
@@ -10,8 +10,6 @@ import { groupRowsBy } from '../../lib/groupRows.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { transferLocationsByDocument } from '../inventory/transferDocumentLocations.js';
-import { stockCountVariances } from '../inventory/stockCountSheet.js';
-import { createLedgerLocationResolver } from '../inventory/warehouseResolver.js';
 import { fetchSettlementRows, settledAmount } from './documentSettlement.js';
 import type { SettlementRow } from './documentSettlement.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
@@ -21,6 +19,8 @@ import { documentPartyCondition } from './documentParty.js';
 import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { overdueDocumentIds } from './documentDueDate.js';
+import { auditLineVariances } from './auditLineVariances.js';
+import { awaitingApprovalCondition, fetchInvoiceApprovals } from './invoiceApproval.service.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';
 import type { 
   GetDocumentsFilter, 
@@ -70,6 +70,7 @@ export class DocumentQueryService {
     }
     // one parameter for all of them: a list would be one for each, of which PostgreSQL takes 65,535
     if (filter.overdue) conditions.push(sql`${documents.id} = ANY(${`{${(await overdueDocumentIds(orm, await businessTodayIsoDate())).join(',')}}`}::int[])`);
+    if (filter.awaitingApproval) conditions.push(awaitingApprovalCondition());
     if (filter.where) conditions.push(filter.where);
     if (filter.startDate) {
       conditions.push(gte(documents.date, filter.startDate));
@@ -115,6 +116,8 @@ export class DocumentQueryService {
       unit: string | null;
       category: string | null;
       conversionSide: ConversionSide | null;
+      enteredQuantity: number | null;
+      enteredUnit: string | null;
     }> = [];
     let treasurySettlements: SettlementRow[] = [];
     let returnCredits = new Map<number, FinancialDecimal>();
@@ -134,6 +137,8 @@ export class DocumentQueryService {
         unit: items.unit,
         category: items.category,
         conversionSide: documentItems.conversionSide,
+        enteredQuantity: documentItems.enteredQuantity,
+        enteredUnit: documentItems.enteredUnit,
       })
       .from(documentItems)
       .leftJoin(items, eq(documentItems.itemId, items.id))
@@ -209,6 +214,8 @@ export class DocumentQueryService {
     }
     const rejected = await rejectedWorkflowDocumentIds(docs.filter(d => d.status === 'draft').map(d => d.id));
     for (const d of formattedDocs) if (rejected.has(d.id)) d.workflowRejected = true;
+    const approvals = await fetchInvoiceApprovals(orm, formattedDocs.filter(d => d.type === 'invoice').map(d => d.id));
+    for (const d of formattedDocs) d.awaitingApproval = approvals.get(d.id)?.find(a => a.approvedAt === null) ?? null;
 
     if (filter.isExport || (filter.limit === undefined && filter.page === undefined && typeof typeOrFilter === 'string')) {
       return formattedDocs;
@@ -246,21 +253,7 @@ export class DocumentQueryService {
     `);
 
     // v9.0.324 (TD-777): انحراف ردیف انبارگردانی با کلید (کالا، انبار) از ردیف‌های فعال و غیرمعکوس کاردکس همین سند
-    let auditVarianceOf: (itemId: number, location: unknown) => number = () => 0;
-    if (doc.type === 'audit') {
-      const ledgerRows = await orm.select({ itemId: transactions.itemId, type: transactions.type, quantity: transactions.quantity, location: transactions.location })
-        .from(transactions)
-        .where(and(eq(transactions.documentId, doc.id), eq(transactions.isDeleted, 0), isNull(transactions.reversalOfId)));
-      const resolveLocation = createLedgerLocationResolver(
-        await orm.select({ id: warehouses.id, code: warehouses.code, name: warehouses.name, isActive: warehouses.isActive }).from(warehouses),
-      );
-      const keyOf = (location: unknown) => {
-        const wh = resolveLocation(location);
-        return wh ? `wh:${wh.id}` : `raw:${String(location ?? '').trim().toLowerCase()}`;
-      };
-      const variances = stockCountVariances(ledgerRows.map(r => ({ ...r, itemId: Number(r.itemId) })), keyOf);
-      auditVarianceOf = (itemId, location) => variances.get(`${itemId}|${keyOf(location)}`) ?? 0;
-    }
+    const auditVarianceOf = doc.type === 'audit' ? await auditLineVariances(orm, doc.id) : () => 0;
 
     const rows = (itemsResult.rows || []) as Array<Record<string, unknown>>;
 
@@ -283,6 +276,7 @@ export class DocumentQueryService {
         category: (row.category as string) || null,
         donated: Number(row.donated) === 1,
         ...(row.conversion_side ? { conversionSide: row.conversion_side as ConversionSide } : {}),
+        ...(row.entered_unit ? { enteredQuantity: Number(row.entered_quantity), enteredUnit: String(row.entered_unit) } : {}),
         variance,
         system_stock: Number(row.quantity || 0) - variance
       };
@@ -323,6 +317,8 @@ export class DocumentQueryService {
     const [project] = doc.projectId
       ? await orm.select({ code: productionProjects.projectCode, title: productionProjects.title }).from(productionProjects).where(eq(productionProjects.id, doc.projectId))
       : [];
+
+    const approvals = doc.type === 'invoice' ? (await fetchInvoiceApprovals(orm, [doc.id])).get(doc.id) ?? [] : [];
 
     const isPurchase = ['receipt', 'production_receipt', 'purchase'].includes(doc.type);
     // v7.0.32 (TD-197): مبلغ قابل وصول = جمع خالص اقلام + مالیات ساختاریافته
@@ -369,6 +365,8 @@ export class DocumentQueryService {
       conversionExtraCost: doc.conversionExtraCost.toNumber(),
       returnOfDocumentId: doc.returnOfDocumentId ?? null,
       returnOfRefNumber: returnOf?.refNumber ?? null,
+      awaitingApproval: approvals.find(a => a.approvedAt === null) ?? null,
+      approvals,
       payableAmount: amounts.payableAmount,
       payable_amount: amounts.payableAmount,
       paidAmount: amounts.paidAmount,
@@ -436,6 +434,8 @@ function documentAmounts(
     gross = gross.add(fin(line.quantity).multiply(line.unitPrice));
     discount = discount.add(line.discount);
   }
+  // v12 (request 7): a unit price turned from the second unit has ten decimals; the amount is money again
+  gross = gross.round(4);
   const total = gross.subtract(discount);
   // v7.0.103 (TD-191): هزینه ارسال و کارمزد ساختاریافته فاکتور جزء مبلغ قابل وصول است
   const payable = total.add(corrected).add(vatAmount).add(serviceChargeAmount ?? 0);
