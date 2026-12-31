@@ -4,6 +4,7 @@ import { cn, formatPersianNumber, formatPersianPrice, parseMultiValue, formatMul
 import { CodeText } from '../common/CodeText';
 import { SafeImage } from '../SafeImage';
 import { ActionMenu } from '../ActionMenu';
+import { WarehouseStockBadges } from './WarehouseStockBadges';
 import { ListStateRow } from '../common/ListState';
 import { knownCount, type ReadState } from '../../lib/readState';
 
@@ -143,20 +144,7 @@ export function ItemsTable({
 
                   {/* Multi-Location inventory break-up */}
                   <td className="p-3 text-center" data-phone="hide">
-                    <div className="flex flex-wrap justify-center items-center gap-1.5">
-                      {warehouses.map(w => {
-                        const val = (item as any)[`stock_${w.code}`] || 0;
-                        let badgeColor = "bg-slate-50 text-slate-700 border-slate-200";
-                        if (w.code === 'main') badgeColor = "bg-indigo-50 text-indigo-700 border-indigo-200";
-                        else if (w.code === 'workshop') badgeColor = "bg-orange-50 text-orange-700 border-orange-200";
-                        else if (w.code === 'showroom') badgeColor = "bg-emerald-50 text-emerald-700 border-emerald-200";
-                        return (
-                          <span key={w.code} className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-bold border ${badgeColor}`} title={w.name}>
-                            {w.name}: {formatPersianNumber(val)}
-                          </span>
-                        );
-                      })}
-                    </div>
+                    <WarehouseStockBadges warehouses={warehouses} quantityOf={code => (item as any)[`stock_${code}`]} />
                   </td>
 
                   {/* Reorder Point limit */}
