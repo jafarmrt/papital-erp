@@ -33,6 +33,18 @@ interface Props {
 
 type Step = 'file' | 'names' | 'preview';
 
+/** The ticks without those of rows whose receipt came in meanwhile: their box is gone */
+function stillAwaited(ticks: Record<string, string>, outcomes: TreasuryImportResult['rows']): Record<string, string> {
+  const gone = new Set(outcomes.filter(o => o.awaitsReceipt?.refs.length === 0).map(o => rowKey(o)));
+  return Object.fromEntries(Object.entries(ticks).filter(([key]) => !gone.has(key)));
+}
+
+/** The ticks of the preview by row key: a value is what the user accepted, null takes the tick back */
+function ticked(ticks: Record<string, string>, key: string, value: string | null): Record<string, string> {
+  const { [key]: _before, ...rest } = ticks;
+  return value === null ? rest : { ...rest, [key]: value };
+}
+
 export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
   const rial = useRialDisplay();
   const queryClient = useQueryClient();
@@ -49,6 +61,8 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
   // the advance accepted on each wages row, as the preview showed it
   const [advances, setAdvances] = useState<Record<string, string>>({});
+  // the purchase numbers whose goods have not come in, accepted on each supplier payment
+  const [awaited, setAwaited] = useState<Record<string, string>>({});
   const [result, setResult] = useState<TreasuryImportResult | null>(null);
   const [stale, setStale] = useState(true);
   // only ticks changed since the preview: its outcomes stay on screen, so several rows are ticked before the next preview
@@ -64,8 +78,8 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     return (code: string) => byCode.get(code) ?? null;
   }, [accounts]);
   const resolved = useMemo(
-    () => monthRows.map(r => resolveTreasuryRow(r, mapping, { uses, accountIdOfCode, accepted, advances })),
-    [monthRows, mapping, uses, accountIdOfCode, accepted, advances],
+    () => monthRows.map(r => resolveTreasuryRow(r, mapping, { uses, accountIdOfCode, accepted, advances, awaited })),
+    [monthRows, mapping, uses, accountIdOfCode, accepted, advances, awaited],
   );
   const allNames = useMemo(() => unmappedNames(monthRows, { ...mapping, banks: {}, parties: {}, costCentres: {} }), [monthRows, mapping]);
   const ready = resolved.flatMap(r => (r.status === 'ready' ? [r.row] : []));
@@ -77,7 +91,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
   const updateMapping = (m: TreasuryImportMapping) => { setMapping(m); saveMapping(m); outdate(); };
 
   const reset = () => {
-    setStep('file'); setRows([]); setMonth(''); setUses({}); setAccepted(new Set()); setAdvances({}); setResult(null); outdate(); setError('');
+    setStep('file'); setRows([]); setMonth(''); setUses({}); setAccepted(new Set()); setAdvances({}); setAwaited({}); setResult(null); outdate(); setError('');
   };
   const close = () => { if (busyRef.current) return; reset(); onClose(); };
 
@@ -124,6 +138,13 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     }
   };
 
+  const show = (res: TreasuryImportResult) => {
+    setResult(res);
+    setStale(false);
+    setStep('preview');
+    setAwaited(prev => stillAwaited(prev, res.rows));
+  };
+
   const send = async (commit: boolean) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -131,9 +152,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     setError('');
     try {
       const res = await fetchJson<TreasuryImportResult>('/accounting/treasury/history-import', { method: 'POST', body: JSON.stringify({ commit, rows: ready }) });
-      setResult(res);
-      setStale(false);
-      setStep('preview');
+      show(res);
       if (res.committed) {
         void invalidateAfterTreasuryChange(queryClient);
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents.all });
@@ -141,9 +160,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     } catch (err) {
       // a post that recorded nothing comes back refused, with every row's outcome
       if (err instanceof ApiError && err.code === 'HISTORY_IMPORT_NOT_POSTED' && err.details?.rows) {
-        setResult(err.details as TreasuryImportResult);
-        setStale(false);
-        setStep('preview');
+        show(err.details as TreasuryImportResult);
       }
       setError(errorMessageOf(err) || 'سرور پاسخ نداد؛ دوباره تلاش کنید.');
     } finally {
@@ -180,7 +197,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
         {step === 'file' && (
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
             <p>پرونده اکسل را انتخاب کنید. هر ردیف همان سندی می‌شود که با دست ثبت می‌شد و سند حسابداری آن پیش‌نویس می‌ماند. پیش از هر ثبت، پیش‌نمایش همه ردیف‌ها را امتحان می‌کند و چیزی نگه نمی‌دارد.</p>
-            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید. حقوق روی فیش‌های تأییدشده می‌نشیند؛ پولی که فیش تأییدشده‌ای ندارد، با تیک شما در پیش‌نمایش مساعدهٔ همان همکار می‌شود و هنگام صدور فیش کسر می‌شود. دریافت ریالی که شمارهٔ فاکتور یورویی اکسل را دارد، نرخ توافقی را در «نرخ تسعیر» همان ردیف می‌خواهد (ریال برای هر یورو) و با همان نرخ از فاکتور کم می‌شود؛ پول ریالی که به همان مشتری برمی‌گردد هم همین‌طور به یورو حساب می‌شود.</p>
+            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید. حقوق روی فیش‌های تأییدشده می‌نشیند؛ پولی که فیش تأییدشده‌ای ندارد، با تیک شما در پیش‌نمایش مساعدهٔ همان همکار می‌شود و هنگام صدور فیش کسر می‌شود. پرداخت به تأمین‌کننده‌ای که کالایش هنوز نرسیده، با تیک شما علی‌الحساب می‌ماند و رسید همان خرید که وارد شود خودش از آن تسویه می‌شود. دریافت ریالی که شمارهٔ فاکتور یورویی اکسل را دارد، نرخ توافقی را در «نرخ تسعیر» همان ردیف می‌خواهد (ریال برای هر یورو) و با همان نرخ از فاکتور کم می‌شود؛ پول ریالی که به همان مشتری برمی‌گردد هم همین‌طور به یورو حساب می‌شود.</p>
             <input type="file" accept=".xlsx,.xls" aria-label="پرونده اکسل" onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="border-t border-slate-200 pt-2 dark:border-slate-700"><HistoryImportCloseButton onClosed={() => { reset(); onClose(); }} /></div>
           </div>
@@ -232,11 +249,12 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
           <TreasuryImportDailyBalances accounts={result.accounts} outdated={stale} bankTitle={bankTitle} rialText={a => rial.amount(a)} />
         )}
         {step === 'preview' && (
-          <TreasuryImportPreview resolved={resolved} result={stale && !onlyTicked ? null : result} uses={uses} accepted={accepted} advances={advances}
+          <TreasuryImportPreview resolved={resolved} result={stale && !onlyTicked ? null : result} uses={uses} accepted={accepted} advances={advances} awaited={awaited}
             bankTitle={bankTitle} bankCurrency={bankCurrency} amountText={a => rial.amount(a)}
             onUse={(key, use) => { setUses(u => ({ ...u, [key]: use })); outdate(); }}
             onAccept={(key, on) => { setAccepted(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; }); outdate(true); }}
-            onAdvance={(key, amount) => { setAdvances(({ [key]: _before, ...rest }) => (amount === null ? rest : { ...rest, [key]: amount })); outdate(true); }} />
+            onAdvance={(key, amount) => { setAdvances(prev => ticked(prev, key, amount)); outdate(true); }}
+            onAwait={(key, refs) => { setAwaited(prev => ticked(prev, key, refs)); outdate(true); }} />
         )}
       </fieldset>
     </Modal>

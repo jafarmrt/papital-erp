@@ -108,7 +108,7 @@ export function StockHistoryImportModal({ isOpen, onClose, warehouses, suppliers
       setStale(false);
       setStep('preview');
       if (res.committed) {
-        for (const key of [QUERY_KEYS.items.all, QUERY_KEYS.inventory.all, QUERY_KEYS.documents.all, QUERY_KEYS.transactions.all]) {
+        for (const key of [QUERY_KEYS.items.all, QUERY_KEYS.inventory.all, QUERY_KEYS.documents.all, QUERY_KEYS.transactions.all, QUERY_KEYS.accounting.treasury()]) {
           void queryClient.invalidateQueries({ queryKey: key });
         }
       }

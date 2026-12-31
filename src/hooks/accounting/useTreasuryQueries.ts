@@ -8,6 +8,7 @@ import { ACCOUNTING_LIST_QUERY_OPTIONS, fetchAccountingList, silentMutationError
 import { invalidateAfterReconciliation, invalidateAfterTreasuryChange } from './accountingInvalidation';
 import { useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
 import type { TreasuryRelinkOption } from '../../lib/treasury/treasuryRelink';
+import type { PurchaseAdvance } from '../../lib/treasury/purchaseAdvance';
 import type { CashFlowReport } from '../../lib/treasury/cashFlowReport';
 import type { BankBookBalance, BankMatchLine, ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
 import type { StatutoryRemittanceKind, StatutoryRemittanceOptions } from '../../lib/treasury/statutoryRemittance';
@@ -38,6 +39,15 @@ export function useBankAccountOptionsQuery({ enabled = true, readOnEveryOpening 
     ...ACCOUNTING_LIST_QUERY_OPTIONS,
     ...(readOnEveryOpening ? { staleTime: 0, networkMode: 'always' as const } : {}),
     enabled,
+  });
+}
+
+/** v12 request 18: the supplier payments made before their goods that still have money on account */
+export function usePurchaseAdvancesQuery() {
+  return useQuery<PurchaseAdvance[]>({
+    queryKey: QUERY_KEYS.accounting.purchaseAdvances(),
+    queryFn: ({ signal }) => fetchAccountingList<PurchaseAdvance>('/accounting/treasury/purchase-advances', signal, 'purchase advances'),
+    ...ACCOUNTING_LIST_QUERY_OPTIONS,
   });
 }
 

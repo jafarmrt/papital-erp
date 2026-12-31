@@ -28,5 +28,7 @@ export const replaceSourceAllocationsSchema = z.object({
   params: sourceParams,
   body: z.object({
     allocations: settlementParts,
+    // the parts the window opened on; a set changed since (by another user or by the stock import) answers 409
+    openedWith: z.array(z.object({ documentId: z.coerce.number().int().positive(), amount: z.coerce.number().positive() })).max(MAX_SETTLEMENT_PARTS).optional(),
   }),
 });
