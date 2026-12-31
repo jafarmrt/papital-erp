@@ -57,6 +57,11 @@ async function openPage(changed = 0) {
   return { container, saved, fields: () => (screen.getAllByPlaceholderText('مبلغ') as HTMLInputElement[]).map(f => f.value) };
 }
 
+const READ_BACK: Array<[number, string]> = [
+  [0, 'هر ۴ قیمت خوانده‌شده از فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.'],
+  [1, '۱ قیمت از ۴ قیمت خوانده‌شده از فایل عوض شد.'],
+];
+
 describe('a foreign price on the price page (request 26)', () => {
   it('its field and its history show the stored price, and a new currency keeps it', async () => {
     const { container, saved, fields } = await openPage();
@@ -73,10 +78,7 @@ describe('a foreign price on the price page (request 26)', () => {
     expect(screen.getByText('۲٬۵۰۰٬۰۰۰ ریال')).toBeTruthy();
   });
 
-  it.each([
-    [0, 'هر ۴ قیمت خوانده‌شده از فایل با قیمت ذخیره‌شده یکی بود و چیزی عوض نشد.'],
-    [1, '۱ قیمت از ۴ قیمت خوانده‌شده از فایل عوض شد.'],
-  ])('its Excel file holds the stored prices of every item, not an unsaved edit; read back, %i changed', async (changed, message) => {
+  it.each(READ_BACK)('its Excel file holds the stored prices of every item, not an unsaved edit; read back, %i changed', async (changed, message) => {
     const { container, saved } = await openPage(changed);
     fireEvent.change(screen.getAllByPlaceholderText('مبلغ')[0], { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل قیمت/ }));
