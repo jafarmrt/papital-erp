@@ -5,6 +5,7 @@ import { containsLikePattern } from '../../lib/sqlLike.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { LISTED_VOUCHER_ROWS, listedVoucherAmount } from './voucherListedAmount.js';
 import { readInventoryLedgerValues } from './inventoryLedgerValue.js';
+import { buildUnnaturalBalanceHealthTest, readAccountBalances } from './unnaturalBalanceHealth.js';
 import { buildVoucherBalanceHealthTest, findVoucherBalanceDifferences } from './voucherBalanceHealth.js';
 import {
   buildInventoryReconciliationHealthTest, findLegacyStockDocuments, findManualInventoryPostings, inventoryRoundingAllowance, type WarehouseValuation,
@@ -130,21 +131,6 @@ const jalaliLabel = (v: unknown): string => {
   return isoToJalaliDate(raw) || String(v ?? '').substring(0, 10);
 };
 
-/**
- * v8.0.16 (TD-260): ردیف‌های فعال اسناد تأییدشده و دائم با مبلغ ریالی — همان قاعده تراز آزمایشی و کارت حساب
- * (`voucherItemAmount.ts`): ردیف ریالی با مبلغ خودش و ردیف ارزی با نرخ همان ردیف، گرد به ریال. پیش‌تر مانده‌ها مبلغ
- * خام ردیف ارزی را با ریال جمع می‌زدند (۲ دلار = ۲ ریال).
- */
-const IRR_VOUCHER_ITEMS = sql.raw(`
-  SELECT vi.account_id,
-         CASE WHEN UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) = 'IRR' THEN vi.debit
-              ELSE ROUND(vi.debit * COALESCE(NULLIF(vi.exchange_rate, 0), 1), 0) END AS debit_irr,
-         CASE WHEN UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) = 'IRR' THEN vi.credit
-              ELSE ROUND(vi.credit * COALESCE(NULLIF(vi.exchange_rate, 0), 1), 0) END AS credit_irr
-    FROM journal_voucher_items vi
-    JOIN journal_vouchers v ON vi.voucher_id = v.id AND v.is_deleted = 0 AND v.status IN ('approved', 'permanent')
-   WHERE vi.is_deleted = 0`);
-
 export class FinancialHealthService {
   /**
    * اجرای جامع اسکن سلامت دفاتر و آزمون‌های ممیزی خودکار
@@ -168,7 +154,7 @@ export class FinancialHealthService {
     const [
       statsRes,
       unbalancedVouchersRes,
-      unnaturalAccountsRes,
+      accountBalances,
       inventoryPhysicalRes,
       inventoryLedgerRes,
       manualInventoryPostings,
@@ -183,6 +169,7 @@ export class FinancialHealthService {
       orm.execute(sql`
         SELECT 
           (SELECT COUNT(*)::int FROM journal_vouchers WHERE is_deleted = 0) AS total_vouchers,
+          (SELECT COUNT(*)::int FROM journal_vouchers WHERE is_deleted = 0 AND status = 'draft') AS draft_vouchers,
           (SELECT COUNT(*)::int FROM journal_voucher_items vi JOIN journal_vouchers v ON vi.voucher_id = v.id WHERE v.is_deleted = 0 AND vi.is_deleted = 0) AS total_voucher_items,
           (SELECT COUNT(*)::int FROM accounts WHERE is_deleted = 0) AS total_accounts,
           (SELECT COUNT(*)::int FROM documents WHERE is_deleted = 0) AS total_documents,
@@ -194,26 +181,7 @@ export class FinancialHealthService {
       findVoucherBalanceDifferences(),
 
       // ج: آزمون حساب‌های با مانده خلاف ماهیت (Unnatural Balances)
-      orm.execute(sql`
-        SELECT 
-          a.id,
-          a.code,
-          a.name,
-          a.level,
-          a.nature,
-          a.account_type,
-          COALESCE(SUM(vi.debit_irr), 0)::float AS total_debit,
-          COALESCE(SUM(vi.credit_irr), 0)::float AS total_credit,
-          (COALESCE(SUM(vi.debit_irr), 0) - COALESCE(SUM(vi.credit_irr), 0))::float AS net_balance
-        FROM accounts a
-        JOIN (${IRR_VOUCHER_ITEMS}) vi ON vi.account_id = a.id
-        WHERE a.is_deleted = 0 AND a.level IN ('subsidiary', 'general')
-        GROUP BY a.id, a.code, a.name, a.level, a.nature, a.account_type
-        HAVING (a.nature = 'debit' AND (COALESCE(SUM(vi.debit_irr), 0) - COALESCE(SUM(vi.credit_irr), 0)) < -100)
-            OR (a.nature = 'credit' AND (COALESCE(SUM(vi.credit_irr), 0) - COALESCE(SUM(vi.debit_irr), 0)) < -100)
-        ORDER BY ABS(COALESCE(SUM(vi.debit_irr), 0) - COALESCE(SUM(vi.credit_irr), 0)) DESC
-        LIMIT 50;
-      `),
+      readAccountBalances(),
 
       // د: ارزش فیزیکی انبار فقط به بهای تمام‌شده میانگین موزون (v8.0.116، TD-401): کالای بی‌WAC ارزش صفر می‌گیرد و
       // جدا شمرده می‌شود (هرگز قیمت فهرست فروش، P2-4)؛ جمع در SQL به متن و در سرور با FinancialDecimal (§1.8)
@@ -349,6 +317,7 @@ export class FinancialHealthService {
     // پردازش آمارهای پایه
     const statsRow = (statsRes.rows?.[0] || {}) as {
       total_vouchers?: number;
+      draft_vouchers?: number;
       total_voucher_items?: number;
       total_accounts?: number;
       total_documents?: number;
@@ -358,6 +327,7 @@ export class FinancialHealthService {
 
     const scannedStats = {
       totalVouchers: Number(statsRow.total_vouchers) || 0,
+      draftVouchers: Number(statsRow.draft_vouchers) || 0,
       totalVoucherItems: Number(statsRow.total_voucher_items) || 0,
       totalAccounts: Number(statsRow.total_accounts) || 0,
       totalDocuments: Number(statsRow.total_documents) || 0,
@@ -378,71 +348,9 @@ export class FinancialHealthService {
     // =========================================================================
     // آزمون ۲: حساب‌های با مانده خلاف ماهیت (Unnatural Balances)
     // =========================================================================
-    const unnaturalRows = (unnaturalAccountsRes.rows || []) as Array<{
-      id: number;
-      code: string;
-      name: string;
-      level: string;
-      nature: string;
-      account_type: string;
-      total_debit: number;
-      total_credit: number;
-      net_balance: number;
-    }>;
-
-    if (unnaturalRows.length === 0) {
-      tests.push({
-        id: 'unnatural_balances',
-        category: 'accounts',
-        title: 'صحت ماهیت مانده حساب‌ها (عدم مانده خلاف ماهیت)',
-        description: 'بررسی بدهکار یا بستانکار بودن حساب‌ها مطابق ماهیت تعریف‌شده دارایی، بدهی، درآمد و هزینه',
-        status: 'healthy',
-        scoreImpact: 0,
-        count: 0,
-        message: 'هیچ حسابی با مانده خلاف ماهیت (مانند صندوق یا بانک منفی یا بدهی با مانده بدهکار) مشاهده نشد.',
-        metrics: {
-          accountsChecked: scannedStats.totalAccounts,
-          unnaturalCount: 0,
-        },
-      });
-    } else {
-      const hasBankOrCashUnnatural = unnaturalRows.some(r => r.code.startsWith('10'));
-      const penalty = Math.min(25, (hasBankOrCashUnnatural ? 15 : 5) + (unnaturalRows.length - 1) * 3);
-      overallScore -= penalty;
-
-      const issueItems: HealthCheckIssueItem[] = unnaturalRows.map(r => {
-        const expectedPersian = r.nature === 'debit' ? 'بدهکار' : 'بستانکار';
-        const actualPersian = r.nature === 'debit' ? 'بستانکار' : 'بدهکار';
-        const absBalance = Math.abs(r.net_balance);
-        return {
-          id: r.id,
-          code: r.code,
-          title: `حساب ${r.code} - ${r.name}`,
-          subtitle: `ماهیت استاندارد: ${expectedPersian} | مانده فعلی: ${actualPersian} (${formatPersianPrice(absBalance)} ریال)`,
-          amount: absBalance,
-          details: `گردش بدهکار: ${formatPersianPrice(r.total_debit)} | گردش بستانکار: ${formatPersianPrice(r.total_credit)}`,
-          linkType: 'account',
-          linkId: r.id,
-        };
-      });
-
-      tests.push({
-        id: 'unnatural_balances',
-        category: 'accounts',
-        title: 'صحت ماهیت مانده حساب‌ها (مانده خلاف ماهیت)',
-        description: 'بررسی بدهکار یا بستانکار بودن حساب‌ها مطابق ماهیت تعریف‌شده دارایی، بدهی، درآمد و هزینه',
-        status: hasBankOrCashUnnatural ? 'error' : 'warning',
-        scoreImpact: -penalty,
-        count: unnaturalRows.length,
-        message: `${unnaturalRows.length} حساب با مانده خلاف ماهیت شناسایی شد.${hasBankOrCashUnnatural ? ' (شامل حساب‌های نقد و بانک)' : ''}`,
-        quickFixHint: 'بررسی کارت حساب و صدور اسناد اصلاحی یا ثبت واریزی‌های معوق',
-        items: issueItems,
-        metrics: {
-          accountsChecked: scannedStats.totalAccounts,
-          unnaturalCount: unnaturalRows.length,
-        },
-      });
-    }
+    const unnaturalTest = buildUnnaturalBalanceHealthTest(accountBalances, scannedStats);
+    overallScore += unnaturalTest.scoreImpact;
+    tests.push(unnaturalTest);
 
     // =========================================================================
     // آزمون ۳: انطباق ارزش موجودی انبار با دفاتر حسابداری کالا (Account 14)

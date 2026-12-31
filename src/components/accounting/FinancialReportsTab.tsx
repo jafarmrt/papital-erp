@@ -21,7 +21,7 @@ import type {
   TrialBalanceRow
 } from '../../types';
 import toast from 'react-hot-toast';
-import { useFinancialRatiosReport, useJournalBookReport } from '../../hooks/accounting/useFinancialReportQueries';
+import { useFinancialRatiosReport, useJournalBookReport, type CountedVouchersParam } from '../../hooks/accounting/useFinancialReportQueries';
 
 import { TrialBalanceView } from './reports/TrialBalanceView';
 import { UncountedDraftsNotice } from './reports/UncountedDraftsNotice';
@@ -36,6 +36,8 @@ import { AutomationStatusView } from './reports/AutomationStatusView';
 import { ProjectReportView } from './reports/ProjectReportView';
 import { AsOfPrintHeader, PeriodPrintHeader, TrialBalancePrintHeader } from './reports/FinancialPrintHeader';
 import { IncludeClosingToggle } from './reports/IncludeClosingToggle';
+import { IncludeDraftsToggle } from './reports/IncludeDraftsToggle';
+import { isDraftPreview } from '../../lib/accounting/uncountedDrafts';
 import { ReportPrintHeader } from '../reports/ReportPrintHeader';
 import { trialBalanceTotals } from './reports/trialBalanceTotals';
 import { normalizeSearchText } from '../../lib/search/searchText';
@@ -55,10 +57,12 @@ interface FinancialReportsTabProps {
   reads: { trial: ReadState; income: ReadState; balance: ReadState; ledger: ReadState };
   /** what each of them was read for */
   shownReports?: ReturnType<typeof useAccountingReports>['shownReports'];
-  onFetchTrialBalance: (level?: string, startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
-  onFetchIncomeStatement: (startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
-  onFetchBalanceSheet: (asOfDate?: string, includeClosing?: boolean) => Promise<void>;
-  onFetchLedger: (accountId: number, startDate?: string, endDate?: string) => Promise<void>;
+  /** the account card last asked for, on screen or on its way */
+  askedLedger?: ReturnType<typeof useAccountingReports>['askedLedger'];
+  onFetchTrialBalance: (level?: string, startDate?: string, endDate?: string, counted?: CountedVouchersParam) => Promise<void>;
+  onFetchIncomeStatement: (startDate?: string, endDate?: string, counted?: CountedVouchersParam) => Promise<void>;
+  onFetchBalanceSheet: (asOfDate?: string, counted?: CountedVouchersParam) => Promise<void>;
+  onFetchLedger: (accountId: number, startDate?: string, endDate?: string, includeDrafts?: boolean) => Promise<void>;
   /** v11 phase 6.1ch (M13): another page of the card on screen */
   onLedgerPageChange: (page: number) => Promise<void>;
   /** v11 phase 6.1ch (M13): every row of the card on screen, for its print */
@@ -80,6 +84,7 @@ export function FinancialReportsTab({
   loading,
   reads,
   shownReports,
+  askedLedger,
   onFetchTrialBalance,
   onFetchIncomeStatement,
   onFetchBalanceSheet,
@@ -118,8 +123,9 @@ export function FinancialReportsTab({
   /** v12: the chosen currency of the ratios, empty = all; the page, its tab button and «همراه اسناد اختتامیه» ask for the same one */
   const [ratiosCurrency, setRatiosCurrency] = useState<string>();
   const [incomePeriod, setIncomePeriod] = useState({ startDate: '', endDate: '' });
-  // v9.0.159 (TD-545): «همراه اسناد اختتامیه» برای تراز آزمایشی، سود و زیان، ترازنامه و نسبت‌ها
-  const [includeClosing, setIncludeClosing] = useState(false);
+  // v9.0.159 (TD-545): «همراه اسناد اختتامیه» برای تراز آزمایشی، سود و زیان، ترازنامه و نسبت‌ها؛ v12: «با پیش‌نویس‌ها» also for
+  // the account card and the projects. One choice for the page, so a number and the card behind it count the same vouchers
+  const [counted, setCounted] = useState({ includeClosing: false, includeDrafts: false });
   const [tableSearch, setTableSearch] = useState('');
   const [selectedLedgerAccountId, setSelectedLedgerAccountId] = useState<number | ''>('');
 
@@ -145,14 +151,14 @@ export function FinancialReportsTab({
     void fetchFirstTrialBalance();
   }, []);
 
-  const handleApplyTrialFilter = (newLevel?: 'all' | 'group' | 'general' | 'subsidiary' | 'detailed', withClosing = includeClosing) => {
+  const handleApplyTrialFilter = (newLevel?: 'all' | 'group' | 'general' | 'subsidiary' | 'detailed', choice = counted) => {
     const levelToFetch = newLevel || trialLevel;
     if (newLevel) setTrialLevel(newLevel);
-    void onFetchTrialBalance(levelToFetch, startDate || undefined, endDate || undefined, withClosing);
+    void onFetchTrialBalance(levelToFetch, startDate || undefined, endDate || undefined, choice);
   };
 
-  const handleApplyIncomeFilter = (period = incomePeriod, withClosing = includeClosing) => {
-    void onFetchIncomeStatement(period.startDate || undefined, period.endDate || undefined, withClosing);
+  const handleApplyIncomeFilter = (period = incomePeriod, choice = counted) => {
+    void onFetchIncomeStatement(period.startDate || undefined, period.endDate || undefined, choice);
   };
 
   const handleIncomePeriodChange = (period: { startDate: string; endDate: string }) => {
@@ -160,8 +166,8 @@ export function FinancialReportsTab({
     handleApplyIncomeFilter(period);
   };
 
-  const handleApplyBalanceSheetFilter = (date = balanceAsOfDate, withClosing = includeClosing) => {
-    void onFetchBalanceSheet(date || undefined, withClosing);
+  const handleApplyBalanceSheetFilter = (date = balanceAsOfDate, choice = counted) => {
+    void onFetchBalanceSheet(date || undefined, choice);
   };
 
   const handleBalanceAsOfDateChange = (iso: string) => {
@@ -169,39 +175,58 @@ export function FinancialReportsTab({
     handleApplyBalanceSheetFilter(iso);
   };
 
+  const fetchLedger = (accountId: number, from?: string, to?: string, choice = counted) => {
+    void onFetchLedger(accountId, from || undefined, to || undefined, choice.includeDrafts);
+  };
+
+  /** the card last asked for again, when it was asked for with the other choice of drafts */
+  const refreshLedger = (choice = counted) => {
+    if (askedLedger && Boolean(askedLedger.includeDrafts) !== choice.includeDrafts) fetchLedger(askedLedger.accountId, askedLedger.startDate, askedLedger.endDate, choice);
+  };
+
+  const handleOpenLedger = () => {
+    setActiveSubTab('ledger');
+    // the box may have changed on another report since the card was read
+    refreshLedger();
+  };
+
   const handleApplyLedgerFilter = () => {
     if (!selectedLedgerAccountId) {
       toast.error('لطفاً یک حساب برای مشاهده گردش انتخاب کنید');
       return;
     }
-    void onFetchLedger(Number(selectedLedgerAccountId), startDate || undefined, endDate || undefined);
+    fetchLedger(Number(selectedLedgerAccountId), startDate, endDate);
   };
 
   const fetchJournalBook = () => {
     void journalBook.fetchJournalBook(startDate, endDate);
   };
 
-  const fetchFinancialRatios = (currency?: string, date = ratiosAsOfDate, withClosing = includeClosing) => {
+  const fetchFinancialRatios = (currency?: string, date = ratiosAsOfDate, choice = counted) => {
     setRatiosCurrency(currency);
-    void ratios.fetchFinancialRatios(date, currency, withClosing);
+    void ratios.fetchFinancialRatios(date, currency, choice);
   };
 
-  // v12: the drafts the open report leaves out, as its own answer says
+  // v12: the drafts the open report leaves out, or holds as a preview, as its own answer says; the projects show their own
   const shownDrafts = activeSubTab === 'trial_balance' ? trialBalance?.drafts
     : activeSubTab === 'income_statement' ? incomeStatement?.drafts
     : activeSubTab === 'balance_sheet' ? balanceSheet?.drafts
     : activeSubTab === 'ratios' ? ratiosData?.drafts
+    : activeSubTab === 'ledger' ? ledgerReport?.drafts
     : null;
 
+  const showsDraftsToggle = activeSubTab === 'ledger' || activeSubTab === 'project';
   const showsClosingToggle = activeSubTab === 'trial_balance' || activeSubTab === 'income_statement'
     || activeSubTab === 'balance_sheet' || activeSubTab === 'ratios';
 
-  const handleIncludeClosingChange = (checked: boolean) => {
-    setIncludeClosing(checked);
-    if (activeSubTab === 'trial_balance') handleApplyTrialFilter(undefined, checked);
-    else if (activeSubTab === 'income_statement') handleApplyIncomeFilter(incomePeriod, checked);
-    else if (activeSubTab === 'balance_sheet') handleApplyBalanceSheetFilter(balanceAsOfDate, checked);
-    else if (activeSubTab === 'ratios') fetchFinancialRatios(ratiosCurrency, ratiosAsOfDate, checked);
+  const handleCountedChange = (change: CountedVouchersParam) => {
+    const choice = { ...counted, ...change };
+    setCounted(choice);
+    if (activeSubTab === 'trial_balance') handleApplyTrialFilter(undefined, choice);
+    else if (activeSubTab === 'income_statement') handleApplyIncomeFilter(incomePeriod, choice);
+    else if (activeSubTab === 'balance_sheet') handleApplyBalanceSheetFilter(balanceAsOfDate, choice);
+    else if (activeSubTab === 'ratios') fetchFinancialRatios(ratiosCurrency, ratiosAsOfDate, choice);
+    else if (activeSubTab === 'ledger') refreshLedger(choice);
   };
 
   // v11 phase 6.1ch (M13): a card of several pages prints every row, not only the page on screen
@@ -246,7 +271,7 @@ export function FinancialReportsTab({
   const handleDrillDownToLedger = (accountId: number) => {
     setSelectedLedgerAccountId(accountId);
     setActiveSubTab('ledger');
-    void onFetchLedger(accountId, startDate || undefined, endDate || undefined);
+    fetchLedger(accountId, startDate, endDate);
   };
 
   return (
@@ -268,7 +293,8 @@ export function FinancialReportsTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {showsClosingToggle && <IncludeClosingToggle checked={includeClosing} onChange={handleIncludeClosingChange} />}
+          {(showsClosingToggle || showsDraftsToggle) && <IncludeDraftsToggle checked={counted.includeDrafts} onChange={includeDrafts => handleCountedChange({ includeDrafts })} />}
+          {showsClosingToggle && <IncludeClosingToggle checked={counted.includeClosing} onChange={includeClosing => handleCountedChange({ includeClosing })} />}
           <button
             onClick={() => { void handlePrint(); }}
             // the export of a card asks for the last account chosen, so it waits until that account is on screen
@@ -344,7 +370,7 @@ export function FinancialReportsTab({
         </button>
 
         <button
-          onClick={() => setActiveSubTab('ledger')}
+          onClick={handleOpenLedger}
           className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition whitespace-nowrap ${
             activeSubTab === 'ledger'
               ? 'bg-indigo-600 text-white shadow-sm'
@@ -406,19 +432,18 @@ export function FinancialReportsTab({
         </button>
       </div>
 
-      {activeSubTab === 'trial_balance' && <TrialBalancePrintHeader columns={trialCols} level={shownTrialLevel} period={periodOf(shownReports?.trial)} includeClosing={Boolean(shownReports?.trial?.includeClosing)} search={tableSearch} />}
+      {activeSubTab === 'trial_balance' && <TrialBalancePrintHeader columns={trialCols} level={shownTrialLevel} period={periodOf(shownReports?.trial)} includeClosing={Boolean(shownReports?.trial?.includeClosing)} includeDrafts={isDraftPreview(shownDrafts)} search={tableSearch} />}
       {activeSubTab === 'journal_book' && <PeriodPrintHeader wide title="دفتر روزنامه" period={periodOf(journalShown)} page={journalBookData} />}
-      {activeSubTab === 'income_statement' && <PeriodPrintHeader title="صورت سود و زیان" period={periodOf(shownReports?.income)} includeClosing={Boolean(shownReports?.income?.includeClosing)} />}
-      {activeSubTab === 'balance_sheet' && <AsOfPrintHeader title="ترازنامه" asOfDate={shownReports?.balance?.asOfDate ?? ''} includeClosing={Boolean(shownReports?.balance?.includeClosing)} />}
-      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" account={accounts.find(a => a.id === shownReports?.ledger?.accountId)} period={periodOf(shownReports?.ledger)} />}
-      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosShown?.asOfDate ?? ''} currency={ratiosShown?.currency ?? ''} includeClosing={Boolean(ratiosShown?.includeClosing)} />}
-      {activeSubTab === 'project' && <ReportPrintHeader title="گزارش حسابداری پروژه‌ها" meta={[]} />}
+      {activeSubTab === 'income_statement' && <PeriodPrintHeader title="صورت سود و زیان" period={periodOf(shownReports?.income)} includeClosing={Boolean(shownReports?.income?.includeClosing)} includeDrafts={isDraftPreview(shownDrafts)} />}
+      {activeSubTab === 'balance_sheet' && <AsOfPrintHeader title="ترازنامه" asOfDate={shownReports?.balance?.asOfDate ?? ''} includeClosing={Boolean(shownReports?.balance?.includeClosing)} includeDrafts={isDraftPreview(shownDrafts)} />}
+      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" account={accounts.find(a => a.id === shownReports?.ledger?.accountId)} period={periodOf(shownReports?.ledger)} includeDrafts={isDraftPreview(shownDrafts)} />}
+      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosShown?.asOfDate ?? ''} currency={ratiosShown?.currency ?? ''} includeClosing={Boolean(ratiosShown?.includeClosing)} includeDrafts={isDraftPreview(shownDrafts)} />}
       {activeSubTab === 'audit' && <ReportPrintHeader title="بازرس سلامت مالی و ممیزی دفاتر" meta={[]} />}
       {activeSubTab === 'automation' && <ReportPrintHeader title="وضعیت صدور خودکار اسناد" meta={[]} />}
 
       <UncountedDraftsNotice
         drafts={shownDrafts}
-        missingFrom="در این گزارش"
+        missingFrom={activeSubTab === 'ledger' ? 'در این دفتر' : 'در این گزارش'}
         remark={activeSubTab === 'income_statement' ? 'از این‌ها فقط سندهایی که ردیف درآمد، بهای تمام‌شده یا هزینه دارند، سود و زیان را تغییر می‌دهند.' : undefined}
       />
 
@@ -441,7 +466,7 @@ export function FinancialReportsTab({
           setStartDate={setStartDate}
           setEndDate={setEndDate}
           setTableSearch={setTableSearch}
-          onFetchTrialBalance={(level, from, to) => onFetchTrialBalance(level, from, to, includeClosing)}
+          onFetchTrialBalance={(level, from, to) => onFetchTrialBalance(level, from, to, counted)}
           expandAll={expandAll}
           collapseAll={collapseAll}
           onDrillDownToLedger={handleDrillDownToLedger}
@@ -500,7 +525,7 @@ export function FinancialReportsTab({
           selectedLedgerAccountId={selectedLedgerAccountId}
           setSelectedLedgerAccountId={setSelectedLedgerAccountId}
           onApplyLedgerFilter={handleApplyLedgerFilter}
-          onFetchLedger={onFetchLedger}
+          onFetchLedger={fetchLedger}
           onPageChange={(page) => { void onLedgerPageChange(page); }}
           loading={loading}
           startDate={startDate}
@@ -533,7 +558,7 @@ export function FinancialReportsTab({
 
       {/* 9. PROJECT REPORT (V10-6.1) */}
       {activeSubTab === 'project' && (
-        <ProjectReportView />
+        <ProjectReportView includeDrafts={counted.includeDrafts} />
       )}
     </div>
   );

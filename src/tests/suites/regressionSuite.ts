@@ -9876,7 +9876,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         `the running balance of the project detail must be [0.1,0.3,0.2] (status ${detailRes.status}, got ${JSON.stringify(running)})`);
       check(detail.length === 3 && detail[1].debit === 0.2 && detail[2].credit === 0.1, `the row amounts of the project detail are wrong: ${JSON.stringify(detail)}`);
       const summaryRes = await get('/api/accounting/reports/project-summary');
-      const summaryRows = Array.isArray(summaryRes.body) ? summaryRes.body as Array<{ projectId: number; totalDebit: number; totalCredit: number; balance: number; entriesCount: number }> : [];
+      // v12: the rows stand beside the drafts the report leaves out
+      const summaryRows = (summaryRes.body as { data?: Array<{ projectId: number; totalDebit: number; totalCredit: number; balance: number; entriesCount: number }> })?.data ?? [];
       const summary = summaryRows.find(r => Number(r.projectId) === projectId);
       check(summaryRes.status === 200 && !!summary && summary.totalDebit === 0.3 && summary.totalCredit === 0.1 && summary.balance === 0.2 && summary.entriesCount === 3,
         `the project summary must be debit 0.3, credit 0.1 and balance 0.2 (status ${summaryRes.status}, got ${JSON.stringify(summary)})`);
@@ -10776,6 +10777,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));
+  // v12: and counts them on request, as a preview
+  const { runDraftPreviewReportTests } = await import('../regression/draftPreviewReportTests.js');
+  results.push(...await runDraftPreviewReportTests(shouldRun));
   // Series 10.1 D-03 PR3 (v10.1.14): the VAT tab
   const { runVatReportTests } = await import('../regression/vatReportTests.js');
   results.push(...await runVatReportTests(shouldRun));

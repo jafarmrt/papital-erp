@@ -37,9 +37,22 @@ export function voucherItemCurrencyCondition(currency?: string | null): SQL | un
  */
 export function voucherHasCurrencyCondition(currency?: string | null): SQL | undefined {
   const ofCurrency = voucherItemCurrencyCondition(currency);
-  return ofCurrency && sql`EXISTS (SELECT 1 FROM ${journalVoucherItems}
-    WHERE ${journalVoucherItems.voucherId} = ${journalVouchers.id} AND ${journalVoucherItems.isDeleted} = 0 AND ${ofCurrency})`;
+  return ofCurrency && voucherHasRowCondition(ofCurrency);
+}
+
+/** a voucher with a live row of this condition */
+export function voucherHasRowCondition(rows: SQL): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${journalVoucherItems}
+    WHERE ${journalVoucherItems.voucherId} = ${journalVouchers.id} AND ${journalVoucherItems.isDeleted} = 0 AND ${rows})`;
 }
 
 /** v10.0.251 (TD-966): the voucher statuses a report counts, as the trial balance does: approved and permanent, never drafts */
 export const reportedVoucherStatusSql = sql`${journalVouchers.status} IN ('approved', 'permanent')`;
+
+/** v12: the same rule, or with the drafts too for a preview the reader asked for («با پیش‌نویس‌ها») */
+export function countedVoucherStatusSql(includeDrafts: boolean | undefined): SQL {
+  return includeDrafts ? sql`${journalVouchers.status} IN ('draft', 'approved', 'permanent')` : reportedVoucherStatusSql;
+}
+
+/** the rows that name a project: the rows of the project reports */
+export const projectRowSql = sql`${journalVoucherItems.detailedType} = 'project'`;

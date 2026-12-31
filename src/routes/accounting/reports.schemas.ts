@@ -25,6 +25,14 @@ export const dateRangeQuerySchema = z.object({
 // v9.0.159 (TD-545، ت۳ الف): «همراه اسناد اختتامیه»؛ بی آن اسناد بستن سالِ روز پایان گزارش شمرده نمی‌شوند
 const includeClosingFlag = z.enum(['true', 'false']).optional();
 
+/** v12: «با پیش‌نویس‌ها», a preview that counts the drafts too; without it approved and permanent vouchers only */
+const includeDraftsFlag = z.enum(['true', 'false']).optional();
+
+/** the accounting overview and the project summary have no other choice */
+export const draftPreviewQuerySchema = z.object({
+  query: z.object({ includeDrafts: includeDraftsFlag }).optional()
+});
+
 export const trialBalanceQuerySchema = z.object({
   query: z.object({
     // v7.0.138 (TD-249): «all» (درخت ۴ سطحی، پیش‌فرض صفحه صورت‌ها و گزارش‌های مالی) و «tree» را سرویس پشتیبانی می‌کند
@@ -33,6 +41,7 @@ export const trialBalanceQuerySchema = z.object({
     endDate: storageDateParam,
     currency: z.string().optional(),
     includeClosing: includeClosingFlag,
+    includeDrafts: includeDraftsFlag,
   }).optional()
 });
 
@@ -52,6 +61,7 @@ export const accountCardQuerySchema = z.object({
     startDate: storageDateParam,
     endDate: storageDateParam,
     currency: z.string().optional(),
+    includeDrafts: includeDraftsFlag,
     ...accountCardPageQuery,
   }).optional()
 });
@@ -96,6 +106,7 @@ export const financialRatiosQuerySchema = z.object({
     asOfDate: storageDateParam,
     currency: z.string().optional(),
     includeClosing: includeClosingFlag,
+    includeDrafts: includeDraftsFlag,
   }).optional()
 });
 
@@ -105,6 +116,7 @@ export const incomeStatementQuerySchema = z.object({
     endDate: storageDateParam,
     currency: z.string().optional(),
     includeClosing: includeClosingFlag,
+    includeDrafts: includeDraftsFlag,
   }).optional()
 });
 
@@ -114,12 +126,14 @@ export const balanceSheetQuerySchema = z.object({
     asOfDate: storageDateParam,
     currency: z.string().optional(),
     includeClosing: includeClosingFlag,
+    includeDrafts: includeDraftsFlag,
   }).optional()
 });
 
 export const projectDetailQuerySchema = z.object({
   query: z.object({
-    projectId: z.coerce.number().int().positive('شناسه پروژه الزامی است و باید عدد مثبت باشد')
+    projectId: z.coerce.number().int().positive('شناسه پروژه الزامی است و باید عدد مثبت باشد'),
+    includeDrafts: includeDraftsFlag,
   })
 });
 

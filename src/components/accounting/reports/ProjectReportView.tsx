@@ -6,19 +6,28 @@ import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { useProjectDetailQuery, useProjectSummaryQuery } from '../../../hooks/accounting/usePartyProjectReportQueries';
 import { ListStateRow, ReadNotice, REFRESH_FAILED_TITLE } from '../../common/ListState';
 import { readStateOf } from '../../../lib/readState';
+import { ReportPrintHeader } from '../../reports/ReportPrintHeader';
+import { isDraftPreview } from '../../../lib/accounting/uncountedDrafts';
+import { draftPreviewMeta } from './FinancialPrintHeader';
+import { DraftRowMark } from './IncludeDraftsToggle';
+import { UncountedDraftsNotice } from './UncountedDraftsNotice';
 
 // V10-6.1: گزارش حسابداری per-project — خلاصه گردش + ریز با تراز جاری (فیلتر پروژه)
-export const ProjectReportView: React.FC = () => {
+// v12: its drafts are named, and `includeDrafts` («با پیش‌نویس‌ها») counts them as a preview
+export const ProjectReportView: React.FC<{ includeDrafts?: boolean }> = ({ includeDrafts = false }) => {
   const rial = useRialDisplay();
   const curLbl = rial.label;
 
-  const [selectedProjectId, setSelectedProjectId] = useState<number | ''>('');
+  const [chosenProjectId, setSelectedProjectId] = useState<number | ''>('');
   // React Query: پروژه انتخاب‌شده بخشی از کلید است؛ پاسخ دیررس پروژه قبلی جای ریز پروژه تازه را نمی‌گیرد
-  const summaryQuery = useProjectSummaryQuery();
-  const detailQuery = useProjectDetailQuery(selectedProjectId === '' ? null : Number(selectedProjectId));
+  const summaryQuery = useProjectSummaryQuery(includeDrafts);
+  // a project of drafts only leaves the list, and its rows with it, once the drafts are not counted
+  const selectedProjectId = summaryQuery.data?.rows.some(s => s.projectId === chosenProjectId) ? chosenProjectId : '';
+  const detailQuery = useProjectDetailQuery(selectedProjectId === '' ? null : Number(selectedProjectId), includeDrafts);
   const summaryRead = readStateOf(summaryQuery);
   const detailRead = readStateOf(detailQuery);
-  const summary = summaryQuery.data ?? [];
+  const summary = summaryQuery.data?.rows ?? [];
+  const drafts = summaryQuery.data?.drafts;
   const loading = summaryQuery.isFetching;
   const detail = selectedProjectId === '' ? [] : (detailQuery.data ?? []);
   const detailLoading = detailQuery.isFetching;
@@ -33,6 +42,8 @@ export const ProjectReportView: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <ReportPrintHeader title="گزارش حسابداری پروژه‌ها" meta={draftPreviewMeta(isDraftPreview(drafts))} />
+      <UncountedDraftsNotice drafts={drafts} missingFrom="در این گزارش" />
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm no-print">
         <div className="flex items-center gap-2.5">
           <div className="p-2 bg-indigo-50 dark:bg-indigo-950/50 rounded-xl text-indigo-600 dark:text-indigo-400">
@@ -85,7 +96,9 @@ export const ProjectReportView: React.FC = () => {
             {loading ? (
               <tr><td colSpan={7} className="p-8 text-center text-slate-400 animate-pulse">در حال محاسبه...</td></tr>
             ) : summary.length === 0 ? (
-              <ListStateRow colSpan={7} read={summaryRead} failedTitle="این گزارش از سرور خوانده نشد" empty="هنوز ردیفی با تفصیلی پروژه در اسناد حسابداری ثبت نشده است." />
+              <ListStateRow colSpan={7} read={summaryRead} failedTitle="این گزارش از سرور خوانده نشد" empty={drafts && drafts.count > 0
+                ? 'هنوز سند تأییدشده‌ای با ردیف پروژه نیست؛ برای دیدن سندهای پیش‌نویس، «با پیش‌نویس‌ها» را بزنید.'
+                : 'هنوز ردیفی با تفصیلی پروژه در اسناد حسابداری ثبت نشده است.'} />
             ) : (
               summary.map(s => (
                 <tr
@@ -141,7 +154,7 @@ export const ProjectReportView: React.FC = () => {
               ) : (
                 detail.map((d, idx) => (
                   <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40">
-                    <td className="p-2.5 font-mono text-slate-700 dark:text-slate-300">{formatPersianCode(d.voucherNumber)}</td>
+                    <td className="p-2.5 font-mono text-slate-700 dark:text-slate-300">{formatPersianCode(d.voucherNumber)}{d.isDraft && <DraftRowMark />}</td>
                     <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400">{formatPersianDate(d.voucherDate)}</td>
                     <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400" dir="ltr"><CodeText value={d.accountCode} fallback="-" /></td>
                     <td className="p-2.5 text-slate-700 dark:text-slate-300">{d.accountName || '-'}</td>
