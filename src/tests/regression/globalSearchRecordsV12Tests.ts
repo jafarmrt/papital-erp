@@ -110,6 +110,13 @@ export async function runGlobalSearchRecordsV12Tests(shouldRun: ShouldRun): Prom
       const { document: noted } = await createTestDocument({ type: 'invoice', status: 'draft', refNumber: '501', date: '2026-04-01', notes: 'بابت فاکتور فروش قبلی' }, []);
       for (let n = 0; n < 6; n += 1) await createTestDocument({ type: 'invoice', status: 'draft', refNumber: `60${n}`, date: '2026-06-01', notes: 'فروش حضوری' }, []);
       await mustFind('فاکتور فروش', 'documents', noted.id, true);
+      // a note on a longer number is not the phrase
+      const { document: prefixed } = await createTestDocument({ type: 'invoice', status: 'draft', refNumber: 'INV-0733', date: '2026-04-01' }, []);
+      for (let n = 0; n < 5; n += 1) await createTestDocument({ type: 'return', status: 'draft', refNumber: `65${n}`, date: '2026-05-01', notes: `مرجوعی فاکتور 733${n}` }, []);
+      const { document: newer } = await createTestDocument({ type: 'return', status: 'draft', refNumber: '660', date: '2026-04-02', notes: 'مرجوعی فاکتور 733 (نیمه)' }, []);
+      await mustFind('فاکتور ۷۳۳', 'documents', newer.id, true);
+      await mustFind('فاکتور ۰۷۳۳', 'documents', prefixed.id, true);
+      await mustFind('فاکتور ۷۳۳ (نیمه', 'documents', newer.id, true);
       // a direction mark or a half-space alone is no search
       for (const empty of ['\u2066', '\u200c']) {
         const found = await searchOf(admin, empty);

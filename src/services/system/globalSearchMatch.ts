@@ -43,13 +43,19 @@ export function amountEquals(column: Searched, currency: Searched | null, amount
   );
 }
 
+/** one of the columns holds the phrase; one that ends with a number not as the start of a longer one («فاکتور ۱۱۰» is not in «فاکتور ۱۱۰۳») */
+function holdsPhrase(columns: readonly Searched[], phrase: string): SQL {
+  const pattern = phrase.replace(/[^\p{L}\p{N}\s]/gu, '\\$&') + (/\d$/.test(phrase) ? '(?!\\d)' : '');
+  return or(...columns.map(column => sql`${foldedSearchSql(column)} ~ ${pattern}`)) as SQL;
+}
+
 /**
  * 0 a main column equals a text, 1 any searched column holds the whole phrase typed («فاکتور ۱۱۰» in a note, before every record
  * that only holds 110), 2 the amount, 3 a main column starts with a text, 4 contains.
  */
 export function matchRank(main: readonly Searched[], searched: readonly Searched[], { texts }: SectionSearch, amountMatch?: SQL): SQL {
   const equal = or(...main.flatMap(column => texts.map(text => sql`${foldedSearchSql(column)} = ${text}`)));
-  const phrase = texts.length > 1 ? matchesAny(searched, texts.slice(-1)) : sql`false`;
+  const phrase = texts.length > 1 ? holdsPhrase(searched, texts[texts.length - 1]) : sql`false`;
   return sql`CASE WHEN ${equal} THEN 0 WHEN ${phrase} THEN 1 WHEN ${amountMatch ?? sql`false`} THEN 2
     WHEN ${anyLike(main, texts.map(startsWithLikePattern), foldedSearchSql)} THEN 3 ELSE 4 END`;
 }
