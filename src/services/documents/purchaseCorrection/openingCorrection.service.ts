@@ -81,8 +81,15 @@ async function assertDefined(tx: DbExecutor, item: OpeningGoods['item']): Promis
  */
 function assertAverageOfKardex(item: OpeningGoods['item'], books: ItemBooks | undefined): void {
   if (!books) return;
-  const replay = replayKardexWac([...books.flow], books.average).wac.round(4);
+  const replay = replayKardexWac([...books.flow], 0).wac.round(4);
   if (!wacDiffersFromReplay(books.average, replay, books.stock)) return;
+  // an opening entered at zero whose average was typed on the card: no row of the Kardex holds it, so nothing there repairs it
+  if (!replay.isPositive()) {
+    throw new ConflictError(
+      `میانگین بهای «${item.name}» (${formatPersianNumber(books.average.toNumber())}) روی کارت کالا نوشته شده و در کاردکس نیست، پس اصلاح بهای موجودی اولیه آن را دو بار حساب می‌کند و ثبت نمی‌شود.`,
+      { itemId: item.id }, 'OPENING_CORRECTION_AVERAGE_MISMATCH',
+    );
+  }
   throw new ConflictError(
     `میانگین بهای «${item.name}» (${formatPersianNumber(books.average.toNumber())}) با کاردکس آن (${formatPersianNumber(replay.toNumber())}) نمی‌خواند. اول آن را در «بررسی سلامت و تطبیق موجودی» درست کنید، بعد بهای موجودی اولیه را اصلاح کنید.`,
     { itemId: item.id }, 'OPENING_CORRECTION_AVERAGE_MISMATCH',

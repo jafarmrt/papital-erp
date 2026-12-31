@@ -227,6 +227,11 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   await h.q(`UPDATE items SET weighted_average_cost = 2500 WHERE id = $1`, [neighbour]);
   await refused('an average the Kardex does not make', '409 OPENING_CORRECTION_AVERAGE_MISMATCH', correctOpening(h, neighbour, 2_000));
   await h.q(`UPDATE items SET weighted_average_cost = 3000 WHERE id = $1`, [neighbour]);
+  // as old data may hold it: entered at zero, with an average typed on the card
+  const entered = (price: number) => h.q(`UPDATE transactions SET unit_price = $2, total_price = quantity * $2 WHERE id = $1`, [others[0].transactionId, price]);
+  await entered(0);
+  await refused('an average no row of the Kardex holds', '409 OPENING_CORRECTION_AVERAGE_MISMATCH', correctOpening(h, neighbour, 3_000));
+  await entered(3_000);
   const bought = await s.item();
   await s.post('receipt', [{ itemId: bought, quantity: 5, unit_price: 200_000 }]);
   await refused('an item without opening stock', '404 OPENING_CORRECTION_NO_OPENING', h.get(urlOf(bought)));
