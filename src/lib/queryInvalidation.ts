@@ -90,6 +90,9 @@ export const INVALIDATION_PRESETS = {
   // v12: the payment due day of a recorded document moves: its lists and the overdue part of the aging report
   documentDueDateChange: ['documents', 'reports'] as QueryDomain[],
 
+  // v12 request 23: an invoice waits for its approval or is approved: its lists and the voucher that waits with it
+  invoiceApprovalChange: ['documents', 'accounting'] as QueryDomain[],
+
   // v9.0.341 (TD-796): تسویه فاکتور: حساب‌های بانکی، خزانه و سند حسابداری، مانده و وضعیت سند، کارت حساب طرف حساب و پیشخوان
   // v10.1.10 (D-03): سن مطالبات و بدهی‌ها (مانده و آخرین دریافت طرف حساب)
   settlementChange: ['documents', 'accounting', 'customers', 'dashboard', 'reports'] as QueryDomain[],

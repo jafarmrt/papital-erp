@@ -52,6 +52,7 @@ export function useInvoiceListQuery() {
     types: typeFilter.types,
     status: typeFilter.status,
     overdue: typeFilter.overdue,
+    awaitingApproval: typeFilter.awaitingApproval,
     startDate: extractDateString(startDate) || undefined,
     endDate: extractDateString(endDate) || undefined,
   });

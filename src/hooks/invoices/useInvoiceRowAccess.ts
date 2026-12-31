@@ -8,6 +8,7 @@ export function useInvoiceRowAccess(): InvoiceRowAccess {
     editNotes: useHasAnyPermission(INVOICE_ROW_ACTION_PERMISSIONS.editNotes),
     void: useHasAnyPermission(INVOICE_ROW_ACTION_PERMISSIONS.void),
     voidStock: useHasAnyPermission(INVOICE_ROW_ACTION_PERMISSIONS.voidStock),
+    approve: useHasAnyPermission(INVOICE_ROW_ACTION_PERMISSIONS.approve),
     workflow: useHasAnyPermission(INVOICE_ROW_ACTION_PERMISSIONS.workflow),
   };
 }

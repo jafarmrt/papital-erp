@@ -1,12 +1,20 @@
 import { CheckCircle2, Clock, GitFork, Lock, ShieldCheck } from 'lucide-react';
-import { voucherPrimaryAction } from '../../../lib/accounting/voucherRowActions';
+import { awaitingInvoiceNote, voucherPrimaryAction } from '../../../lib/accounting/voucherRowActions';
+import { InvoiceAwaitingBadge } from '../../invoices/approval/InvoiceApprovalPanel';
+
+/** v12 request 23: beside the voucher's status, while its sales invoice waits for its own approval */
+export function VoucherAwaitingInvoice({ invoice }: { invoice?: string | null }) {
+  return invoice ? <div className="mt-1"><InvoiceAwaitingBadge title={awaitingInvoiceNote(invoice)} /></div> : null;
+}
 
 /** v10.0.121 (TD-1120): دکمه اصلی ردیف سند؛ «قفل دفاتر» فقط برای سند دائم (استخراج‌شده از JournalVouchersTab) */
-export function VoucherPrimaryActionCell({ status, makerOfVoucher = false, inWorkflow = false, onApprove, onFinalize, onOpenWorkflow }: {
+export function VoucherPrimaryActionCell({ status, makerOfVoucher = false, inWorkflow = false, awaitingInvoice, onApprove, onFinalize, onOpenWorkflow }: {
   status: string;
   /** v10.1.11 (TD-1263): the voucher's workflow runs; approving and finalizing happen there, not on this page */
   inWorkflow?: boolean;
   onOpenWorkflow?: () => void;
+  /** v12 request 23: the number of its sales invoice while that waits for its own approval; the server refuses the voucher until then */
+  awaitingInvoice?: string | null;
   /** v10.0.27 (TD-965): the viewer made or last edited this manual draft, so another user approves it */
   makerOfVoucher?: boolean;
   onApprove?: () => void;
@@ -24,6 +32,17 @@ export function VoucherPrimaryActionCell({ status, makerOfVoucher = false, inWor
         <GitFork className="w-3.5 h-3.5 text-indigo-600" />
         <span>در گردش کار</span>
       </button>
+    );
+  }
+  if (awaitingInvoice && status !== 'permanent') {
+    return (
+      <span
+        title={awaitingInvoiceNote(awaitingInvoice)}
+        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-orange-800 dark:text-orange-300 bg-orange-50/60 dark:bg-orange-950/30 rounded-lg border border-orange-200/60 dark:border-orange-800/60"
+      >
+        <Clock className="w-3.5 h-3.5 text-orange-600" />
+        <span>اول تأیید فاکتور</span>
+      </span>
     );
   }
   if (status === 'draft' && makerOfVoucher) {

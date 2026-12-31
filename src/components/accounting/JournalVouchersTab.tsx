@@ -19,7 +19,7 @@ import { EMPTY_VOUCHER_FILTERS, EMPTY_VOUCHER_STATUS_COUNTS, VOUCHER_PAGE_SIZE, 
 import { voucherTypeLabel } from '../../lib/accounting/voucherTypes';
 import { voucherConfirmTexts, type VoucherRowAction } from '../../lib/accounting/voucherRowActions';
 import { VoucherRowMenu } from './vouchers/VoucherRowMenu';
-import { VoucherPrimaryActionCell } from './vouchers/VoucherPrimaryActionCell';
+import { VoucherAwaitingInvoice, VoucherPrimaryActionCell } from './vouchers/VoucherPrimaryActionCell';
 import { voucherSourceLabel } from '../../lib/accounting/voucherSource';
 import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
 import { isViewerVoucherMaker, voucherMakerName, voucherReferenceText } from '../../lib/accounting/voucherListViewer';
@@ -437,7 +437,7 @@ export function JournalVouchersTab({
                         </td>
 
                         <td className="py-3 px-3 text-center" data-label="وضعیت سند">
-                          {statusBadge(voucher.status)}
+                          {statusBadge(voucher.status)}<VoucherAwaitingInvoice invoice={voucher.awaitingInvoice} />
                         </td>
 
                         <td className="py-3 px-3" data-label="نوع سند">
@@ -503,7 +503,7 @@ export function JournalVouchersTab({
                             <VoucherPrimaryActionCell
                               status={voucher.status}
                               makerOfVoucher={isViewerVoucherMaker(voucher, viewer)}
-                              inWorkflow={Boolean(voucher.inWorkflow)}
+                              inWorkflow={Boolean(voucher.inWorkflow)} awaitingInvoice={voucher.awaitingInvoice}
                               onOpenWorkflow={() => setWorkflowTargetVoucher(voucher)}
                               onApprove={onApproveVoucher ? () => handleApprove(voucher) : undefined}
                               onFinalize={onFinalizeVoucher ? () => handleFinalize(voucher) : undefined}
