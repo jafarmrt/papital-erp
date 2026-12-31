@@ -51,7 +51,7 @@ interface PreparedRow {
 
 const faDate = (iso: string) => toPersianDigits(isoToJalaliDate(iso));
 
-// a past receipt settles invoices only (never a quote), and only those dated on or before it
+// a past receipt settles invoices only (never a quote), and only those dated on or before it but for the one it names
 const RECEIPT_DOCUMENT_TYPES = ['invoice'];
 const PAYMENT_DOCUMENT_TYPES = ['purchase', 'receipt'];
 
@@ -163,13 +163,13 @@ const isBooked = (booked: Set<string>, p: PreparedRow) => {
  * The open documents of a customer (receipt) or supplier (payment) in the row's currency, dated on or before the row, oldest first, with what each
  * has left, read in the import's transaction, so a document an earlier row of the same import settled shows what it still has left.
  * `settling` is what the row settles: its own amount and currency, or the units its rials come to on a named euro invoice.
- * Request 15: the invoice a receipt names comes first whatever its day; money that names one this customer does not have here
- * stays on account, never on another invoice.
+ * Request 15: the invoice a receipt names comes first whatever its day; money that names one this customer does not have here,
+ * or one settled from a running account, stays on account, never on another invoice.
  */
 async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate: string, settling: { currency: string; amount: string }, invoice: NamedInvoice | null, purchases: NamedPurchases | null): Promise<SettlementAllocationInput[]> {
   const isReceipt = row.kind === 'receipt';
   if (!row.partyId || row.partyType !== (isReceipt ? 'customer' : 'supplier')) return [];
-  if (invoice?.missing) return [];
+  if (invoice?.missing || invoice?.runningAccount) return [];
   const named = invoice?.id ?? null;
   const { currency, amount } = settling;
   const candidates = await tx.select({ id: documents.id }).from(documents)

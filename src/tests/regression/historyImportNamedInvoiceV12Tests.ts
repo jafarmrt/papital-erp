@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { documents } from '../../db/schema.js';
+import { customers, documents, treasuryTransactions } from '../../db/schema.js';
 import type { StockImportResult, StockImportRow } from '../../lib/historyImport/stockHistoryImport.js';
 import type { TreasuryImportResult, TreasuryImportRow } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { readDocumentPayableAndSettled } from '../../services/documents/documentRemainingAmount.js';
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
+import { newWorker } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
 import { fundedBank, postTo } from './historyImportPurchaseRefsV11Tests.js';
@@ -18,9 +19,11 @@ const TREASURY = '/api/accounting/treasury/history-import';
 const STOCK = '/api/inventory/history-import';
 /** words of the notices the cases look for */
 const LATER = 'بعد از دریافت است';
+const LATER_DAY = '۱۴۰۵/۰۵/۱۵';
 const NOT_HERE = 'در برنامه نیست';
 const OTHERS = 'مال مشتری دیگری است';
 const PAID = 'مانده‌ای ندارد';
+const RUNNING = 'حساب جاری همکار';
 
 export async function runHistoryImportNamedInvoiceV12Tests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   const results: TestCaseResult[] = [];
@@ -54,7 +57,7 @@ export async function runHistoryImportNamedInvoiceV12Tests(shouldRun: ShouldRun)
       expect('a receipt with no number', `${plain.settled?.map(s => s.amount)} ${plain.notice}`, '300000 undefined');
 
       const day10 = await send([receipt(2, '1405-05-10', '450000', '61')]);
-      expect('a receipt naming the later invoice', `${day10.committed} ${day10.rows[0].settled?.map(s => s.amount)} ${day10.rows[0].notice?.includes(LATER)} ${day10.rows[0].notice?.includes('۱۴۰۵/۰۵/۱۵')}`, 'true 450000 true true');
+      expect('a receipt naming the later invoice', `${day10.committed} ${day10.rows[0].settled?.map(s => s.amount)} ${day10.rows[0].notice?.includes(LATER)} ${day10.rows[0].notice?.includes(LATER_DAY)}`, 'true 450000 true true');
       expect('the invoices after it', await all(), '0/450000/0/0');
       expect('the day of the invoice', String((await idOf(4)).date), String(later.date));
 
@@ -66,6 +69,21 @@ export async function runHistoryImportNamedInvoiceV12Tests(shouldRun: ShouldRun)
       const read = wrong.rows.map(r => `${r.settled?.length ?? 0}${[OTHERS, NOT_HERE, PAID].map(w => (r.notice?.includes(w) ? 1 : 0)).join('')}`).join(' ');
       expect('another customer, no such invoice, a tracking number, a paid invoice', `${wrong.committed} ${read}`, 'true 0100 0010 1000 1001');
       expect('the invoices after them', await all(), '57000/500000/0/0');
+
+      // the money first, then its invoice: put on it by hand
+      const early = await send([receipt(9, '1405-05-13', '250000', '80')]);
+      const came = await postTo<StockImportResult>(admin, STOCK, [sale(7, '80', '1405-05-20', '250000')], true);
+      const [late] = await orm.select({ id: documents.id }).from(documents).where(eq(documents.refNumber, String(came.rows[0].created?.[0])));
+      const [money] = await orm.select({ id: treasuryTransactions.id }).from(treasuryTransactions).where(eq(treasuryTransactions.transactionNumber, String(early.rows[0].created?.[0])));
+      const put = await admin.put(`/api/accounting/treasury/${money?.id}/allocations`, { allocations: [{ documentId: late?.id, amount: 250000 }], openedWith: [] });
+      expect('the invoice that came after its money', `${put.status} ${late && await paid(late)}`, '200 250000');
+
+      // a colleague's invoice was settled from their running account: its number takes nothing and sends nothing elsewhere
+      const colleague = await createTestCustomer({ partyType: 'customer' });
+      await orm.update(customers).set({ personnelId: await newWorker('ERP-TEST-MARKER named invoice'), runningAccount: 'colleague' }).where(eq(customers.id, colleague.id));
+      const own = await postTo<StockImportResult>(admin, STOCK, [sale(8, '90', '1405-05-21', '100000', colleague.id)], true);
+      const read90 = (await send([{ ...receipt(10, '1405-05-22', '100000', '90'), partyId: colleague.id, partyName: colleague.name }], false)).rows[0];
+      expect('a receipt naming a colleague’s invoice', `${own.committed} ${read90.status} ${read90.settled?.length ?? 0} ${read90.notice?.includes(RUNNING)}`, 'true ok 0 true');
 
       // the number of a voided invoice names nothing
       const gone = await admin.del(`/api/documents/${last.id}`);
