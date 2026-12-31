@@ -13,7 +13,7 @@ function rangeText({ startDate, endDate }: UncountedDrafts): string {
 
 interface UncountedDraftsNoticeProps {
   drafts: UncountedDrafts | null | undefined;
-  /** what does not hold them, as the end of the sentence */
+  /** what does not hold them («در این گزارش»), or holds them once they are `counted` */
   missingFrom: string;
   /** which of the drafts matter to this page, when not every one does */
   remark?: string;
@@ -22,7 +22,7 @@ interface UncountedDraftsNoticeProps {
 /**
  * v12: «N سند پیش‌نویس به مبلغ M …» above the trial balance, income statement, balance sheet, ratios and the accounting
  * overview. Automatic vouchers wait for the accountant's approval and these pages do not count them until then, so a page with
- * waiting vouchers says so itself, on paper too. The link opens the voucher list with the same drafts, for whoever may open that page.
+ * waiting vouchers says so itself, on paper too. A page read «با پیش‌نویس‌ها» holds them, and says that it is a preview. The link opens the voucher list with the same drafts, for whoever may open that page.
  */
 export function UncountedDraftsNotice({ drafts, missingFrom, remark }: UncountedDraftsNoticeProps) {
   const canOpenVouchers = useHasPermission('accounting.vouchers');
@@ -36,10 +36,16 @@ export function UncountedDraftsNotice({ drafts, missingFrom, remark }: Uncounted
     >
       <FileClock className="w-5 h-5 shrink-0" aria-hidden="true" />
       <p className="flex-1 min-w-[220px] leading-6">
+        {drafts.counted && <><strong>پیش‌نمایش:</strong> </>}
         <strong>{formatPersianNumber(drafts.count)} سند پیش‌نویس</strong>
-        {range && ` ${range}`} به مبلغ <strong><Money amount={drafts.amount} currency={drafts.currency} /></strong> هنوز تأیید نشده و {missingFrom} نیامده است.{remark && ` ${remark}`}
+        {drafts.projectRowsOnly && ' با ردیف پروژه'}
+        {range && ` ${range}`} به مبلغ <strong><Money amount={drafts.amount} currency={drafts.currency} /></strong>{' '}
+        {drafts.counted
+          ? `هنوز تأیید نشده ولی ${missingFrom} شمرده شده است؛ این عددها رسمی نیست و با ویرایش یا حذف پیش‌نویس‌ها عوض می‌شود.`
+          : <>هنوز تأیید نشده و {missingFrom} نیامده است.{remark && ` ${remark}`}</>}
       </p>
-      {canOpenVouchers && (
+      {/* the voucher list has no filter for the vouchers of projects */}
+      {canOpenVouchers && !drafts.projectRowsOnly && (
         <Link to={draftVouchersAddress(drafts)} className="no-print font-bold underline underline-offset-4 hover:no-underline">
           دیدن این سندها
         </Link>

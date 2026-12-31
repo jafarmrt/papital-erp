@@ -4,7 +4,7 @@ import { journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { UncountedDrafts } from '../../lib/accounting/uncountedDrafts.js';
 import { toStorageDate } from '../../utils/calendarDate.js';
-import { isAllCurrenciesView, voucherHasCurrencyCondition, voucherItemCurrencyCondition, voucherItemReportAmountSql } from './voucherItemAmount.js';
+import { isAllCurrenciesView, projectRowSql, voucherHasCurrencyCondition, voucherHasRowCondition, voucherItemCurrencyCondition, voucherItemReportAmountSql } from './voucherItemAmount.js';
 
 /**
  * v12: the draft vouchers a report of the general ledger leaves out. Trial balance, income statement, balance sheet, ratios
@@ -19,8 +19,12 @@ import { isAllCurrenciesView, voucherHasCurrencyCondition, voucherItemCurrencyCo
  * - The amount of a voucher is the larger of its two sides: the same in a balanced voucher, and in the view of one currency
  *   the side that currency is on (a payment from a euro account may hold its euros on the credit side only).
  * - A year-end closing voucher is never a draft.
+ * - `includeDrafts`: the report was read with its drafts («با پیش‌نویس‌ها»), so the same vouchers are the ones it does hold.
+ * - `projectRowsOnly`: the project report counts rows that name a project, so only the drafts with such a row and those rows.
  */
-export async function readUncountedDrafts(params: { startDate?: string; endDate?: string; currency?: string } = {}): Promise<UncountedDrafts> {
+export async function readUncountedDrafts(
+  params: { startDate?: string; endDate?: string; currency?: string; includeDrafts?: boolean; projectRowsOnly?: boolean } = {},
+): Promise<UncountedDrafts> {
   const startDate = toStorageDate(params.startDate) || '';
   const endDate = toStorageDate(params.endDate) || '';
   const sideOf = (column: typeof journalVoucherItems.debit | typeof journalVoucherItems.credit) =>
@@ -29,6 +33,7 @@ export async function readUncountedDrafts(params: { startDate?: string; endDate?
     .from(journalVouchers)
     .leftJoin(journalVoucherItems, and(
       eq(journalVoucherItems.voucherId, journalVouchers.id), eq(journalVoucherItems.isDeleted, 0), voucherItemCurrencyCondition(params.currency),
+      params.projectRowsOnly ? projectRowSql : undefined,
     ))
     .where(and(
       eq(journalVouchers.isDeleted, 0),
@@ -36,6 +41,7 @@ export async function readUncountedDrafts(params: { startDate?: string; endDate?
       startDate ? gte(journalVouchers.date, startDate) : undefined,
       endDate ? lte(journalVouchers.date, endDate) : undefined,
       voucherHasCurrencyCondition(params.currency),
+      params.projectRowsOnly ? voucherHasRowCondition(projectRowSql) : undefined,
     ))
     .groupBy(journalVouchers.id)
     .as('drafts');
@@ -51,5 +57,7 @@ export async function readUncountedDrafts(params: { startDate?: string; endDate?
     onlyCurrency,
     startDate,
     endDate,
+    ...(params.includeDrafts ? { counted: true } : {}),
+    ...(params.projectRowsOnly ? { projectRowsOnly: true } : {}),
   };
 }

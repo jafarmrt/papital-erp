@@ -10773,6 +10773,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));
+  // v12: and counts them on request, as a preview
+  const { runDraftPreviewReportTests } = await import('../regression/draftPreviewReportTests.js');
+  results.push(...await runDraftPreviewReportTests(shouldRun));
   // Series 10.1 D-03 PR3 (v10.1.14): the VAT tab
   const { runVatReportTests } = await import('../regression/vatReportTests.js');
   results.push(...await runVatReportTests(shouldRun));

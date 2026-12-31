@@ -75,6 +75,9 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
 
+  /** v12: «با پیش‌نویس‌ها» of the overview: its income and profit with the drafts */
+  const [includeDrafts, setIncludeDrafts] = useState(false);
+
   // Modals & Active Edit Entities
   const [isNewVoucherModalOpen, setIsNewVoucherModalOpen] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState<JournalVoucher | null>(null);
@@ -83,7 +86,7 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
   const needs = (list: AccountingList) =>
     (allowed && ACCOUNTING_TAB_LISTS[tab].includes(list)) || (isNewVoucherModalOpen && VOUCHER_WINDOW_LISTS.includes(list));
 
-  const summaryQuery = useAccountingSummaryQuery({ enabled: needs('summary') });
+  const summaryQuery = useAccountingSummaryQuery({ enabled: needs('summary'), includeDrafts });
   const accountsQuery = useAccountsListQuery({ enabled: needs('accounts') });
   const treeQuery = useAccountsTreeQuery({ enabled: needs('tree') });
   // آخرین اسناد پیشخوان حسابداری؛ برگه «اسناد حسابداری» صفحه خود را از سرور می‌خواند (v9.0.115، TD-565)
@@ -253,6 +256,8 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
       ledger: reports.ledgerRead,
     },
     stats: summaryQuery.data ?? null,
+    includeDrafts,
+    setIncludeDrafts,
     accounts: accountsQuery.data ?? NO_ACCOUNTS,
     treeAccounts: treeQuery.data ?? NO_ACCOUNTS,
     vouchers: vouchersQuery.data ?? NO_VOUCHERS,

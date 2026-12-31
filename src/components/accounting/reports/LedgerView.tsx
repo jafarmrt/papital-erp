@@ -5,6 +5,7 @@ import { accountCardPageCount, accountCardRows } from '../../../lib/accounting/a
 import { ListPager } from '../../common/ListPager';
 import { ListStateRow } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
+import { DraftRowMark } from './IncludeDraftsToggle';
 
 const LEVEL_LABELS: Record<string, string> = { group: 'گروه', general: 'کل', subsidiary: 'معین', detailed: 'تفصیلی' };
 
@@ -21,6 +22,8 @@ interface LedgerViewProps {
   /** v11 phase 6.1ch (M13): another page of the card (the server pages it) */
   onPageChange: (page: number) => void;
   loading?: boolean;
+  /** v12: the rows on screen were read «با پیش‌نویس‌ها» */
+  draftsCounted?: boolean;
   startDate?: string;
   endDate?: string;
 }
@@ -36,6 +39,7 @@ export function LedgerView({
   onFetchLedger,
   onPageChange,
   loading = false,
+  draftsCounted = false,
   startDate,
   endDate
 }: LedgerViewProps) {
@@ -86,6 +90,7 @@ export function LedgerView({
               : 'دفتر حساب'}
           </h4>
           {rollsUp && <p className="text-xs text-slate-500 mt-1">با گردش همه زیرحساب‌ها</p>}
+          {draftsCounted && <p className="text-xs font-bold text-amber-800 dark:text-amber-300 mt-1">پیش‌نمایش: ردیف سندهای پیش‌نویس هم در گردش و مانده شمرده شده است</p>}
         </div>
 
         <div className="overflow-x-auto">
@@ -120,6 +125,7 @@ export function LedgerView({
                       </td>
                       <td className="py-2 px-4 border-l border-slate-200 dark:border-slate-700">
                         {item.description}
+                        {item.isDraft && <DraftRowMark />}
                         {rollsUp && !item.isOpening && item.accountCode && (
                           <div className="text-[10px] text-slate-400 mt-0.5"><CodeText value={item.accountCode} /> - {item.accountName}</div>
                         )}

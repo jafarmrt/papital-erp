@@ -2,10 +2,12 @@ import { useCallback } from 'react';
 import { useOnDemandReport } from './accounting/useOnDemandReport';
 import {
   BALANCE_SHEET_REPORT,
+  countedChoices,
   fetchLedgerExport,
   INCOME_STATEMENT_REPORT,
   LEDGER_REPORT,
   TRIAL_BALANCE_REPORT,
+  type CountedVouchersParam,
 } from './accounting/useFinancialReportQueries';
 
 /**
@@ -24,21 +26,21 @@ export function useAccountingReports() {
   const runBalance = balance.run;
   const runLedger = ledger.run;
 
-  // v9.0.159 (TD-545): includeClosing = «همراه اسناد اختتامیه»
-  const fetchTrialBalance = useCallback(async (level = 'subsidiary', startDate?: string, endDate?: string, includeClosing?: boolean) => {
-    await runTrial({ level, startDate: startDate || undefined, endDate: endDate || undefined, includeClosing: includeClosing || undefined });
+  // `counted`: «همراه اسناد اختتامیه» (v9.0.159, TD-545) and «با پیش‌نویس‌ها» (v12)
+  const fetchTrialBalance = useCallback(async (level = 'subsidiary', startDate?: string, endDate?: string, counted?: CountedVouchersParam) => {
+    await runTrial({ level, startDate: startDate || undefined, endDate: endDate || undefined, ...countedChoices(counted) });
   }, [runTrial]);
 
-  const fetchIncomeStatement = useCallback(async (startDate?: string, endDate?: string, includeClosing?: boolean) => {
-    await runIncome({ startDate: startDate || undefined, endDate: endDate || undefined, includeClosing: includeClosing || undefined });
+  const fetchIncomeStatement = useCallback(async (startDate?: string, endDate?: string, counted?: CountedVouchersParam) => {
+    await runIncome({ startDate: startDate || undefined, endDate: endDate || undefined, ...countedChoices(counted) });
   }, [runIncome]);
 
-  const fetchBalanceSheet = useCallback(async (asOfDate?: string, includeClosing?: boolean) => {
-    await runBalance({ asOfDate: asOfDate || undefined, includeClosing: includeClosing || undefined });
+  const fetchBalanceSheet = useCallback(async (asOfDate?: string, counted?: CountedVouchersParam) => {
+    await runBalance({ asOfDate: asOfDate || undefined, ...countedChoices(counted) });
   }, [runBalance]);
 
-  const fetchLedger = useCallback(async (accountId: number, startDate?: string, endDate?: string) => {
-    await runLedger({ accountId, startDate: startDate || undefined, endDate: endDate || undefined });
+  const fetchLedger = useCallback(async (accountId: number, startDate?: string, endDate?: string, includeDrafts?: boolean) => {
+    await runLedger({ accountId, startDate: startDate || undefined, endDate: endDate || undefined, includeDrafts: includeDrafts || undefined });
   }, [runLedger]);
 
   // v11 phase 6.1ch (M13): another page of the card last run (its account and dates)
@@ -58,7 +60,7 @@ export function useAccountingReports() {
     incomeRead: income.read,
     balanceRead: balance.read,
     ledgerRead: ledger.read,
-    /** what each report on screen was read for (its period, level and closing vouchers), for its heading */
+    /** what each report on screen was read for (its period, level and counted vouchers), for its heading */
     shownReports: { trial: trial.shownParams, income: income.shownParams, balance: balance.shownParams, ledger: ledger.shownParams },
     trialBalance: trial.data,
     incomeStatement: income.data,

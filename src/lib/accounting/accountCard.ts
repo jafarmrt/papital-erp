@@ -25,6 +25,8 @@ export interface AccountCardRow extends ForeignAmountOrigin {
   runningBalance: number;
   /** ردیف «مانده ابتدای دوره» (فقط وقتی بازه آغاز دارد و مانده پیشین صفر نیست) */
   isOpening?: boolean;
+  /** v12: the row of a draft voucher, in a card read «با پیش‌نویس‌ها» */
+  isDraft?: boolean;
   /** v11 phase 6.1ch (M13): the row's place in the whole period from 1 (none on the opening row) */
   rowNumber?: number;
 }

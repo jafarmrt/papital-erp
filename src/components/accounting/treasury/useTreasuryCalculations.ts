@@ -16,7 +16,7 @@ export function useTreasuryCalculations({ bankAccounts }: UseTreasuryCalculation
   // Dynamic reconciliation & balance health summary memoization
   const summary = useMemo(() => {
     const totals = bankTotalsByCurrency(safeBankAccounts.map(b => ({
-      currency: b.currency, ledgerBalance: b.ledgerBalance ?? b.currentBalance, treasuryBalance: b.treasuryBalance ?? b.currentBalance, discrepancy: b.discrepancy,
+      currency: b.currency, ledgerBalance: b.ledgerBalance ?? b.currentBalance, treasuryBalance: b.treasuryBalance ?? b.currentBalance, discrepancy: b.discrepancy, syncStatus: b.syncStatus,
     })));
     const syncedCount = safeBankAccounts.filter(b => b.syncStatus === 'synced').length;
     const discrepantCount = safeBankAccounts.filter(b => b.syncStatus === 'discrepant').length;

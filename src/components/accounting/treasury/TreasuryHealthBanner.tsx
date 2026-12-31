@@ -3,7 +3,7 @@ import { ShieldCheck, AlertTriangle } from 'lucide-react';
 import { rialDisplayOf } from '../../../lib/rialDisplay';
 import { formatPersianNumber } from '../../../utils';
 import { BANK_PENDING_APPROVAL_LABEL } from '../../../lib/treasury/bankSyncStatus';
-import type { BankCurrencyTotals } from '../../../lib/treasury/bankTotals';
+import { unexplainedDifference, type BankCurrencyTotals } from '../../../lib/treasury/bankTotals';
 
 interface TreasuryHealthBannerProps {
   /** v12: one total per currency; amounts of two currencies are never added up */
@@ -27,9 +27,11 @@ export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.m
   const isHealthy = discrepantAccountsCount === 0;
   const waitsForApproval = isHealthy && pendingApprovalAccountsCount > 0;
   const rial = rialDisplayOf(appCurrency);
-  const differing = totals.filter(t => t.discrepancy > 0);
-  const lines = (list: BankCurrencyTotals[], of: 'ledger' | 'treasury' | 'discrepancy') =>
-    list.map(t => <span key={t.currency} className="block">{rial.money(t[of], t.currency)}</span>);
+  // v12: a difference that only waits for a voucher's approval stands apart and is never in the red number
+  const differing = totals.filter(t => unexplainedDifference(t) > 0);
+  const waiting = totals.filter(t => (t.pendingApproval ?? 0) > 0);
+  const lines = (list: BankCurrencyTotals[], amount: (t: BankCurrencyTotals) => number) =>
+    list.map(t => <span key={t.currency} className="block">{rial.money(amount(t), t.currency)}</span>);
 
   // v11 phase 6.1t (U1): with no account there is nothing to compare; before, the banner claimed a full match of 0 of 0
   if (totalAccountsCount === 0) {
@@ -84,6 +86,8 @@ export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.m
                 ? 'اختلاف این حساب‌ها فقط از سند حسابداری پیش‌نویس دریافت یا پرداخت است و با تأیید سند برطرف می‌شود.'
                 : isHealthy
                 ? 'تمامی مانده‌های صندوق‌ها و بانک‌ها مستقیماً با مجموع گردش اسناد حسابداری تأییدشده تراز هستند.'
+                : pendingApprovalAccountsCount > 0
+                ? `مغایرت معمولاً از این‌هاست: تراکنشی بی سند حسابداری ثبت شده، یا مانده اولیه در سند افتتاحیه نیامده است. ${formatPersianNumber(pendingApprovalAccountsCount)} حساب دیگر فقط ${BANK_PENDING_APPROVAL_LABEL} است و مغایرت ندارد.`
                 : 'مغایرت معمولاً از این‌هاست: سند حسابداری دریافت یا پرداخت هنوز پیش‌نویس است و تا تأیید در دفاتر شمرده نمی‌شود؛ تراکنشی بی سند حسابداری ثبت شده؛ یا مانده اولیه در سند افتتاحیه نیامده است.'}
             </p>
           </div>
@@ -92,16 +96,22 @@ export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.m
         <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
           <div className="bg-white/80 dark:bg-slate-800/80 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
             <span className="text-slate-500 block text-[11px]">مجموع مانده دفاتر حسابداری:</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200" data-testid="treasury-ledger-totals">{lines(totals, 'ledger')}</span>
+            <span className="font-bold text-slate-800 dark:text-slate-200" data-testid="treasury-ledger-totals">{lines(totals, t => t.ledger)}</span>
           </div>
           <div className="bg-white/80 dark:bg-slate-800/80 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
             <span className="text-slate-500 block text-[11px]">مجموع گردش خزانه‌داری:</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200" data-testid="treasury-balance-totals">{lines(totals, 'treasury')}</span>
+            <span className="font-bold text-slate-800 dark:text-slate-200" data-testid="treasury-balance-totals">{lines(totals, t => t.treasury)}</span>
           </div>
+          {waiting.length > 0 && (
+            <div className="bg-amber-100/80 dark:bg-amber-900/40 px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300">
+              <span className="block text-[11px]">{BANK_PENDING_APPROVAL_LABEL}:</span>
+              <span className="font-bold" data-testid="treasury-waiting-totals">{lines(waiting, t => t.pendingApproval ?? 0)}</span>
+            </div>
+          )}
           {differing.length > 0 && (
             <div className="bg-rose-100/80 dark:bg-rose-900/40 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
               <span className="block text-[11px]">میزان مغایرت کل:</span>
-              <span className="font-bold" data-testid="treasury-discrepancy-totals">{lines(differing, 'discrepancy')}</span>
+              <span className="font-bold" data-testid="treasury-discrepancy-totals">{lines(differing, unexplainedDifference)}</span>
             </div>
           )}
         </div>

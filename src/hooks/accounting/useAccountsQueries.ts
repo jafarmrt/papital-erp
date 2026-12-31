@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import type { Account, FinancialSummaryStats } from '../../types';
@@ -15,12 +15,13 @@ import { isRecordConflict } from '../../lib/recordVersion';
 /** بدنه فرم حساب (همان داده فرم ChartOfAccountsTab) */
 export type AccountPayload = object;
 
-export function useAccountingSummaryQuery({ enabled = true }: AccountingListQueryOptions = {}) {
+/** `includeDrafts` (v12): «با پیش‌نویس‌ها», the income and the profit as if the drafts were approved */
+export function useAccountingSummaryQuery({ enabled = true, includeDrafts = false }: AccountingListQueryOptions & { includeDrafts?: boolean } = {}) {
   return useQuery<FinancialSummaryStats | null>({
-    queryKey: QUERY_KEYS.accounting.summary(),
+    queryKey: includeDrafts ? [...QUERY_KEYS.accounting.summary(), { includeDrafts }] : QUERY_KEYS.accounting.summary(),
     queryFn: async ({ signal }) => {
       try {
-        const res = await fetchJson<{ stats?: FinancialSummaryStats } | null>('/accounting/summary', { signal });
+        const res = await fetchJson<{ stats?: FinancialSummaryStats } | null>(`/accounting/summary${includeDrafts ? '?includeDrafts=true' : ''}`, { signal });
         return res?.stats ?? null;
       } catch (err: unknown) {
         if (!signal.aborted) console.error('Error loading accounting stats:', err);
@@ -28,6 +29,8 @@ export function useAccountingSummaryQuery({ enabled = true }: AccountingListQuer
       }
     },
     ...ACCOUNTING_LIST_QUERY_OPTIONS,
+    // the cards keep their numbers, and their label, until the other choice is read
+    placeholderData: keepPreviousData,
     enabled,
   });
 }

@@ -60,6 +60,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
     loading,
     isSyncingBanks,
     stats,
+    includeDrafts,
+    setIncludeDrafts,
     reads,
     shownReports,
     accounts,
@@ -225,6 +227,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               canRecordTreasury={hasPerm('accounting.treasury')}
               canRecordCheque={hasPerm('accounting.cheques')}
               canOpenReports={hasPerm('accounting.reports')}
+              includeDrafts={includeDrafts}
+              onIncludeDraftsChange={setIncludeDrafts}
             />
           )}
 

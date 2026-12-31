@@ -14,14 +14,15 @@ import type {
   ForeignAmountOrigin,
   PartyOption
 } from '../../types.js';
-import { isAllCurrenciesView, voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemRateSql, voucherItemReportAmountSql, reportedVoucherStatusSql } from './voucherItemAmount.js';
+import { isAllCurrenciesView, voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemRateSql, voucherItemReportAmountSql, countedVoucherStatusSql, projectRowSql } from './voucherItemAmount.js';
 import { exactDetailedNameCondition, partyDetailedRowsCondition, personnelDetailedRowsCondition, type PartyDetailedFilter } from './partyDetailedRows.js';
 import type { BalanceSheetReport, IncomeStatementReport, StatementRow } from '../../lib/accounting/financialStatements.js';
 import { accountSubtreeCondition } from './accountSubtree.js';
 import { foreignOrigin, permanentAccountCondition, readPartyTemporaryRows } from './partyTemporaryRows.js';
 import { readPartyAdvances } from './partyAdvances.js';
 import { readPartyDraftRows } from './partyDraftRows.js';
-import { buildFinancialRatios, readRatioPeriod } from './financialRatios.js';
+import { buildFinancialRatios, readRatioPeriod, type RatiosParams } from './financialRatios.js';
+import type { VoucherChoice } from './countedVouchers.js';
 import { buildIncomeStatement } from './incomeStatement.js';
 import type { FinancialRatiosReport } from '../../lib/accounting/financialRatios.js';
 import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosingVouchers.js';
@@ -54,6 +55,8 @@ export interface ProjectDetailReportRow {
   debit: number;
   credit: number;
   runningBalance: number;
+  /** v12: the row of a draft voucher, in a report read «با پیش‌نویس‌ها» */
+  isDraft?: boolean;
 }
 
 /**
@@ -86,15 +89,16 @@ export class AccountingReportService {
     includeClosing?: boolean;
     /** v9.0.159 (TD-545): اسناد بستن سال از آغاز دوره به بعد کنار می‌روند (صورت سود و زیان)؛ پیش‌فرض از تاریخ پایان */
     closingFromStart?: boolean;
+    /** v12: a preview with the drafts; closing a year never asks for it */
+    includeDrafts?: boolean;
   }, tx?: DbExecutor): Promise<TrialBalanceRow[]> {
     const executor = tx || orm;
     const targetLevel = params.level || 'all';
 
-    // Base conditions for approved or permanent journal vouchers
     const baseConditions = [
       eq(journalVouchers.isDeleted, 0),
       eq(journalVoucherItems.isDeleted, 0),
-      or(eq(journalVouchers.status, 'approved'), eq(journalVouchers.status, 'permanent'))
+      countedVoucherStatusSql(params.includeDrafts),
     ];
 
     // v7.0.71 (P2-6 / TD-210 بخش ۳): جمع گردش‌ها در PostgreSQL با numeric دقیق، نه جمع double در JS.
@@ -463,12 +467,13 @@ export class AccountingReportService {
   /**
    * Financial Ratios & Health Indicators (نسبت‌های مالی استاندارد، شاخص‌های سلامت مالی و تفکیک ارزی)
    */
-  static async getFinancialRatios(params: { asOfDate?: string; currency?: string; includeClosing?: boolean }): Promise<FinancialRatiosReport> {
-    const { asOfDate, currency, includeClosing } = params;
-    const period = await readRatioPeriod({ asOfDate, includeClosing });
+  static async getFinancialRatios(params: RatiosParams): Promise<FinancialRatiosReport> {
+    const { asOfDate, currency, includeClosing, includeDrafts } = params;
+    const counted = { currency, includeClosing, includeDrafts };
+    const period = await readRatioPeriod(params);
     const [balanceSheet, income] = await Promise.all([
-      this.getBalanceSheet({ date: asOfDate, currency, includeClosing }),
-      period.startDate ? this.getIncomeStatement({ startDate: period.startDate, endDate: period.endDate, currency, includeClosing }) : null,
+      this.getBalanceSheet({ date: asOfDate, ...counted }),
+      period.startDate ? this.getIncomeStatement({ startDate: period.startDate, endDate: period.endDate, ...counted }) : null,
     ]);
     return buildFinancialRatios(params, period, balanceSheet, income);
   }
@@ -490,16 +495,19 @@ export class AccountingReportService {
     page?: number;
     limit?: number;
     exportAll?: boolean;
+    /** v12: a preview with the drafts, for the card opened from a report read so; a party's card has its drafts apart (`draftRows`) */
+    includeDrafts?: boolean;
   }): Promise<AccountCardReport> {
     // v9.0.225 (TD-547، B03-05، تصمیم ت۵ الف): کارت حساب بی حساب و بی طرف حساب ۴۲۲؛ پیش‌تر همه ردیف‌های دفتر برمی‌گشت
     if (!params.party && !accountCardHasFilter(params)) {
       throw new ValidationError('کارت حساب بی حساب و بی طرف حساب گرفته نمی‌شود؛ یک حساب یا طرف حساب برگزینید.', undefined, 'ACCOUNT_CARD_FILTER_REQUIRED');
     }
+    const countedStatus = countedVoucherStatusSql(params.includeDrafts && !params.party);
     // V2.0.0: فیلترهای دوره — مانده ابتدای دوره جداگانه محاسبه می‌شود
     const periodConditions = [
       eq(journalVouchers.isDeleted, 0),
       eq(journalVoucherItems.isDeleted, 0),
-      or(eq(journalVouchers.status, 'approved'), eq(journalVouchers.status, 'permanent'))
+      countedStatus,
     ];
 
     // v9.0.117 (TD-570): حساب گروه یا کل با همه زیرحساب‌هایش (کلیک ردیف تراز آزمایشی، «مرور حساب‌ها»)
@@ -560,6 +568,7 @@ export class AccountingReportService {
         periodBalance: sql<string>`(SUM(${debitAmount} - ${creditAmount}) OVER (ORDER BY ${cardOrder} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))::text`,
         voucherId: journalVouchers.id,
         voucherNumber: journalVouchers.voucherNumber,
+        status: journalVouchers.status,
         date: journalVouchers.date,
         itemDescription: journalVoucherItems.description,
         voucherDescription: journalVouchers.description,
@@ -591,7 +600,7 @@ export class AccountingReportService {
         const priorConds: (SQL | undefined)[] = [
           eq(journalVouchers.isDeleted, 0),
           eq(journalVoucherItems.isDeleted, 0),
-          or(eq(journalVouchers.status, 'approved'), eq(journalVouchers.status, 'permanent'))
+          countedStatus,
         ];
         if (params.accountId) priorConds.push(accountSubtreeCondition(journalVoucherItems.accountId, params.accountId));
         if (params.detailedType && params.detailedType !== 'all') priorConds.push(eq(journalVoucherItems.detailedType, params.detailedType));
@@ -630,6 +639,7 @@ export class AccountingReportService {
       credit: number;
       runningBalance: number;
       isOpening?: boolean;
+      isDraft?: boolean;
       rowNumber?: number;
     }
     const reportCurrency = allCurrencies ? 'IRR' : String(params.currency).toUpperCase();
@@ -653,6 +663,7 @@ export class AccountingReportService {
         debit: d.toNumber(),
         credit: c.toNumber(),
         runningBalance: openingDec.add(fin(r.periodBalance)).toNumber(),
+        ...(r.status === 'draft' ? { isDraft: true } : {}),
         ...foreignOrigin(allCurrencies, r),
       };
     });
@@ -1026,7 +1037,7 @@ export class AccountingReportService {
   /**
    * Income Statement / Profit & Loss (صورت سود و زیان با پشتیبانی از ارز)
    */
-  static async getIncomeStatement(params: { startDate?: string; endDate?: string; currency?: string; includeClosing?: boolean }, tx?: DbExecutor): Promise<IncomeStatementReport> {
+  static async getIncomeStatement(params: VoucherChoice & { startDate?: string; endDate?: string; currency?: string }, tx?: DbExecutor): Promise<IncomeStatementReport> {
     // v9.0.159 (TD-545): گردش حساب‌های موقت در دوره بی اسناد بستن سالِ درون دوره؛ بی آغاز دوره، از روز پایان
     const trial = await this.getTrialBalance({ level: 'subsidiary', ...params, closingFromStart: true }, tx);
     return buildIncomeStatement(trial, tx);
@@ -1035,10 +1046,10 @@ export class AccountingReportService {
   /**
    * Balance Sheet (ترازنامه با پشتیبانی از ارز)
    */
-  static async getBalanceSheet(params: { date?: string; currency?: string; includeClosing?: boolean }): Promise<BalanceSheetReport> {
+  static async getBalanceSheet(params: VoucherChoice & { date?: string; currency?: string }): Promise<BalanceSheetReport> {
     // v12: what parties paid ahead stands on the other side of the sheet, not inside the account of the others' debts
     const [trial, { fromCustomers, toSuppliers }] = await Promise.all([
-      this.getTrialBalance({ level: 'subsidiary', endDate: params.date, currency: params.currency, includeClosing: params.includeClosing }),
+      this.getTrialBalance({ level: 'subsidiary', endDate: params.date, currency: params.currency, includeClosing: params.includeClosing, includeDrafts: params.includeDrafts }),
       readPartyAdvances(params),
     ]);
     let customerAdvances = fin(0);
@@ -1119,14 +1130,14 @@ export class AccountingReportService {
    * Financial Overview Stats for Accounting Dashboard. v12: receivables and payables are not here: the net balance of an
    * account hid a debt behind another party's prepayment, so the route reads them from the aging report (`openBalance`).
    */
-  static async getFinancialOverviewStats(): Promise<FinancialLedgerStats> {
+  static async getFinancialOverviewStats({ includeDrafts }: Pick<VoucherChoice, 'includeDrafts'> = {}): Promise<FinancialLedgerStats> {
     // v7.0.71 (P2-6 بخش ۳): جمع‌ها با Decimal و جمع چک‌ها در SQL
     // v10.0.251 (TD-967): each treasury account's balance is in its own currency, so the card is summed per currency and
     // `totalCashAndBank` is the rial accounts only; before, 1,000 USD and 50,000,000 rials made «50,001,000».
     const cashAndBankByCurrency = cashAndBankTotalsByCurrency(await TreasuryService.getBankAccounts());
     const totalCashAndBank = fin(cashAndBankByCurrency.find(c => c.currency === 'IRR')?.amount ?? 0);
 
-    const trial = await this.getTrialBalance({ level: 'general' });
+    const trial = await this.getTrialBalance({ level: 'general', includeDrafts });
 
     let totalRevenues = fin(0);
     let totalCostOfSales = fin(0);
@@ -1173,7 +1184,7 @@ export class AccountingReportService {
    * V10-6.1: خلاصه گردش بدهکار/بستانکار به تفکیک پروژه (ردیف‌های تفصیلی پروژه در اسناد حذف‌نشده).
    * v7.0.127 (TD-247): جمع‌ها در SQL به صورت متن و مانده با Decimal (AGENTS.md §1.8)؛ خروجی API عدد است.
    */
-  static async getProjectSummaryReport(): Promise<ProjectSummaryReportRow[]> {
+  static async getProjectSummaryReport({ includeDrafts }: Pick<VoucherChoice, 'includeDrafts'> = {}): Promise<ProjectSummaryReportRow[]> {
     // v10.0.251 (TD-966): only approved and permanent vouchers, like the other reports, and each row in rials by the TD-260
     // rule (a foreign row at its own rate); before, drafts were counted and 2 USD were added to rials as 2.
     const debit = voucherItemReportAmountSql(journalVoucherItems.debit);
@@ -1187,10 +1198,10 @@ export class AccountingReportService {
              COALESCE(SUM(${credit}), 0)::text AS total_credit
       FROM ${journalVoucherItems}
       INNER JOIN ${journalVouchers} ON ${journalVouchers.id} = ${journalVoucherItems.voucherId} AND ${journalVouchers.isDeleted} = 0
-        AND ${reportedVoucherStatusSql}
+        AND ${countedVoucherStatusSql(includeDrafts)}
       LEFT JOIN production_projects pp ON pp.id = ${journalVoucherItems.detailedId}
       -- v8.0.15 (TD-270): a soft-deleted voucher row (a re-synced draft) is not counted
-      WHERE ${journalVoucherItems.detailedType} = 'project' AND ${journalVoucherItems.isDeleted} = 0
+      WHERE ${projectRowSql} AND ${journalVoucherItems.isDeleted} = 0
       GROUP BY ${journalVoucherItems.detailedId}
       ORDER BY MAX(pp.created_at) DESC NULLS LAST
     `);
@@ -1222,7 +1233,7 @@ export class AccountingReportService {
    * V10-6.1: ریز گردش یک پروژه با تراز جاری (read-model ساده، بدون سطح ۵).
    * v7.0.127 (TD-247): تراز جاری با Decimal جمع می‌شود، نه `+=` اعداد جاوااسکریپت (AGENTS.md §1.8).
    */
-  static async getProjectDetailReport(projectId: number): Promise<ProjectDetailReportRow[]> {
+  static async getProjectDetailReport(projectId: number, { includeDrafts }: Pick<VoucherChoice, 'includeDrafts'> = {}): Promise<ProjectDetailReportRow[]> {
     // v10.0.251 (TD-966): the same statuses and rial amounts as the project summary, so the running balance ends on its balance
     const debit = voucherItemReportAmountSql(journalVoucherItems.debit);
     const credit = voucherItemReportAmountSql(journalVoucherItems.credit);
@@ -1230,6 +1241,7 @@ export class AccountingReportService {
       SELECT ${journalVoucherItems.id} AS line_id,
              ${journalVouchers.voucherNumber} AS voucher_number,
              ${journalVouchers.date} AS voucher_date,
+             ${journalVouchers.status} = 'draft' AS is_draft,
              ${journalVouchers.description} AS voucher_description,
              COALESCE(a.code, '') AS account_code,
              COALESCE(a.name, '') AS account_name,
@@ -1238,9 +1250,9 @@ export class AccountingReportService {
              (${credit})::text AS credit
       FROM ${journalVoucherItems}
       INNER JOIN ${journalVouchers} ON ${journalVouchers.id} = ${journalVoucherItems.voucherId} AND ${journalVouchers.isDeleted} = 0
-        AND ${reportedVoucherStatusSql}
+        AND ${countedVoucherStatusSql(includeDrafts)}
       LEFT JOIN accounts a ON a.id = ${journalVoucherItems.accountId}
-      WHERE ${journalVoucherItems.detailedType} = 'project' AND ${journalVoucherItems.detailedId} = ${projectId}
+      WHERE ${projectRowSql} AND ${journalVoucherItems.detailedId} = ${projectId}
         AND ${journalVoucherItems.isDeleted} = 0
       ORDER BY ${journalVouchers.date} ASC, ${journalVouchers.id} ASC, ${journalVoucherItems.id} ASC
     `);
@@ -1249,6 +1261,7 @@ export class AccountingReportService {
       line_id: number;
       voucher_number: number | string | null;
       voucher_date: string | null;
+      is_draft: boolean;
       voucher_description: string | null;
       account_code: string;
       account_name: string;
@@ -1271,6 +1284,7 @@ export class AccountingReportService {
         debit: debit.toNumber(),
         credit: credit.toNumber(),
         runningBalance: running.toNumber(),
+        ...(r.is_draft ? { isDraft: true } : {}),
       };
     });
   }
