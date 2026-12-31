@@ -38,11 +38,13 @@ export function TreasuryImportDailyBalances({ accounts, outdated, bankTitle, ria
               {lowest && <span>کمترین مانده: {amount(lowest.balance)} در {dayText(lowest.date)}</span>}
               {shortfall
                 ? <span className="font-bold text-rose-600">اولین روز کمبود: {dayText(shortfall.date)}، {amount(shortfall.amount)} کم است</span>
-                : <span className="text-emerald-700 dark:text-emerald-400">کمبودی ندارد</span>}
+                : leftOut > 0
+                  ? <span className="text-amber-700 dark:text-amber-400">با ردیف‌های شمرده‌شده کمبودی ندارد</span>
+                  : <span className="text-emerald-700 dark:text-emerald-400">کمبودی ندارد</span>}
             </summary>
             {leftOut > 0 && (
               <p className="px-2 pb-1 text-[11px] text-amber-700 dark:text-amber-400">
-                {formatPersianNumber(leftOut)} ردیف این حساب در این مانده‌ها نیست، چون شبیه ثبت‌های قبلی است، تاریخش پیش از آخرین گردش حساب است یا خودش ایراد دارد.
+                {formatPersianNumber(leftOut)} ردیف این حساب در این مانده‌ها نیست، چون شبیه یک ثبت قبلی یا ردیف دیگری از همین پرونده است، تاریخش پیش از آخرین گردش حساب است یا خودش ایراد دارد؛ دلیل هر کدام در جدول ردیف‌ها آمده است.
               </p>
             )}
             {days.length > 0 && (

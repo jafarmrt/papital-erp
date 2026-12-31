@@ -21,7 +21,9 @@ const fetchJson = vi.fn(async (url: string, init?: RequestInit): Promise<unknown
     ...(r.advanceAccepted === splits[r.rowNo]?.advance ? { status: 'ok' as const } : { status: 'error' as const, message: 'منتظر تیک' }),
   }));
   const okCount = out.filter(o => o.status === 'ok').length;
-  return { committed: commit && okCount === rows.length, rows: out, okCount, errorCount: rows.length - okCount, duplicateCount: 0, accounts: [] } satisfies TreasuryImportResult;
+  return { committed: commit && okCount === rows.length, rows: out, okCount, errorCount: rows.length - okCount, duplicateCount: 0,
+    accounts: [{ bankAccountId: 1, currency: 'IRR', opening: '100', days: [{ date: '2026-08-21', balance: '-53' }], lowest: { date: '2026-08-21', balance: '-53' }, shortfall: { date: '2026-08-21', amount: '53', sheet: rows[0].sheet, rowNo: 3 }, leftOut: 0 }],
+  } satisfies TreasuryImportResult;
 });
 vi.mock('../../api', () => ({ fetchJson: (url: string, init?: RequestInit) => fetchJson(url, init), ApiError: class extends Error {} }));
 vi.mock('../../hooks/useAppCurrency', async () => {
@@ -58,10 +60,14 @@ describe('v12 wages rows of the treasury import window', () => {
     expect(sent()[0].rows.map(r => [r.kind, r.advanceAccepted])).toEqual([['payslip', undefined], ['payslip', undefined]]);
     expect(screen.getByText(/هنوز پیش‌نویس است/)).toBeTruthy();
     expect(screen.queryByText(/ثبت نهایی/)).toBeNull();
+    // request 19: the daily balances of the answer, with the first day the money runs out
+    expect(screen.getByText(/۵۳ .*کم است، از ردیف ۳ برگهٔ/)).toBeTruthy();
+    expect(screen.queryByText(/پس از تیک‌های تازه/)).toBeNull();
 
     // both rows are ticked on one preview: the first tick does not take the other row's answer off the screen
     fireEvent.click(tick('۳'));
     fireEvent.click(tick('۵۰'));
+    expect(screen.getByText(/پس از تیک‌های تازه/)).toBeTruthy();
     expect((tick('۳') as HTMLInputElement).checked && (tick('۵۰') as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByText(/ثبت نهایی/)).toBeNull();
     fireEvent.click(screen.getByText('پیش‌نمایش'));
@@ -85,8 +91,22 @@ describe('v12 wages rows of the treasury import window', () => {
     // another use changes what the row is, so its old answer goes
     fireEvent.change(screen.getByLabelText('کاربرد ردیف ۲'), { target: { value: 'advance' } });
     expect(screen.queryByText(/پرداخت فیش PAY-۷/)).toBeNull();
+    expect(screen.queryByText('ماندهٔ روزانهٔ حساب‌ها')).toBeNull();
     fireEvent.click(screen.getByText('پیش‌نمایش'));
     await waitFor(() => expect(sent()).toHaveLength(3));
     expect(sent()[2].rows[0]).toMatchObject({ kind: 'payment', purpose: 'advance' });
+  });
+
+  it('holds the month and the ticks while the server answers, so an answer never belongs to another month', async () => {
+    renderWithQuery(<TreasuryHistoryImportModal isOpen onClose={() => undefined} lists={{ banks: [{ id: 1, title: 'بانک الف' }] as never, customers: [], personnel: [] }} />);
+    fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'mordad.xlsx')] } });
+    fireEvent.click(await screen.findByText('پیش‌نمایش'));
+    expect(screen.getByLabelText('ماه').matches(':disabled')).toBe(true);
+    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    expect(screen.getByLabelText('ماه').matches(':disabled')).toBe(false);
+    fireEvent.click(tick('۳'));
+    fireEvent.click(screen.getByText('پیش‌نمایش'));
+    expect(tick('۵۰').matches(':disabled')).toBe(true);
+    await waitFor(() => expect(tick('۵۰').matches(':disabled')).toBe(false));
   });
 });

@@ -1,4 +1,5 @@
 import { fin, type DecimalValue } from '../financialDecimal.js';
+import { isPayrollBankCurrency } from '../payroll/payrollCurrency.js';
 import type { TreasuryImportAccountDays, TreasuryImportRow } from './treasuryHistoryImport.js';
 
 /**
@@ -28,21 +29,24 @@ function movesOf({ row }: DailyBalanceRow): Array<{ id: number; out: boolean }> 
   return row.kind === 'transfer' && row.toBankAccountId ? [own, { id: row.toBankAccountId, out: false }] : [own];
 }
 
-/** A transfer the books can never hold (to the same account, or between two currencies) has no amount to count. */
-function impossibleTransfer({ row }: DailyBalanceRow, currencyOf: ReadonlyMap<number, string>): boolean {
-  if (row.kind !== 'transfer' || !row.toBankAccountId) return false;
-  const to = currencyOf.get(row.toBankAccountId);
-  return row.toBankAccountId === row.bankAccountId || (to !== undefined && to !== currencyOf.get(row.bankAccountId));
+/**
+ * A row the books can never hold, whatever the balance, has no amount to count: a transfer to no live account, to the same one
+ * or to one of another currency, and wages from a foreign account.
+ */
+function neverPosted({ row }: DailyBalanceRow, currencyOf: ReadonlyMap<number, string>): boolean {
+  const from = currencyOf.get(row.bankAccountId);
+  if (row.kind === 'payslip') return !isPayrollBankCurrency(from);
+  return row.kind === 'transfer' && (row.toBankAccountId === row.bankAccountId || !from || currencyOf.get(Number(row.toBankAccountId)) !== from);
 }
 
 /**
- * `ready` in the order the import posts them; `held` are the rows that cannot be counted (held as recorded before, dated before
- * the account's last movement, or without a readable day or amount): only their number is told.
+ * `ready` in the order the import posts them; `held` are the rows that cannot be counted (like one in the books or in
+ * the file, dated before the account's last movement, or without a readable day or amount): only their number is told.
  */
 export function treasuryDailyBalances(accounts: DailyBalanceAccount[], ready: DailyBalanceRow[], held: DailyBalanceRow[]): TreasuryImportAccountDays[] {
   const currencyOf = new Map(accounts.map(a => [a.id, (a.currency || 'IRR').trim().toUpperCase()]));
-  const counted = ready.filter(r => !impossibleTransfer(r, currencyOf));
-  const leftOut = [...held, ...ready.filter(r => impossibleTransfer(r, currencyOf))];
+  const counted = ready.filter(r => !neverPosted(r, currencyOf));
+  const leftOut = [...held, ...ready.filter(r => neverPosted(r, currencyOf))];
   return accounts.flatMap(account => {
     const left = leftOut.filter(r => movesOf(r).some(m => m.id === account.id)).length;
     const opening = fin(account.currentBalance ?? 0).round(4);

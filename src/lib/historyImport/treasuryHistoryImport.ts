@@ -113,7 +113,7 @@ export interface TreasuryImportAccountDays {
   lowest?: { date: string; balance: string };
   /** the first day the money runs out: how much is missing that day, and the row that takes the account below zero */
   shortfall?: { date: string; amount: string; sheet: string; rowNo: number };
-  /** rows of the account that are not counted: held as already recorded, dated before its last movement, or unreadable */
+  /** rows of the account that are not counted: like one in the books or in the file, dated too early, unreadable or never postable */
   leftOut: number;
 }
 

@@ -440,7 +440,7 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
 
   await runImportRows({ commit: options.commit }, async (tx, attempt) => {
     // a row dated before the last movement of one of its accounts would be checked against a later balance
-    const bankIds = [...new Set(ordered.flatMap(p => [p.row.bankAccountId, p.row.toBankAccountId ?? 0]).filter(id => id > 0))];
+    const bankIds = [...new Set(prepared.flatMap(p => [p.row.bankAccountId, p.row.toBankAccountId ?? 0]).filter(id => id > 0))];
     // the accounts are locked before they are read, so no hand entry or other import moves them between the check and the post
     const banks = await lockTreasuryBanks(tx, bankIds);
     // request 19: the rows the daily balances count, also when they are refused; not one held or dated too early

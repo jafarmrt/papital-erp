@@ -72,6 +72,18 @@ export async function runHistoryImportDailyBalancesV12Tests(shouldRun: ShouldRun
     const again = await send([...good, move(9, '03', 'payment', main, '100000')]);
     const known = account(again, main);
     if (known?.leftOut !== 3 || days(again, main) !== '07-25:5600000' || account(again, second)?.leftOut !== 1) problems.push(`the file again reads ${JSON.stringify(again.accounts)}`);
+
+    // two equal payments of the file: the second waits for a tick and is told, once accepted it is counted
+    const twin = (rowNo: number, extra: Partial<TreasuryImportRow> = {}) => move(rowNo, '04', 'payment', second, '600000', { partyName: 'طرف یکسان', ...extra });
+    const twins = account(await send([twin(10), twin(11)]), second);
+    const taken = account(await send([twin(10), twin(11, { duplicateAccepted: true })]), second);
+    if (twins?.leftOut !== 1 || twins.shortfall || taken?.leftOut !== 0 || taken.shortfall?.rowNo !== 11 || taken.shortfall.amount !== '200000') problems.push(`two equal payments read ${JSON.stringify([twins, taken])}`);
+
+    // a foreign account in its own currency, four decimals; an account whose only row cannot be read is there too
+    const euro = await emptyBank('EUR');
+    const foreign = await send([move(12, '05', 'receipt', euro, '10.5', { rate: '1800000' }), move(13, '06', 'payment', euro, '4.1234', { rate: '1800000' }), move(14, '06', 'payment', second, 'abc')]);
+    if (days(foreign, euro) !== '07-27:10.5 07-28:6.3766' || account(foreign, euro)?.currency !== 'EUR') problems.push(`the euro account reads ${JSON.stringify(account(foreign, euro))}`);
+    if (account(foreign, second)?.leftOut !== 1 || account(foreign, second)?.days.length !== 0) problems.push(`the account of the unreadable row reads ${JSON.stringify(account(foreign, second))}`);
     if (problems.length > 0) throw new Error(problems.join(' | '));
     return 'day by day balances with every row counted, the first shortage named, nothing below zero';
   }));

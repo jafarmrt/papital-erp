@@ -39,14 +39,20 @@ describe('treasuryDailyBalances', () => {
   });
 
   it('shows a day that dips below zero and recovers, since the row on the dip is refused', () => {
-    const [middle] = treasuryDailyBalances([rials(2, '0'), rials(1, '100')], [row(5, '2026-07-23', 'transfer', 2, '30', 3), row(6, '2026-07-23', 'transfer', 1, '40', 2)], []);
+    const [middle] = treasuryDailyBalances([rials(2, '0'), rials(1, '100'), rials(3, '0')], [row(5, '2026-07-23', 'transfer', 2, '30', 3), row(6, '2026-07-23', 'transfer', 1, '40', 2)], []);
     expect(daysOf(middle)).toEqual(['2026-07-23 10']);
     expect(middle.shortfall).toMatchObject({ date: '2026-07-23', amount: '30', rowNo: 5 });
   });
 
-  it('tells how many rows of an account are not counted: held ones, and a transfer between two currencies', () => {
-    const accounts = treasuryDailyBalances([rials(1, '100'), { id: 2, currency: 'EUR', currentBalance: '5' }], [row(2, '2026-07-23', 'transfer', 1, '40', 2)], [row(3, '', 'payment', 1, '')]);
-    expect(accounts.map(a => [a.bankAccountId, a.leftOut, a.days.length, a.lowest])).toEqual([[1, 2, 0, undefined], [2, 1, 0, undefined]]);
+  it('tells how many rows of an account are not counted: held ones, and ones the books can never hold', () => {
+    const accounts = treasuryDailyBalances([rials(1, '100'), { id: 2, currency: 'EUR', currentBalance: '5' }], [
+      row(2, '2026-07-23', 'transfer', 1, '40', 2), // another currency
+      row(4, '2026-07-23', 'transfer', 1, '900', 8), // an account that is gone
+      row(5, '2026-07-23', 'transfer', 1, '900'), // no target
+      row(6, '2026-07-23', 'transfer', 1, '900', 1), // the same account
+      row(7, '2026-07-23', 'payslip', 2, '900'), // wages from a foreign account
+    ], [row(3, '', 'payment', 1, '')]);
+    expect(accounts.map(a => [a.bankAccountId, a.leftOut, a.days.length, a.lowest, a.shortfall])).toEqual([[1, 5, 0, undefined, undefined], [2, 2, 0, undefined, undefined]]);
   });
 });
 
@@ -68,6 +74,7 @@ describe('TreasuryImportDailyBalances', () => {
     expect(red).toEqual([true, false]);
     expect(within(cards[0]).getByText(/30 IRR کم است، از ردیف ۴ برگهٔ «هزینه‌ها»/)).toBeTruthy();
     expect(cards[1].textContent).toContain('۱ ردیف این حساب در این مانده‌ها نیست');
+    expect(cards[1].textContent).toContain('با ردیف‌های شمرده‌شده کمبودی ندارد');
     // a foreign account is shown in its own currency
     expect(cards[2].textContent).toContain('۸٫۷۵ یورو');
     expect(screen.queryByText(/پس از تیک‌های تازه/)).toBeNull();
