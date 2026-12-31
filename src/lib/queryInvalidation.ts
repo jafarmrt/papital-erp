@@ -52,6 +52,9 @@ export const INVALIDATION_PRESETS = {
   // Triggered when customers or sales leads are modified
   customerChange: ['customers', 'crm', 'dashboard'] as QueryDomain[],
 
+  // v12 (request 24): a recorded invoice is put on a sales file, which closes it
+  leadInvoiceLink: ['crm', 'documents', 'customers', 'dashboard'] as QueryDomain[],
+
   // Triggered when transfers or designs are updated
   transferChange: ['transfers', 'items', 'dashboard'] as QueryDomain[],
 
