@@ -24,6 +24,8 @@ export interface CorrectionLineState {
   donated: boolean;
   /** goods a stock count found without a cost: they entered at zero and are owed to nobody */
   found: boolean;
+  /** opening stock: `id` is its Kardex row, and its value stands against the opening capital */
+  opening: boolean;
   /** rials: the line's part of the costs beside its price (`kind` 'cost') that stand now */
   costs: FinancialDecimal;
   /** the Kardex row the goods entered with, and its cost with the shares of other corrections; null when the Kardex does not show the line as the document has it */
@@ -32,13 +34,17 @@ export interface CorrectionLineState {
 
 export type CorrectionDocument = typeof documents.$inferSelect;
 
-export interface CorrectionState {
-  doc: CorrectionDocument;
+/** What a plan needs to know of the goods whose prices or costs change */
+export interface CorrectedGoods {
   currency: string;
   exchangeRate: FinancialDecimal;
+  lines: CorrectionLineState[];
+}
+
+export interface CorrectionState extends CorrectedGoods {
+  doc: CorrectionDocument;
   /** a stock count: its lines are the goods it found without a cost */
   count: boolean;
-  lines: CorrectionLineState[];
 }
 
 /** The document whose prices are corrected, or whose costs are recorded (`types`: a purchase alone, not a stock count) */
@@ -84,7 +90,7 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
       id: row.id, itemId: row.itemId, itemName: row.itemName, itemCode: row.itemCode, itemType: row.itemType, unit: row.unit ?? '', location: row.location,
       quantity, issued, now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       donated: last ? last.donated === 1 : row.donated === 1,
-      found: count, costs: recorded.filter(r => r.kind === 'cost' && r.documentItemId === row.id).reduce((sum, r) => sum.add(r.goodsRial), fin(0)),
+      found: count, opening: false, costs: recorded.filter(r => r.kind === 'cost' && r.documentItemId === row.id).reduce((sum, r) => sum.add(r.goodsRial), fin(0)),
       received: inRow && fin(inRow.quantity).equals(quantity) ? { id: inRow.id, total: costOf(inRow) } : null,
     };
   };
@@ -127,7 +133,7 @@ export async function listCorrections(tx: DbExecutor, documentId: number): Promi
     ...row, amount: fin(row.amount).toNumber(), goodsRial: fin(row.goodsRial).toNumber(), stockRial: fin(row.stockRial).toNumber(),
     voucherNumber: row.voucherNumber === null ? null : Number(row.voucherNumber),
     lines: lines.filter(l => l.correctionId === row.id).map(l => ({
-      documentItemId: l.documentItemId, itemName: l.itemName, oldUnitPrice: fin(l.oldUnitPrice).toNumber(), oldDiscount: fin(l.oldDiscount).toNumber(),
+      documentItemId: Number(l.documentItemId), itemName: l.itemName, oldUnitPrice: fin(l.oldUnitPrice).toNumber(), oldDiscount: fin(l.oldDiscount).toNumber(),
       newUnitPrice: fin(l.newUnitPrice).toNumber(), newDiscount: fin(l.newDiscount).toNumber(), donated: l.donated === 1,
     })),
   }));

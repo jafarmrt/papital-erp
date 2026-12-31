@@ -3,6 +3,7 @@ import { items, transactions, users, warehouses } from '../../db/schema.js';
 import { eq, asc, sql } from 'drizzle-orm';
 import { fin, FinancialMath } from '../../lib/financialDecimal.js';
 import { createLedgerLocationResolver } from './warehouseResolver.js';
+import { isOpeningKardexRow } from './itemOpeningValue.js';
 import { KARDEX_VALUE_TYPE, createKardexReplayer } from './kardexReplay.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import {
@@ -49,6 +50,7 @@ export interface RunningKardexResponse {
     type: string | null;
     currentStock: number;
     weightedAverageCost: number;
+    hasOpeningStock: boolean;
   };
   summary: {
     totalIn: number;
@@ -176,6 +178,7 @@ export async function buildItemRunningKardex(itemId: number): Promise<RunningKar
       type: item?.type ?? null,
       currentStock: fin(item?.currentStock || 0).toNumber(),
       weightedAverageCost: defaultWac,
+      hasOpeningStock: allTxs.some(tx => tx.isDeleted !== 1 && isOpeningKardexRow(tx)),
     },
     summary: {
       totalIn,

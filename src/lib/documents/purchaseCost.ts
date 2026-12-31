@@ -7,8 +7,8 @@ import type { PurchaseCorrectionPreview } from './purchaseCorrection.js';
  * one who is owed.
  */
 
-/** What a row of `purchase_corrections` is: another price of the lines, or a cost beside it */
-export type PurchaseCorrectionKind = 'price' | 'cost';
+/** What a row of `purchase_corrections` is: another price of the lines, a cost beside it, or another price of an item's opening stock */
+export type PurchaseCorrectionKind = 'price' | 'cost' | 'opening';
 
 /** How a cost is spread over the lines: by what each line cost, or by its quantity */
 export const PURCHASE_COST_BASES = ['value', 'quantity'] as const;

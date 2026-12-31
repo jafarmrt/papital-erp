@@ -1,6 +1,7 @@
 import type { TestCaseResult } from '../types.js';
 import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
 import { brief } from './documentEntryTests.js';
+import type { OpeningCorrectionSheet } from '../../lib/documents/openingCorrection.js';
 import type { PurchaseCostSheet } from '../../lib/documents/purchaseCost.js';
 import { accountCodes, correct, getOk, setup, type Q } from './purchaseCorrectionV12Tests.js';
 import { createProject, runReservationCases } from './stockReservationTests.js';
@@ -8,21 +9,27 @@ import { createProject, runReservationCases } from './stockReservationTests.js';
 /**
  * v12: random lives of an item, each played twice: once with receipts at a wrong price or none that are corrected on the way and
  * at the end, by another price or by a cost beside it, once with the right prices from the start. In some the first goods were
- * found at a stock count and got their cost there, where the other item bought them. After the corrections, and after undoing every movement, both must have
+ * found at a stock count and got their cost there, where the other item bought them; in others both began with opening stock, on
+ * one side at a wrong price. After the corrections, and after undoing every movement, both must have
  * the same average cost and the same balance on every account, but for a rial of rounding on each row. The seeds are fixed, so a
  * failure plays again.
  */
 export async function runPurchaseCorrectionTwinTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runReservationCases(shouldRun, [
     ['reg_purchase_correction_twins_v12',
-      'v12: an item with a corrected purchase price ends where the same item with the right price from the start does, through costs beside the price, goods found at a count, sales, returns, projects, waste, counts, donated goods and their undoing',
+      'v12: an item with a corrected purchase price ends where the same item with the right price from the start does, through costs beside the price, goods found at a count, opening stock, sales, returns, projects, waste, counts, donated goods and their undoing',
       ['purchase_correction', 'inventory', 'documents', 'accounting'], twinsCase],
   ]);
 }
 
 /** the lives of which the first goods were found */
 const FOUND_SEEDS = [19, 203];
-const SEEDS = [5, 11, 27, 42, 104, ...FOUND_SEEDS];
+/** the lives that began with opening stock */
+const OPENING_SEEDS = [7, 61, 310];
+const SEEDS = [5, 11, 27, 42, 104, ...FOUND_SEEDS, ...OPENING_SEEDS];
+type Start = 'bought' | 'found' | 'opening';
+/** stands for the opening stock among the goods typed wrong, which no document names */
+const OPENING = 0;
 const STEPS = 12;
 const RIALS = 30;
 type Side = 'typed' | 'right';
@@ -40,14 +47,15 @@ const randomOf = (seed: number) => () => {
 async function twinsCase(h: Harness, wrong: string[]): Promise<string> {
   let played = 0;
   for (const seed of SEEDS) {
-    const problem = await twinLife(h, randomOf(seed), FOUND_SEEDS.includes(seed), () => { played += 1; });
+    const problem = await twinLife(h, randomOf(seed), FOUND_SEEDS.includes(seed) ? 'found' : OPENING_SEEDS.includes(seed) ? 'opening' : 'bought', () => { played += 1; });
     if (problem) wrong.push(`seed ${seed}: ${problem}`);
   }
   return `${played} movements of ${SEEDS.length} pairs`;
 }
 
 /** plays one life on both items; the first difference with the movements before it, or null */
-async function twinLife(h: Harness, random: () => number, found: boolean, count: () => void): Promise<string | null> {
+async function twinLife(h: Harness, random: () => number, start: Start, count: () => void): Promise<string | null> {
+  const found = start === 'found';
   const s = await setup(h);
   const { testSupplier } = await import('../fixtures/factories.js');
   const [carrier] = await h.q(`SELECT id FROM customers WHERE name = $1 AND is_deleted = 0`, [await testSupplier(`P7 carrier ${h.tag}`)]);
@@ -137,6 +145,12 @@ async function twinLife(h: Harness, random: () => number, found: boolean, count:
   };
   /** the goods of a receipt come to cost `unitPrice` each: by another price, or by a cost beside it that is taken back when it is too much */
   const correctTo = async (receiptId: number, unitPrice: number) => {
+    if (receiptId === OPENING) {
+      const url = `/api/items/${item.typed}/opening-corrections`;
+      const { version, lines: [line] } = await getOk<OpeningCorrectionSheet>(h, url);
+      if (line.unitPrice !== unitPrice) await correctionOf(`opening stock to ${unitPrice}`, () => h.post(url, { version, reason: 'typed wrong', lines: [{ transactionId: line.transactionId, unitPrice }] }));
+      return;
+    }
     const [line] = (await s.sheet(receiptId)).lines;
     const place = mistyped.findIndex(r => r.id === receiptId) + 1;
     const url = `/api/documents/${receiptId}/purchase-costs`;
@@ -170,7 +184,15 @@ async function twinLife(h: Harness, random: () => number, found: boolean, count:
     mistyped.push({ id: Number(entered.typed.docId), right });
     await correctTo(mistyped[0].id, typed);
   };
-  await (found ? find : mistype)(between(6, 12), rightPrice, wrongPrice());
+  const open = async (quantity: number, right: number, typed: number) => {
+    const entered = await both(`${quantity} opening stock at ${typed} instead of ${right}`, async side => {
+      const [{ code }] = await h.q(`SELECT code FROM items WHERE id = $1`, [item[side]]);
+      return h.post('/api/inventory/history-import', { commit: true, rows: [{ rowNo: 2, sheet: 'opening', date: '1405-01-01', kind: 'opening', itemCode: code, quantity: String(quantity), unitCost: String(side === 'right' ? right : typed), warehouse: s.f.wh }] });
+    });
+    if (!entered || entered.typed.committed !== true || entered.right.committed !== true) throw new Error(`the opening stock was refused: ${JSON.stringify(entered)}`);
+    mistyped.push({ id: OPENING, right });
+  };
+  await { bought: mistype, found: find, opening: open }[start](between(6, 12), rightPrice, wrongPrice());
 
   const step = async () => {
     const [row] = await h.q(`SELECT current_stock::float8 AS stock FROM items WHERE id = $1`, [item.right]);

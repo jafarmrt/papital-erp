@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, RefreshCw, ArrowDownRight, ArrowUpRight, Download, Search, Layers, ShieldCheck } from 'lucide-react';
+import { BadgePercent, X, RefreshCw, ArrowDownRight, ArrowUpRight, Download, Search, Layers, ShieldCheck } from 'lucide-react';
 import { downloadSheet } from '../lib/excel/downloadSheet';
 import { formatPersianNumber, formatPersianDate, errorMessageOf } from '../utils';
 import { CodeText } from './common/CodeText';
@@ -21,6 +21,9 @@ import { EXPORT_FAILED_MESSAGE, kardexExportFileName } from '../lib/inventoryAud
 import { DialogLayer } from './common/DialogLayer';
 import { JalaliDateInput } from './common/JalaliDateInput';
 import { ListPager } from './common/ListPager';
+import { OpeningCorrectionModal } from './inventory/openingCorrection/OpeningCorrectionModal';
+import { useHasPermission } from '../contexts/AuthContext';
+import { PURCHASE_CORRECTION_PERMISSION } from '../lib/documents/purchaseCorrection';
 
 interface RunningKardexModalProps {
   itemId: number;
@@ -59,6 +62,8 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
   const firstRowNumber = data ? (data.page - 1) * data.limit + 1 : 1;
   const uniqueLocations = data?.locations ?? [];
   const [exporting, setExporting] = useState(false);
+  const canCorrect = useHasPermission(PURCHASE_CORRECTION_PERMISSION);
+  const [correcting, setCorrecting] = useState(false);
 
   // خروجی اکسل: همه ردیف‌های منطبق با بازه و پالایه‌ها (`export=true`)، نه فقط صفحه روی صفحه
   const handleExport = async () => {
@@ -278,7 +283,13 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {canCorrect && data.item.hasOpeningStock && (
+                    <button type="button" onClick={() => setCorrecting(true)}
+                      className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors">
+                      <BadgePercent size={14} /> اصلاح بهای موجودی اولیه
+                    </button>
+                  )}
                   <span className="text-xs text-slate-500">
                     {formatPersianNumber(data.total)} تراکنش منطبق از {formatPersianNumber(data.summary?.transactionCount ?? 0)} تراکنش
                     {updating && ' (در حال به‌روزرسانی...)'}
@@ -399,6 +410,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
           </button>
         </div>
       </div>
+      {correcting && <OpeningCorrectionModal itemId={itemId} onClose={() => setCorrecting(false)} />}
     </div>
   );
 }

@@ -156,7 +156,7 @@ export async function cancelCost(documentId: number, costId: number, input: Purc
     const [canceled] = await tx.select({ id: purchaseCorrections.id }).from(purchaseCorrections).where(eq(purchaseCorrections.cancelsId, costId));
     if (canceled) throw new ConflictError('این هزینه پیش‌تر لغو شده است.', { costId }, 'PURCHASE_COST_CANCELED');
     const taken = await tx.select({ line: purchaseCorrectionLines.documentItemId, goods: purchaseCorrectionLines.goodsRial }).from(purchaseCorrectionLines).where(eq(purchaseCorrectionLines.correctionId, costId));
-    const { plan, day } = await planOf(tx, state, books, new Map(taken.map(t => [t.line, fin(t.goods).negate()])), input.date);
+    const { plan, day } = await planOf(tx, state, books, new Map(taken.map(t => [Number(t.line), fin(t.goods).negate()])), input.date);
     return record(tx, state, plan, day, input.reason.trim(), {
       title: cost.title, basis: cost.basis ?? 'value', partyId: cost.partyId, partyName: cost.partyName, amount: fin(cost.amount).negate(), currency: cost.currency,
       exchangeRate: fin(cost.exchangeRate), cancelsId: costId,
