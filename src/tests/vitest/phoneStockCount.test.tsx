@@ -5,6 +5,7 @@ import { auditCountError, summarizeAudit, type AuditSheetItem } from '../../lib/
 import { OFFLINE_SUBMIT_TITLE, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
 import { PHONE_WIDTH_QUERY } from '../../lib/pwa/usePhoneWidth';
 import { READ_OK } from './helpers/readStates';
+import { sheetSource } from './helpers/sheetSource';
 
 // v10.0.19 (D-11, plan MOBILE_WORKSHOP_PLAN.md section 3.2): the stock count on a phone. One item per card below 768 px,
 // the count field opens the decimal keypad and takes Persian digits (a number input dropped them), a Persian count is
@@ -24,7 +25,7 @@ function sheetItem(physical: string): AuditSheetItem {
   return { id: 7, code: 'RM-7', name: ITEM_NAME, category: 'مهره', unit: 'عدد', system_stock_computed: 10, physical_stock: physical };
 }
 
-function renderTab(physical: string, onSubmit = vi.fn()) {
+function renderTab(physical: string, reviewing = true) {
   const item = sheetItem(physical);
   const audited = physical.trim() === '' ? {} : { [item.id]: item };
   render(
@@ -39,7 +40,7 @@ function renderTab(physical: string, onSubmit = vi.fn()) {
       setNotes={() => undefined}
       searchQuery=""
       setSearchQuery={() => undefined}
-      categoryFilter="all"
+      categoryFilter=""
       setCategoryFilter={() => undefined}
       categories={['مهره']}
       filteredItems={[item]}
@@ -49,8 +50,14 @@ function renderTab(physical: string, onSubmit = vi.fn()) {
       successMsg={null}
       handlePhysicalChange={() => undefined}
       handleCountUnitChange={() => undefined}
-      handleApplyCurrentStockAsPhysical={() => undefined}
-      handleSubmitAudit={onSubmit}
+      reviewing={reviewing}
+      finishing={false}
+      movedItems={{}}
+      pager={{ page: 1, totalPages: 1, total: 1, limit: 50, onPage: () => undefined }}
+      handleConfirmMoved={() => undefined}
+      handleFinishCount={() => undefined}
+      handleBackToCount={() => undefined}
+      handleSubmitAudit={() => undefined}
     />,
   );
 }
@@ -110,6 +117,18 @@ describe('stock count on a phone (D-11)', () => {
     expect(screen.queryByRole('list', { name: 'کالاهای شمارش' })).toBeNull();
   });
 
+  it('ends the count, on a phone too, only online and with counts that are numbers', () => {
+    setPhoneScreen(true);
+    renderTab(PERSIAN_TWELVE, false);
+    const finish = () => screen.getAllByRole<HTMLButtonElement>('button', { name: /پایان شمارش/ });
+    for (const button of finish()) expect(button.disabled).toBe(false);
+    act(() => { window.dispatchEvent(new Event('offline')); });
+    for (const button of finish()) expect(button.getAttribute('title')).toBe(OFFLINE_SUBMIT_TITLE);
+    cleanup();
+    renderTab('abc', false);
+    for (const button of finish()) expect(button.disabled).toBe(true);
+  });
+
   it('does not save while offline or while a count is not a number', () => {
     setPhoneScreen(true);
     renderTab(PERSIAN_TWELVE);
@@ -129,14 +148,14 @@ describe('stock count on a phone (D-11)', () => {
     expect(screen.getAllByText('شمار باید عدد باشد.').length).toBeGreaterThan(0);
   });
 
-  it('refuses to open the save summary with an invalid count', () => {
+  it('does not end the count while one is not a number', () => {
     const { result } = renderHook(() => useAuditSheet({
-      serverItems: [sheetItem('')], selectedLocation: 'A', locationLabel: 'انبار اصلی', nextRef: 'AUD-1',
-      user: null, onLocationChange: () => undefined, reloadItems: () => undefined,
+      source: sheetSource([sheetItem('')]), selectedLocation: 'A', locationLabel: 'انبار اصلی', nextRef: 'AUD-1',
+      user: null, onLocationChange: () => undefined,
     }));
     act(() => { result.current.handlePhysicalChange(7, 'abc'); });
-    act(() => { result.current.handleSubmitAudit(); });
-    expect(result.current.pendingAuditSummary).toBeNull();
+    act(() => { result.current.handleFinishCount(); });
+    expect(result.current.reviewing).toBe(false);
     expect(result.current.errorMsg).toContain(ITEM_NAME);
   });
 });

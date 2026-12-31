@@ -4,7 +4,7 @@ import { items, transactions, warehouses } from '../../db/schema.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { InsufficientStockError } from '../../errors/customErrors.js';
 import { CONVERSION_TYPE } from '../../lib/documents/documentDirection.js';
-import { isoToJalaliDate } from '../../utils/calendarDate.js';
+import { formatPersianCode, formatPersianDate, formatPersianNumber } from '../../utils.js';
 import { createLedgerLocationResolver } from './warehouseResolver.js';
 import { itemLedgerFromDay, type LedgerDayRow } from './stockMovementDate.js';
 
@@ -37,7 +37,7 @@ const DOCUMENT_TYPE_TITLES: Record<string, string> = {
 
 type LedgerRow = LedgerDayRow;
 
-interface WarehouseRef { id: number; code: string }
+interface WarehouseRef { id: number; code: string; name?: string | null }
 
 function signedQuantity(row: LedgerRow): FinancialDecimal {
   if (row.type === 'in' || row.type === 'transfer_in') return fin(row.quantity);
@@ -106,11 +106,11 @@ export async function assertVoidKeepsStockHistory(tx: DbExecutor, doc: { id: num
     if (!broken) continue;
 
     const listed = broken.consumers.slice(0, MAX_LISTED_DOCUMENTS)
-      .map(r => `${DOCUMENT_TYPE_TITLES[r.document_type ?? ''] ?? (r.document_type || 'سند')} ${r.document_ref ?? ''} (${isoToJalaliDate(r.day)})`.replace(/\s+/g, ' ').trim());
-    const more = broken.consumers.length > MAX_LISTED_DOCUMENTS ? ` و ${broken.consumers.length - MAX_LISTED_DOCUMENTS} سند دیگر` : '';
+      .map(r => `${DOCUMENT_TYPE_TITLES[r.document_type ?? ''] ?? (r.document_type || 'سند')} ${formatPersianCode(r.document_ref)} (${formatPersianDate(r.day)})`.replace(/\s+/g, ' ').trim());
+    const more = broken.consumers.length > MAX_LISTED_DOCUMENTS ? ` و ${formatPersianNumber(broken.consumers.length - MAX_LISTED_DOCUMENTS)} سند دیگر` : '';
     throw new InsufficientStockError(
-      `ابطال سند «${doc.refNumber ?? doc.id}» ممکن نیست: موجودیِ کالای «${item.name}» (${item.code}) که این سند وارد انبار «${broken.warehouse.code}» کرده ` +
-      `با خروج‌های بعدی مصرف شده است و بدون این سند، موجودی آن انبار از ${isoToJalaliDate(broken.day)} تا ${broken.deepest.abs().toString()} واحد منفی می‌شود. ` +
+      `ابطال سند «${formatPersianCode(doc.refNumber ?? doc.id)}» ممکن نیست: موجودیِ کالای «${item.name}» (${item.code}) که این سند وارد انبار «${broken.warehouse.name?.trim() || broken.warehouse.code}» کرده ` +
+      `با خروج‌های بعدی مصرف شده است و بدون این سند، موجودی آن انبار از ${formatPersianDate(broken.day)} تا ${formatPersianNumber(broken.deepest.abs().toNumber(), 4)} واحد منفی می‌شود. ` +
       `اسناد مصرف‌کننده: ${listed.join('، ') || '-'}${more}. ` +
       'برای ابطال، نخست اسناد خروج بعدی را از آخرین تا نخستین ابطال کنید.' +
       (doc.type === CONVERSION_TYPE ? '' : ' اگر فقط قیمت رسید اشتباه است، ابطال لازم نیست: در صفحهٔ همان رسید «اصلاح بهای خرید» را بزنید. سند حسابداری دستی قیمت را درست نمی‌کند، چون میانگین بها و کاردکس کالا همان می‌ماند.'),

@@ -3,7 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { items } from '../../db/schema.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import type { ItemPick } from '../../lib/permissions/pickLists.js';
-import type { ItemListSort, ItemListStats } from '../../lib/items/itemListSort.js';
+import type { ItemListSort, ItemListStats, ItemStockFilter } from '../../lib/items/itemListSort.js';
 import { can } from '../../middleware/authorize.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
 
@@ -14,16 +14,22 @@ import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.servi
  * مجوزهای بخش کالا باز است.
  */
 
+/** The items under their reorder point, the same for the count on the page and its filter */
+const atReorderPoint = (): SQL => and(gt(items.reorderPoint, 0), lte(items.currentStock, items.reorderPoint)) as SQL;
+
 /** شرط نوع و جست‌وجوی کالا، مشترک فهرست کامل و فهرست انتخاب */
 export function itemListConditions(
   type: string | undefined, search: string | undefined,
-  options: { withCategory?: boolean; withImage?: boolean; category?: string } = {},
+  options: { withCategory?: boolean; withImage?: boolean; category?: string; stock?: ItemStockFilter } = {},
 ): SQL {
   const conditions: SQL[] = [eq(items.isDeleted, 0)];
   if (type === 'product' || type === 'raw_material') conditions.push(eq(items.type, type));
   // v10.1.51 (OBS-R2-62): the gallery pages on the server, over items with a picture and of one category
   if (options.withImage) conditions.push(sql`(coalesce(${items.image}, '') <> '' OR coalesce(${items.thumbnail}, '') <> '')`);
   if (options.category) conditions.push(eq(items.category, options.category));
+  if (options.stock === 'in_stock') conditions.push(gt(items.currentStock, 0));
+  if (options.stock === 'out_of_stock') conditions.push(lte(items.currentStock, 0));
+  if (options.stock === 'low_stock') conditions.push(atReorderPoint());
   // v10.0.218 (OBS-R1-74): فهرست کامل در دسته‌بندی هم جست‌وجو می‌کند، همان که جعبه جست‌وجوی صفحه کالاها می‌گوید
   // v11 phase 6.3p (U8): one search rule (`foldedContains`)
   const searched = foldedContains(options.withCategory ? [items.name, items.code, items.category] : [items.name, items.code], search);
@@ -51,7 +57,7 @@ export function itemListOrder(sort: ItemListSort | null): SQL[] {
 export async function itemListStats(where: SQL): Promise<ItemListStats> {
   const [row] = await orm.select({ lowStock: sql<number>`count(*)`.mapWith(Number) })
     .from(items)
-    .where(and(where, gt(items.reorderPoint, 0), lte(items.currentStock, items.reorderPoint)));
+    .where(and(where, atReorderPoint()));
   return { lowStock: Number(row?.lowStock) || 0 };
 }
 
