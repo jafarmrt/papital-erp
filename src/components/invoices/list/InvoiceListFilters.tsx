@@ -4,6 +4,7 @@ import { JalaliDateInput } from '../../common/JalaliDateInput';
 import type { InvoiceListQueryState } from '../../../hooks/invoices/useInvoiceListQuery';
 import { CONVERSION_TITLE, CONVERSION_TYPE } from '../../../lib/documents/itemConversion';
 import { OVERDUE_FILTER, SALES_PROFORMA_FILTER } from '../../../lib/invoices/invoiceListDocuments';
+import { AWAITING_APPROVAL_FILTER, INVOICE_AWAITING_LABEL } from '../../../lib/transactions/invoiceApproval';
 import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
 
 /** TD-080 (بخش ۳): نوار فیلتر لیست اسناد (جستجو، نوع، وضعیت، بازه تاریخ، پاک کردن شرط‌های جستجو) */
@@ -54,6 +55,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         <option value="all">همه وضعیت‌ها</option>
         <option value="final">نهایی شده (تایید انبار و مالی)</option>
         <option value="proforma">پیش‌فاکتور (در انتظار تایید)</option>
+        <option value={AWAITING_APPROVAL_FILTER}>{INVOICE_AWAITING_LABEL} (فاکتور فروش)</option>
         <option value={OVERDUE_FILTER}>{OVERDUE_LABEL} (با ماندهٔ تسویه‌نشده)</option>
       </select>
 

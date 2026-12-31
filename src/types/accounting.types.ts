@@ -111,6 +111,8 @@ export interface JournalVoucher {
   reversalPending?: boolean;
   /** v10.1.11 (TD-1263): the voucher's workflow is running; its status moves only through the workflow steps */
   inWorkflow?: boolean;
+  /** v12 request 23: the number of its sales invoice while that waits for its own approval; the voucher is not approved until then */
+  awaitingInvoice?: string | null;
   /** v11 phase 6.1b (M3): why this manual voucher posts on a control account; empty for every other voucher */
   controlReason?: string;
   /** v9.0.295 (TD-555): نسخه سند برای ویرایش هم‌زمان (۴۰۹ OCC_CONFLICT) */
