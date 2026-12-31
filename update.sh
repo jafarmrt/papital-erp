@@ -399,8 +399,10 @@ if [ "$NOTHING_NEW" -eq 0 ]; then
     SOURCE_CHANGES=" (${CHANGE_COUNT:-?} change(s), $(( MIGRATION_COUNT )) new database migration(s))"
   elif [ -f "$UPDATE_PREVIOUS_SOURCE_NAME/package.json" ]; then
     PREVIOUS_VERSION="$(update_package_version < "$UPDATE_PREVIOUS_SOURCE_NAME/package.json")"
+    # a manual run repeated after one that failed kept the new source as the previous one: the old version is not known
+    [ "$PREVIOUS_VERSION" != "$NEW_VERSION" ] || PREVIOUS_VERSION=""
   fi
-  success "New source in place: v${PREVIOUS_VERSION:-unknown} -> v${NEW_VERSION:-unknown}${SOURCE_CHANGES}."
+  success "New source in place: ${PREVIOUS_VERSION:+v${PREVIOUS_VERSION} -> }v${NEW_VERSION:-unknown}${SOURCE_CHANGES}."
 fi
 
 # the backup and the source are written now: check again what the build and the rehearsal still need (nothing to build
@@ -432,7 +434,7 @@ if [ "$REBUILD" -eq 0 ] && [ "$(update_dist_fingerprint "$APP_DIR/dist")" = "$SO
   SKIP_BUILD=1
   log "dist/ is already built from this source ($(update_dist_commit "$APP_DIR/dist")): nothing to build or swap (--rebuild builds it again)."
   # the same files under a newer commit: recorded, so storefront.sh sees that the running build is of this source
-  echo "$BUILD_SOURCE" > "$APP_DIR/dist/$UPDATE_COMMIT_NAME" 2>/dev/null || true
+  if [ "$UPDATE_MODE" = "git" ]; then echo "$BUILD_SOURCE" > "$APP_DIR/dist/$UPDATE_COMMIT_NAME" 2>/dev/null || true; fi
   if [ -d "$APP_DIR/dist.prev" ]; then log "dist.prev/ still holds the build of $(update_dist_commit "$APP_DIR/dist.prev")."; fi
 fi
 
