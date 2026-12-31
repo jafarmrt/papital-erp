@@ -59,7 +59,7 @@ function open(report: ProductionCostReport) {
 const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map(cell => cell.textContent);
 const verdict = async () => (await screen.findByTestId('production-cost-verdict')).textContent;
 
-describe('the tab «هزینهٔ تولید»', () => {
+describe('the production cost tab', () => {
   it('reads this year and shows each month beside the total of them', async () => {
     open(sample());
     const table = await screen.findByRole('table', { name: 'هزینهٔ تولید ماه به ماه' });
@@ -104,7 +104,7 @@ describe('the tab «هزینهٔ تولید»', () => {
   });
 });
 
-describe('the Excel file of «هزینهٔ تولید»', () => {
+describe('the Excel file of the production cost', () => {
   it('has the months as rial numbers and the accounts behind and outside them', async () => {
     open(sample({ drafts: waiting }));
     await screen.findByTestId('production-cost-verdict');
