@@ -1,3 +1,4 @@
+import type { SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
 
@@ -24,6 +25,8 @@ export interface GetDocumentsFilter {
   statuses?: string[];
   /** v12: only the documents whose payment due day has passed and that still have an unpaid part */
   overdue?: boolean;
+  /** v12: a further condition on the row of `documents`, given by a service (never from a request) */
+  where?: SQL;
 }
 
 export interface DocumentLineItemInput {
