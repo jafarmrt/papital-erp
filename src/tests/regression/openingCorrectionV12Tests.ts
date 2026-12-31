@@ -230,8 +230,14 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   // as old data may hold it: entered at zero, with an average typed on the card
   const entered = (price: number) => h.q(`UPDATE transactions SET unit_price = $2, total_price = quantity * $2 WHERE id = $1`, [others[0].transactionId, price]);
   await entered(0);
-  await refused('an average no row of the Kardex holds', '409 OPENING_CORRECTION_AVERAGE_MISMATCH', correctOpening(h, neighbour, 3_000));
+  await refused('an average no row of the Kardex holds', '409 OPENING_CORRECTION_AVERAGE_NOT_IN_KARDEX', correctOpening(h, neighbour, 3_000));
   await entered(3_000);
+  const emptied = await s.item();
+  await openedWith(h, emptied, 5, 3_000);
+  await s.post('remittance', [{ itemId: emptied, quantity: 5, unit_price: 0 }]);
+  await h.q(`UPDATE transactions SET unit_price = 0, total_price = 0 WHERE item_id = $1`, [emptied]);
+  await refused('the same with nothing in stock', '409 OPENING_CORRECTION_AVERAGE_NOT_IN_KARDEX', correctOpening(h, emptied, 3_000));
+  await h.q(`UPDATE transactions SET unit_price = 3000, total_price = quantity * 3000 WHERE item_id = $1`, [emptied]);
   const bought = await s.item();
   await s.post('receipt', [{ itemId: bought, quantity: 5, unit_price: 200_000 }]);
   await refused('an item without opening stock', '404 OPENING_CORRECTION_NO_OPENING', h.get(urlOf(bought)));

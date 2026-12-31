@@ -10,7 +10,7 @@ import { checkOccVersion } from '../../../lib/occHelper.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { formatPersianNumber } from '../../../utils/persianNumber.js';
 import { FiscalPeriodService } from '../../accounting/fiscalPeriod.service.js';
-import { replayKardexWac, wacDiffersFromReplay } from '../../inventory/kardexReplay.js';
+import { KARDEX_WAC_TOLERANCE, replayKardexWac, wacDiffersFromReplay } from '../../inventory/kardexReplay.js';
 import { OPENING_KARDEX_ROW } from '../../inventory/itemOpeningValue.js';
 import { correctedShares } from '../../inventory/priceCorrectionShares.js';
 import { booksOf, correctionDay, earliestDay, lockedBooksOf } from './correctionBooks.js';
@@ -82,14 +82,14 @@ async function assertDefined(tx: DbExecutor, item: OpeningGoods['item']): Promis
 function assertAverageOfKardex(item: OpeningGoods['item'], books: ItemBooks | undefined): void {
   if (!books) return;
   const replay = replayKardexWac([...books.flow], 0).wac.round(4);
-  if (!wacDiffersFromReplay(books.average, replay, books.stock)) return;
-  // an opening entered at zero whose average was typed on the card: no row of the Kardex holds it, so nothing there repairs it
-  if (!replay.isPositive()) {
+  // an opening entered at zero whose average was given on the card, also while none was in stock: no row of the Kardex holds it
+  if (!replay.isPositive() && books.average.greaterThan(KARDEX_WAC_TOLERANCE)) {
     throw new ConflictError(
-      `میانگین بهای «${item.name}» (${formatPersianNumber(books.average.toNumber())}) روی کارت کالا نوشته شده و در کاردکس نیست، پس اصلاح بهای موجودی اولیه آن را دو بار حساب می‌کند و ثبت نمی‌شود.`,
-      { itemId: item.id }, 'OPENING_CORRECTION_AVERAGE_MISMATCH',
+      `میانگین بهای «${item.name}» (${formatPersianNumber(books.average.toNumber())}) از هیچ ردیف کاردکس آن نیامده است و اصلاح بهای موجودی اولیه آن را دو بار حساب می‌کند، پس ثبت نمی‌شود. اگر همین میانگین درست است، اصلاحی لازم نیست.`,
+      { itemId: item.id }, 'OPENING_CORRECTION_AVERAGE_NOT_IN_KARDEX',
     );
   }
+  if (!wacDiffersFromReplay(books.average, replay, books.stock)) return;
   throw new ConflictError(
     `میانگین بهای «${item.name}» (${formatPersianNumber(books.average.toNumber())}) با کاردکس آن (${formatPersianNumber(replay.toNumber())}) نمی‌خواند. اول آن را در «بررسی سلامت و تطبیق موجودی» درست کنید، بعد بهای موجودی اولیه را اصلاح کنید.`,
     { itemId: item.id }, 'OPENING_CORRECTION_AVERAGE_MISMATCH',
