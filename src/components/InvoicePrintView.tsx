@@ -10,6 +10,7 @@ import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
 import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
+import { printedNotes } from '../lib/crm/leadProformaState';
 
 const NO_SIGNATURES: DocSignature[] = [];
 const DEFAULT_COMPANY_NAME = 'سامانه جامع مدیریت کارگاه پاپیتال';
@@ -231,7 +232,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
           <tr>
             <td className="border p-2 align-top h-20" colSpan={hasMonetaryValues ? 4 : 1} rowSpan={hasMonetaryValues ? 3 + (vatAmount > 0 ? 1 : 0) + (serviceChargeAmount > 0 ? 1 : 0) + (correctedAmount !== 0 ? 1 : 0) : 1}>
               <div className="font-bold text-slate-700 mb-1">یادداشت‌ها و توضیحات سند:</div>
-              <p className="text-xs text-slate-600 leading-relaxed">{printedDoc.notes || 'توضیحات خاصی ثبت نشده است.'}</p>
+              <p className="text-xs text-slate-600 leading-relaxed">{printedNotes(printedDoc.notes) || 'توضیحات خاصی ثبت نشده است.'}</p>
             </td>
             {hasMonetaryValues && (
               <>

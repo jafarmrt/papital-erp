@@ -10499,6 +10499,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
   const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
   results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
+  // v12 evaluation: the life of the proforma of a sales file
+  const { runLeadProformaLifeV12Tests } = await import('../regression/leadProformaLifeV12Tests.js');
+  results.push(...await runLeadProformaLifeV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));

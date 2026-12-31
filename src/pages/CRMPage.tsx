@@ -147,7 +147,7 @@ export default function CRMPage({ user }: { user: any }) {
     try {
       const res = await convertWithParty(lead);
       if (!res) return;
-      toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
+      if (res.customerCreated) toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
 
       // Navigate to create invoice page with pre-filled buyer details
       // v10.0.177 (OBS-R2-30): نشانی خریدار فقط از مشتری، نه یادداشت پرونده؛ v10.0.213 (OBS-R1-102): فرم فاکتور فروش

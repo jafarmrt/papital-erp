@@ -638,7 +638,7 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
   // v10.0.179 (OBS-R2-33): تبدیل زیر قفل ردیف پرونده و در یک تراکنش با یادداشت و ردیف ممیزی پیش و پس؛ پرونده بسته
   // («موفق» یا «از دست رفته») مرحله و وضعیتش را نگه می‌دارد. پیش‌تر پرونده از دست رفته به «پیش‌فاکتور و پیشنهاد» برمی‌گشت
   // و تبدیل ممیزی نداشت
-  const { updated, resolvedCustomerId } = await orm.transaction(async (tx) => {
+  const { updated, party: { customerId: resolvedCustomerId, created: customerCreated } } = await orm.transaction(async (tx) => {
     const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.id, id), eq(crmLeads.isDeleted, 0))).for('update');
     if (!lead) {
       throw new NotFoundError('پرونده فروش یافت نشد');
@@ -657,24 +657,27 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
     // v11 6.3p (U17, review): the conversion only links the customer and keeps the stage; the proforma, once saved, moves
     // the lead to «پیش‌فاکتور و پیشنهاد» (`markLeadProforma`). Before, an open lead moved here, so a proforma form left
     // unsaved left the lead at that stage with no proforma
-    const nowIso = systemNowUtcIso();
-    const [updated] = await tx.update(crmLeads).set({
-      customerId: party.customerId,
-      notes: notesWithPartyDifferences(lead.notes, party.differences),
-      updatedAt: nowIso
-    }).where(eq(crmLeads.id, id)).returning();
+    // v12 evaluation: opening the proforma form is no event of the file. Nothing is written for a file that already has this
+    // customer, and the history says «customer» only when one was made now
+    const notes = notesWithPartyDifferences(lead.notes, party.differences);
+    if (party.customerId === lead.customerId && notes === (lead.notes ?? '')) return { updated: lead, party };
 
-    await tx.insert(crmActivities).values({
-      leadId: id,
-      customerId: party.customerId,
-      type: 'task',
-      title: 'تبدیل پرونده فروش به مشتری و صدور پیش‌فاکتور',
-      description: `پرونده فروش "${lead.title}" توسط ${authorName} به مشتری رسمی تبدیل شد و جهت صدور پیش‌فاکتور هدایت شد.`,
-      loggedBy: authorName,
-      ...(await crmTodayActivityDates()),
-      createdAt: nowIso,
-      isDeleted: 0
-    });
+    const nowIso = systemNowUtcIso();
+    const [updated] = await tx.update(crmLeads).set({ customerId: party.customerId, notes, updatedAt: nowIso }).where(eq(crmLeads.id, id)).returning();
+
+    if (party.created) {
+      await tx.insert(crmActivities).values({
+        leadId: id,
+        customerId: party.customerId,
+        type: 'task',
+        title: 'ثبت مشتری تازه از پرونده فروش',
+        description: `مشتری پرونده فروش "${lead.title}" را ${authorName} در طرف حساب‌ها ثبت کرد.`,
+        loggedBy: authorName,
+        ...(await crmTodayActivityDates()),
+        createdAt: nowIso,
+        isDeleted: 0
+      });
+    }
     await logActivity({
       req,
       tx,
@@ -685,7 +688,7 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
       description: `تبدیل پرونده فروش "${lead.title}" به مشتری`,
       details: { operation: 'convert_to_customer', ...leadAuditDetails(lead, updated) },
     });
-    return { updated, resolvedCustomerId: party.customerId };
+    return { updated, party };
   });
 
   // v9.0.21 (TD-433، ت۶): اطلاعات بانکی طرف حساب فقط برای customers.view / customers.manage / accounting.*
@@ -696,8 +699,9 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
   }
 
   res.json({
-    message: 'پرونده فروش به مشتری رسمی تبدیل شد',
+    message: customerCreated ? 'مشتری پرونده فروش در طرف حساب‌ها ثبت شد' : 'مشتری پرونده فروش مشخص است',
     lead: formatLead(updated),
+    customerCreated,
     customer: customerObj
   });
 }));
