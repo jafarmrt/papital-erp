@@ -54,6 +54,10 @@ export interface InvoiceListDocument {
   buyer_city?: string | null;
   /** v12: the ISO day the document is to be paid by */
   dueDate?: string | null;
+  /** v12: the last ISO day an open proforma holds its goods; null holds them without an end */
+  validUntil?: string | null;
+  /** v12: the user who recorded it */
+  createdById?: number | null;
   /** v12: the production project of a sales document; its name comes with the document's own record only */
   projectId?: number | null;
   projectCode?: string | null;

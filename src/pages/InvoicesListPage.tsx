@@ -8,6 +8,7 @@ import { InvoiceListPagination } from '../components/invoices/list/InvoiceListPa
 import { InvoiceDetailsModal } from '../components/invoices/list/InvoiceDetailsModal';
 import { InvoiceWorkflowModal } from '../components/invoices/list/InvoiceWorkflowModal';
 import { useInvoiceListQuery } from '../hooks/invoices/useInvoiceListQuery';
+import { useDocumentDeepLink } from '../hooks/invoices/useDocumentDeepLink';
 import { useInvoiceListActions } from '../hooks/invoices/useInvoiceListActions';
 
 /**
@@ -18,6 +19,7 @@ export default function InvoicesListPage() {
   const query = useInvoiceListQuery();
   const actions = useInvoiceListActions(query.loadData);
   const { loadData } = query;
+  useDocumentDeepLink(actions.setSelectedDocDetails);
   const { printedDoc, selectedDocDetails, workflowDoc, settlementDoc } = actions;
 
   if (printedDoc) {

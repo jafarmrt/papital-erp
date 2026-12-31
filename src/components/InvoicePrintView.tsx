@@ -10,6 +10,7 @@ import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
 import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
+import { takesValidUntil, VALID_UNTIL_LABEL } from '../lib/documents/proformaValidity';
 import { printedNotes } from '../lib/crm/leadProformaState';
 
 const NO_SIGNATURES: DocSignature[] = [];
@@ -106,6 +107,12 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
           <div className="font-bold flex items-center gap-2">
             <span>{DUE_DATE_LABEL}:</span>
             <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.dueDate)}</span>
+          </div>
+        )}
+        {printedDoc.validUntil && takesValidUntil(printedDoc.type, printedDoc.status) && (
+          <div className="font-bold flex items-center gap-2">
+            <span>{VALID_UNTIL_LABEL}:</span>
+            <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.validUntil)}</span>
           </div>
         )}
       </div>

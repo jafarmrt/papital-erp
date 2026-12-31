@@ -7,8 +7,8 @@ import { mutationSucceeded } from '../lib/settings/mutationSucceeded';
 import { toast } from 'react-hot-toast';
 import { normalizeRialDisplayUnit } from '../lib/rialDisplay';
 import {
-  CHEQUE_REMINDER_DAYS_DEFAULT, CHEQUE_REMINDER_DAYS_KEY, TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT, TREASURY_HIGH_VALUE_THRESHOLD_KEY,
-  chequeReminderDaysError, isDefaultSettingValue, movementDaysError, priceListNamesError, treasuryHighValueThresholdError,
+  CHEQUE_REMINDER_DAYS_DEFAULT, CHEQUE_REMINDER_DAYS_KEY, PROFORMA_VALID_DAYS_KEY, TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT, TREASURY_HIGH_VALUE_THRESHOLD_KEY,
+  chequeReminderDaysError, isDefaultSettingValue, movementDaysError, priceListNamesError, proformaValidDaysError, treasuryHighValueThresholdError,
 } from '../lib/settings/settingValues';
 import { wcTestConnectionBody } from '../lib/woocommerce/wcConnectionTest';
 import { stockSyncOutcome } from '../lib/woocommerce/stockSyncOutcome';
@@ -62,6 +62,7 @@ export function useSettings() {
   const [deadStockDays, setDeadStockDays] = useState('180');
   const [treasuryHighValueThreshold, setTreasuryHighValueThreshold] = useState(String(TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT));
   const [chequeReminderDays, setChequeReminderDays] = useState(String(CHEQUE_REMINDER_DAYS_DEFAULT));
+  const [proformaValidDays, setProformaValidDays] = useState('');
   const [pricingStrategies, setPricingStrategies] = useState<string[]>(['فروشگاه', 'مصرف‌کننده', 'عمده']);
   const [workflowPresets, setWorkflowPresets] = useState<WorkflowPreset[]>(DEFAULT_WORKFLOW_PRESETS);
   const [inventoryControlSections, setInventoryControlSections] = useState<InventoryControlPresetSection[]>(DEFAULT_INVENTORY_CONTROL_SECTIONS);
@@ -135,6 +136,7 @@ export function useSettings() {
       setSlowMovingDays: track('slow_moving_days', setSlowMovingDays), setDeadStockDays: track('dead_stock_days', setDeadStockDays),
       setTreasuryHighValueThreshold: track(TREASURY_HIGH_VALUE_THRESHOLD_KEY, setTreasuryHighValueThreshold),
       setChequeReminderDays: track(CHEQUE_REMINDER_DAYS_KEY, setChequeReminderDays),
+      setProformaValidDays: track(PROFORMA_VALID_DAYS_KEY, setProformaValidDays),
       setPricingStrategies: track('pricing_strategies', setPricingStrategies), setWorkflowPresets: track('project_workflow_presets', setWorkflowPresets),
       setInventoryControlSections: track('inventory_control_preset_sections', setInventoryControlSections), setCompanyName: track('company_name', setCompanyName),
       setCompanyPhone: track('company_phone', setCompanyPhone), setCompanyAddress: track('company_address', setCompanyAddress),
@@ -161,6 +163,8 @@ export function useSettings() {
     const highValueSetting = untouchedSetting(data, dirtyKeys, TREASURY_HIGH_VALUE_THRESHOLD_KEY); if (highValueSetting) setTreasuryHighValueThreshold(highValueSetting.value);
 
     const chequeDaysSetting = untouchedSetting(data, dirtyKeys, CHEQUE_REMINDER_DAYS_KEY); if (chequeDaysSetting) setChequeReminderDays(chequeDaysSetting.value);
+
+    const validDaysSetting = untouchedSetting(data, dirtyKeys, PROFORMA_VALID_DAYS_KEY); if (validDaysSetting) setProformaValidDays(validDaysSetting.value);
 
     const strategies = untouchedSetting(data, dirtyKeys, 'pricing_strategies');
     // v10.0.201 (OBS-R1-71): آرایه JSON (مقدار کهنه با کاما هم خوانده می‌شود)
@@ -319,6 +323,7 @@ export function useSettings() {
         { key: 'dead_stock_days', value: deadStockDays },
         { key: TREASURY_HIGH_VALUE_THRESHOLD_KEY, value: treasuryHighValueThreshold },
         { key: CHEQUE_REMINDER_DAYS_KEY, value: chequeReminderDays },
+        { key: PROFORMA_VALID_DAYS_KEY, value: proformaValidDays },
         { key: 'pricing_strategies', value: serializePricingStrategies(pricingStrategies) },
         { key: 'company_name', value: companyName },
         { key: 'company_phone', value: companyPhone },
@@ -342,6 +347,7 @@ export function useSettings() {
     // 10.2 package 8 (TD-1297): «آستانه تراکنش کلان خزانه» with the server's rule
     const thresholdError = treasuryHighValueThresholdError(treasuryHighValueThreshold); if (thresholdError) return void toast.error(thresholdError);
     const chequeDaysError = chequeReminderDaysError(chequeReminderDays); if (chequeDaysError) return void toast.error(chequeDaysError);
+    const validDaysError = proformaValidDaysError(proformaValidDays); if (validDaysError) return void toast.error(validDaysError);
     // v10.0.95 (TD-1192): نام فهرست قیمت بی ویرگول لاتین و یکتا، با همان قاعده کارساز
     const priceListError = priceListNamesError(pricingStrategies, { allowLatinComma: true });
     if (priceListError) return void toast.error(priceListError);
@@ -432,7 +438,7 @@ export function useSettings() {
     categories: categoriesData,
     categoriesRead: readStateOf(categoriesQuery),
     appSettings: settingsData,
-    invoiceStartNum, fastMovingDays, slowMovingDays, deadStockDays, treasuryHighValueThreshold, chequeReminderDays, pricingStrategies, workflowPresets,
+    invoiceStartNum, fastMovingDays, slowMovingDays, deadStockDays, treasuryHighValueThreshold, chequeReminderDays, proformaValidDays, pricingStrategies, workflowPresets,
     inventoryControlSections, companyName, companyPhone, companyAddress, companyLogo, currency, displayTimezone,
     wcStoreUrl, wcConsumerKey, wcConsumerSecret, wcWebhookSecret, wcShopWarehouse,
     ...edit,

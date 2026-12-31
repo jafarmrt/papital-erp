@@ -12,6 +12,8 @@ import { isReservingDocument, RESERVING_DOCUMENT_TYPES } from './reservingDocume
 export const VALID_UNTIL_LABEL = 'معتبر تا';
 export const PROFORMA_EXPIRED_LABEL = 'اعتبار گذشته';
 
+export const UNREADABLE_VALID_DAY = '«معتبر تا» را کامل و به شکل ۱۴۰۵/۱۱/۰۵ بنویسید یا از تقویم انتخاب کنید.';
+
 const OPEN_STATUSES = ['draft', 'proforma'];
 
 /** A sales document that is not final yet: a proforma, or its draft */
@@ -33,7 +35,7 @@ export function isProformaExpired(doc: ValidDocument, todayIso: string): boolean
 /** The last valid day is a whole day and never before the day of the proforma */
 export function validUntilError(validUntil: string | null | undefined, documentDay: string | null | undefined): string | null {
   if (!validUntil) return null;
-  if (!isDueDay(validUntil)) return '«معتبر تا» را کامل و به شکل ۱۴۰۵/۱۱/۰۵ بنویسید یا از تقویم انتخاب کنید.';
+  if (!isDueDay(validUntil)) return UNREADABLE_VALID_DAY;
   if (!documentDay) return null;
   return validUntil < documentDay.slice(0, 10) ? '«معتبر تا» نمی‌تواند پیش از تاریخ خود پیش‌فاکتور باشد.' : null;
 }

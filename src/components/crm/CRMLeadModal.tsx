@@ -8,6 +8,8 @@ import { JalaliDateInput } from '../common/JalaliDateInput';
 import { IranianPhoneInput } from '../common';
 import { DecimalInput } from '../common/DecimalInput';
 import { LostReasonFields } from './LostReasonFields';
+import { useLostLeadProformaDefault } from '../../hooks/crm/useLostLeadProformaDefault';
+import { LostLeadProformaChoice } from './LostLeadProformaChoice';
 import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { usePersonnelPickName } from '../../hooks/usePersonnelPickName';
@@ -35,6 +37,8 @@ interface CRMLeadModalProps {
   /** v9.0.148 (TD-893): فقط برای دارنده `crm.delete`؛ بی آن دکمه حذف نیست */
   /** true once the file is deleted; until then the window stays with what is typed in it */
   onDeleteLead?: (leadId: number) => Promise<boolean>;
+  /** the file has a proforma that is still open: closing it as lost asks what becomes of it */
+  hasOpenProforma?: boolean;
   customersList: any[];
   // V10-4.1: منبع فروشنده مسئول = پرسنل فعال
   personnelList: any[];
@@ -51,12 +55,14 @@ export function CRMLeadModal({
   isSavingLead,
   onSaveLead,
   onDeleteLead,
+  hasOpenProforma = false,
   customersList,
   personnelList,
   currentPersonnelId,
   currentLoggedInUser
 }: CRMLeadModalProps) {
   const fieldId = useId();
+  const proformaDefault = useLostLeadProformaDefault();
   // TD-1321: a saved seller the list does not hold (left, or beyond its cap) keeps their name on the picker, never the
   // placeholder; the name stored on the file, else the personnel's name read by id
   const assignedId = leadForm.assignedPersonnelId ? Number(leadForm.assignedPersonnelId) : null;
@@ -302,6 +308,11 @@ export function CRMLeadModal({
                   note={leadForm.lostReasonNote || ''}
                   onChange={({ reason, note }) => setLeadForm({ ...leadForm, lostReason: reason, lostReasonNote: note })}
                 />
+                {hasOpenProforma && editingLead?.stage !== 'lost' && (
+                  <div className="mt-2">
+                    <LostLeadProformaChoice value={leadForm.proformaDecision || proformaDefault} onChange={proformaDecision => setLeadForm({ ...leadForm, proformaDecision })} />
+                  </div>
+                )}
               </div>
             )}
 
