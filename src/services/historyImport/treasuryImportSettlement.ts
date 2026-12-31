@@ -27,16 +27,24 @@ function seemsToNameInvoice(invoiceRef: string | undefined): boolean {
   return cell.includes('فاکتور') || (excelInvoiceNumber(cell).match(/\d+/g) ?? []).some(n => n.length <= 8);
 }
 
-/** Something stands in the rate cell that is not the rate of a rial for a rial (empty, 0 or 1), readable as a rate or not */
-const hasRateCell = (rate: string | null | undefined): boolean => (rate ?? '').trim() !== '' && !(Number(rate) <= 1);
+/** The rate cell holds a number, readable as a rate or not, that is not 0 or 1 (a rial for a rial); a remark is no rate */
+const hasRateCell = (rate: string | null | undefined): boolean => /[\d۰-۹٠-٩]/.test(rate ?? '') && !(Number(rate) <= 1);
+
+/** The customer has a euro invoice, open or paid, whatever its day: a rate with no invoice number may be meant for it */
+async function hasEuroInvoice(tx: DbExecutor, partyId: number): Promise<boolean> {
+  const [found] = await tx.select({ id: documents.id }).from(documents)
+    .where(and(eq(documents.partyId, partyId), eq(documents.type, 'invoice'), eq(documents.currency, 'EUR'), eq(documents.runningAccount, ''), eq(documents.isDeleted, 0)))
+    .limit(1);
+  return Boolean(found);
+}
 
 /**
  * Request 21 (owner's decision of 10 Dey 1405: an ordinary customer's past invoice may be in euros): a customer's row of the
  * history import that names an invoice of another currency. Rials that name a euro invoice count in euros at the «نرخ تسعیر»
  * of their own row, as «پول ریالی روی ماندهٔ ارزی» does in the treasury form (`foreignSettlement.ts`): the bank row stays in
  * rials, the customer's account moves in euros and the voucher posts the exchange difference; a receipt settles the invoice,
- * money paid back to the customer moves their euro account. Every other mismatch is refused. `owesEuros` says whether the
- * customer has an open euro invoice: a rate with no invoice number is then asked about instead of dropped.
+ * money paid back to the customer moves their euro account. Every other mismatch is refused, and a rate with no
+ * invoice number is asked about, not dropped, when the customer has a euro invoice.
  */
 export async function settlementOfNamedInvoice(
   tx: DbExecutor,
@@ -44,7 +52,6 @@ export async function settlementOfNamedInvoice(
   amount: string,
   invoiceId: number | null,
   accountCurrency: string,
-  owesEuros: () => Promise<boolean>,
 ): Promise<NonNullable<TreasuryImportRowOutcome['settlement']> | null> {
   const cell = (row.invoiceRef ?? '').trim();
   const rate = historyImportAmount(row.rate);
@@ -61,7 +68,7 @@ export async function settlementOfNamedInvoice(
         'HISTORY_IMPORT_SETTLED_INVOICE_MISSING',
       );
     }
-    if (seemsToNameInvoice(row.invoiceRef) || await owesEuros()) {
+    if (seemsToNameInvoice(row.invoiceRef) || await hasEuroInvoice(tx, Number(row.partyId))) {
       throw new ValidationError(
         `این ردیف ریالی «نرخ تسعیر» دارد ولی ${cell ? `از «${cell}» شمارهٔ یک فاکتور خوانده نشد` : 'شمارهٔ فاکتور ندارد'}؛ در «شماره مرجع-فاکتور» فقط شمارهٔ همان یک فاکتور یورویی را بنویسید (پول چند فاکتور، چند ردیف). ${clear}`,
         { rowNo: row.rowNo },
@@ -71,21 +78,21 @@ export async function settlementOfNamedInvoice(
     return null;
   }
   const currency = (invoice.currency ?? '').trim().toUpperCase() || 'IRR';
-  if (currency === accountCurrency) return null;
   const label = formatCurrencyLabel(currency);
-  if (accountCurrency !== 'IRR' || !isSettlementCurrency(currency)) {
-    throw new ValidationError(
-      `ارز فاکتور «${cell}» ${label} است و ارز حساب این ردیف ${formatCurrencyLabel(accountCurrency)}؛ شمارهٔ فاکتور یا حساب ردیف را درست کنید. اگر هر دو درست است، شمارهٔ فاکتور را از ردیف بردارید تا مبلغ به فاکتورهای باز همان ارز برود.`,
-      { rowNo: row.rowNo },
-      'HISTORY_IMPORT_INVOICE_CURRENCY',
-    );
-  }
   // a partner's invoice is settled from their running account; their money moves that account, never trade receivables
-  if (invoice.runningAccount) {
+  if (invoice.runningAccount && currency !== 'IRR') {
     throw new ValidationError(
       `ارز فاکتور «${cell}» ${label} است و از حساب جاری شریک تسویه شده است؛ پول شریک را با وصل کردن نام این ردیف به خود همکار و کاربرد «حساب جاری شریک» وارد کنید.`,
       { rowNo: row.rowNo },
       'HISTORY_IMPORT_PARTNER_INVOICE',
+    );
+  }
+  if (currency === accountCurrency) return null;
+  if (accountCurrency !== 'IRR' || !isSettlementCurrency(currency)) {
+    throw new ValidationError(
+      `ارز فاکتور «${cell}» ${label} است و ارز حساب این ردیف ${formatCurrencyLabel(accountCurrency)}؛ شمارهٔ فاکتور یا حساب ردیف را درست کنید. اگر هر دو درست است، شمارهٔ فاکتور را از ردیف بردارید تا مبلغ به ${row.kind === 'receipt' ? 'فاکتورهای باز همان ارز' : 'حساب این مشتری با همان ارز'} برود.`,
+      { rowNo: row.rowNo },
+      'HISTORY_IMPORT_INVOICE_CURRENCY',
     );
   }
   if (!rate || !isSettlementRate(rate)) {

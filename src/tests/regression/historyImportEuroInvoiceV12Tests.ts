@@ -170,13 +170,15 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       if (JSON.stringify(end) !== JSON.stringify(expectedEnd)) problems.push(`at the end: ${JSON.stringify(end)}, expected ${JSON.stringify(expectedEnd)}`);
       if (await w.bankBalance(euro) !== 400 || await w.bankBalance(rial) !== 360_000_000 + 636_795_000) problems.push(`the accounts hold ${await w.bankBalance(euro)} euros and ${await w.bankBalance(rial)} rials`);
 
-      // a rial row that names a rial invoice, or none, is a rial receipt whatever its rate cell holds
+      // a rial row that names a rial invoice is a rial receipt whatever its rate cell holds, and so is one with no number and a remark there
       const plain = await w.treasury([
-        w.receipt(5, '1405-05-26', rial, '4000000', customer, { invoiceRef: '810', rate: '1640000' }), w.receipt(6, '1405-05-26', rial, '3000000', customer, { rate: '1640000' }),
+        w.receipt(5, '1405-05-26', rial, '4000000', customer, { invoiceRef: '810', rate: '1640000' }), w.receipt(6, '1405-05-26', rial, '3000000', customer, { rate: '-' }),
       ], true);
       const settledRials = plain.rows.map(r => [r.settled?.[0]?.amount, r.settled?.[0]?.currency, r.settlement ?? null]);
       if (!plain.committed || JSON.stringify(settledRials) !== JSON.stringify([[4_000_000, 'IRR', null], [3_000_000, 'IRR', null]])) problems.push(`the rial receipts read ${JSON.stringify(plain.rows)}`);
 
+      await rowError('a rate with no number, of a customer whose euro invoice is paid', w.receipt(7, '1405-05-27', rial, '1000000', customer, { rate: '1800000' }), 'شمارهٔ فاکتور ندارد');
+      await rowError('euros of a partner on the partner\'s invoice', w.receipt(7, '1405-05-27', euro, '10', partner, { invoiceRef: '815', rate: '1800000' }), 'حساب جاری شریک');
       // a customer with an open euro invoice (300 euros) and one dated after the money
       const other = await createTestCustomer({ partyType: 'customer' });
       if (!(await w.stock([w.line(2, '820', other, 3, '100'), w.line(3, '821', other, 5, '100', { date: '1405-05-30' })], true)).committed) throw new Error('setup: the invoices of the second customer');
@@ -199,6 +201,7 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       const before = await w.balance(other, '1201', 'EUR');
       const back = w.receipt(10, '1405-05-29', rial, '72000000', other, { kind: 'payment', settleOldest: false, invoiceRef: '820', rate: '1800000' });
       await rowError('rials paid back without a rate', { ...back, rate: undefined }, 'نرخ تسعیر');
+      await rowError('rials paid back with a rate and no number', { ...back, invoiceRef: undefined }, 'شمارهٔ فاکتور ندارد');
       const paid = await w.treasury([back], true);
       const after = await w.balance(other, '1201', 'EUR');
       if (!paid.committed || Number(paid.rows[0].settlement?.amount) !== 40 || paid.rows[0].notice || after.amount - before.amount !== 40) problems.push(`rials paid back read ${JSON.stringify(paid.rows)}, the balance ${JSON.stringify([before, after])}`);

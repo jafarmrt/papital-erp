@@ -267,8 +267,9 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
     parts.push({ documentId: c.id, amount: part.round(4).toNumber() });
     left = left.subtract(part);
   }
-  // request 21: foreign money whose named invoice can take none of it (dated later, paid) stays on account, never on another invoice
-  if (named !== null && currency !== 'IRR' && parts[0]?.documentId !== named) return [];
+  // request 21: foreign money whose named invoice can take none of it (dated later, or paid but for a rounding of up to 0.01)
+  // stays on account, never on another invoice
+  if (named !== null && currency !== 'IRR' && (parts[0]?.documentId !== named || (parts[0].amount <= 0.01 && fin(amount).greaterThan(0.01)))) return [];
   return parts;
 }
 
@@ -406,8 +407,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
   // a customer's row that names a past sales invoice; rials that name a euro one count in euros at the row's own rate
   const ofCustomer = (row.settleOldest || row.kind === 'payment') && partyType === 'customer' && row.partyId;
   const named = ofCustomer ? await invoiceOfExcelRef(tx, row.invoiceRef) : null;
-  const settlement = ofCustomer ? await settlementOfNamedInvoice(tx, row, p.amount, named, accountCurrency,
-    async () => (await oldestFirstParts(tx, { ...row, kind: 'receipt' }, p.isoDate, { currency: 'EUR', amount: '1' }, null)).length > 0) : null;
+  const settlement = ofCustomer ? await settlementOfNamedInvoice(tx, row, p.amount, named, accountCurrency) : null;
   const settling = settlement ?? { currency: accountCurrency, amount: p.amount };
   const parts = row.settleOldest ? await oldestFirstParts(tx, row, p.isoDate, settling, named) : [];
   const created = await TreasuryTransactionService.createTreasuryTransaction({
