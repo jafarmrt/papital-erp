@@ -29,22 +29,25 @@ export async function runStockListsV12Tests(shouldRun: ShouldRun): Promise<TestC
       const today = await businessTodayIsoDate();
       const main = String(await getDefaultWarehouseCode(orm));
       const NAME = 'انبار پیام';
+      const SALE_PARTS = ['خروج ۵ از', '۱۴۰۴/۰۲/۱۲', 'به ۲٫۵ می‌رسد'];
+      const VOID_PARTS = ['۱۴۰۴/۰۲/۱۳', 'تا ۸ واحد'];
+      const MOVEMENT_PARTS = ['موجودی فعلی: ۱۲٫۵', 'درخواست کسر: ۱۳'];
       await orm.update(warehouses).set({ name: NAME }).where(eq(warehouses.code, main));
       const item = await createTestItem({ type: 'product', name: 'کالای پیام', code: 'MSG', stocks: {}, weightedAverageCost: 0 });
       const check = (label: string, message: string, ...parts: string[]) => {
         const missing = [`«${NAME}»`, ...parts].filter(p => !message.includes(p));
         // the codes of the item and of the documents keep their Latin letters and digits
         const latinDigit = /[0-9]/.test(message.replace(/[A-Z][-A-Z0-9/]*/g, ''));
-        if (missing.length > 0 || latinDigit || message.includes(main)) problems.push(`${label}: ${message} (missing ${missing.join('، ') || 'nothing'})`);
+        if (missing.length > 0 || latinDigit || message.includes(main)) problems.push(`${label}: ${message} (missing ${missing.join(', ') || 'nothing'})`);
       };
 
       const receipt = await receive(item.id, 10.5, 100_000, main, '2025-05-01');
       await sell(item.id, 8, main, '2025-05-03');
       await receive(item.id, 10, 100_000, main, '2025-05-04');
-      check('a backdated sale', await refusalText(() => sell(item.id, 5, main, '2025-05-02', true)), 'خروج ۵ از', '۱۴۰۴/۰۲/۱۲', 'به ۲٫۵ می‌رسد');
-      check('a void', await refusalText(() => DocumentService.deleteDocument(receipt, 'inv')), '۱۴۰۴/۰۲/۱۳', 'تا ۸ واحد');
+      check('a backdated sale', await refusalText(() => sell(item.id, 5, main, '2025-05-02', true)), ...SALE_PARTS);
+      check('a void', await refusalText(() => DocumentService.deleteDocument(receipt, 'inv')), ...VOID_PARTS);
       const warehouse = await ItemWarehouseStockService.resolveWarehouse(orm, main);
-      check('a movement', await refusalText(() => orm.transaction(tx => ItemWarehouseStockService.applyMovement(tx, { itemId: item.id, warehouse, inOut: 'out', quantity: 13 }))), 'موجودی فعلی: ۱۲٫۵', 'درخواست کسر: ۱۳');
+      check('a movement', await refusalText(() => orm.transaction(tx => ItemWarehouseStockService.applyMovement(tx, { itemId: item.id, warehouse, inOut: 'out', quantity: 13 }))), ...MOVEMENT_PARTS);
 
       const count = (line: Record<string, unknown>) => admin.post('/api/documents', {
         docType: 'audit', refNumber: 'auto', date: today, location: main, status: 'final', items: [{ itemId: item.id, location: main, ...line }],

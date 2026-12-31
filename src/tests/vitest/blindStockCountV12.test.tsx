@@ -27,6 +27,7 @@ const all = Array.from({ length: 120 }, (_, i) => ({
 }));
 let moved: Record<number, number> = {};
 let rowsFail = false;
+const READ_FAILED = 'اتصال قطع شد';
 const posted: Array<{ items: Array<Record<string, unknown>> }> = [];
 
 function server(url: string, init?: { method?: string; body?: string }): Promise<unknown> {
@@ -36,7 +37,7 @@ function server(url: string, init?: { method?: string; body?: string }): Promise
     const params = new URLSearchParams(url.split('?')[1]);
     const ids = params.get('ids');
     if (ids) {
-      if (rowsFail) return Promise.reject(new Error('اتصال قطع شد'));
+      if (rowsFail) return Promise.reject(new Error(READ_FAILED));
       return Promise.resolve(all.filter(r => ids.split(',').includes(String(r.id))).map(r => ({ ...r, system_stock: moved[r.id] ?? r.system_stock })));
     }
     const rows = all.filter(r => !params.get('category') || r.category === params.get('category'))
@@ -135,7 +136,7 @@ describe('blind stock count (v12)', () => {
     type(3, '5');
     rowsFail = true;
     finish();
-    expect(await screen.findByText('اتصال قطع شد')).toBeTruthy();
+    expect(await screen.findByText(READ_FAILED)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /ثبت نهایی/ })).toBeNull();
     expect(count(3).value).toBe('5');
     rowsFail = false;

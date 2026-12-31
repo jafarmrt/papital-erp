@@ -21,6 +21,7 @@ import ItemsPage from '../../pages/ItemsPage';
 
 const item = { id: 11, type: 'product', code: 'N-101', name: 'گردنبند لوتوس', category: 'گردنبند', unit: 'عدد', current_stock: 4, reorder_point: 0, weighted_average_cost: 0, stocks: {}, version: 1 };
 let found = [item];
+const STOCK_FILTER = 'وضعیت موجودی';
 
 function server(url: string): Promise<unknown> {
   if (url.startsWith('/items?')) return Promise.resolve({ data: found, total: found.length ? 120 : 0, page: 1, totalPages: found.length ? 3 : 0, stats: { lowStock: 0 } });
@@ -56,7 +57,7 @@ describe('item list filters (v12)', () => {
     pick('دسته‌بندی کالا', 'گردنبند');
     await waitFor(() => expect(lastList()).toEqual({ page: '1', limit: '50', type: 'product', category: 'گردنبند' }));
     found = [];
-    pick('وضعیت موجودی', 'out_of_stock');
+    pick(STOCK_FILTER, 'out_of_stock');
     await waitFor(() => expect(lastList()).toMatchObject({ category: 'گردنبند', stock: 'out_of_stock', page: '1' }));
     expect(await screen.findByText('هیچ کالایی با این شرط‌های جست‌وجو پیدا نشد.')).toBeTruthy();
     found = [item];
