@@ -6,6 +6,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
 import { SETTLEABLE_DOCUMENT_STATUSES, type SettlementAllocationInput } from '../../lib/treasury/settlementAllocation.js';
 import { treasuryImportDescription, treasuryImportDuplicateKey, treasuryImportOrder, type TreasuryImportResult, type TreasuryImportRow, type TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport.js';
+import { treasuryDailyBalances } from '../../lib/historyImport/treasuryDailyBalances.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
 import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
@@ -427,12 +428,15 @@ function prepare(rows: TreasuryImportRow[]): PreparedRow[] {
 export async function importTreasuryHistory(rows: TreasuryImportRow[], options: TreasuryImportOptions): Promise<TreasuryImportResult> {
   const prepared = prepare(rows);
   const ordered = treasuryImportOrder(prepared.filter(p => p.outcome.status === 'ok'));
+  let accounts: TreasuryImportResult['accounts'] = [];
 
   await runImportRows({ commit: options.commit }, async (tx, attempt) => {
     // a row dated before the last movement of one of its accounts would be checked against a later balance
-    const bankIds = [...new Set(ordered.flatMap(p => [p.row.bankAccountId, p.row.toBankAccountId ?? 0]).filter(id => id > 0))];
+    const bankIds = [...new Set(prepared.flatMap(p => [p.row.bankAccountId, p.row.toBankAccountId ?? 0]).filter(id => id > 0))];
     // the accounts are locked before they are read, so no hand entry or other import moves them between the check and the post
-    await lockTreasuryBanks(tx, bankIds);
+    const banks = await lockTreasuryBanks(tx, bankIds);
+    // request 19: the rows the daily balances count, also when they are refused; not one held or dated too early
+    const counted: PreparedRow[] = [];
     const lastDays = await lastMovementDays(tx, bankIds);
     const booked = await bookedKeys(tx, ordered);
     const inFile = new Map<string, number>();
@@ -455,6 +459,7 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
           : 'ردیفی با همین روز، حساب، نوع و مبلغ پیش‌تر در برنامه ثبت شده است.';
         continue;
       }
+      counted.push(p);
       const result = await attempt(sp => postRow(sp, p, options));
       if (result.ok) {
         if (options.commit) p.outcome.created = result.value.created;
@@ -472,6 +477,7 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
         p.outcome.message = result.message;
       }
     }
+    accounts = treasuryDailyBalances(banks, counted, prepared.filter(p => !counted.includes(p)));
     return prepared.every(p => p.outcome.status === 'ok');
   });
 
@@ -480,6 +486,6 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
   const okCount = count('ok');
   const committed = options.commit && okCount === outcomes.length;
   if (!committed) for (const o of outcomes) delete o.created;
-  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate') };
+  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate'), accounts };
 }
 

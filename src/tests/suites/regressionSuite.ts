@@ -11314,6 +11314,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runHistoryImportTreasuryV11Tests(shouldRun));
   const { runHistoryImportWagesV12Tests } = await import('../regression/historyImportWagesV12Tests.js');
   results.push(...await runHistoryImportWagesV12Tests(shouldRun));
+  const { runHistoryImportDailyBalancesV12Tests } = await import('../regression/historyImportDailyBalancesV12Tests.js');
+  results.push(...await runHistoryImportDailyBalancesV12Tests(shouldRun));
   const { runHistoryImportStockV11Tests } = await import('../regression/historyImportStockV11Tests.js');
   results.push(...await runHistoryImportStockV11Tests(shouldRun));
   const { runHistoryImportOldOpeningsV11Tests } = await import('../regression/historyImportOldOpeningsV11Tests.js');
