@@ -145,7 +145,7 @@ export async function voidCreditPurchase(id: number, params: { reason: string; u
       .where(eq(creditPurchases.id, id));
     await logActivity({
       tx, req: params.audit?.req, userId: params.userId, username: params.username, userFullName: params.audit?.userFullName,
-      action: 'VOID', entity: 'credit_purchase', entityId: String(id),
+      action: 'DELETE', entity: 'credit_purchase', entityId: String(id),
       description: `ابطال خرید نسیهٔ ${title}: ${reason}${parts.length > 0 ? `؛ پول ${parts.map(part => part.sourceNumber).join('، ')} دوباره علی‌الحساب شد` : ''}`,
       details: { before: { status: row.status, voucherId: row.voucherId, amount: fin(row.amount).toNumber(), parts }, after: { status: 'voided', reason, voucherAction, parts: [] } },
     });
