@@ -5,7 +5,7 @@ import { baseRelations } from './baseRelations';
 import { journalVouchers } from './accounting';
 import { documentItems, documents } from './documents';
 import { transactions } from './inventory';
-import { moneyNumeric } from './moneyColumn';
+import { moneyNumeric, unitPriceNumeric } from './moneyColumn';
 import type { PurchaseCorrectionKind, PurchaseCostBasis } from '../../lib/documents/purchaseCost';
 
 /**
@@ -66,9 +66,9 @@ export const purchaseCorrectionLines = pgTable('purchase_correction_lines', {
   documentItemId: integer('document_item_id').references(() => documentItems.id),
   openingTransactionId: integer('opening_transaction_id').references(() => transactions.id),
   itemId: integer('item_id').notNull().references(baseRelations.itemsId),
-  oldUnitPrice: moneyNumeric('old_unit_price').notNull(),
+  oldUnitPrice: unitPriceNumeric('old_unit_price').notNull(),
   oldDiscount: moneyNumeric('old_discount').notNull(),
-  newUnitPrice: moneyNumeric('new_unit_price').notNull(),
+  newUnitPrice: unitPriceNumeric('new_unit_price').notNull(),
   newDiscount: moneyNumeric('new_discount').notNull(),
   /** the user said that this line without a price was donated goods */
   donated: integer('donated').notNull().default(0),

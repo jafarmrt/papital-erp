@@ -30,7 +30,7 @@ export function assertLineDiscountsWithinAmount(lines: readonly DiscountLine[] |
     const discount = fin(asDecimal(line.discount));
     if (!discount.isPositive()) return;
     const price = line.unit_price ?? line.unitPrice ?? line.price;
-    const amount = fin(asDecimal(line.quantity)).multiply(fin(asDecimal(price)));
+    const amount = fin(asDecimal(line.quantity)).multiply(fin(asDecimal(price))).round(4);
     if (discount.greaterThan(amount)) {
       throw new ValidationError(
         `تخفیف ردیف ${index + 1} (${discount.toString()}) از مبلغ همان ردیف (${amount.toString()}) بیشتر است؛ تخفیف هر ردیف حداکثر برابر مقدار × قیمت واحد آن است.`,

@@ -1,11 +1,12 @@
 import { eq, sql } from 'drizzle-orm';
 import { assertInvoiceMoney, euroInvoiceSummary, invoiceMoneyOf, rialInvoiceForReturn, saleLineRefusal } from './stockImportEuro.js';
 import { bookedKeys, isBooked } from './stockImportBooked.js';
+import { inItemUnits } from './stockImportUnits.js';
 import { DOC_TITLE_OF, DOC_TYPE_OF, KIND_TITLE } from './stockImportKinds.js';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documents, historyImportPurchaseRefs } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
-import { fin } from '../../lib/financialDecimal.js';
+import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
@@ -31,6 +32,7 @@ import { ItemOpeningService, itemIdsWithOpeningVoucher } from '../inventory/item
 import { OPENING_KARDEX_ROW } from '../inventory/itemOpeningValue.js';
 import { InventoryStockRepairService } from '../inventory/inventoryStockRepair.service.js';
 import { LEDGER_ROW_FILTER } from '../inventory/stockMovementDate.js';
+import { priceInMainUnit } from '../../lib/units/secondUnit.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { getDefaultWarehouseCode } from '../inventory/warehouseResolver.js';
 import { ImportItemIndex } from '../items/itemImportIndex.js';
@@ -74,7 +76,12 @@ interface PreparedRow {
   /** the item the row's code names, found in the import's transaction (0 until then) */
   itemId: number;
   isoDate: string;
+  /** in the item's main unit, once the item is found (`inItemUnits`); until then as written */
   quantity: string;
+  /** what a document line takes: the quantity as written, with its second unit when it has one */
+  written: { quantity: string; enteredUnit?: string };
+  /** see `isBooked` */
+  apart?: FinancialDecimal;
   unitCost: string | null;
   unitPrice: string | null;
   outcome: StockImportRowOutcome;
@@ -122,7 +129,7 @@ function prepare(rows: StockImportRow[]): PreparedRow[] {
       else if (row.kind !== 'sale' && row.leadId) fail('«شماره پرونده» فقط برای فاکتور فروش است.');
       else if (row.kind === 'opening' && isoDate !== OPENING_DAY_ISO) fail(`موجودی اولیه فقط با تاریخ ${faDate(OPENING_DAY_ISO)} ثبت می‌شود.`);
     }
-    return { row, itemId: 0, isoDate, quantity, unitCost, unitPrice, outcome };
+    return { row, itemId: 0, isoDate, quantity, written: { quantity }, unitCost, unitPrice, outcome };
   });
 }
 
@@ -158,7 +165,7 @@ async function postOpening(tx: DbExecutor, p: PreparedRow, options: StockImportO
     itemId: p.itemId,
     inOut: 'in',
     quantity: Number(p.quantity),
-    price: p.unitCost ?? '0',
+    price: p.unitCost ? priceInMainUnit(p.unitCost, p.written.quantity, p.quantity) : '0',
     date: p.isoDate,
     documentType: 'audit',
     documentRef: OPENING_KARDEX_REF,
@@ -228,7 +235,7 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
     returnOfDocumentId,
     items: group.map(p => ({
       itemId: p.itemId,
-      quantity: p.quantity,
+      ...p.written,
       ...(p.unitCost ? { unit_price: p.unitCost } : {}),
       ...(kind === 'sale' && p.unitPrice ? { unit_price: p.unitPrice } : {}),
       ...(warehouse ? { location: warehouse } : {}),
@@ -263,7 +270,8 @@ async function postTransfer(tx: DbExecutor, p: PreparedRow, options: StockImport
     itemId: p.itemId,
     fromLocation: (p.row.warehouse ?? '').trim() || defaultWarehouse,
     toLocation: (p.row.toWarehouse ?? '').trim(),
-    quantity: Number(p.quantity),
+    ...p.written,
+    quantity: Number(p.written.quantity),
     date: p.isoDate,
     notes: stockImportNotes(p.row.slipRef, [p.row.description]),
     user: options.username || 'سیستم',
@@ -348,7 +356,7 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
   // the sales files, the items (`resolveItems`, level 40) and then the payments (80), all at once and before the first
   // document: the order the void of a document takes them in
   await lockLeadsOfImport(tx, prepared.flatMap(p => (p.row.kind === 'sale' && p.row.leadId ? [p.row.leadId] : [])));
-  const ordered = chainedConversions(await resolveItems(tx, prepared));
+  const ordered = chainedConversions(await inItemUnits(tx, await resolveItems(tx, prepared), (p, message) => markError([p], message)));
   await lockPurchaseAdvances(tx, ordered.flatMap(p => (p.row.kind === 'purchase' && p.row.supplierId ? [{ supplierId: p.row.supplierId, refs: purchaseRefKeys(p.row.slipRef) }] : [])));
   const defaultWarehouse = (await getDefaultWarehouseCode(tx)) ?? '';
   const booked = await bookedKeys(tx, ordered);

@@ -17,6 +17,7 @@ import { isRecipientCandidate } from '../../lib/workshop/recipient';
 import { confirmAction } from '../../components/ConfirmDialogHost';
 import type { StockDocumentForm } from './useStockDocumentForm';
 import type { StockDocumentReferenceData } from './useStockDocumentReferenceData';
+import { enteredUnitFields, mainQuantityOf } from '../../lib/units/secondUnit';
 import { WAREHOUSES_NOT_READ, aboveStockUnread } from '../../lib/readState';
 
 /**
@@ -72,8 +73,9 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
         return;
       }
       for (const d of docItems) {
-        const { reservedForOtherProjects, reservedElsewhere, maxAllowedForExit, matchingReservations } = getItemReservationSummary(d.item);
-        if (d.quantity > maxAllowedForExit) {
+        const { reservedForOtherProjects, reservedElsewhere, maxAllowedForExit, matchingReservations, locationStock } = getItemReservationSummary(d.item);
+        const requested = mainQuantityOf(d.item, d.quantity, d.enteredUnit, locationStock);
+        if (requested > maxAllowedForExit) {
           if (!reservedRead.known) {
             toast.error(aboveStockUnread(d.item, maxAllowedForExit));
             return;
@@ -83,7 +85,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
             .map(r => `«${codeInText(r.projectCode) || r.projectTitle}»`)
             .join('، ');
 
-          toast.error(`خطا در کالا «${d.item.name}»: مقدار درخواستی (${formatPersianNumber(d.quantity)}) بیش از حد مجاز خروج (${formatPersianNumber(maxAllowedForExit)}) است. (${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${d.item.unit} برای ${otherProjTitles} رزرو است)`);
+          toast.error(`خطا در کالا «${d.item.name}»: مقدار درخواستی (${formatPersianNumber(requested)}) بیش از حد مجاز خروج (${formatPersianNumber(maxAllowedForExit)}) است. (${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${d.item.unit} برای ${otherProjTitles} رزرو است)`);
           return;
         }
       }
@@ -161,6 +163,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
             itemId: d.item.id,
             quantity: d.quantity,
             unit_price: d.unitPrice || 0,
+            ...enteredUnitFields(d.item, d.enteredUnit),
             // v12: said to the server too, which refuses a zero price without it; the user has just confirmed it above
             ...donatedField({ unitPrice: d.unitPrice, donated: actionType === 'in' && DONATED_GOODS_DOCUMENT_TYPES.has(docType) }),
           }))

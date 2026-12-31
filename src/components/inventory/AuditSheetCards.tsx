@@ -1,7 +1,9 @@
 import { ClipboardCheck } from 'lucide-react';
 import { formatPersianNumber, parseCleanNumber } from '../../utils';
 import { CodeText } from '../common/CodeText';
-import { auditCountError } from '../../lib/inventoryAudit/auditSheet';
+import { auditCountError, countedStock } from '../../lib/inventoryAudit/auditSheet';
+import { secondUnitOf } from '../../lib/units/secondUnit';
+import { MainQuantityNote, UnitChoice } from '../common/UnitChoice';
 import { OFFLINE_SUBMIT_TITLE, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
 import { ListState } from '../common/ListState';
 import type { ReadState } from '../../lib/readState';
@@ -17,16 +19,20 @@ export interface AuditCardItem {
   name: string;
   category: string;
   unit: string;
+  secondUnit?: string | null;
+  secondUnitRatio?: number | null;
   system_stock_computed: number;
   physical_stock: string;
+  enteredUnit?: string;
 }
 
 interface CountInputProps {
   item: AuditCardItem;
   onChange: (itemId: number, value: string) => void;
+  onUnitChange: (itemId: number, enteredUnit: string) => void;
 }
 
-export function AuditCountInput({ item, onChange }: CountInputProps) {
+export function AuditCountInput({ item, onChange, onUnitChange }: CountInputProps) {
   const error = auditCountError(item.physical_stock);
   return (
     <div>
@@ -41,6 +47,8 @@ export function AuditCountInput({ item, onChange }: CountInputProps) {
         onChange={(e) => onChange(item.id, e.target.value)}
         className={`w-full ${PHONE_TAP_TARGET} p-2 bg-white border rounded-xl text-center font-mono font-bold text-base sm:text-xs text-emerald-900 outline-none focus:ring-2 focus:ring-emerald-500 ${error ? 'border-rose-400' : 'border-emerald-300'}`}
       />
+      {secondUnitOf(item) && <UnitChoice item={item} value={item.enteredUnit} onChange={unit => onUnitChange(item.id, unit)} label={`واحد شمار ${item.name}`} className="mt-1 w-full min-h-11 sm:min-h-0" />}
+      {!error && <MainQuantityNote item={item} quantity={parseCleanNumber(item.physical_stock, 0)} enteredUnit={item.enteredUnit} held={item.system_stock_computed} way="count" className="mt-1 text-center" />}
       {error && <p className="mt-1 text-[11px] font-bold text-rose-600">{error}</p>}
     </div>
   );
@@ -50,7 +58,7 @@ export function AuditCountInput({ item, onChange }: CountInputProps) {
 export function AuditVariance({ item }: { item: AuditCardItem }) {
   const text = String(item.physical_stock ?? '').trim();
   if (text === '' || auditCountError(text) !== null) return <span className="text-slate-300">-</span>;
-  const diff = parseCleanNumber(text, 0) - item.system_stock_computed;
+  const diff = countedStock(item) - item.system_stock_computed;
   if (diff === 0) return <span className="text-emerald-600">بدون مغایرت (۰)</span>;
   if (diff > 0) return <span className="text-blue-600 font-bold dir-ltr inline-block">+{formatPersianNumber(diff)} (اضافی)</span>;
   return <span className="text-rose-600 font-bold dir-ltr inline-block">−{formatPersianNumber(Math.abs(diff))} (کسری)</span>;
@@ -85,10 +93,11 @@ interface CardListProps {
   items: AuditCardItem[];
   read: ReadState;
   onChange: (itemId: number, value: string) => void;
+  onUnitChange: (itemId: number, enteredUnit: string) => void;
 }
 
 /** روی گوشی (کمتر از ۷۶۸ پیکسل) هر کالا یک کارت است */
-export function AuditSheetCardList({ items, read, onChange }: CardListProps) {
+export function AuditSheetCardList({ items, read, onChange, onUnitChange }: CardListProps) {
   if (items.length === 0) {
     return <ListState read={read} failedTitle="کالاهای شمارش از سرور خوانده نشد" empty={<p className="py-10 text-center text-slate-400 text-sm font-medium">هیچ کالایی برای شمارش فیزیکی یافت نشد.</p>} />;
   }
@@ -107,7 +116,7 @@ export function AuditSheetCardList({ items, read, onChange }: CardListProps) {
             <span className="text-slate-500">موجودی دفتری</span>
             <span className="font-mono font-bold text-blue-900">{formatPersianNumber(item.system_stock_computed)} {item.unit || 'عدد'}</span>
           </div>
-          <AuditCountInput item={item} onChange={onChange} />
+          <AuditCountInput item={item} onChange={onChange} onUnitChange={onUnitChange} />
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-500">مغایرت</span>
             <span className="font-mono font-bold"><AuditVariance item={item} /></span>

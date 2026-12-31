@@ -74,6 +74,8 @@ export async function listItemPicks(user: { role?: string } | undefined, query: 
     name: items.name,
     code: items.code,
     unit: items.unit,
+    secondUnit: items.secondUnit,
+    secondUnitRatio: items.secondUnitRatio,
     category: items.category,
     image: items.image,
     thumbnail: items.thumbnail,

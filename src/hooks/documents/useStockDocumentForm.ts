@@ -16,6 +16,7 @@ import type { StockDocumentReferenceData } from './useStockDocumentReferenceData
 import { personnelById, returnRowsFromInvoice } from '../../lib/documents/stockDocumentParties';
 import { returnInvoiceLookupError, returnInvoiceLookupUrl, type ReturnInvoiceCandidate } from '../../lib/documents/returnInvoiceLookup';
 import { toPersianDigits } from '../../utils/persianNumber';
+import { mainQuantityOf } from '../../lib/units/secondUnit';
 import { isCutPickList } from '../../lib/permissions/pickListCap';
 import { fetchPickRows, useMissingPickRows, withPickRows } from '../queries/usePickListRows';
 
@@ -74,6 +75,8 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
   const [selectedItemObj, setSelectedItemObj] = useState<Item | null>(null);
   const [quantity, setQuantity] = useState<number | ''>('');
   const [unitPrice, setUnitPrice] = useState<number | ''>('');
+  // v12 (request 7): the unit the quantity and the price above are typed in; empty is the main unit of the item
+  const [enteredUnit, setEnteredUnit] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   const [docItems, setDocItems] = useState<DocItemRow[]>([]);
@@ -247,7 +250,7 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
   }, [docItems]);
 
   const totalQuantitySum = useMemo(() => {
-    return docItems.reduce((acc, curr) => acc + Number(curr.quantity || 0), 0);
+    return docItems.reduce((acc, curr) => acc + mainQuantityOf(curr.item, Number(curr.quantity || 0), curr.enteredUnit), 0);
   }, [docItems]);
 
   // v9.0.273 (TD-788): برگشتِ دارای فاکتور مرجع ارز، نرخ و قیمت را از فاکتور دارد و فرم آن‌ها را قفل می‌کند
@@ -275,6 +278,7 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
     selectedItemObj, setSelectedItemObj,
     quantity, setQuantity,
     unitPrice, setUnitPrice,
+    enteredUnit, setEnteredUnit,
     isSaving, setIsSaving,
     docItems, setDocItems,
     selectedProjectId, setSelectedProjectId,
