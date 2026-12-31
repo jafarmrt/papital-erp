@@ -627,7 +627,7 @@ export function usePiecework() {
     if (isSavingPayroll) return;
 
     if (!payrollPersonnelId || !payrollStartDate || !payrollEndDate) {
-      hotToast.error('پرسنل و بازه تاریخی الزامی هستند');
+      hotToast.error('پرسنل و ماه فیش (یا هر دو تاریخ بازهٔ دلخواه) را انتخاب کنید');
       return;
     }
     // v9.0.268 (TD-808)، v10.0.199 (TD-1085): دوره آینده فقط با «فیش پیش‌پرداخت» و دلیل — همان قاعده و پیام سرور
