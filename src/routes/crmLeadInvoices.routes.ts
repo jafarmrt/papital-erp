@@ -5,7 +5,7 @@ import { authenticateToken } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorize.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { numericIdString, paramsIdSchema, validate } from '../middleware/validate.js';
-import { logActivity } from '../lib/auditLogger.js';
+import { computeAuditDiff, logActivity } from '../lib/auditLogger.js';
 import { parsePagination } from '../lib/pagination.js';
 import { CRM_LEAD_LINK_PERMISSION } from '../lib/permissions/documentPermissions.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
@@ -48,6 +48,18 @@ router.post('/crm/leads/:id/link-invoice', authenticateToken, requirePermission(
       entityId: String(after.id),
       description: `وصل کردن فاکتور ثبت‌شده شماره "${invoice.refNumber}" به پرونده فروش "${after.title}"`,
       details: { operation: 'link_invoice', documentId: invoice.id, refNumber: invoice.refNumber, ...leadAuditDetails(before, after) },
+    });
+    // the invoice changed too (its link and version), so its own history shows it
+    const link = { before: { crmLeadId: invoice.crmLeadId, version: invoice.version }, after: { crmLeadId: after.id, version: invoice.version + 1 } };
+    await logActivity({
+      req,
+      tx,
+      userFullName: name,
+      action: 'UPDATE',
+      entity: 'فاکتور فروش',
+      entityId: String(invoice.id),
+      description: `وصل شدن فاکتور شماره "${invoice.refNumber}" به پرونده فروش "${after.title}"`,
+      details: { operation: 'link_invoice', leadId: after.id, ...link, changes: computeAuditDiff(link.before, link.after, ['version']).diff },
     });
     return { leadId: after.id, documentId: invoice.id, refNumber: invoice.refNumber, version: after.version };
   });

@@ -114,10 +114,10 @@ export async function releaseLeadOfVoidedDocument(
     leadId: lead.id,
     customerId: lead.customerId,
     type: 'note',
-    title: 'ابطال پیش‌فاکتور',
+    title: 'ابطال سند پرونده',
     description: reopenedFromWon
-      ? `سند شماره "${ref}" پرونده باطل شد؛ پرونده از «موفق (بسته شد)» به «پیش‌فاکتور و پیشنهاد» برگشت و برای صدور دوباره پیش‌فاکتور باز شد.`
-      : `پیش‌فاکتور شماره "${ref}" باطل شد؛ پرونده فروش برای صدور دوباره پیش‌فاکتور باز شد.`,
+      ? `سند شماره "${ref}" پرونده باطل شد؛ پرونده از «موفق (بسته شد)» به «پیش‌فاکتور و پیشنهاد» برگشت و برای پیش‌فاکتور یا فاکتور تازه باز شد.`
+      : `سند شماره "${ref}" پرونده باطل شد؛ پرونده فروش برای پیش‌فاکتور یا فاکتور تازه باز شد.`,
     loggedBy: actorName,
     assignedTo: lead.assignedTo || '',
     ...(await crmTodayActivityDates()),

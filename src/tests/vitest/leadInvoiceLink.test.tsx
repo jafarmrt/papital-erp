@@ -79,9 +79,47 @@ describe('linking a recorded invoice to a sales file', () => {
     fireEvent.click(button()!);
     expect(await screen.findByText(/اگر او دو بار ثبت شده/)).toBeTruthy();
     cleanup();
-    open(lead, () => Promise.reject(new Error('قطع شد')));
+    open(lead, () => Promise.reject(new Error('network down')));
     fireEvent.click(button()!);
     expect(await screen.findByText('فاکتورهای این مشتری خوانده نشد')).toBeTruthy();
     expect(screen.queryByText(/اگر او دو بار ثبت شده/)).toBeNull();
+  });
+
+  it('goes back to the page that is left when the last one emptied, and never says the customer has no invoice', async () => {
+    const asked: number[] = [];
+    open();
+    fetchJson.mockImplementation((url: string) => {
+      const page = Number(new URLSearchParams(url.split('?')[1]).get('page'));
+      asked.push(page);
+      const left = asked.filter(p => p === 1).length > 1;
+      return Promise.resolve({ data: page === 1 ? [euro] : [], total: left ? 10 : 11, page, limit: 10, totalPages: page === 1 && !left ? 2 : 1 });
+    });
+    fireEvent.click(button()!);
+    fireEvent.click(await screen.findByRole('button', { name: 'صفحه بعد' }));
+    await waitFor(() => expect(asked).toContain(2));
+    expect(await screen.findByLabelText(/فاکتور ۱۴۰۵-۱۲/)).toBeTruthy();
+    // page 1 is read again, and with one page left the pager goes
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'صفحه بعد' })).toBeNull());
+    expect(screen.getByLabelText(/فاکتور ۱۴۰۵-۱۲/)).toBeTruthy();
+    expect(screen.queryByText(/اگر او دو بار ثبت شده/)).toBeNull();
+  });
+
+  it('keeps the window open after a refusal and sends a double press once', async () => {
+    open();
+    let posts = 0;
+    fetchJson.mockImplementation((url: string) => {
+      if (!url.endsWith('/link-invoice')) return Promise.resolve(pageOf([rial]));
+      posts += 1;
+      return new Promise((_, reject) => { setTimeout(() => reject(new Error('taken')), 20); });
+    });
+    fireEvent.click(button()!);
+    fireEvent.click(await screen.findByLabelText(/فاکتور ۱۴۰۵-۱۱/));
+    const form = screen.getByRole('dialog').querySelector('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    // the refused choice is dropped, so the user picks again from the fresh list
+    await waitFor(() => expect(screen.getByRole('button', { name: 'وصل کردن' })).toBeTruthy());
+    expect(posts).toBe(1);
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

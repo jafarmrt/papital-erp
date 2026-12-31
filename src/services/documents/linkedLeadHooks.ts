@@ -57,7 +57,7 @@ export async function releaseLinkedLead(tx: DbExecutor, document: { id: number; 
   const notes: string[] = [];
   // each call frees one lead; old data may have more than one on a document
   for (let released = await hooks?.releaseLead(tx, document, actorName); released; released = await hooks?.releaseLead(tx, document, actorName)) {
-    notes.push(`پرونده فروش #${released.leadId} برای پیش‌فاکتور تازه باز شد${released.reopenedFromWon ? ' و از «فروش موفق» برگشت' : ''}`);
+    notes.push(`پرونده فروش #${released.leadId} برای پیش‌فاکتور یا فاکتور تازه باز شد${released.reopenedFromWon ? ' و از «فروش موفق» برگشت' : ''}`);
   }
   return notes.length > 0 ? notes.join('، ') : null;
 }

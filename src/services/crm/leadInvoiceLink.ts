@@ -74,7 +74,7 @@ async function isInvoiceOf(tx: DbExecutor, customerId: number, doc: { partyId: n
 /**
  * Request 24: links a recorded final invoice to an open sales file. The file is locked before the document, the order of the
  * invoice form, the finalize and the void; two users who give one invoice to two files wait for each other on the document,
- * and the second is refused.
+ * and the second is refused. `invoice` in the answer holds the link and version it had before, for its audit row.
  */
 export async function linkRecordedInvoice(
   tx: DbTransaction,
@@ -82,14 +82,14 @@ export async function linkRecordedInvoice(
   input: { documentId: number; version: number },
   actor: { id?: number | null; name: string },
   holders: PermissionHolders,
-): Promise<{ before: Lead; after: Lead; invoice: { id: number; refNumber: string } }> {
+): Promise<{ before: Lead; after: Lead; invoice: { id: number; refNumber: string; crmLeadId: number | null; version: number } }> {
   const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.id, leadId), eq(crmLeads.isDeleted, 0))).for('update');
   if (!lead) throw new NotFoundError('پرونده فروش یافت نشد');
   assertRecordVersion(lead, input.version, `پروندهٔ فروش «${lead.title}»`);
 
   const [doc] = await tx.select({
     id: documents.id, type: documents.type, status: documents.status, isDeleted: documents.isDeleted, refNumber: documents.refNumber,
-    partyId: documents.partyId, buyerName: documents.buyerName,
+    partyId: documents.partyId, buyerName: documents.buyerName, crmLeadId: documents.crmLeadId, version: documents.version,
   }).from(documents).where(eq(documents.id, input.documentId)).for('update');
   if (!doc || doc.isDeleted !== 0 || doc.status === 'voided') return refuse('این فاکتور در برنامه نیست یا باطل شده است؛ فاکتور دیگری انتخاب کنید.', 'CRM_LEAD_INVOICE_NOT_FOUND');
   const ref = toPersianDigits(doc.refNumber || String(doc.id));
@@ -115,5 +115,5 @@ export async function linkRecordedInvoice(
 
   await linkInvoiceToLead(tx, lead, doc, actor, holders);
   const [after] = await tx.select().from(crmLeads).where(eq(crmLeads.id, lead.id));
-  return { before: lead, after, invoice: { id: doc.id, refNumber: doc.refNumber } };
+  return { before: lead, after, invoice: { id: doc.id, refNumber: doc.refNumber, crmLeadId: doc.crmLeadId, version: Number(doc.version) } };
 }

@@ -41,8 +41,6 @@ export function LinkInvoiceButton({ lead }: { lead: CRMLead }) {
 
 function LinkInvoiceDialog({ lead, onClose }: { lead: CRMLead; onClose: () => void }) {
   const titleId = useId();
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<LinkableInvoice | null>(null);
   const link = useLinkLeadInvoiceMutation(lead.id);
   const sending = useRef(false);
@@ -72,10 +70,7 @@ function LinkInvoiceDialog({ lead, onClose }: { lead: CRMLead; onClose: () => vo
           فاکتور فروش قطعیِ همین مشتری را انتخاب کنید. پرونده به «فروش موفق» می‌رود و خود فاکتور عوض نمی‌شود. تا وقتی این فاکتور باطل نشود، پرونده به آن وصل می‌ماند.
         </p>
         {lead.customerId ? (
-          <InvoiceChoice
-            leadId={lead.id} search={search} page={page} chosen={chosen} onPage={setPage} onChoose={setChosen}
-            onSearch={(text) => { setSearch(text); setPage(1); setChosen(null); }}
-          />
+          <InvoiceChoice leadId={lead.id} chosen={chosen} onChoose={setChosen} />
         ) : (
           <p className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs leading-6 text-amber-900">{NO_CUSTOMER_TEXT}</p>
         )}
@@ -92,26 +87,27 @@ function LinkInvoiceDialog({ lead, onClose }: { lead: CRMLead; onClose: () => vo
 
 interface InvoiceChoiceProps {
   leadId: number;
-  search: string;
-  page: number;
   chosen: LinkableInvoice | null;
-  onSearch: (text: string) => void;
-  onPage: (page: number) => void;
-  onChoose: (invoice: LinkableInvoice) => void;
+  onChoose: (invoice: LinkableInvoice | null) => void;
 }
 
-function InvoiceChoice({ leadId, search, page, chosen, onSearch, onPage, onChoose }: InvoiceChoiceProps) {
+function InvoiceChoice({ leadId, chosen, onChoose }: InvoiceChoiceProps) {
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const rial = useRialDisplay();
   const asked = useDebounce(search.trim(), 300);
   const query = useLinkableInvoicesQuery(leadId, asked, page);
   const invoices = Array.isArray(query.data?.data) ? query.data.data : NO_INVOICES;
+  // the last page emptied meanwhile (a colleague took its invoice): the list goes back to the page that is left
+  const totalPages = Math.max(1, query.data?.totalPages ?? 1);
+  if (query.data && !query.isFetching && page > totalPages) setPage(totalPages);
   return (
     <>
       <div className="relative">
         <input
           type="text"
           value={search}
-          onChange={(e) => onSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); onChoose(null); }}
           aria-label="جست‌وجوی شمارهٔ فاکتور"
           placeholder="جست‌وجوی شمارهٔ فاکتور…"
           className="w-full pr-9 pl-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white"
@@ -135,7 +131,7 @@ function InvoiceChoice({ leadId, search, page, chosen, onSearch, onPage, onChoos
           ))}
         </fieldset>
       )}
-      {query.data && <ListPager page={query.data.page} totalPages={query.data.totalPages} total={query.data.total} limit={query.data.limit} onPage={onPage} disabled={query.isFetching} />}
+      {query.data && <ListPager page={query.data.page} totalPages={totalPages} total={query.data.total} limit={query.data.limit} onPage={setPage} disabled={query.isFetching} />}
     </>
   );
 }

@@ -87,7 +87,9 @@ export async function runLeadInvoiceLinkV12Tests(shouldRun: ShouldRun): Promise<
       const paged = await listOf('?page=2&limit=1');
       if (paged.data?.length !== 1 || paged.total !== 2 || paged.page !== 2) problems.push(`the second page of one reads ${JSON.stringify(paged)}`);
       const searched = await listOf(`?search=${encodeURIComponent(first.refNumber)}`);
-      if (!searched.data?.some(d => d.id === first.id)) problems.push(`searching ${first.refNumber} found ${JSON.stringify(searched.data)}`);
+      if (JSON.stringify(searched.data?.map(d => d.id)) !== JSON.stringify([first.id])) problems.push(`searching ${first.refNumber} found ${JSON.stringify(searched.data)}, expected that invoice alone`);
+      const byBuyer = await listOf(`?search=${encodeURIComponent(customer.name)}`);
+      if (byBuyer.total !== 0) problems.push(`searching the buyer's name, which every row has, found ${byBuyer.total} invoices, expected 0 (the search reads the number)`);
 
       const before = await traceOf(first.id);
       const linked = await link(admin, lead.id, first.id);
@@ -103,8 +105,10 @@ export async function runLeadInvoiceLinkV12Tests(shouldRun: ShouldRun): Promise<
       if (notes.length !== 1 || !String(notes[0].description).startsWith('فاکتور ثبت‌شدهٔ شمارهٔ') || String(notes[0].description).includes('پیش‌فاکتور')) problems.push(`the notes read ${JSON.stringify(notes.map(n => n.description))}, expected one that says a recorded invoice was linked`);
       const bell = await orm.select().from(notifications).where(eq(notifications.link, `/crm?leadId=${lead.id}`));
       if (!bell.some(n => n.userId === colleague.userId)) problems.push('no won notice in the bell of a colleague who holds crm.manage');
-      const audit = (await orm.execute(sql`SELECT details::text AS d FROM activity_logs WHERE entity_id = ${String(lead.id)} AND details::text LIKE '%link_invoice%'`)).rows as Array<{ d: string }>;
+      const audit = (await orm.execute(sql`SELECT details::text AS d FROM activity_logs WHERE entity = 'فرصت فروش CRM' AND entity_id = ${String(lead.id)} AND details::text LIKE '%link_invoice%'`)).rows as Array<{ d: string }>;
       if (audit.length !== 1 || !audit[0].d.includes('"proformaId"')) problems.push(`the audit holds ${audit.length} rows of the link with its before and after, expected 1`);
+      const ofInvoice = (await orm.execute(sql`SELECT details AS d FROM activity_logs WHERE action = 'UPDATE' AND entity <> 'فرصت فروش CRM' AND entity_id = ${String(first.id)} AND details::text LIKE '%link_invoice%'`)).rows as Array<{ d: { before?: { crmLeadId?: unknown }; after?: { crmLeadId?: unknown } } }>;
+      if (ofInvoice.length !== 1 || ofInvoice[0].d.before?.crmLeadId !== null || ofInvoice[0].d.after?.crmLeadId !== lead.id) problems.push(`the invoice's own history reads ${JSON.stringify(ofInvoice)}, expected one row from no file to ${lead.id}`);
 
       // the void frees the file, and the other invoice can be linked
       const voided = await admin.del(`/api/documents/${first.id}`);

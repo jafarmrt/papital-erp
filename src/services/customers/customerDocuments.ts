@@ -1,7 +1,8 @@
 import { and, eq, not } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { crmLeads } from '../../db/schema.js';
+import { crmLeads, documents } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
+import { foldedContains } from '../../lib/search/searchSql.js';
 import { DocumentService } from '../document.service.js';
 import { CustomerService } from '../customer.service.js';
 import type { PaginatedDocumentsResult } from '../documents/types.js';
@@ -32,8 +33,10 @@ export async function getLinkableInvoices(leadId: number, query: { search?: stri
   if (!lead) throw new NotFoundError('پرونده فروش یافت نشد');
   const party = lead.customerId ? await CustomerService.getById(lead.customerId) : null;
   if (!party) return { data: [], total: 0, page: 1, limit: query.limit, totalPages: 1 };
+  // the search reads the number alone: every invoice here has the same buyer, phone and city
   const found = await DocumentService.getDocuments({
-    party: { id: party.id, legacyName: party.name }, type: 'invoice', status: 'final', where: not(heldByAnotherLead(leadId)), ...query,
+    party: { id: party.id, legacyName: party.name }, type: 'invoice', status: 'final', page: query.page, limit: query.limit,
+    where: and(not(heldByAnotherLead(leadId)), foldedContains([documents.refNumber], query.search)),
   }) as PaginatedDocumentsResult;
   return {
     ...found,
