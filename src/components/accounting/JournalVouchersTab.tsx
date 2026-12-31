@@ -20,6 +20,7 @@ import { voucherTypeLabel } from '../../lib/accounting/voucherTypes';
 import { voucherConfirmTexts, type VoucherRowAction } from '../../lib/accounting/voucherRowActions';
 import { VoucherRowMenu } from './vouchers/VoucherRowMenu';
 import { ApproveListDrafts } from './vouchers/ApproveListDrafts';
+import { SortDraftNumbers } from './vouchers/SortDraftNumbers';
 import { VoucherAwaitingInvoice, VoucherPrimaryActionCell } from './vouchers/VoucherPrimaryActionCell';
 import { voucherSourceLabel } from '../../lib/accounting/voucherSource';
 import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
@@ -323,7 +324,12 @@ export function JournalVouchersTab({
 
       <VoucherListToolbar filters={filters} statusCounts={vouchersRead.known ? statusCounts : null} onChange={changeFilters} />
 
-      {onBatchApproveVouchers && vouchersRead.known && <ApproveListDrafts filters={serverFilters} drafts={statusCounts.draft} onApproved={clearSelection} />}
+      {onBatchApproveVouchers && vouchersRead.known && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <SortDraftNumbers />
+          <ApproveListDrafts filters={serverFilters} drafts={statusCounts.draft} onApproved={clearSelection} />
+        </div>
+      )}
 
       {/* Batch Operations Bar */}
       {selectedVoucherIds.length > 0 && (

@@ -11107,6 +11107,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: every draft of a voucher filter approved together, after a preview
   const { runVoucherListApprovalTests } = await import('../regression/voucherListApprovalTests.js');
   results.push(...await runVoucherListApprovalTests(shouldRun));
+  // v12: the draft vouchers share out their own numbers by date
+  const { runDraftNumberingTests } = await import('../regression/draftNumberingTests.js');
+  results.push(...await runDraftNumberingTests(shouldRun));
   // v10.1.11 (TD-1263, D-06 part B): a manual voucher enters its workflow on create; the page waits for the workflow
   const { runVoucherWorkflowStartTests } = await import('../regression/voucherWorkflowStartTests.js');
   results.push(...await runVoucherWorkflowStartTests(shouldRun));

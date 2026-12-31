@@ -26,7 +26,7 @@ export function ApproveListDrafts({ filters, drafts, onApproved }: ApproveListDr
   const shown = drafts > 0 && (filters.status === 'all' || filters.status === 'draft');
   if (!shown && !open) return null;
   return (
-    <div className="flex justify-end">
+    <>
       {shown && (
         <button
           type="button"
@@ -38,7 +38,7 @@ export function ApproveListDrafts({ filters, drafts, onApproved }: ApproveListDr
         </button>
       )}
       {open && <ApproveListDraftsWindow filters={filters} onClose={ran => { setOpen(false); if (ran) onApproved(); }} />}
-    </div>
+    </>
   );
 }
 

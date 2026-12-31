@@ -236,6 +236,9 @@ export const batchApproveVouchersSchema = z.object({
   }).refine(body => !body.versions || body.versions.length === body.ids.length, { message: 'برای هر سند یک نسخه لازم است', path: ['versions'] })
 });
 
+// v12: the numbering of the draft vouchers the user saw in its preview
+export const draftNumberingSchema = z.object({ body: z.object({ fingerprint: z.string().min(1, 'اول خلاصه را ببینید').max(64) }) });
+
 // v12: the filters of the voucher list, whose drafts are approved together
 export const voucherApprovalPreviewSchema = z.object({
   query: vouchersQuerySchema.shape.query.unwrap().pick({ search: true, voucherType: true, startDate: true, endDate: true, currency: true }).optional()
