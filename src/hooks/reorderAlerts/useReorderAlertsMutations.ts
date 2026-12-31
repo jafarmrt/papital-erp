@@ -3,11 +3,11 @@ import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { invalidateDomain, invalidateDomains, invalidatePreset } from '../../lib/queryInvalidation';
 import { invalidateAfterStockAdjustment } from '../inventoryAudit/useInventoryAuditSave';
-import type { ReorderItem } from '../../lib/reorderAlerts/reorderItems';
+import { reorderPointEditBody, type ReorderItem } from '../../lib/reorderAlerts/reorderItems';
 import type { PurchaseReceiptPayload } from '../../lib/reorderAlerts/reorderPurchaseReceipt';
 
 /**
- * صفحه نقطه سفارش: ذخیره‌های صفحه با useMutation (همان درخواست‌ها و بدنه‌های صفحه پیشین).
+ * صفحه نقطه سفارش: ذخیره‌های صفحه با useMutation (همان درخواست‌های صفحه پیشین).
  * پس از هر ذخیره، کش صفحات دیگری که همان داده را نشان می‌دهند باطل می‌شود تا تازه شوند
  * (فهرست و جزئیات کالاها در صفحه کالاها، آمار داشبورد، تدارکات، اسناد و ...).
  * خطاها مثل قبل با toast همان صفحه/مودال اعلام می‌شوند (نه toast پیش‌فرض کلاینت).
@@ -62,10 +62,7 @@ export function useUpdateReorderPoint() {
   return useMutation<unknown, unknown, ReorderPointVariables>({
     mutationFn: ({ item, reorderPoint }) => fetchJson(`/items/${item.id}`, {
       method: 'PUT',
-      body: JSON.stringify({
-        ...item,
-        reorder_point: reorderPoint
-      })
+      body: JSON.stringify(reorderPointEditBody(item, reorderPoint))
     }),
     onSuccess: () => {
       void invalidateAfterReorderPointChange(queryClient);

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import ReorderAlertsPage from '../../pages/ReorderAlertsPage';
 import { createRequisitionSchema } from '../../routes/procurement.schemas';
+import { itemUpdateSchema } from '../../routes/items.schemas';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import type { User } from '../../types';
 
@@ -33,6 +34,8 @@ const SUPPLIERS_URL = '/customers/options?limit=1001';
 const wire = {
   id: 7, code: 'R-7', name: 'سیم نقره', type: 'raw_material', unit: 'متر', category: 'سیم',
   current_stock: 2, reorder_point: 10, weighted_average_cost: 1000, deficit: 8, deficit_value: 8000, is_zero_stock: false,
+  // the empty columns of the item, as GET /items/reorder-alerts sends them
+  version: 4, color: null, material: null, size: null, weight: null, stocks: { main: 2 },
 };
 const necklace = {
   id: 9, code: 'P-9', name: 'گردنبند ماه', type: 'product', unit: 'عدد', category: 'گردنبند',
@@ -108,12 +111,15 @@ describe('ReorderAlertsPage — React Query cache', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'ویرایش نقطه' })[0]);
     const input = screen.getByDisplayValue(SHOWN_REORDER_POINT);
-    fireEvent.change(input, { target: { value: '12' } });
+    fireEvent.change(input, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره تغییرات' }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('نقطه سفارش با موفقیت به‌روزرسانی شد.'));
-    // همان PUT صفحه پیشین: کل قلم با نقطه سفارش تازه
-    expect(bodyOf('/items/7', 'PUT')).toEqual({ ...wire, reorder_point: 12 });
+    // v12: only the item's identity, its version and the new point; the server's own schema takes the body (before, the
+    // whole row was sent and its empty colour, material and size were refused with a 400)
+    const body = bodyOf('/items/7', 'PUT');
+    expect(itemUpdateSchema.safeParse({ body, params: { id: '7' } }).error?.issues).toBeUndefined();
+    expect(body).toEqual({ name: 'سیم نقره', code: 'R-7', unit: 'متر', version: 4, reorder_point: 0 });
     expectInvalidated(client, otherPages, true);
     await waitFor(() => expect(callsTo(REORDER_URL)).toBeGreaterThan(listBefore));
     expect(screen.queryByText('ویرایش نقطه سفارش کالا')).toBeNull();

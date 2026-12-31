@@ -3,6 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm, pool } from '../../db/drizzle.js';
 import { items, transactions, journalVouchers, warehouses } from '../../db/schema.js';
+import { reorderPointEditBody, type ReorderItem } from '../../lib/reorderAlerts/reorderItems.js';
 import { importItemFile } from '../fixtures/itemImport.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
@@ -24,6 +25,9 @@ export async function runItemIntegrityTests(shouldRun: ShouldRun): Promise<TestC
     ['sec_item_version_lock_td_654',
       'v9.0.171: editing an item needs its current version (400 without, 409 when stale) and a missing field keeps its value (TD-654)',
       ['td654', 'item', 'occ', 'package5'], versionLockCase],
+    ['reg_item_reorder_point_window_v12',
+      'v12: the reorder point window saves an alert row whose colour, material and size are empty; zero takes the item off the alert list and nothing else changes',
+      ['item', 'reorder', 'validation'], reorderPointWindowCase],
     ['reg_item_code_peek_after_save_td_656',
       'v9.0.172: saving an item moves its code series counter, so the next suggested code is free (TD-656)',
       ['td656', 'item', 'code', 'package5'], codePeekCase],
@@ -228,6 +232,25 @@ async function versionLockCase(ctx: Ctx): Promise<string> {
   const afterExcel = await ctx.put(`/api/items/${id}`, { ...base, reorder_point: 30, version: row.version });
   if (afterExcel.status !== 409) throw new Error(`a form opened before the Excel import saved with ${afterExcel.status}, expected 409`);
   return `no version ${noVersion.status}; current ${a.status}; stale ${stale.status}; after Excel ${afterExcel.status}; row ${JSON.stringify(afterImport)}`;
+}
+
+async function reorderPointWindowCase(ctx: Ctx): Promise<string> {
+  const code = `RP-${ctx.tag}-01`;
+  const created = await ctx.post('/api/items', { type: 'raw_material', code, name: `نخ نقطه سفارش ${ctx.tag}`, unit: 'متر', category: 'سایر اقلام', reorder_point: 10, weight: 2.5 });
+  if (created.status !== 200) throw new Error(`create ${created.status} ${JSON.stringify(created.body)}`);
+  const id = created.body.id as number;
+  const alertRow = async () => ((await ctx.get('/api/items/reorder-alerts')).body as ReorderItem[]).find(r => r.id === id);
+  const row = await alertRow();
+  if (!row) throw new Error('the item is missing from the alert list');
+  const [before] = await orm.select().from(items).where(eq(items.id, id));
+  if (before.color !== null || before.material !== null || before.size !== null) throw new Error(`the item was stored with ${before.color}/${before.material}/${before.size}, expected empty fields`);
+  const saved = await ctx.put(`/api/items/${id}`, reorderPointEditBody(row, 0));
+  if (saved.status !== 200) throw new Error(`the window's save answered ${saved.status} ${JSON.stringify(saved.body)}`);
+  const [after] = await orm.select().from(items).where(eq(items.id, id));
+  const expected = { ...before, reorderPoint: 0, version: before.version + 1 };
+  if (JSON.stringify(after) !== JSON.stringify(expected)) throw new Error(`the item is ${JSON.stringify(after)}, expected ${JSON.stringify(expected)}`);
+  if (await alertRow()) throw new Error('an item with reorder point 0 is still on the alert list');
+  return `saved ${saved.status}; reorder point 10 to ${after.reorderPoint}, the other fields unchanged, off the alert list`;
 }
 
 async function codePeekCase(ctx: Ctx): Promise<string> {
