@@ -9,9 +9,9 @@ import type { StockImportRow } from '../../lib/historyImport/stockHistoryImport'
 const HEADER = ['شماره فاکتور', 'تاریخ', 'کد کالا', 'نام کالا', 'تعداد', 'قیمت', 'مشتری'];
 afterEach(cleanup);
 
-describe('the column «منتظر تأیید»', () => {
+describe('the column that marks an invoice as waiting', () => {
   it('reads a yes, a no and a reason', () => {
-    for (const no of ['', ' ', 'خیر', 'نه', '0', '۰', 'FALSE', '-']) expect(awaitingMarkOf(no), no).toEqual({ awaiting: false, reason: '' });
+    for (const no of ['', ' ', 'خیر', 'نه', '0', '۰', 'FALSE', '-', 'قطعی', 'تأیید', 'تأیید شده است']) expect(awaitingMarkOf(no), no).toEqual({ awaiting: false, reason: '' });
     for (const yes of ['بله', 'بلی', '1', '۱', 'TRUE', '✓', 'x', 'منتظر تأیید', 'منتظر تایید', 'منتظر‌تأیید']) expect(awaitingMarkOf(yes), yes).toEqual({ awaiting: true, reason: '' });
     expect(awaitingMarkOf(' نرخ یورو نامعلوم ')).toEqual({ awaiting: true, reason: 'نرخ یورو نامعلوم' });
     expect(awaitingMarkOf('ی'.repeat(600)).reason).toHaveLength(500);

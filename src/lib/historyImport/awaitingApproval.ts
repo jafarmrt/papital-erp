@@ -13,7 +13,7 @@ export interface AwaitingMark {
 }
 
 const YES = new Set(['بله', 'بلی', 'آره', 'دارد', 'منتظر', 'منتظر تایید', '1', 'true', 'yes', 'x', '*', '✓', '✔', '+']);
-const NO = new Set(['', 'خیر', 'نه', 'ندارد', '0', 'false', 'no', '-', '—', '✗', '✘', 'تایید شده', 'تایید شد']);
+const NO = new Set(['', 'خیر', 'نه', 'ندارد', '0', 'false', 'no', '-', '—', '✗', '✘', 'نیست', 'تایید', 'تایید شد', 'تایید شده', 'تایید شده است', 'قطعی', 'قطعی شد', 'قطعی شده', 'قطعی است', 'ok']);
 
 /** One cell of the column: a yes, a no, or a text, which is a yes with its reason */
 export function awaitingMarkOf(cell: string): AwaitingMark {

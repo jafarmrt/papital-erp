@@ -7,6 +7,7 @@ import { INVOICE_APPROVAL_TEXT_MAX, takesInvoiceApproval, type InvoiceApprovalRe
 import { nextVersion } from '../../lib/occHelper.js';
 import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
+import { invoiceVoucherCondition } from '../accounting/invoiceApprovalGate.js';
 import { assertRecordVersion } from '../recordVersion.js';
 import type { DocumentAuditActor } from './documentAudit.js';
 
@@ -50,7 +51,7 @@ export async function setInvoiceAwaiting(
   if (change.awaiting) {
     // the same row lock the approval of a voucher takes, so the voucher read here is a draft until the mark is written
     const vouchers = await tx.select({ voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status }).from(journalVouchers)
-      .where(and(eq(journalVouchers.sourceDocumentId, documentId), eq(journalVouchers.isDeleted, 0)))
+      .where(and(invoiceVoucherCondition(documentId, doc.refNumber), eq(journalVouchers.isDeleted, 0)))
       .orderBy(asc(journalVouchers.id)).for('update');
     const approved = vouchers.find(v => v.status !== 'draft');
     if (approved) {

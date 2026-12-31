@@ -15,7 +15,7 @@ import { runReservationCases } from './stockReservationTests.js';
 export async function runInvoiceApprovalV12Tests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runReservationCases(shouldRun, [
     ['reg_invoice_approval_import_v12',
-      'v12: of three imported invoices one is marked: approving the three vouchers together approves two and refuses the third with its invoice number; alone, finalized alone or together and by its workflow it is refused too; after «تأیید فاکتور» the voucher is still a draft and is approved, with stock, customer debt and voucher as they were',
+      'v12: of three imported invoices one is marked: approving the three vouchers together approves two and refuses the third with its invoice number; alone, finalized alone or together and by its workflow it is refused too; after the approval of the invoice the voucher is still a draft and is approved, with stock, customer debt and voucher as they were',
       ['documents', 'invoice_approval', 'history_import', 'vouchers', 'v12'], importCase],
     ['reg_invoice_approval_mark_v12',
       'v12: a final invoice with a draft voucher is marked and approved over its version by a holder of documents.finalize, the reason, note, names and times stay in its record, the list finds it, and an approved voucher, a proforma, a purchase and a user without the key are refused',
@@ -54,7 +54,7 @@ async function importCase(h: Harness, wrong: string[]): Promise<string> {
   const item = await createTestItem({ type: 'product', stocks: {}, weightedAverageCost: 0 });
   const customer = await createTestCustomer({ partyType: 'customer' });
   const SALES = 'اقلام فاکتور';
-  const refs = [1, 2, 3].map(n => `${h.tag.replace(/\D/g, '').slice(-5) || '7'}${n}`);
+  const refs = [1, 2, 3].map(n => `9${h.tag}${n}`);
   const sale = (rowNo: number, invoiceRef: string, extra: Partial<StockImportRow> = {}): StockImportRow =>
     ({ rowNo, sheet: SALES, date: '1405-03-21', kind: 'sale', itemCode: item.code, quantity: '1', unitPrice: '1000000', invoiceRef, customerId: customer.id, ...extra });
   const reason = 'نرخ یورو قطعی نیست';
@@ -105,7 +105,7 @@ async function importCase(h: Harness, wrong: string[]): Promise<string> {
   if (await footprint(h, customer.id, [marked]) !== before) wrong.push('the refusals moved a number');
 
   const approved = await approval(h, marked, false, 'با مشتری نهایی شد');
-  if (approved.status !== 200) wrong.push(`«تأیید فاکتور» answered ${brief(approved)}, expected 200`);
+  if (approved.status !== 200) wrong.push(`the approval of the invoice answered ${brief(approved)}, expected 200`);
   if ((await voucherOf(h, marked)).status !== 'draft') wrong.push('approving the invoice approved its voucher');
   if (await footprint(h, customer.id, [marked]) !== before) wrong.push('the approval of the invoice moved a number');
   const after = await h.walk(instance, ['approve_voucher'], h.admin);
@@ -168,6 +168,18 @@ async function markCase(h: Harness, wrong: string[]): Promise<string> {
   if (approvedVoucher.status !== 200) wrong.push(`the voucher of the approved invoice answered ${brief(approvedVoucher)}, expected 200`);
   const late = await approval(h, invoice, true);
   if (late.status !== 409 || codeOf(late) !== 'INVOICE_VOUCHER_APPROVED') wrong.push(`a mark over an approved voucher answered ${brief(late)}, expected 409 INVOICE_VOUCHER_APPROVED`);
+
+  // a voucher from before `source_document_id` is still the invoice's own
+  const legacy = await created(h, f.doc('invoice', 'final', line));
+  const legacyVoucher = (await voucherOf(h, legacy)).id;
+  await h.q('UPDATE journal_vouchers SET source_document_id = NULL WHERE id = $1', [legacyVoucher]);
+  if ((await approval(h, legacy, true)).status !== 200) wrong.push('the invoice with an old voucher was not marked');
+  const held = await h.put(`/api/accounting/vouchers/${legacyVoucher}/status`, { status: 'approved' });
+  if (held.status !== 409 || codeOf(held) !== AWAITING) wrong.push(`the old voucher of a marked invoice answered ${brief(held)}, expected 409 ${AWAITING}`);
+  await approval(h, legacy, false);
+  await h.put(`/api/accounting/vouchers/${legacyVoucher}/status`, { status: 'approved' });
+  const lateLegacy = await approval(h, legacy, true);
+  if (lateLegacy.status !== 409 || codeOf(lateLegacy) !== 'INVOICE_VOUCHER_APPROVED') wrong.push(`a mark over an approved old voucher answered ${brief(lateLegacy)}, expected 409 INVOICE_VOUCHER_APPROVED`);
 
   const proforma = await created(h, f.doc('invoice', 'proforma', line));
   const purchase = await created(h, f.doc('receipt', 'final', line));

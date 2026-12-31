@@ -5,6 +5,7 @@ import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { useInvoiceApproval } from '../../../hooks/documents/useInvoiceApproval';
 import { APPROVE_INVOICE_LABEL, INVOICE_APPROVAL_TEXT_MAX, MARK_AWAITING_LABEL } from '../../../lib/transactions/invoiceApproval';
 import type { InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
+import { isRecordConflict } from '../../../lib/recordVersion';
 import { errorMessageOf, formatPersianCode } from '../../../utils';
 import { Modal } from '../../common/Modal';
 
@@ -14,10 +15,12 @@ interface InvoiceApprovalModalProps {
   onClose: () => void;
   /** the change is recorded and the lists are read again */
   onDone: () => void;
+  /** a colleague changed the invoice since it was read: the owner of `document` reads it again */
+  onConflict?: () => void;
 }
 
 /** v12 request 23: puts the mark «منتظر تأیید» on a final sales invoice with its reason, or approves a marked one with a note */
-export function InvoiceApprovalModal({ document: doc, onClose, onDone }: InvoiceApprovalModalProps) {
+export function InvoiceApprovalModal({ document: doc, onClose, onDone, onConflict }: InvoiceApprovalModalProps) {
   const fieldId = useId();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -36,6 +39,7 @@ export function InvoiceApprovalModal({ document: doc, onClose, onDone }: Invoice
       toast.success(approving ? 'فاکتور تأیید شد. سند حسابداری‌اش حالا تأییدپذیر است.' : 'فاکتور «منتظر تأیید» شد.');
       onDone();
     } catch (err) {
+      if (isRecordConflict(err)) onConflict?.();
       setError(errorMessageOf(err) || 'ثبت نشد. دوباره امتحان کنید.');
     }
   };

@@ -186,7 +186,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
         </div>
       </div>
       {approvalOpen && (
-        <InvoiceApprovalModal document={selectedDocDetails} onClose={() => setApprovalOpen(false)}
+        <InvoiceApprovalModal document={selectedDocDetails} onClose={() => setApprovalOpen(false)} onConflict={reload}
           onDone={() => { setApprovalOpen(false); reload(); }} />
       )}
       {correctionOpen && (

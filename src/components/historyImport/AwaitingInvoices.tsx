@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { AwaitingMark } from '../../lib/historyImport/awaitingApproval';
 import type { ResolvedStockRow } from '../../lib/historyImport/stockSheet';
 import { INVOICE_APPROVAL_TEXT_MAX } from '../../lib/transactions/invoiceApproval';
@@ -19,10 +20,12 @@ export function AwaitingInvoices({ resolved, markOf, onMark, readOnly }: Props) 
     const seen = invoices.get(r.row.invoiceRef);
     invoices.set(r.row.invoiceRef, { customerName: r.parsed.customerName, lines: (seen?.lines ?? 0) + 1 });
   }
-  if (invoices.size === 0) return null;
   const marked = [...invoices.keys()].filter(ref => markOf(ref).awaiting).length;
+  /** open from the start when the file has a mark; clearing the last tick does not fold it under the user's hand */
+  const [open] = useState(marked > 0);
+  if (invoices.size === 0) return null;
   return (
-    <details open={marked > 0} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-800/60">
+    <details open={open} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-800/60">
       <summary className="cursor-pointer font-bold">
         فاکتورهای فروش «منتظر تأیید» ({formatPersianNumber(marked)} از {formatPersianNumber(invoices.size)})
       </summary>

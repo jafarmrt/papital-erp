@@ -285,6 +285,8 @@ export async function cleanupAllTestFixtures(): Promise<void> {
     await orm.execute(sql`DELETE FROM treasury_transactions WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND}) OR party_name ILIKE ${MARKER_PAT}`);
     await orm.execute(sql`DELETE FROM document_items WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND})`);
     await orm.execute(sql`DELETE FROM transactions WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND}) OR item_id IN (SELECT id FROM items WHERE ${TEST_ITEM_COND}) OR document_ref ILIKE 'V9-%' OR document_ref ILIKE 'DIAG-%' OR document_ref ILIKE 'REVERSAL-%'`);
+    await orm.execute(sql`DELETE FROM history_import_refs WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND})`);
+    await orm.execute(sql`DELETE FROM invoice_approvals WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND})`);
     await orm.execute(sql`DELETE FROM documents WHERE ${TEST_DOC_COND}`);
   } catch (err: any) {
     logger.error(`[TestDbHelper] Document fixtures left behind: ${err.message}`);

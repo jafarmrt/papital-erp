@@ -9,6 +9,7 @@ import { VoucherAwaitingInvoice, VoucherPrimaryActionCell } from '../../componen
 const fetchJson = vi.fn();
 vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args) }));
 vi.mock('react-hot-toast', () => ({ toast: { success: vi.fn(), error: vi.fn() }, default: { success: vi.fn(), error: vi.fn() } }));
+const REFUSED = 'سند حسابداری فاکتور تأیید شده است';
 const granted = new Set<string>();
 vi.mock('../../contexts/AuthContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../contexts/AuthContext')>()),
@@ -84,15 +85,28 @@ describe('an invoice that waits for its approval', () => {
 
   it('shows the reason of a refusal and keeps the window open', async () => {
     granted.add('documents.finalize');
-    open(Object.assign(new Error('سند حسابداری فاکتور تأیید شده است'), { status: 409 }));
+    open(Object.assign(new Error(REFUSED), { status: 409 }));
     fireEvent.click(within(await rowOf('INV-۱')).getByTitle('عملیات سند'));
     fireEvent.click(await screen.findByText('علامت «منتظر تأیید»'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'علامت «منتظر تأیید»' }));
-    expect((await within(dialog).findByRole('alert')).textContent).toContain('سند حسابداری فاکتور تأیید شده است');
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(REFUSED);
   });
 
-  it('a user without «قطعی کردن سند فروش» sees the mark but neither marks nor approves', async () => {
+  it('reads the invoice again after a colleague changed it, so the next try carries the new version', async () => {
+    granted.add('documents.finalize');
+    open(Object.assign(new Error(REFUSED), { status: 409, code: 'OCC_CONFLICT' }));
+    await details('INV-۲');
+    const read = () => fetchJson.mock.calls.filter(([url, init]) => url === '/documents/2' && (init as { method?: string } | undefined)?.method === undefined).length;
+    const before = read();
+    fireEvent.click(within(await screen.findByRole('region', { name: 'تأیید فاکتور' })).getByRole('button'));
+    const buttons = await screen.findAllByRole('button', { name: 'تأیید فاکتور' });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(read()).toBe(before + 1));
+    expect((await screen.findByRole('alert')).textContent).toContain(REFUSED);
+  });
+
+  it('a user without documents.finalize sees the mark but neither marks nor approves', async () => {
     granted.add('documents.view');
     open();
     await details('INV-۲');
