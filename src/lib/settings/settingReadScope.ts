@@ -17,6 +17,8 @@ export const SHARED_SETTING_KEYS: readonly string[] = [
   'dead_stock_days',
   'project_workflow_presets',
   'inventory_control_preset_sections',
+  // v12 evaluation: the sales form proposes «معتبر تا» of a new proforma from it
+  'proforma_valid_days',
 ];
 
 /** the WooCommerce tab (`woocommerce.view`) shows the store connection and the shop warehouse */

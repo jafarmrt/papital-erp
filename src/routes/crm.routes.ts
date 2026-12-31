@@ -34,10 +34,11 @@ import { leadCustomerHasTagCondition } from '../services/customers/customerTags.
 import { canSeePartyBankInfo, withoutBankInfo } from '../services/customers/partyBankInfoAccess.js';
 import { permissionHolderUserIdsWith } from '../services/notifications/notificationRecipients.js';
 import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStageStatus } from '../services/crm/crmLeadOutcome.js';
-import { proformaOfLostLead } from '../services/crm/lostLeadProforma.js';
+import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
+import { documentOfLead, proformaOfLostLead } from '../services/crm/lostLeadProforma.js';
 import { leadDocuments } from '../services/crm/leadDocumentPort.js';
 import { LOST_LEAD_PROFORMA_DECISIONS } from '../lib/crm/lostLeadProforma.js';
-import { PROFORMA_CANCEL_PERMISSIONS } from '../lib/permissions/documentPermissions.js';
+import { INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS } from '../lib/permissions/documentPermissions.js';
 import { permissionRequiredMessage } from '../lib/permissions/permissionMessages.js';
 import { resolveAssignee } from '../services/crm/crmAssignee.js';
 import { activityAuditDetails, activityAuditSnapshot, softDeleteActivity, updateActivity } from '../services/crm/crmActivityEdit.js';
@@ -362,15 +363,21 @@ router.get('/crm/leads/:id', authorizePermission('crm.view', 'customers.view', '
     .where(and(eq(crmActivities.leadId, id), eq(crmActivities.isDeleted, 0)))
     .orderBy(desc(crmActivities.createdAt));
 
+  // v12 evaluation: the proforma or invoice of the file, for those who may read a document
+  const document = (await can(req.user, ...READ_PERMISSIONS.documentRecord)) ? await documentOfLead(orm, lead, req.user?.id, {
+    any: await can(req.user, INVOICE_VOID_PERMISSION), own: await can(req.user, ...PROFORMA_CANCEL_PERMISSIONS),
+  }) : null;
+
   // v10.2 package 7: the attachments of the file and of each activity, for `crm.view` holders only (the key of the files)
   if (!(await can(req.user, 'crm.view'))) {
-    res.json({ ...formatLead(lead), activities: activities.map(formatActivity) });
+    res.json({ ...formatLead(lead), document, activities: activities.map(formatActivity) });
     return;
   }
   const leadFiles = await CrmAttachmentService.listByOwners('lead', [id], orm);
   const activityFiles = await CrmAttachmentService.listByOwners('activity', activities.map((a) => a.id), orm);
   res.json({
     ...formatLead(lead),
+    document,
     attachments: leadFiles.get(id) ?? [],
     activities: activities.map((a) => ({ ...formatActivity(a), attachments: activityFiles.get(a.id) ?? [], attachmentCount: activityFiles.get(a.id)?.length ?? 0 })),
   });

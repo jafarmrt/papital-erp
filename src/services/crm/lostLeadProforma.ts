@@ -9,6 +9,19 @@ type Lead = typeof crmLeads.$inferSelect;
 
 const OPEN_STATUSES = ['draft', 'proforma'];
 
+/**
+ * The document the window of a sales file shows: its proforma, or the invoice of a won one. `canCancel` is for the person who
+ * asks: the proforma is still open and theirs, or they may void any document (`POST /documents/:id/cancel-proforma`).
+ */
+export async function documentOfLead(
+  db: DbExecutor, lead: Pick<Lead, 'proformaId'>, userId: number | undefined, may: { any: boolean; own: boolean },
+): Promise<(LeadDocument & { canCancel: boolean }) | null> {
+  const document = lead.proformaId ? await leadDocuments().read(db, lead.proformaId) : null;
+  if (!document) return null;
+  const open = OPEN_STATUSES.includes(document.status);
+  return { ...document, canCancel: open && (may.any || (may.own && await leadDocuments().isOwn(db, document.id, userId))) };
+}
+
 /** The open proforma of a sales file (a rejected one is a draft), or null: none, voided, or already an invoice */
 export async function openProformaOfLead(db: DbExecutor, lead: Pick<Lead, 'hasProforma' | 'proformaId'>): Promise<LeadDocument | null> {
   if (Number(lead.hasProforma) !== 1 || !lead.proformaId) return null;

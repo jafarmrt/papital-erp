@@ -20,6 +20,7 @@ import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { countsInMainUnit } from '../inventory/enteredUnits.js';
 import { documentLinesInMainUnit, enteredColumns } from './enteredLines.js';
 import { DocumentRefNumberService } from './documentRefNumber.service.js';
+import { checkedValidUntil, editedValidUntil, validUntilInput } from './proformaValidity.js';
 import { assertManualRefAllowed } from './documentRecordRule.js';
 import { editLinkedOrder, lockLinkedRequisition, recordLinkedOrderPrice } from './linkedOrderHooks.js';
 import { isAutoRefNumber } from '../../lib/documents/documentRefRules.js';
@@ -109,6 +110,7 @@ export class DocumentCreationService {
     const requestedPartyId = parseDocumentPartyId(body.partyId);
     const requestedProjectId = documentProjectInput(body.projectId);
     const requestedDueDate = documentDueDateInput(body.dueDate);
+    const requestedValidUntil = validUntilInput(body.validUntil);
 
     const execute = async (tx: DbExecutor): Promise<DocumentAuditChange> => {
       // v10.0.238 (TD-913): درخواست خرید سفارشی که سطرهایش ویرایش می‌شود پیش از ردیف سند قفل می‌شود (ترتیب تبدیل و تحویل)
@@ -296,6 +298,7 @@ export class DocumentCreationService {
         ...(nextRefFiscalYear !== undefined ? { refFiscalYear: nextRefFiscalYear } : {}),
         date: newDocDate ?? existingDoc.date,
         dueDate: editedDueDate(existingDoc, requestedDueDate, newDocDate),
+        validUntil: editedValidUntil(existingDoc, requestedValidUntil, newDocDate),
         user: user || existingDoc.user,
         notes: orderEdit?.note ? [nextNotes, orderEdit.note].filter(Boolean).join('\n') : nextNotes,
         projectId,
@@ -430,6 +433,7 @@ export class DocumentCreationService {
     const normalizedDocDate = await resolveDocumentTimestamp(date, 'سند');
 
     const dueDate = checkedDueDate(docType, normalizedDocDate, documentDueDateInput(body.dueDate));
+    const validUntil = checkedValidUntil({ type: docType, status: docStatus, date: normalizedDocDate }, validUntilInput(body.validUntil));
 
     // V3.1.46 (TD-070): لینک رسمی سند به پروژه — اعتبارسنجی وجود پروژه پیش از درج (FK انسانی)
     const rawProjectId = body.projectId ?? body.project_id;
@@ -546,6 +550,7 @@ export class DocumentCreationService {
         refFiscalYear,
         date: normalizedDocDate,
         dueDate,
+        validUntil,
         createdById: actor.userId ?? null,
         user,
         notes: finalNotes,

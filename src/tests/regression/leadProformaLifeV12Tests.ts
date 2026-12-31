@@ -1,9 +1,11 @@
 import type request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { activityLogs, crmActivities, crmLeads, customers, documents, personnel, workflowInstances } from '../../db/schema.js';
+import { activityLogs, crmActivities, crmLeads, customers, documents, notifications, personnel, workflowInstances } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { DocumentLifecycleService } from '../../services/documents/documentLifecycle.service.js';
+import { proformaExpiredLink } from '../../lib/documents/proformaValidity.js';
+import { sendProformaExpiryNotices } from '../../services/documents/proformaExpiryNotices.js';
 import { WorkflowEngineService } from '../../services/workflow/workflowEngineService.js';
 import { getDefaultWarehouseCode } from '../../services/inventory/warehouseResolver.js';
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
@@ -83,7 +85,7 @@ export async function runLeadProformaLifeV12Tests(shouldRun: ShouldRun): Promise
       if (!ok(res)) throw new Error(`a proforma of ${quantity}: ${brief(res)}`);
       return Number(res.body.docId);
     };
-    return { file, issue };
+    return { file, issue, item, today, document };
   };
   const documentRow = async (id: number) => (await orm.select().from(documents).where(eq(documents.id, id)))[0];
   const openApprovals = async (id: number) => (await orm.select({ status: workflowInstances.status }).from(workflowInstances)
@@ -178,6 +180,83 @@ export async function runLeadProformaLifeV12Tests(shouldRun: ShouldRun): Promise
     const refused = await manager.put(`/api/crm/leads/${theirs.id}`, { ...lost, proformaDecision: 'cancel' });
     expect(problems, 'a cancel by who issues none', [refused.status, codeOf(refused), (await leadRow(theirs.id)).stage, (await documentRow(held)).isDeleted], [403, 'PROFORMA_CANCEL_NOT_ALLOWED', 'proposal', 0]);
     return 'own and assigned cancelled with the file freed; a colleague, an older version and an invoice refused';
+  });
+
+  await run('reg_lead_document_view_v12', 'a sales file shows the number, amount, status and last valid day of its proforma, and of its invoice once it is won', async problems => {
+    const admin = await sandboxAdminClient();
+    const seller = await sandboxClientWith(['crm.view', 'crm.manage', 'documents.create']);
+    const reader = await sandboxClientWith(['crm.view']);
+    const { file, issue } = await shop(admin);
+    const lead = await file('shown');
+    const url = `/api/crm/leads/${lead.id}`;
+    const none = await admin.get(url);
+    expect(problems, 'without a proforma', [none.status, none.body.document], [200, null]);
+    const id = await issue(3, lead.id);
+    const stored = await documentRow(id);
+    const shown = (await seller.get(url)).body.document;
+    expect(problems, 'the proforma', [shown?.id, shown?.refNumber, shown?.status, shown?.payable, shown?.currency, shown?.validUntil, shown?.version, shown?.canCancel],
+      [id, stored.refNumber, 'proforma', 300_000, 'IRR', null, stored.version, false]);
+    expect(problems, 'the admin may cancel it', (await admin.get(url)).body.document?.canCancel, true);
+    expect(problems, 'a reader without documents', (await reader.get(url)).body.document, null);
+    await finalize(id);
+    const won = (await admin.get(url)).body;
+    expect(problems, 'the invoice of the won file', [won.stage, won.document?.id, won.document?.status, won.document?.canCancel], ['won', id, 'final', false]);
+    return 'the document of the file is read with it, for those who may read documents';
+  });
+
+  await run('reg_proforma_valid_until_v12', '«valid until»: the goods of a proforma are held through that day and free after it; a later day holds them again, and its seller is told once', async problems => {
+    const admin = await sandboxAdminClient();
+    const seller = await sandboxClientWith(['documents.create', 'documents.edit']);
+    const { issue, item, today, document } = await shop(admin);
+    const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const lines = (quantity: number) => [{ itemId: item.id, quantity, unit_price: 100_000 }];
+    const create = (over: object) => seller.post('/api/documents', document({ items: lines(90), ...over }));
+    const setDay = async (id: number, validUntil: string | null, version?: number) =>
+      seller.put(`/api/documents/${id}/valid-until`, { validUntil, version: version ?? (await documentRow(id)).version });
+    const past = (id: number, n: number) => orm.update(documents).set({ validUntil: day(n) }).where(eq(documents.id, id));
+
+    expect(problems, 'before its own day', codeOf(await create({ validUntil: day(-1) })), 'DOCUMENT_VALID_UNTIL_BEFORE_DOCUMENT');
+    expect(problems, 'on a final invoice', codeOf(await admin.post('/api/documents', document({ status: 'final', items: lines(1), validUntil: day(1) }))), 'DOCUMENT_VALID_UNTIL_TYPE');
+    const made = await create({ validUntil: day(0) });
+    const id = Number(made.body.docId);
+    expect(problems, 'recorded', [made.status < 300, (await documentRow(id)).validUntil, (await documentRow(id)).createdById], [true, day(0), seller.userId]);
+    const other = await issue(5);
+    expect(problems, 'the last valid day still holds', await finalize(other), 'INSUFFICIENT_STOCK');
+
+    await past(id, -1);
+    expect(problems, 'no notice before the hour', await sendProformaExpiryNotices({ day: today, hour: 7 }), 0);
+    await Promise.all([sendProformaExpiryNotices({ day: today, hour: 8 }), sendProformaExpiryNotices({ day: today, hour: 8 })]);
+    const bell = () => orm.select().from(notifications).where(and(eq(notifications.userId, seller.userId), eq(notifications.type, 'proforma_expired')));
+    expect(problems, 'the notice', (await bell()).map(n => n.link), [proformaExpiredLink(id, day(-1))]);
+
+    // extended, the goods are held again; past the new day they are free for the next buyer
+    const extended = await setDay(id, day(3));
+    expect(problems, 'extended', [extended.status, extended.body.validUntil], [200, day(3)]);
+    expect(problems, 'held again', await finalize(other), 'INSUFFICIENT_STOCK');
+    expect(problems, 'an older version', codeOf(await setDay(id, null, 99)), 'OCC_CONFLICT');
+    await past(id, -2);
+    expect(problems, 'the next buyer after the day', await finalize(other), 'final');
+    await sendProformaExpiryNotices({ day: today, hour: 9 });
+    expect(problems, 'told again for the new day', (await bell()).length, 2);
+
+    const short = await setDay(id, day(5));
+    expect(problems, 'extended without enough stock: the seller is warned', [short.status, (short.body.warnings ?? []).length], [200, 1]);
+    const off = await setDay(id, null);
+    expect(problems, 'taken off', [off.status, (await documentRow(id)).validUntil], [200, null]);
+    expect(problems, 'on an invoice', codeOf(await setDay(other, day(3))), 'DOCUMENT_VALID_UNTIL_TYPE');
+
+    // an edit that does not name the day keeps it, also when it has passed; and a proforma past its day can still be finalized
+    const small = Number((await create({ items: lines(1), validUntil: day(1) })).body.docId);
+    await past(small, -1);
+    const edited = await seller.put(`/api/documents/${small}`, { notes: 'edited', version: (await documentRow(small)).version });
+    expect(problems, 'an edit', [edited.status, (await documentRow(small)).validUntil], [200, day(-1)]);
+    await setDay(id, day(0));
+    await past(id, -1);
+    expect(problems, 'finalized after its day', await finalize(small), 'final');
+
+    const settings = (value: string) => admin.post('/api/settings', { settings: [{ key: 'proforma_valid_days', value }] });
+    expect(problems, 'the setting', [(await settings('0')).status, (await settings('abc')).status, (await settings('10')).status, (await settings('')).status], [422, 422, 200, 200]);
+    return 'held through the last day, free after it, held again when extended; the seller told once for each day';
   });
 
   return results;
