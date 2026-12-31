@@ -12,7 +12,7 @@ import { VoucherSyncService } from '../../services/accounting/voucherSync.servic
 import { VoucherService } from '../../services/accounting/voucher.service.js';
 import { AccountingService } from '../../services/accounting.service.js';
 import { KardexWacRecalculatorService } from '../../services/inventory/kardexWacRecalculator.service.js';
-import { InventoryStockRepairService } from '../../services/inventory/inventoryStockRepair.service.js';
+import { recordWarehouseTransfer } from '../../services/inventory/warehouseTransfer.service.js';
 import { ItemCatalogService } from '../../services/items/itemCatalog.service.js';
 import { DocumentService } from '../../services/document.service.js';
 import { CustomerService } from '../../services/customer.service.js';
@@ -122,7 +122,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         date: '1405/06/25'
       }
     });
-    if (!validTransfer.body || validTransfer.body.itemId !== 15 || validTransfer.body.quantity !== 10) {
+    if (!validTransfer.body || validTransfer.body.lines[0].itemId !== 15 || validTransfer.body.lines[0].quantity !== 10) {
       throw new Error('transfer schema must convert ids and string values to numbers.');
     }
 
@@ -1414,7 +1414,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
     await seedFixtureItemStocks(testItem.id, initialStocks); // v7.0.48 (TD-214): موجودی آزمون در جدول موجودی انبارها
 
     // Execute transfer of 8 units from wh1 to wh2
-    const transferResult = await InventoryStockRepairService.executeWarehouseTransfer({
+    const transferResult = await recordWarehouseTransfer({
       itemId: testItem.id,
       fromLocation: wh1,
       toLocation: wh2,
@@ -4186,7 +4186,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       await assertInvariant(itemId, 'item created with opening stock', { [w1.code]: 10 });
 
       // ۲) انتقال بین انبارها: پیش‌تر فقط کش تغییر می‌کرد
-      await InventoryStockRepairService.executeWarehouseTransfer({ itemId, fromLocation: w1.code, toLocation: w2.code, quantity: 4, user: 'test-agent' });
+      await recordWarehouseTransfer({ itemId, fromLocation: w1.code, toLocation: w2.code, quantity: 4, user: 'test-agent' });
       await assertInvariant(itemId, 'transfer of 4 units to the second warehouse', { [w1.code]: 6, [w2.code]: 4 });
 
       // ۳) فروش بیش از موجودی انبار مبدأ رد و فروش مجاز ثبت شود؛ پیش‌تر موجودی کهنه جدول دوباره در کش نوشته می‌شد (۹ به‌جای ۵)
@@ -10806,6 +10806,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runItemConversionTests(shouldRun));
   const { runItemSecondUnitTests } = await import('../regression/itemSecondUnitV12Tests.js');
   results.push(...await runItemSecondUnitTests(shouldRun));
+  const { runEventWarehouseTests } = await import('../regression/eventWarehouseV12Tests.js');
+  results.push(...await runEventWarehouseTests(shouldRun));
   const { runPurchaseReturnLivesTests } = await import('../regression/purchaseReturnLivesTests.js');
   results.push(...await runPurchaseReturnLivesTests(shouldRun));
   const { runPurchaseReturnReportTests } = await import('../regression/purchaseReturnReportTests.js');

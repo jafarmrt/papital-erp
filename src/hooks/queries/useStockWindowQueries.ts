@@ -1,6 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
+import { warehouseGoodsUrl, type WarehouseGoodsAnswer } from '../../lib/inventory/warehouseTransfer';
+import { itemSalePricesUrl, type ItemSalePrices } from '../../lib/items/pricingPage';
+import { PICK_LIST_IDS_MAX, pickListIds, pickListIdsUrl } from '../../lib/permissions/pickListCap';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 
@@ -79,19 +82,44 @@ export interface StockPickItem {
 }
 
 /**
- * The picked item's stock as it is now: its own row of the item pick list (`GET /items/options?id=`). A stock document,
- * transfer or item save elsewhere invalidates `items`, so the stock a window checks against follows. Null when the item
- * is gone; the window then keeps the row it picked, as before 10.3.
+ * The stock of the picked items as it is now: their own rows of the item pick list (`GET /items/options?ids=`). A stock
+ * document, transfer or item save elsewhere invalidates `items`, so the stock a window checks against follows. A row whose
+ * item is gone is left out; the window then keeps the row it picked, as before 10.3.
  */
-export function usePickedItemStockQuery(item: Pick<StockPickItem, 'id'> | null, enabled: boolean) {
-  return useQuery<StockPickItem | null>({
-    queryKey: QUERY_KEYS.items.pickedStock(item?.id ?? 0),
+export function usePickedItemsStockQuery(itemIds: readonly number[], enabled: boolean) {
+  const ids = pickListIds(itemIds);
+  return useQuery<StockPickItem[]>({
+    queryKey: QUERY_KEYS.items.pickedStocks(ids),
+    queryFn: async ({ signal }) => listOf<StockPickItem>(await fetchJson(pickListIdsUrl(PICK_LIST_URLS.items, ids), { signal })),
+    ...READ_ON_EVERY_OPENING,
+    enabled: enabled && ids.length > 0,
+  });
+}
+
+/** v12 (request 10): reads what a warehouse holds now, when the user asks for all of it on a transfer */
+export function useReadWarehouseGoods() {
+  const client = useQueryClient();
+  return (warehouse: string) => client.fetchQuery<WarehouseGoodsAnswer>({
+    queryKey: QUERY_KEYS.inventory.transferGoods(warehouse),
+    queryFn: ({ signal }) => fetchJson<WarehouseGoodsAnswer>(warehouseGoodsUrl(warehouse), { signal }),
+    staleTime: 0,
+    retry: false,
+    networkMode: 'always',
+  });
+}
+
+/** v12 (request 10): the sale prices of the goods of a printed transfer; an Excel transfer may have more goods than one read takes */
+export function useItemSalePricesQuery(itemIds: readonly number[], enabled: boolean) {
+  const ids = [...new Set(itemIds)].sort((a, b) => a - b);
+  return useQuery<ItemSalePrices>({
+    queryKey: QUERY_KEYS.prices.forItems(ids),
     queryFn: async ({ signal }) => {
-      const id = (item as Pick<StockPickItem, 'id'>).id;
-      const rows = listOf<StockPickItem>(await fetchJson(`${PICK_LIST_URLS.items}?id=${id}&limit=1`, { signal }));
-      return rows.find(row => row.id === id) ?? null;
+      const parts: number[][] = [];
+      for (let from = 0; from < ids.length; from += PICK_LIST_IDS_MAX) parts.push(ids.slice(from, from + PICK_LIST_IDS_MAX));
+      const answers = await Promise.all(parts.map(part => fetchJson<ItemSalePrices>(itemSalePricesUrl(part), { signal })));
+      return { strategies: answers[0].strategies, prices: Object.assign({}, ...answers.map(a => a.prices)) as ItemSalePrices['prices'] };
     },
     ...READ_ON_EVERY_OPENING,
-    enabled: enabled && item !== null,
+    enabled: enabled && ids.length > 0,
   });
 }

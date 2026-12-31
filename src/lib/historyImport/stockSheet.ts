@@ -10,9 +10,10 @@ import { amountText, headerKey } from './treasurySheet.js';
  * the user mapped once, into a row the server takes. Pure functions shared by the import window and its tests.
  *
  * Sheet «ورود به انبار»: تاریخ · کد کالا · نوع ورود · تعداد · قیمت واحد · تأمین‌کننده · شماره فاکتور مرجع · انبار ·
- * توضیحات (a «تبدیل» row has the number of its conversion there). Sheet «خروج دستی»: تاریخ · شماره · کد کالا · نوع خروج · تعداد · گیرنده · انبار · توضیحات. Sheet «اقلام
+ * توضیحات (a «تبدیل» row has the number of its conversion there). Sheet «خروج دستی»: تاریخ · شماره · کد کالا · نوع خروج · تعداد · گیرنده · انبار · انبار مقصد
+ * (of an «انتقال») · توضیحات. Sheet «اقلام
  * فاکتور» (tool 3, one row per invoice line): شماره فاکتور · تاریخ · مشتری · کد کالا · تعداد · سیاست قیمتی · قیمت · جمع
- * کل · وضعیت. Columns are found by their header, so their order and extra columns (نام محصول، واحد شمارش، دسته‌بندی) do
+ * کل · وضعیت · انبار (optional: the warehouse the line leaves). Columns are found by their header, so their order and extra columns (نام محصول، واحد شمارش، دسته‌بندی) do
  * not matter. The optional «واحد» says which of the item's two units the quantity and the price of the row are in (request 7).
  */
 
@@ -38,6 +39,8 @@ export interface ParsedStockRow {
   supplierName: string;
   slipRef: string;
   warehouseName: string;
+  /** «انبار مقصد» of an «انتقال» row of the sheet «خروج دستی» */
+  toWarehouseName: string;
   recipientName: string;
   description: string;
   /** sales sheet: the Excel invoice number (a return's «شماره فاکتور مرجع» is in `slipRef`) */
@@ -68,6 +71,7 @@ const HEADERS = {
   invoiceRef: ['شماره فاکتور مرجع'],
   slip: ['شماره', 'شماره فاکتور/شماره قبض'],
   warehouse: ['انبار'],
+  toWarehouse: ['انبار مقصد'],
   recipient: ['گیرنده'],
   description: ['توضیحات'],
   invoiceNo: ['شماره فاکتور'],
@@ -126,6 +130,7 @@ export function parseStockSheet(sheet: string, rows: readonly (readonly unknown[
       supplierName: cellText(at(row, HEADERS.supplier)),
       slipRef: toEnglishDigits(cellText(at(row, shape === 'in' ? HEADERS.invoiceRef : HEADERS.slip))),
       warehouseName: cellText(at(row, HEADERS.warehouse)),
+      toWarehouseName: shape === 'out' ? cellText(at(row, HEADERS.toWarehouse)) : '',
       recipientName: cellText(at(row, HEADERS.recipient)),
       description: cellText(at(row, HEADERS.description)),
       invoiceRef: shape === 'sales' ? excelInvoiceNumber(cellText(at(row, HEADERS.invoiceNo))) : '',
@@ -181,8 +186,12 @@ export type ResolvedStockRow =
   | { status: 'skipped'; parsed: ParsedStockRow; reason: string }
   | { status: 'unresolved'; parsed: ParsedStockRow; reason: string };
 
+/** «انتقال به نمایش» goes to the one display warehouse, a document for each row; «انتقال» names its «انبار مقصد» (request 10) */
+const DISPLAY_TRANSFER = 'انتقال به نمایش';
+const TRANSFER = 'انتقال';
+
 const IN_KINDS: Record<string, StockImportKind> = { 'موجودی اولیه': 'opening', 'خرید جدید': 'purchase', 'خرید': 'purchase', 'تولید': 'production', 'تبدیل': 'conversion_in' };
-const OUT_KINDS: Record<string, StockImportKind> = { 'مصرف داخلی': 'consumption', 'تبدیل': 'conversion_out', 'ضایعات': 'waste', 'انتقال به نمایش': 'transfer' };
+const OUT_KINDS: Record<string, StockImportKind> = { 'مصرف داخلی': 'consumption', 'تبدیل': 'conversion_out', 'ضایعات': 'waste', [DISPLAY_TRANSFER]: 'transfer', [TRANSFER]: 'transfer' };
 
 const typeKey = (text: string) => text.replace(/[‌\s]+/g, ' ').replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim();
 
@@ -195,22 +204,31 @@ export function unmappedStockNames(rows: ParsedStockRow[], mapping: StockImportM
   const suppliers = new Set<string>();
   const customers = new Set<string>();
   for (const r of rows) {
+    for (const name of [r.warehouseName, r.toWarehouseName]) if (name && !mapping.warehouses[name] && lookups.warehouseCodeOf(name) === null) warehouses.add(name);
     if (r.shape === 'sales') {
       if (r.customerName && !mapping.customers?.[r.customerName]) customers.add(r.customerName);
       continue;
     }
-    if (r.warehouseName && !mapping.warehouses[r.warehouseName] && lookups.warehouseCodeOf(r.warehouseName) === null) warehouses.add(r.warehouseName);
     if (r.shape === 'in' && IN_KINDS[typeKey(r.typeText)] === 'purchase' && r.supplierName && !mapping.suppliers[r.supplierName]) suppliers.add(r.supplierName);
   }
   const sorted = (s: Set<string>) => [...s].sort((a, b) => a.localeCompare(b, 'fa'));
   return { warehouses: sorted(warehouses), suppliers: sorted(suppliers), customers: sorted(customers) };
 }
 
+/** The warehouse a cell names (none for an empty one), or why its row does not go on */
+function warehouseOfName(name: string, mapping: StockImportMapping, lookups: StockImportLookups): { code: string | null } | { status: 'skipped' | 'unresolved'; reason: string } {
+  if (!name) return { code: null };
+  const target = mapping.warehouses[name];
+  if (target?.kind === 'skip') return { status: 'skipped', reason: `انبار «${name}» کنار گذاشته شد.` };
+  const code = target?.kind === 'warehouse' ? target.code : lookups.warehouseCodeOf(name);
+  return code ? { code } : { status: 'unresolved', reason: `انبار «${name}» را به یک انبار برنامه وصل کنید.` };
+}
+
 /** One parsed row through the mapping: ready for the server, left out on purpose, or waiting for a mapping or a fix. */
 export function resolveStockRow(parsed: ParsedStockRow, mapping: StockImportMapping, lookups: StockImportLookups, accepted?: ReadonlySet<string>): ResolvedStockRow {
   const unresolved = (reason: string): ResolvedStockRow => ({ status: 'unresolved', parsed, reason });
   const skipped = (reason: string): ResolvedStockRow => ({ status: 'skipped', parsed, reason });
-  if (parsed.shape === 'sales') return resolveSalesRow(parsed, mapping, accepted);
+  if (parsed.shape === 'sales') return resolveSalesRow(parsed, mapping, lookups, accepted);
   const type = typeKey(parsed.typeText);
   if (parsed.shape === 'in' && type === 'برگشت از کارگاه') return unresolved('برگشت از کارگاه را از تعداد همان ردیف «خروج دستی» کم کنید و این ردیف را بردارید؛ سندی برای آن نیست.');
   const kind = parsed.shape === 'in' && type === 'مرجوعی' ? 'return' : (parsed.shape === 'in' ? IN_KINDS : OUT_KINDS)[type];
@@ -221,13 +239,9 @@ export function resolveStockRow(parsed: ParsedStockRow, mapping: StockImportMapp
   if (itemTarget?.kind === 'skip') return skipped(`کد «${parsed.code}» کنار گذاشته شد.`);
   const itemCode = itemTarget?.kind === 'code' ? itemTarget.code : parsed.code;
 
-  let warehouse: string | null = null;
-  if (parsed.warehouseName) {
-    const wt = mapping.warehouses[parsed.warehouseName];
-    if (wt?.kind === 'skip') return skipped(`انبار «${parsed.warehouseName}» کنار گذاشته شد.`);
-    warehouse = wt?.kind === 'warehouse' ? wt.code : lookups.warehouseCodeOf(parsed.warehouseName);
-    if (!warehouse) return unresolved(`انبار «${parsed.warehouseName}» را به یک انبار برنامه وصل کنید.`);
-  }
+  const place = warehouseOfName(parsed.warehouseName, mapping, lookups);
+  if ('status' in place) return { ...place, parsed };
+  const warehouse = place.code;
 
   const row: StockImportRow = {
     rowNo: parsed.rowNo,
@@ -252,8 +266,16 @@ export function resolveStockRow(parsed: ParsedStockRow, mapping: StockImportMapp
     row.supplierId = st.partyId;
   }
   // the recipient stays in the notes only: a past remittance with a recipient would ask them today to confirm the delivery
-  if (kind === 'transfer') {
-    if (!mapping.displayWarehouse) return unresolved('انبار «نمایش» را برای «انتقال به نمایش» انتخاب کنید.');
+  if (parsed.toWarehouseName && type !== TRANSFER) return unresolved(`«انبار مقصد» فقط برای نوع «${TRANSFER}» است؛ نوع این ردیف را «${TRANSFER}» بنویسید یا آن خانه را خالی کنید.`);
+  if (type === TRANSFER) {
+    const destination = warehouseOfName(parsed.toWarehouseName, mapping, lookups);
+    if ('status' in destination) return { ...destination, parsed };
+    if (!destination.code) return unresolved('«انبار مقصد» این انتقال خالی است.');
+    if (destination.code === warehouse) return unresolved('انبار و «انبار مقصد» این انتقال یکی است.');
+    row.toWarehouse = destination.code;
+    row.together = true;
+  } else if (kind === 'transfer') {
+    if (!mapping.displayWarehouse) return unresolved(`انبار «نمایش» را برای «${DISPLAY_TRANSFER}» انتخاب کنید.`);
     row.toWarehouse = mapping.displayWarehouse;
   }
   if (conversionSideOfKind(kind)) {
@@ -278,7 +300,7 @@ export function resolveStockRow(parsed: ParsedStockRow, mapping: StockImportMapp
 const decimalTimes = (a: string, b: string): number => Number(a) * Number(b);
 
 /** A line of the sales sheet: one line of the final sales invoice its Excel number names. */
-function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, accepted?: ReadonlySet<string>): ResolvedStockRow {
+function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, lookups: StockImportLookups, accepted?: ReadonlySet<string>): ResolvedStockRow {
   const unresolved = (reason: string): ResolvedStockRow => ({ status: 'unresolved', parsed, reason });
   const skipped = (reason: string): ResolvedStockRow => ({ status: 'skipped', parsed, reason });
   if (!parsed.invoiceRef) return unresolved('شمارهٔ فاکتور خالی است.');
@@ -308,6 +330,9 @@ function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, ac
   const ct = mapping.customers?.[parsed.customerName];
   if (ct?.kind === 'skip') return skipped(`مشتری «${parsed.customerName}» کنار گذاشته شد.`);
   if (ct?.kind !== 'customer') return unresolved(`مشتری «${parsed.customerName}» را به یک مشتری برنامه وصل کنید.`);
+  // request 10: the goods of an event are sold from its own warehouse
+  const place = warehouseOfName(parsed.warehouseName, mapping, lookups);
+  if ('status' in place) return { ...place, parsed };
   const row: StockImportRow = {
     rowNo: parsed.rowNo,
     sheet: parsed.sheet,
@@ -321,7 +346,7 @@ function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, ac
     invoiceRef: parsed.invoiceRef,
     customerId: ct.partyId,
     ...(leadId ? { leadId } : {}),
-    warehouse: mapping.salesWarehouse || null,
+    warehouse: place.code ?? (mapping.salesWarehouse || null),
     description: parsed.pricePolicy ? `سیاست قیمتی: ${parsed.pricePolicy}` : '',
     duplicateAccepted: accepted?.has(`${parsed.sheet}#${parsed.rowNo}`) || undefined,
   };

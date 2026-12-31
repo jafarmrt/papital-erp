@@ -191,6 +191,7 @@ export function useInventoryAuditQueries(activeTab: InventoryAuditTab, selectedL
 }
 
 export interface InventoryDocumentLine {
+  item_id?: number;
   code?: string;
   name?: string;
   unit?: string;
