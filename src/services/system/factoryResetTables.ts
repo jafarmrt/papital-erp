@@ -16,7 +16,7 @@ import {
   fiscalPeriods, accountingLock, fileAttachments, legacyDateRepairs, refFiscalYearCorrections, workflowTaskReopenLog,
   projectReservationReleases, inventoryReconciliationAnomalies, itemWarehouseStocks,
   integrationDeliveryJobs, eventActionRuleRetirements, webhookEventPatternRepairs, itemPriceTitleCleanup,
-  dailyLogVisibilityRepairs, statutoryRemittanceLines, settlementAllocations, payrollStatutoryRates, payrollEidiRates, itemCodeHistory,
+  dailyLogVisibilityRepairs, statutoryRemittanceLines, settlementAllocations, purchaseAdvanceRefs, payrollStatutoryRates, payrollEidiRates, itemCodeHistory,
   mediaAssets, mediaSections, storefrontProducts, storefrontShippingMethods, storefrontShippingRates, storefrontOrders, storefrontPaymentReceipts, storefrontOrderRefunds, storefrontRedirects, storefrontSmsCodes, storefrontEmailCodes, storefrontSmsMessages,
   storefrontBuyerGroups, storefrontBuyerAccounts, storefrontBuyerAddresses, storefrontWishlistItems, storefrontStockAlerts, storefrontReviews, storefrontBuyerSessions, storefrontPasswordTokens, storefrontDiscountCodes, storefrontDiscountRedemptions, storefrontCampaigns, storefrontMenuItems, storefrontPages, storefrontNews, storefrontCollections, storefrontForms, storefrontNotices, storefrontSales, storefrontMessages, storefrontContentAssets, messengerLinkCodes, userMessengerLinks, userNotificationPreferences, messengerBots, userSessions, userSecondSteps,
 } from '../../db/schema.js';
@@ -90,6 +90,7 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   // v12: without its row nothing is locked; the next lock makes it again
   { name: 'accounting_lock', table: accountingLock },
   { name: 'settlement_allocations', table: settlementAllocations },
+  { name: 'purchase_advance_refs', table: purchaseAdvanceRefs },
   { name: 'petty_cash_expense_lines', table: pettyCashExpenseLines },
   { name: 'colleague_expense_lines', table: colleagueExpenseLines },
   { name: 'colleague_expenses', table: colleagueExpenses },

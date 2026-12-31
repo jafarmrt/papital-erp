@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { TreasuryImportResult, TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport';
+import { awaitedReceiptKey, type TreasuryImportResult, type TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport';
 import { rowKey, type PersonnelUse, type ResolvedTreasuryRow } from '../../lib/historyImport/treasurySheet';
 import { formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../utils';
 
@@ -14,6 +14,8 @@ interface Props {
   accepted: ReadonlySet<string>;
   /** the advance accepted on a wages row, by row key */
   advances: Readonly<Record<string, string>>;
+  /** the purchase numbers accepted as not yet received on a supplier payment, by row key */
+  awaited: Readonly<Record<string, string>>;
   bankTitle: (id: number) => string;
   bankCurrency: (id: number) => string;
   /** a rial amount as the app shows it (rial or toman) */
@@ -21,12 +23,13 @@ interface Props {
   onUse: (key: string, use: PersonnelUse) => void;
   onAccept: (key: string, accepted: boolean) => void;
   onAdvance: (key: string, amount: string | null) => void;
+  onAwait: (key: string, refs: string | null) => void;
 }
 
 const KIND_LABEL: Record<string, string> = { receipt: 'دریافت', payment: 'پرداخت', transfer: 'انتقال', payslip: 'پرداخت فیش حقوق', colleague_expense: 'هزینهٔ پرداختی همکار' };
 export const USE_LABEL: Record<PersonnelUse, string> = { payslip: 'حقوق (از فیش)', advance: 'مساعده', colleague_account: 'حساب جاری همکار (تنخواه یا بازپرداخت)', partner_account: 'حساب جاری شریک (به یورو، با نرخ تسعیر)', other: 'پرداخت دیگر' };
 
-export function TreasuryImportPreview({ resolved, result, uses, accepted, advances, bankTitle, bankCurrency, amountText, onUse, onAccept, onAdvance }: Props) {
+export function TreasuryImportPreview({ resolved, result, uses, accepted, advances, awaited, bankTitle, bankCurrency, amountText, onUse, onAccept, onAdvance, onAwait }: Props) {
   const [onlyProblems, setOnlyProblems] = useState(false);
   // an amount in the currency it is in: rials by the app's setting, any other currency by its own name
   const moneyText = (amount: string, currency: string) => (currency === 'IRR' ? amountText(amount) : formatPersianPrice(amount, currency, 4));
@@ -51,6 +54,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
         <div>
           <span role="alert" className="text-rose-600 font-bold">{o.message}</span>
           {wageSplit(r, o)}
+          {goodsNotIn(r, o)}
         </div>
       );
     }
@@ -77,6 +81,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
         {settled && <span className="block text-slate-600 dark:text-slate-300">روی {settled}</span>}
         {o.notice && <span className="block text-amber-700 dark:text-amber-400">{o.notice}</span>}
         {wageSplit(r, o)}
+        {goodsNotIn(r, o)}
       </span>
     );
   };
@@ -95,6 +100,26 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
           <label className="flex items-center gap-1 font-bold">
             <input type="checkbox" checked={advances[key] === advance} onChange={e => onAdvance(key, e.target.checked ? advance : null)} />
             {amountText(advance)} مساعده ثبت شود
+          </label>
+        )}
+      </div>
+    );
+  };
+
+  /** request 18: a supplier payment whose number has no receipt yet, and the tick that says the goods have not come in */
+  const goodsNotIn = (r: ResolvedTreasuryRow, o: TreasuryImportRowOutcome) => {
+    if (!o.awaitsReceipt) return null;
+    const { refs, amount } = o.awaitsReceipt;
+    const key = rowKey(r.parsed);
+    return (
+      <div className="mt-1 space-y-1 font-normal text-slate-700 dark:text-slate-200">
+        {/* on a row still held, what it does name a receipt for is said here; an accepted row says it above */}
+        {o.status === 'error' && (o.settled ?? []).map(s => <span key={s.refNumber} className="block">روی رسید {formatPersianCode(s.refNumber)}: {moneyText(String(s.amount), s.currency)}</span>)}
+        <span className="block">منتظر رسید خرید {refs.map(ref => formatPersianCode(ref)).join('، ')}: {amountText(amount)} علی‌الحساب</span>
+        {!result?.committed && (
+          <label className="flex items-center gap-1 font-bold">
+            <input type="checkbox" checked={awaited[key] === awaitedReceiptKey(refs)} onChange={e => onAwait(key, e.target.checked ? awaitedReceiptKey(refs) : null)} />
+            کالا هنوز نرسیده؛ علی‌الحساب بماند
           </label>
         )}
       </div>

@@ -1,0 +1,195 @@
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { orm, type DbExecutor } from '../../../db/drizzle.js';
+import { customers, documents, historyImportPurchaseRefs, purchaseAdvanceRefs, settlementAllocations, treasuryTransactions } from '../../../db/schema.js';
+import { logActivity } from '../../../lib/auditLogger.js';
+import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
+import { settlingSide } from '../../../lib/treasury/foreignSettlement.js';
+import type { PurchaseAdvance } from '../../../lib/treasury/purchaseAdvance.js';
+import { MAX_SETTLEMENT_PARTS, SETTLEABLE_DOCUMENT_STATUSES } from '../../../lib/treasury/settlementAllocation.js';
+import { formatPersianNumber } from '../../../utils/persianNumber.js';
+import { FiscalPeriodService } from '../fiscalPeriod.service.js';
+import { documentRemainingAmount } from './documentRemaining.js';
+import { insertAllocations, lockAndCheckAllocationTargets } from './settlementAllocationWrite.js';
+import { assertSettlementOutsideClosedYears } from './settlementClosedYear.js';
+import type { TreasuryAuditActor } from './treasuryAudit.js';
+import { resolveTreasuryPartyName } from './treasuryLinks.js';
+
+/**
+ * v12 request 18 (owner's order of 10 Dey 1405): money paid to a supplier before the goods came in. The history import records
+ * the payment on account with the supplier's invoice numbers it named (`purchase_advance_refs`), and the purchase receipt it
+ * records later with one of them is settled from the payment, up to what the receipt owes. Only a part on the document
+ * changes, as with «نشاندن روی فاکتورها»; no voucher does. What waits is never stored: a payment waits while it is live and
+ * has money no document took, so a voided payment, a part put on by hand and a voided receipt all read right by themselves.
+ */
+
+type TreasuryRow = typeof treasuryTransactions.$inferSelect;
+
+export interface NumberedReceipt { supplierId: number; refs: readonly string[] }
+export interface AdvanceActor { userId?: number | null; username?: string; userFullName?: string; req?: TreasuryAuditActor['req'] }
+
+/** A purchase receipt that counts as the arrival of a numbered purchase: live, issued and in rials, as the import records it */
+export const liveNumberedReceipt = and(
+  eq(documents.isDeleted, 0),
+  eq(documents.type, 'receipt'),
+  inArray(documents.status, [...SETTLEABLE_DOCUMENT_STATUSES]),
+  sql`coalesce(nullif(trim(${documents.currency}), ''), 'IRR') = 'IRR'`,
+);
+
+/** A supplier payment whose money may still go to a document: completed, not a reversal, not linked to one document whole */
+const livePayment = and(
+  eq(treasuryTransactions.isDeleted, 0),
+  eq(treasuryTransactions.status, 'completed'),
+  eq(treasuryTransactions.type, 'payment'),
+  eq(treasuryTransactions.partyType, 'supplier'),
+  isNull(treasuryTransactions.reversalOfId),
+  isNull(treasuryTransactions.documentId),
+);
+
+/** Keeps the numbers a payment on account waits for */
+export async function recordPurchaseAdvance(tx: DbExecutor, advance: { treasuryId: number; supplierId: number; refs: readonly string[] }): Promise<void> {
+  await tx.insert(purchaseAdvanceRefs)
+    .values([...new Set(advance.refs)].map(excelRef => ({ treasuryTransactionId: advance.treasuryId, supplierId: advance.supplierId, excelRef })))
+    .onConflictDoNothing();
+}
+
+async function paymentsNaming(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<number[]> {
+  const named = receipts.filter(r => r.refs.length > 0)
+    .map(r => and(eq(purchaseAdvanceRefs.supplierId, r.supplierId), inArray(purchaseAdvanceRefs.excelRef, [...r.refs])));
+  if (named.length === 0) return [];
+  const rows = await tx.selectDistinct({ id: purchaseAdvanceRefs.treasuryTransactionId }).from(purchaseAdvanceRefs).where(or(...named));
+  return rows.map(r => r.id);
+}
+
+/**
+ * Locks the payments these receipts may be settled from, in id order. The stock import calls it before its first document: a
+ * void of such a payment takes the row and then a voucher number, so the row must not wait behind the numbers of the import.
+ */
+export async function lockPurchaseAdvances(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<void> {
+  const ids = await paymentsNaming(tx, receipts);
+  if (ids.length === 0) return;
+  await tx.select({ id: treasuryTransactions.id }).from(treasuryTransactions)
+    .where(inArray(treasuryTransactions.id, ids)).orderBy(asc(treasuryTransactions.id)).for('update');
+}
+
+/** The parts a payment has on documents: how many, and their sum */
+async function placedOf(tx: DbExecutor, treasuryId: number): Promise<{ count: number; sum: FinancialDecimal }> {
+  const [row] = await tx.select({ n: sql<number>`count(*)::int`, total: sql<string>`COALESCE(SUM(${settlementAllocations.amount}), 0)::text` })
+    .from(settlementAllocations)
+    .where(and(eq(settlementAllocations.treasuryTransactionId, treasuryId), eq(settlementAllocations.isDeleted, 0)));
+  return { count: Number(row?.n ?? 0), sum: fin(row?.total ?? 0) };
+}
+
+export interface SettledAdvance { treasuryId: number; transactionNumber: string; date: string; amount: string; left: string }
+
+/**
+ * Settles a purchase receipt just recorded from the payments that named one of its numbers, the oldest payment first, up to
+ * what the receipt owes; the rest of a payment stays on account and waits on. A payment dated in a closed year is left as it
+ * is (what it settles no longer changes), and so is one that is not in rials.
+ */
+export async function settleReceiptFromAdvances(tx: DbExecutor, receipt: NumberedReceipt & { documentId: number; refNumber: string }, actor: AdvanceActor): Promise<SettledAdvance[]> {
+  const ids = await paymentsNaming(tx, [receipt]);
+  if (ids.length === 0) return [];
+  const payments = await tx.select().from(treasuryTransactions)
+    .where(and(inArray(treasuryTransactions.id, ids), eq(treasuryTransactions.partyId, receipt.supplierId), livePayment))
+    .orderBy(asc(treasuryTransactions.date), asc(treasuryTransactions.id)).for('update');
+  const settled: SettledAdvance[] = [];
+  let owed = await documentRemainingAmount(tx, receipt.documentId);
+  for (const payment of payments) {
+    if (!owed.greaterThan(0)) break;
+    const side = settlingSide(payment);
+    const day = String(payment.date).slice(0, 10);
+    const placed = await placedOf(tx, payment.id);
+    const free = fin(side.amount).subtract(placed.sum).round(4);
+    if (side.currency !== 'IRR' || placed.count >= MAX_SETTLEMENT_PARTS || !free.greaterThan(0) || await FiscalPeriodService.isClosedShared(day, tx)) continue;
+    const part = free.lessThan(owed) ? free : owed;
+    const parts = [{ documentId: receipt.documentId, amount: part.toNumber() }];
+    await lockAndCheckAllocationTargets(tx, {
+      direction: 'payment', partyType: 'supplier', partyId: receipt.supplierId, currency: side.currency,
+      partyName: (await resolveTreasuryPartyName(tx, 'supplier', receipt.supplierId)) ?? payment.partyName,
+    }, parts);
+    await insertAllocations(tx, { treasuryTransactionId: payment.id }, parts, actor.userId);
+    await logAdvance(tx, payment, actor, `نشاندن پیش‌پرداخت ${payment.transactionNumber} روی رسید خرید ${receipt.refNumber}: ${formatPersianNumber(part.toNumber(), 4)}`,
+      { documentId: receipt.documentId, before: 0, after: part.toNumber() });
+    settled.push({ treasuryId: payment.id, transactionNumber: payment.transactionNumber, date: day, amount: part.toString(), left: free.subtract(part).toString() });
+    owed = owed.subtract(part);
+  }
+  return settled;
+}
+
+/**
+ * The void of a purchase receipt: the parts of payments that wait for one of its numbers go back on account, so each waits
+ * for the receipt recorded again. Any other payment on the receipt holds the void as before (`assertVoidHasNoTreasuryRows`).
+ * The caller holds the document's lock (60); the payments are locked after it (80), in id order.
+ */
+export async function releaseAdvancesOfReceipt(tx: DbExecutor, doc: { id: number; refNumber: string | null }, actor: AdvanceActor): Promise<void> {
+  const own = await tx.select({ supplierId: historyImportPurchaseRefs.supplierId, excelRef: historyImportPurchaseRefs.excelRef })
+    .from(historyImportPurchaseRefs).where(eq(historyImportPurchaseRefs.documentId, doc.id));
+  const ids = await paymentsNaming(tx, own.map(r => ({ supplierId: r.supplierId, refs: [r.excelRef] })));
+  if (ids.length === 0) return;
+  const payments = await tx.select().from(treasuryTransactions)
+    .where(and(inArray(treasuryTransactions.id, ids), livePayment)).orderBy(asc(treasuryTransactions.id)).for('update');
+  for (const payment of payments) {
+    const ofReceipt = and(eq(settlementAllocations.treasuryTransactionId, payment.id), eq(settlementAllocations.documentId, doc.id), eq(settlementAllocations.isDeleted, 0));
+    const [part] = await tx.select({ amount: settlementAllocations.amount }).from(settlementAllocations).where(ofReceipt);
+    if (!part) continue;
+    await assertSettlementOutsideClosedYears(tx, { sourceDate: String(payment.date), action: `برداشتن پیش‌پرداخت «${payment.transactionNumber}» از رسید «${doc.refNumber ?? doc.id}»` });
+    await tx.update(settlementAllocations).set({ isDeleted: 1 }).where(ofReceipt);
+    await logAdvance(tx, payment, actor, `ابطال رسید خرید ${doc.refNumber ?? doc.id}: پیش‌پرداخت ${payment.transactionNumber} دوباره علی‌الحساب و منتظر رسید شد`,
+      { documentId: doc.id, before: fin(part.amount).toNumber(), after: 0 });
+  }
+}
+
+async function logAdvance(tx: DbExecutor, payment: TreasuryRow, actor: AdvanceActor, description: string, change: { documentId: number; before: number; after: number }): Promise<void> {
+  await logActivity({
+    tx,
+    req: actor.req,
+    userId: actor.userId ?? undefined,
+    username: actor.username,
+    userFullName: actor.userFullName,
+    action: 'UPDATE',
+    entity: 'treasury_transaction',
+    entityId: String(payment.id),
+    description,
+    details: { before: { documentId: change.documentId, amount: change.before }, after: { documentId: change.documentId, amount: change.after } },
+  });
+}
+
+/** «پیش‌پرداخت‌های منتظر رسید»: the payments recorded before their goods that still have money no document took, oldest first */
+export async function listPurchaseAdvances(): Promise<PurchaseAdvance[]> {
+  const placed = orm.select({
+    treasuryId: sql<number>`${settlementAllocations.treasuryTransactionId}`.as('treasury_id'),
+    total: sql<string>`SUM(${settlementAllocations.amount})`.as('total'),
+  }).from(settlementAllocations)
+    .where(eq(settlementAllocations.isDeleted, 0)).groupBy(settlementAllocations.treasuryTransactionId).as('placed');
+  const rows = await orm.select({
+    payment: treasuryTransactions, supplierName: customers.name, excelRef: purchaseAdvanceRefs.excelRef, placed: placed.total,
+    arrived: sql<boolean>`EXISTS (${orm.select({ one: sql`1` }).from(historyImportPurchaseRefs)
+      .innerJoin(documents, eq(documents.id, historyImportPurchaseRefs.documentId))
+      .where(and(
+        eq(historyImportPurchaseRefs.supplierId, purchaseAdvanceRefs.supplierId),
+        eq(historyImportPurchaseRefs.excelRef, purchaseAdvanceRefs.excelRef),
+        eq(documents.partyId, purchaseAdvanceRefs.supplierId),
+        liveNumberedReceipt,
+      ))})`,
+  }).from(purchaseAdvanceRefs)
+    .innerJoin(treasuryTransactions, eq(treasuryTransactions.id, purchaseAdvanceRefs.treasuryTransactionId))
+    .leftJoin(customers, eq(customers.id, purchaseAdvanceRefs.supplierId))
+    .leftJoin(placed, eq(placed.treasuryId, treasuryTransactions.id))
+    .where(livePayment)
+    .orderBy(asc(treasuryTransactions.date), asc(treasuryTransactions.id), asc(purchaseAdvanceRefs.excelRef));
+  const advances = new Map<number, PurchaseAdvance>();
+  for (const row of rows) {
+    const side = settlingSide(row.payment);
+    const left = fin(side.amount).subtract(row.placed ?? 0).round(4);
+    if (!left.greaterThan(0)) continue;
+    const advance = advances.get(row.payment.id) ?? {
+      treasuryId: row.payment.id, transactionNumber: row.payment.transactionNumber, date: String(row.payment.date).slice(0, 10),
+      supplierName: row.supplierName ?? row.payment.partyName, refs: [], missingRefs: [],
+      currency: side.currency, amount: fin(side.amount).toNumber(), left: left.toNumber(),
+    };
+    advance.refs.push(row.excelRef);
+    if (!row.arrived) advance.missingRefs.push(row.excelRef);
+    advances.set(row.payment.id, advance);
+  }
+  return [...advances.values()];
+}

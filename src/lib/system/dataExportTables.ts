@@ -84,6 +84,7 @@ export const DATA_EXPORT_TABLES: ReadonlyArray<{ table: string; group: DataExpor
   { table: 'purchase_correction_shares', group: 'accounting' },
   { table: 'statutory_remittance_lines', group: 'accounting' },
   { table: 'settlement_allocations', group: 'accounting' },
+  { table: 'purchase_advance_refs', group: 'accounting' },
   { table: 'accounting_settings', group: 'accounting' },
   { table: 'task_categories', group: 'payroll' },
   { table: 'piecework_tasks', group: 'payroll' },

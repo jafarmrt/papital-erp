@@ -22,17 +22,17 @@ type Client = Awaited<ReturnType<typeof sandboxAdminClient>>;
 const count = async (query: ReturnType<typeof sql>) => Number(((await orm.execute(query)).rows[0] as { n: number | string }).n);
 
 /** A bank of its own with 10,000,000 opening balance, so the payments are not refused for the balance. */
-async function fundedBank(): Promise<number> {
+export async function fundedBank(openingDate = '2026-03-21'): Promise<number> {
   const [parent] = await orm.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.code, '1003'), eq(accounts.isDeleted, 0)));
   const code = `1003${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
   const [ledger] = await orm.insert(accounts).values({
     code, name: 'بانک آزمون رسید خرید', level: 'subsidiary', parentId: parent?.id ?? null, accountType: 'asset', nature: 'debit', isSystem: 0, isActive: 1, isDeleted: 0,
   }).returning({ id: accounts.id });
-  const bank = await BankAccountService.createBankAccount({ title: `بانک آزمون ${code}`, type: 'bank', accountId: ledger.id, initialBalance: 10_000_000, currency: 'IRR', openingDate: '2026-03-21' });
+  const bank = await BankAccountService.createBankAccount({ title: `بانک آزمون ${code}`, type: 'bank', accountId: ledger.id, initialBalance: 10_000_000, currency: 'IRR', openingDate });
   return bank.id;
 }
 
-async function postTo<T>(client: Client, url: string, rows: unknown[], commit: boolean): Promise<T> {
+export async function postTo<T>(client: Client, url: string, rows: unknown[], commit: boolean): Promise<T> {
   const res = await client.post(url, { commit, rows });
   // a post that recorded nothing answers 409 with its rows, so its key is released
   if (commit && res.status === 409 && res.body?.code === 'HISTORY_IMPORT_NOT_POSTED') return res.body.details as T;

@@ -14,6 +14,7 @@ import { getBankAccountOptions } from '../../services/accounting/treasury/bankAc
 import { relinkTreasuryDocument } from '../../services/accounting/treasury/treasuryDocumentRelink.js';
 import { listTreasuryRelinkOptions } from '../../services/accounting/treasury/treasuryRelinkOptions.js';
 import { readSourceAllocations, replaceSourceAllocations } from '../../services/accounting/treasury/settlementAllocationWrite.js';
+import { listPurchaseAdvances } from '../../services/accounting/treasury/purchaseAdvances.js';
 import { choosableContraAccounts } from '../../services/accounting/treasury/partyContraAccount.js';
 import { bankBookBalance, listReconcilableCheques } from '../../services/accounting/treasury/bankReconciliation.js';
 import { ChequeLifecycleService } from '../../services/accounting/treasury/chequeLifecycle.service.js';
@@ -163,6 +164,11 @@ router.get('/accounting/treasury', authorizePermission(...RECORD_READ_PERMISSION
     return;
   }
   res.json(await AccountingService.getTreasuryTransactions(filters));
+}));
+
+// v12 request 18: «پیش‌پرداخت‌های منتظر رسید», the supplier payments recorded before their goods that still have money on account
+router.get('/accounting/treasury/purchase-advances', authorizePermission(...RECORD_READ_PERMISSIONS.treasury_transaction), asyncHandler(async (_req, res) => {
+  res.json(await listPurchaseAdvances());
 }));
 
 // V1.4.0: Idempotency — retry همین درخواست هرگز دوبار وجه ثبت نمی‌کند
