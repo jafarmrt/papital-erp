@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
  */
 const fetchJson = vi.fn();
 vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args) }));
-vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, useAuth: () => ({ user: null }) }));
+vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, useHasAnyPermission: () => true, useAuth: () => ({ user: null }) }));
 
 import toast from 'react-hot-toast';
 import CRMPage from '../../pages/CRMPage';

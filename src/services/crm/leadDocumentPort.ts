@@ -1,4 +1,5 @@
 import type { DbExecutor } from '../../db/drizzle.js';
+import { AppError } from '../../errors/customErrors.js';
 
 /**
  * v12 evaluation: what a sales file needs of its proforma or invoice. The CRM package does not import the documents package
@@ -42,6 +43,6 @@ export function registerLeadDocumentPort(next: LeadDocumentPort): void {
 }
 
 export function leadDocuments(): LeadDocumentPort {
-  if (!port) throw new Error('The documents of a sales file are not registered (registerWorkflowDomainActions)');
+  if (!port) throw new AppError('سندهای پرونده فروش در دسترس نیست؛ سامانه را دوباره راه‌اندازی کنید.', 500, 'LEAD_DOCUMENT_PORT_MISSING');
   return port;
 }

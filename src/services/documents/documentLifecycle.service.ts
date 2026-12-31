@@ -356,9 +356,7 @@ export class DocumentLifecycleService {
       // v7.0.105 (TD-237): پروژه پیش از سند قفل می‌شود (سلسله‌مراتب PRODUCTION → DOCUMENTS)، چون رزرو کسرشده حواله نهایی
       // در همین تراکنش برمی‌گردد؛ از v8.0.67 بی‌توجه به وضعیت پیش از قفل، چون نهایی‌سازی هم‌زمان می‌تواند آن را نهایی کند
       if (peek.projectId) {
-        await tx.select({ id: productionProjects.id }).from(productionProjects)
-          .where(eq(productionProjects.id, Number(peek.projectId)))
-          .for('update');
+        await tx.select({ id: productionProjects.id }).from(productionProjects).where(eq(productionProjects.id, Number(peek.projectId))).for('update');
       }
 
       const [doc] = await tx.select().from(documents)

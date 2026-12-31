@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../contexts/AuthContext', () => ({
-  useHasPermission: () => true,
+  useHasPermission: () => true, useHasAnyPermission: () => true,
   useAuth: () => ({ userPermissions: { permissions: [], isAdmin: true } }),
 }));
 const fetchJson = vi.fn();

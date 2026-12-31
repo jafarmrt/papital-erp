@@ -145,7 +145,7 @@ describe('the open proformas of the sales form', () => {
   });
 });
 
-describe('«معتبر تا»', () => {
+describe('the last valid day of a proforma', () => {
   it('holds through its last day; only an open sales proforma takes one, never before its own day', () => {
     const doc = { type: 'invoice', status: 'proforma', validUntil: '2026-10-05' };
     expect([isProformaExpired(doc, '2026-10-05'), isProformaExpired(doc, '2026-10-06')]).toEqual([false, true]);

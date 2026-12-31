@@ -12,8 +12,7 @@ import { CRMFollowupsView } from '../components/crm/CRMFollowupsView';
 import { CrmInteractionModalHost, CrmCustomerDossierHost, CrmLeadModalHost } from '../components/crm/crmSharedHosts';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { InvoicePrintScreen } from '../components/invoices/list/InvoicePrintScreen';
-import type { InvoiceListDocument } from '../lib/invoices/invoiceListDocuments';
-import { fetchJson } from '../api';
+import { usePrintedDocument } from '../hooks/invoices/usePrintedDocument';
 import { CRMLeadDrawer } from '../components/crm/CRMLeadDrawer';
 import { CrmDateRangeBar } from '../components/crm/CrmDateRangeBar';
 import { useCrmDeepLink } from '../hooks/useCrmDeepLink';
@@ -164,14 +163,7 @@ export default function CRMPage({ user }: { user: any }) {
   };
 
   // v12 evaluation: the print of the file's document takes the page; going back shows the open file again
-  const [printedDoc, setPrintedDoc] = useState<InvoiceListDocument | null>(null);
-  const printDocument = async (id: number) => {
-    try {
-      setPrintedDoc(await fetchJson<InvoiceListDocument>(`/documents/${id}`));
-    } catch (err) {
-      toast.error(errorMessageOf(err) || 'سند برای چاپ خوانده نشد.');
-    }
-  };
+  const { printedDoc, setPrintedDoc, printDocument } = usePrintedDocument();
   if (printedDoc) return <InvoicePrintScreen printedDoc={printedDoc} setPrintedDoc={setPrintedDoc} backLabel="بازگشت به پرونده فروش" />;
 
   return (

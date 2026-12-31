@@ -135,8 +135,7 @@ export function useSettings() {
       setInvoiceStartNum: track('invoice_start_number', setInvoiceStartNum), setFastMovingDays: track('fast_moving_days', setFastMovingDays),
       setSlowMovingDays: track('slow_moving_days', setSlowMovingDays), setDeadStockDays: track('dead_stock_days', setDeadStockDays),
       setTreasuryHighValueThreshold: track(TREASURY_HIGH_VALUE_THRESHOLD_KEY, setTreasuryHighValueThreshold),
-      setChequeReminderDays: track(CHEQUE_REMINDER_DAYS_KEY, setChequeReminderDays),
-      setProformaValidDays: track(PROFORMA_VALID_DAYS_KEY, setProformaValidDays),
+      setChequeReminderDays: track(CHEQUE_REMINDER_DAYS_KEY, setChequeReminderDays), setProformaValidDays: track(PROFORMA_VALID_DAYS_KEY, setProformaValidDays),
       setPricingStrategies: track('pricing_strategies', setPricingStrategies), setWorkflowPresets: track('project_workflow_presets', setWorkflowPresets),
       setInventoryControlSections: track('inventory_control_preset_sections', setInventoryControlSections), setCompanyName: track('company_name', setCompanyName),
       setCompanyPhone: track('company_phone', setCompanyPhone), setCompanyAddress: track('company_address', setCompanyAddress),
@@ -322,8 +321,7 @@ export function useSettings() {
         { key: 'slow_moving_days', value: slowMovingDays },
         { key: 'dead_stock_days', value: deadStockDays },
         { key: TREASURY_HIGH_VALUE_THRESHOLD_KEY, value: treasuryHighValueThreshold },
-        { key: CHEQUE_REMINDER_DAYS_KEY, value: chequeReminderDays },
-        { key: PROFORMA_VALID_DAYS_KEY, value: proformaValidDays },
+        { key: CHEQUE_REMINDER_DAYS_KEY, value: chequeReminderDays }, { key: PROFORMA_VALID_DAYS_KEY, value: proformaValidDays },
         { key: 'pricing_strategies', value: serializePricingStrategies(pricingStrategies) },
         { key: 'company_name', value: companyName },
         { key: 'company_phone', value: companyPhone },
@@ -344,10 +342,9 @@ export function useSettings() {
       fast_moving_days: fastMovingDays, slow_moving_days: slowMovingDays, dead_stock_days: deadStockDays
     });
     if (daysError) return void toast.error(daysError);
-    // 10.2 package 8 (TD-1297): «آستانه تراکنش کلان خزانه» with the server's rule
-    const thresholdError = treasuryHighValueThresholdError(treasuryHighValueThreshold); if (thresholdError) return void toast.error(thresholdError);
-    const chequeDaysError = chequeReminderDaysError(chequeReminderDays); if (chequeDaysError) return void toast.error(chequeDaysError);
-    const validDaysError = proformaValidDaysError(proformaValidDays); if (validDaysError) return void toast.error(validDaysError);
+    // 10.2 package 8 (TD-1297): «آستانه تراکنش کلان خزانه» with the server's rule, and the days of the cheque reminder and of a proforma
+    const valueError = treasuryHighValueThresholdError(treasuryHighValueThreshold) ?? chequeReminderDaysError(chequeReminderDays) ?? proformaValidDaysError(proformaValidDays);
+    if (valueError) return void toast.error(valueError);
     // v10.0.95 (TD-1192): نام فهرست قیمت بی ویرگول لاتین و یکتا، با همان قاعده کارساز
     const priceListError = priceListNamesError(pricingStrategies, { allowLatinComma: true });
     if (priceListError) return void toast.error(priceListError);

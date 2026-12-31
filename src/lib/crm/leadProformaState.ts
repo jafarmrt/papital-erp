@@ -30,7 +30,7 @@ export interface LeadProformaState {
   currency: string;
 }
 
-/** What the notes of a proforma opened from a sales file began with before v12.6.9 */
+/** What the notes of a proforma opened from a sales file began with before this */
 const LEAD_ORIGIN_LINE = /^\s*صادره از پرونده فروش #[0-9۰-۹]+ - .*$/u;
 
 /** The notes of a document as its buyer reads them: without the line that named the sales file (older documents have it) */
