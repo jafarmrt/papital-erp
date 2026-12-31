@@ -144,8 +144,9 @@ export class ActivityLogQueryService {
    * fast as the table grows; before, three `SELECT DISTINCT` read the whole table (p95 107 ms at 300,000 rows, the slowest
    * API of the baseline). A user's full name is read through the same index: the range form of the username condition with
    * `ORDER BY username` keeps the planner on the index, where an equality let it pick a whole-table scan for a rare user.
-   * `isAccount` tells the live accounts from the other names a row may hold (the program itself, site buyers' bot, a
-   * mistyped name of a failed sign-in, a deleted account), so the page counts people and not names.
+   * `account` is the username of the live account behind a name, '' for the other names a row may hold (the program itself,
+   * the site, a mistyped name of a failed sign-in, a deleted account). Some writers store the full name, so one account may
+   * stand behind two names, and the page counts accounts and not names.
    */
   static async getFilterOptions() {
     const [userRows, actionRows, entityRows] = await Promise.all([
@@ -160,13 +161,15 @@ export class ActivityLogQueryService {
           COALESCE((SELECT a.user_full_name FROM activity_logs a
             WHERE a.username >= names.username AND a.username <= names.username AND a.user_full_name <> ''
             ORDER BY a.username LIMIT 1), '') AS full_name,
-          EXISTS (SELECT 1 FROM users u WHERE u.username = names.username AND u.is_deleted = 0) AS is_account
+          COALESCE((SELECT u.username FROM users u
+            WHERE u.is_deleted = 0 AND (u.username = names.username OR btrim(u.full_name) = btrim(names.username))
+            ORDER BY (u.username = names.username) DESC, u.id LIMIT 1), '') AS account
         FROM names WHERE names.username IS NOT NULL AND names.username <> ''`),
       distinctColumnValues(sql`action`),
       distinctColumnValues(sql`entity`),
     ]);
-    const users = (userRows.rows as Array<{ username: string; full_name: string; is_account: boolean }>)
-      .map(u => ({ username: String(u.username), fullName: String(u.full_name ?? ''), isAccount: u.is_account === true }));
+    const users = (userRows.rows as Array<{ username: string; full_name: string; account: string }>)
+      .map(u => ({ username: String(u.username), fullName: String(u.full_name ?? ''), account: String(u.account ?? '') }));
     return { users, actions: actionRows, entities: entityRows };
   }
 

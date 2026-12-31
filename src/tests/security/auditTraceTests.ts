@@ -77,10 +77,31 @@ export async function runAuditTraceTests(shouldRun: ShouldRun): Promise<TestCase
 
       const { ActivityLogQueryService } = await import('../../services/system/activityLogQuery.service.js');
       const { users } = await ActivityLogQueryService.getFilterOptions();
-      const accounts = new Set((await h.q('SELECT username FROM users WHERE is_deleted = 0', [])).map(u => String(u.username)));
-      const misread = users.filter(u => u.isAccount !== accounts.has(u.username)).map(u => u.username);
+      const accounts = (await h.q('SELECT username, full_name FROM users WHERE is_deleted = 0', [])).map(u => ({ username: String(u.username), fullName: String(u.full_name).trim() }));
+      const accountsOf = (name: string) => accounts.filter(u => u.username === name || u.fullName === name.trim()).map(u => u.username);
+      const misread = users.filter(u => (u.account ? !accountsOf(u.username).includes(u.account) : accountsOf(u.username).length > 0)).map(u => `${u.username} -> ${u.account}`);
       if (misread.length > 0) wrong.push(`names read wrongly as account or not: ${misread.join(', ')}`);
-      if (users.find(u => u.username === `v12dev-${h.tag}`)?.isAccount !== false) wrong.push('a name without an account is counted as one');
+      if (users.find(u => u.username === `v12dev-${h.tag}`)?.account !== '') wrong.push('a name without an account is counted as one');
+
+      // a writer that stores the full name still leads to the account
+      const [person] = await h.q('SELECT username, full_name FROM users WHERE is_deleted = 0 AND full_name <> username ORDER BY id LIMIT 1', []);
+      await write(undefined, { username: String(person.full_name) });
+      const byName = (await ActivityLogQueryService.getFilterOptions()).users.find(u => u.username === String(person.full_name).trim());
+      if (!byName || !accountsOf(byName.username).includes(byName.account)) wrong.push(`the full name of an account leads to ${JSON.stringify(byName)}`);
+
+      // an event replayed from someone's request: its rows name the user of the event, so they hold no device
+      const { createDomainEvent } = await import('../../services/events/domainEvents.js');
+      const { domainEventBus } = await import('../../services/events/domainEventBus.js');
+      const probe = `V12DeviceProbe${h.tag}`;
+      let replayed = '';
+      domainEventBus.subscribe(probe, async () => {
+        const logged = await logActivity({ username: `v12dev-${h.tag}`, action: 'UPDATE', entity: 'ترنسفر', description: 'replay check', strict: true });
+        const [saved] = await h.q('SELECT ip_address, details, trace_id FROM activity_logs WHERE id = $1', [logged.id]);
+        replayed = JSON.stringify([saved.ip_address, saved.details, saved.trace_id]);
+      }, 'v12-device-probe');
+      const event = createDomainEvent({ eventType: probe, aggregateType: 'Item', aggregateId: 1, payload: {} });
+      const { failures } = await requestContextStorage.run({ ...store, client }, () => domainEventBus.dispatchTracked(event));
+      if (failures.length > 0 || replayed !== JSON.stringify(['', {}, store.requestId])) wrong.push(`the row of a replayed event: ${replayed} ${JSON.stringify(failures)}`);
     });
   }
 

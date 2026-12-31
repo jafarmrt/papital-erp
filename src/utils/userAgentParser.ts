@@ -27,14 +27,17 @@ export function parseUserAgent(uaString?: string | null): ParsedUserAgent {
   let deviceType: ParsedUserAgent['deviceType'] = 'desktop';
   let deviceLabel = 'رایانه (Desktop)';
 
-  if (/ipad|tablet|(android(?!.*mobile))/i.test(ua)) {
+  if (/^(node\b|undici|wordpress|woocommerce|curl|wget)/i.test(ua)) {
+    // a call made by a program (the shop's webhook, a script), whatever its address says
+    deviceType = 'bot';
+    deviceLabel = 'ربات سیستمی (Bot)';
+  } else if (/ipad|tablet|(android(?!.*mobile))/i.test(ua)) {
     deviceType = 'tablet';
     deviceLabel = 'تبلت (Tablet)';
   } else if (/mobile|iphone|ipod|android.*mobile|blackberry|phone|iemobile/i.test(ua)) {
     deviceType = 'mobile';
     deviceLabel = 'موبایل (Mobile)';
-  } else if (/bot|crawler|spider|curl|wget|wordpress|woocommerce|undici|^node\b/i.test(ua)) {
-    // a call made by a program (the shop's webhook, a script), not by a person's browser
+  } else if (/bot|crawler|spider|curl|wget/i.test(ua)) {
     deviceType = 'bot';
     deviceLabel = 'ربات سیستمی (Bot)';
   } else if (!/windows|macintosh|mac os x|linux|cros|x11/i.test(ua)) {

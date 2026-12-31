@@ -12,7 +12,7 @@ export const DeviceBadge: React.FC<DeviceBadgeProps> = ({ userAgent, ipAddress }
 
   if (!userAgent) {
     return (
-      <span className="text-2xs text-slate-500" title="این رویداد از مرورگر کسی نیامده، یا پیش از ثبت دستگاه نوشته شده است">
+      <span className="text-2xs text-slate-500" title="کار خودکار سامانه یا خریدار سایت بوده، یا پیش از ثبت دستگاه نوشته شده است">
         دستگاه ثبت نشده
       </span>
     );

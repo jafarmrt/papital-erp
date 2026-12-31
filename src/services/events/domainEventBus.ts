@@ -113,8 +113,11 @@ class DomainEventBusEmitter extends EventEmitter {
   ): Promise<TrackedDispatchResult> {
     // OBS-R2-16: the outbox worker has no request; its handlers run under the trace id of the request that recorded
     // the event, so their audit rows and log lines carry it. A replay started from a request keeps that request's id.
-    if (!getRequestContext()) {
-      return requestContextStorage.run(eventRequestContext(event as BaseDomainEvent), () => this.dispatchTracked(event, alreadyCompleted));
+    // It never lends its device: the handlers' audit rows name the user of the event, not the person who replays it.
+    const context = getRequestContext();
+    if (!context || context.client) {
+      const store = context ? { ...context, client: undefined } : eventRequestContext(event as BaseDomainEvent);
+      return requestContextStorage.run(store, () => this.dispatchTracked(event, alreadyCompleted));
     }
     const validation = validateDomainEvent(event);
     if (!validation.valid) {

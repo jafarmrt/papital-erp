@@ -1,4 +1,6 @@
 import { CalendarRange } from 'lucide-react';
+import { formatPersianCode } from '../../utils';
+import { JALALI_MONTH_NAMES } from '../../utils/calendarDate';
 import { jalaliMonthRange } from '../../lib/piecework/workLogList';
 
 interface PieceworkLogsEmptyProps {
@@ -10,10 +12,12 @@ interface PieceworkLogsEmptyProps {
   onShowAllMonths?: () => void;
 }
 
-/** The period of the list in words: the page opens with the current month, so its empty table must say so */
+/** The period of the list in words: the page opens with the current month, so its empty table names the month */
 function periodText(startDate: string, endDate: string): string {
   const month = jalaliMonthRange(startDate);
-  return month?.startDate === startDate && month.endDate === endDate ? 'در این ماه' : 'در این بازهٔ تاریخ';
+  if (month?.startDate !== startDate || month.endDate !== endDate) return 'در این بازهٔ تاریخ';
+  const [year, number] = startDate.split('/');
+  return `در ${JALALI_MONTH_NAMES[Number(number) - 1]} ${formatPersianCode(year)}`;
 }
 
 /** What stands in the work-log table when nothing matches: the period that is empty, with a way to the other months */

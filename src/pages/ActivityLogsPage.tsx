@@ -18,7 +18,7 @@ import {
   type AuditReportRows
 } from '../hooks/queries';
 import { DeviceBadge } from '../components/audit/DeviceBadge';
-import { AuditUserOptions } from '../components/audit/AuditUserOptions';
+import { AuditUserOptions, accountCount } from '../components/audit/AuditUserOptions';
 import { AuditDiffViewer } from '../components/audit/AuditDiffViewer';
 import { AuditPrintModal } from '../components/audit/AuditPrintModal';
 import { exportAuditLogsToExcel } from '../components/audit/auditExportUtils';
@@ -229,7 +229,7 @@ export default function ActivityLogsPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">کاربران دارای رویداد</p>
-            <p className="text-2xl font-black text-emerald-600 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, filterOptions.users.filter(u => u.isAccount).length)}</p>
+            <p className="text-2xl font-black text-emerald-600 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, accountCount(filterOptions.users))}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <UserCheck className="w-5 h-5" />
