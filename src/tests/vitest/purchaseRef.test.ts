@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { purchaseRefKey, purchaseRefKeys } from '../../lib/historyImport/purchaseRef';
+import { purchaseRefKey, purchaseRefKeys } from '../../lib/treasury/purchaseRef';
 
 describe('history import purchase numbers (tool 6)', () => {
   it('compares a number without spaces, letter case or Persian digits', () => {

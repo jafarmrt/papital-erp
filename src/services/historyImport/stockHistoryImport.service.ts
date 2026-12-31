@@ -9,7 +9,7 @@ import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
-import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
+import { purchaseRefKeys } from '../../lib/treasury/purchaseRef.js';
 import { STOCK_OPENING_DAY } from '../../lib/historyImport/stockSheet.js';
 import {
   SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, conversionSideOfKind, excelInvoiceNumber, stockImportDocumentKey,
@@ -18,6 +18,7 @@ import {
 } from '../../lib/historyImport/stockHistoryImport.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
 import { DocumentService } from '../document.service.js';
+import { setInvoiceAwaiting } from '../documents/invoiceApproval.service.js';
 import { permissionToCreateDocument } from '../documents/documentRecordRule.js';
 import { CONVERSION_PERMISSIONS } from '../../lib/documents/itemConversion.js';
 import { postImportedConversion } from './stockImportConversion.js';
@@ -249,6 +250,11 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
     createdAudit: options.audit ? { actor: options.audit, note: `${DOC_TITLE_OF[kind]} از ورود سابقه اکسل` } : undefined,
   });
   if (kind === 'sale') await recordExcelRef(tx, excelRef, docId);
+  // request 23: the user is not sure of this invoice's price, so its voucher waits for the approval of the invoice
+  if (kind === 'sale' && group.some(p => p.row.awaitingApproval)) {
+    const text = group.find(p => p.row.awaitingReason?.trim())?.row.awaitingReason;
+    await setInvoiceAwaiting(tx, docId, { awaiting: true, text }, { ...options.audit, userId: options.userId, username: options.audit?.username ?? options.username });
+  }
   if (lead) await closeLeadWithImportedInvoice(tx, lead, docId, { id: options.userId ?? null, name: options.username || 'سیستم' });
   // tool 6: a past supplier payment that names one of these numbers settles this receipt first
   const purchaseRefs = kind === 'purchase' ? purchaseRefKeys(first.row.slipRef) : [];

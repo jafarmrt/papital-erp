@@ -49,6 +49,7 @@ import personnelRoutes from './routes/personnel.routes.js';
 import pieceworkRoutes from './routes/piecework.routes.js';
 import workshopRoutes from './routes/workshop.routes.js';
 import payrollStatutoryRoutes from './routes/payrollStatutory.routes.js';
+import payrollMonthRoutes from './routes/payrollMonth.routes.js';
 import pendingMaterialsRoutes from './routes/pendingMaterials.routes.js';
 import mediaRoutes from './routes/media.routes.js';
 import storefrontRoutes from './routes/storefront.routes.js';
@@ -424,6 +425,7 @@ export async function createApp(): Promise<express.Express> {
   app.use('/api', crmRoutes);
   app.use('/api', personnelRoutes);
   app.use('/api', payrollStatutoryRoutes);
+  app.use('/api', payrollMonthRoutes);
   app.use('/api', pieceworkRoutes);
   app.use('/api', workshopRoutes);
   app.use('/api', pendingMaterialsRoutes);

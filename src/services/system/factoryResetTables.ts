@@ -1,12 +1,12 @@
 import type { PgTable } from 'drizzle-orm/pg-core';
 import {
-  transactions, documentItems, documents, historyImportRefs, historyImportPurchaseRefs, items,
+  transactions, documentItems, documents, invoiceApprovals, historyImportRefs, historyImportPurchaseRefs, items,
   warehouses, itemPrices, customers, activityLogs, productionProjects, categories,
   projectStages, projectProductStageProgress, dailyWorkLogs, transfers, notifications, crmLeads, crmActivities, crmLeadStageHistory, customerTagLinks, customerTags,
   stockReceiptConfirmations, workshopTaskReports, projectManagers,
   users, personnel, personnelSalaryTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
   pieceworkLogs, pieceworkPayrolls, pendingMaterials, accounts, journalVouchers,
-  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, accountingSettings,
+  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, accountingSettings,
   outboxEvents, deadLetterEvents, workflowInstances, workflowTasks,
   workflowHistoryLogs, workflowPendingApprovals, workflowDelegations,
   workflowDefinitionVersions, workflowTransitions, workflowStates, workflowDefinitions,
@@ -94,6 +94,7 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'petty_cash_expense_lines', table: pettyCashExpenseLines },
   { name: 'colleague_expense_lines', table: colleagueExpenseLines },
   { name: 'colleague_expenses', table: colleagueExpenses },
+  { name: 'credit_purchases', table: creditPurchases },
   { name: 'statutory_remittance_lines', table: statutoryRemittanceLines },
   // v12: a corrected purchase price before its voucher, its Kardex rows and the lines of its document
   { name: 'purchase_correction_shares', table: purchaseCorrectionShares },
@@ -116,6 +117,7 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'ref_fiscal_year_corrections', table: refFiscalYearCorrections },
   { name: 'production_receipt_costs', table: productionReceiptCosts },
   { name: 'document_items', table: documentItems },
+  { name: 'invoice_approvals', table: invoiceApprovals },
   { name: 'history_import_refs', table: historyImportRefs },
   { name: 'history_import_purchase_refs', table: historyImportPurchaseRefs },
   { name: 'project_bom_allocations', table: projectBomAllocations },

@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 746
+تعداد مسیرها: 753
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -78,11 +78,16 @@
 | GET | `/api/accounting/treasury/colleague-expenses` | accounting.treasury |
 | POST | `/api/accounting/treasury/colleague-expenses` | accounting.treasury |
 | POST | `/api/accounting/treasury/colleague-expenses/:id/void` | accounting.treasury |
+| POST | `/api/accounting/treasury/colleague-purchases` | accounting.treasury |
 | GET | `/api/accounting/treasury/contra-accounts` | accounting.treasury \| accounting.cheques |
+| GET | `/api/accounting/treasury/credit-purchases` | accounting.treasury |
+| POST | `/api/accounting/treasury/credit-purchases` | accounting.treasury |
+| POST | `/api/accounting/treasury/credit-purchases/:id/void` | accounting.treasury |
 | POST | `/api/accounting/treasury/history-import` | accounting.history_import |
 | POST | `/api/accounting/treasury/petty-cash/:id/expenses` | accounting.treasury |
 | GET | `/api/accounting/treasury/petty-cash/expense-accounts` | accounting.treasury |
 | POST | `/api/accounting/treasury/preview-voucher` | accounting.treasury |
+| GET | `/api/accounting/treasury/purchase-accounts` | accounting.treasury |
 | GET | `/api/accounting/treasury/purchase-advances` | accounting.treasury \| accounting.reports \| accounting.view |
 | POST | `/api/accounting/treasury/reconcile` | accounting.treasury |
 | GET | `/api/accounting/treasury/reconcile-balance` | accounting.treasury |
@@ -182,6 +187,7 @@
 | DELETE | `/api/documents/:id` | documents.delete \| documents.void_stock |
 | GET | `/api/documents/:id` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
 | PUT | `/api/documents/:id` | documents.edit |
+| PUT | `/api/documents/:id/approval` | documents.finalize |
 | PUT | `/api/documents/:id/due-date` | documents.edit |
 | PUT | `/api/documents/:id/finalize` | documents.finalize \| warehouse.in \| warehouse.out |
 | GET | `/api/documents/:id/line-stock` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
@@ -390,8 +396,11 @@
 | POST | `/api/piecework/payrolls/:id/register-payment` | piecework.pay |
 | PUT | `/api/piecework/payrolls/:id/status` | piecework.payroll \| piecework.payroll_approve |
 | POST | `/api/piecework/payrolls/:id/sync-voucher` | piecework.payroll |
+| POST | `/api/piecework/payrolls/approve-selected` | piecework.payroll_approve |
 | POST | `/api/piecework/payrolls/generate` | piecework.payroll |
 | GET | `/api/piecework/payrolls/mine` | login-only |
+| POST | `/api/piecework/payrolls/month` | piecework.payroll |
+| POST | `/api/piecework/payrolls/month/preview` | piecework.payroll |
 | POST | `/api/piecework/personnel-rates` | piecework.manage_tasks |
 | GET | `/api/piecework/personnel-rates/:personnelId` | piecework.view \| piecework.log \| piecework.manage_tasks \| piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |
 | GET | `/api/piecework/personnel/:id/advance-balance` | piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |

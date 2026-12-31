@@ -79,6 +79,9 @@ G  scripts/check-version-sync.ts
 17 src/lib/historyImport/**
 17 src/components/historyImport/**
 4  src/routes/accounting/treasury.routes.ts
+4  src/routes/accounting/creditPurchase.routes.ts
+4  src/routes/accounting/creditPurchase.schemas.ts
+4  src/routes/accounting/settlementReadGuard.ts
 4  src/routes/accounting/pettyCash.schemas.ts
 4  src/routes/accounting/chequeClearingUndo.schemas.ts
 4  src/routes/accounting/bankStatement.schemas.ts
@@ -358,6 +361,7 @@ G  scripts/check-version-sync.ts
 12 src/routes/personnel.routes.ts
 12 src/routes/piecework.routes.ts
 12 src/routes/workshop.routes.ts
+12 src/routes/payrollMonth.routes.ts
 12 src/routes/payrollStatutory.routes.ts
 12 src/routes/payrollEidi.routes.ts
 12 src/services/piecework.service.ts

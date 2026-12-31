@@ -1,6 +1,6 @@
 import { toEnglishDigits } from '../../utils/persianNumber.js';
 import type { TreasuryImportRow } from './treasuryHistoryImport.js';
-import { purchaseRefKeys } from './purchaseRef.js';
+import { purchaseRefKeys } from '../treasury/purchaseRef.js';
 
 /**
  * v11 history import, tool 1: reading the two Excel sheets of past money and turning each row, through the names the user
@@ -105,8 +105,15 @@ export function parseTreasurySheet(sheet: string, rows: readonly (readonly unkno
   return parsed;
 }
 
-/** «حساب نقد و بانک»: one of our accounts, or (sheet «هزینه‌ها», tool 4) the colleague who paid from their own pocket */
-export type BankTarget = { kind: 'bank'; bankAccountId: number } | { kind: 'personnel'; personnelId: number; name: string } | { kind: 'skip' };
+/**
+ * «حساب نقد و بانک»: one of our accounts, or in the sheet «هزینه‌ها» the colleague who paid from their own pocket (tool 4) or
+ * the supplier themselves, which means the purchase is on credit (request 20)
+ */
+export type BankTarget =
+  | { kind: 'bank'; bankAccountId: number }
+  | { kind: 'personnel'; personnelId: number; name: string }
+  | { kind: 'supplier'; partyId: number; name: string }
+  | { kind: 'skip' };
 export type PartyTarget =
   | { kind: 'customer' | 'supplier'; partyId: number; name: string }
   | { kind: 'personnel'; personnelId: number; name: string }
@@ -178,23 +185,29 @@ export type ResolvedTreasuryRow =
   /** `personnel`: a colleague row held back for its use, so the window still offers the use select on it */
   | { status: 'unresolved'; parsed: ParsedTreasuryRow; reason: string; personnel?: boolean };
 
-/** The names of a set of rows that still need a mapping: banks, parties and expense types. */
-export function unmappedNames(rows: readonly ParsedTreasuryRow[], mapping: TreasuryImportMapping) {
-  const banks = new Set<string>();
+/**
+ * The names of a set of rows that still need a mapping: banks, parties and expense types. The window lists the mapped ones too,
+ * by an emptied `mapping`; `banks` then says what each account is.
+ */
+export function unmappedNames(rows: readonly ParsedTreasuryRow[], mapping: TreasuryImportMapping, banks: TreasuryImportMapping['banks'] = mapping.banks) {
+  const bankNames = new Set<string>();
   const parties = new Set<string>();
   const expenses = new Set<string>();
   const costCentres = new Set<string>();
   for (const r of rows) {
-    if (r.bankName && !mapping.banks[r.bankName]) banks.add(r.bankName);
+    if (r.bankName && !mapping.banks[r.bankName]) bankNames.add(r.bankName);
     if (r.costCenter.trim() && !mapping.costCentres?.[r.costCenter.trim()] && takesProject(r, mapping)) costCentres.add(r.costCenter.trim());
     if (r.shape === 'expenses') {
       if (r.typeText && !mapping.expenses[r.typeText]) expenses.add(r.typeText);
-      if (mapping.expenses[r.typeText]?.kind === 'supplier' && r.partyName && !mapping.parties[r.partyName]) parties.add(r.partyName);
+      const bank = banks[r.bankName];
+      // request 20: the party of a purchase on credit is asked for when it is spelt another way than its supplier
+      const otherName = bank?.kind === 'supplier' && mapping.expenses[r.typeText]?.kind !== 'skip' && ![r.bankName, bank.name].some(name => headerKey(name) === headerKey(r.partyName));
+      if ((mapping.expenses[r.typeText]?.kind === 'supplier' || otherName) && r.partyName && !mapping.parties[r.partyName]) parties.add(r.partyName);
     } else if (r.partyName && !mapping.parties[r.partyName]) {
       parties.add(r.partyName);
     }
   }
-  return { banks: [...banks], parties: [...parties], expenses: [...expenses], costCentres: [...costCentres] };
+  return { banks: [...bankNames], parties: [...parties], expenses: [...expenses], costCentres: [...costCentres] };
 }
 
 /** Whether a row can carry a project: an expense posted to an account (from our account or a colleague's pocket), or a row of
@@ -208,6 +221,33 @@ function takesProject(r: ParsedTreasuryRow, mapping: TreasuryImportMapping): boo
 const unmappedCentre = (parsed: ParsedTreasuryRow) => `مرکز هزینهٔ «${parsed.costCenter.trim()}» هنوز به پروژه‌ای (یا «بدون پروژه») وصل نشده است.`;
 const SKIP = (parsed: ParsedTreasuryRow, reason: string): ResolvedTreasuryRow => ({ status: 'skipped', parsed, reason });
 const UNRESOLVED = (parsed: ParsedTreasuryRow, reason: string): ResolvedTreasuryRow => ({ status: 'unresolved', parsed, reason });
+
+const sellerUnknown = (parsed: ParsedTreasuryRow) => `فروشندهٔ «${parsed.partyName}» باید به یک تأمین‌کننده وصل شود (خرید مواد، رسید انبار آن را ثبت کرده است).`;
+
+/**
+ * Request 20: a row of «هزینه‌ها» whose «حساب نقد و بانک» is the supplier: nobody has paid, so the account of its type is
+ * debited and the supplier credited. Materials are refused: their warehouse receipt already made the same debt.
+ */
+function creditPurchaseRow(
+  parsed: ParsedTreasuryRow,
+  supplier: Extract<BankTarget, { kind: 'supplier' }>,
+  expense: Exclude<ExpenseTarget, { kind: 'skip' }>,
+  party: PartyTarget | undefined,
+  rowContra: number | null,
+  projectId: number | null | undefined,
+  ready: (row: Pick<TreasuryImportRow, 'kind' | 'partyType' | 'partyId' | 'partyName' | 'contraAccountId' | 'projectId'>) => ResolvedTreasuryRow,
+): ResolvedTreasuryRow {
+  if (expense.kind === 'supplier') {
+    return UNRESOLVED(parsed, `خرید نسیهٔ مواد از «${supplier.name}» اینجا ثبت نمی‌شود، چون رسید انبار همین خرید بدهی را ساخته است و دو بار حساب می‌شود. ردیف را از پرونده بردارید؛ پرداخت آن، ردیفی است که «حساب نقد و بانک» آن حساب شرکت باشد.`);
+  }
+  const named = parsed.partyName.trim();
+  const same = !named || headerKey(named) === headerKey(parsed.bankName) || headerKey(named) === headerKey(supplier.name) || (party?.kind === 'supplier' && party.partyId === supplier.partyId);
+  if (!same) {
+    return UNRESOLVED(parsed, `«حساب نقد و بانک» این ردیف تأمین‌کنندهٔ «${supplier.name}» است و «طرف حساب» آن «${named}»؛ در خرید نسیه هر دو یک نفرند. یکی را درست کنید.`);
+  }
+  if (projectId === undefined) return UNRESOLVED(parsed, unmappedCentre(parsed));
+  return ready({ kind: 'credit_purchase', partyType: 'supplier', partyId: supplier.partyId, partyName: supplier.name, contraAccountId: rowContra ?? expense.accountId, projectId });
+}
 
 /**
  * One Excel row through the mapping. `uses` holds the user's choice for a colleague's row (default `guessPersonnelUse`),
@@ -226,6 +266,9 @@ export function resolveTreasuryRow(
   if (bank.kind === 'skip') return SKIP(parsed, `ردیف‌های حساب «${parsed.bankName}» کنار گذاشته شده‌اند.`);
   if (bank.kind === 'personnel' && parsed.shape !== 'expenses') {
     return UNRESOLVED(parsed, `«${parsed.bankName}» همکار است، نه حساب؛ در «دریافت و پرداخت» حساب نقد و بانک باید یکی از حساب‌های شرکت باشد.`);
+  }
+  if (bank.kind === 'supplier' && parsed.shape !== 'expenses') {
+    return UNRESOLVED(parsed, `«${parsed.bankName}» تأمین‌کننده است، نه حساب؛ خرید نسیه در برگهٔ «هزینه‌ها» نوشته می‌شود و پرداخت آن در «دریافت و پرداخت» از یکی از حساب‌های شرکت است.`);
   }
   let rowContra: number | null = null;
   if (parsed.contraCode) {
@@ -247,28 +290,33 @@ export function resolveTreasuryRow(
     if (!parsed.typeText) return UNRESOLVED(parsed, 'نوع هزینه ردیف خالی است.');
     if (!expense) return UNRESOLVED(parsed, `نوع هزینه «${parsed.typeText}» هنوز به حسابی وصل نشده است.`);
     if (expense.kind === 'skip') return SKIP(parsed, `ردیف‌های نوع هزینه «${parsed.typeText}» کنار گذاشته شده‌اند.`);
+    // request 20: the party of an account's row, when it is a supplier: the server says if its number is a debt's
+    const party = mapping.parties[parsed.partyName];
+    const namedSupplierId = party?.kind === 'supplier' ? party.partyId : undefined;
+    if (bank.kind === 'supplier') return creditPurchaseRow(parsed, bank, expense, party, rowContra, projectOfRow(parsed, mapping), ready);
     if (bank.kind === 'personnel') {
       // tool 4: a colleague paid it from their own pocket; the same name as «طرف حساب» is an accrual (wages), not a payment
       if (headerKey(parsed.partyName) === headerKey(parsed.bankName)) {
         return UNRESOLVED(parsed, `«حساب نقد و بانک» و «طرف حساب» هر دو «${parsed.bankName}» است؛ این ردیف پرداخت نیست (حقوق یا بستانکاری). حقوق از فیش ثبت می‌شود: نوع آن را کنار بگذارید یا ردیف را درست کنید.`);
       }
       if (expense.kind !== 'account') {
-        return UNRESOLVED(parsed, `خرید از تأمین‌کننده با پول همکار («${parsed.bankName}») از این ابزار ثبت نمی‌شود؛ آن را دستی ثبت کنید یا نوع هزینه را به یک حساب وصل کنید.`);
+        // request 20: goods the warehouse sheet holds: the receipt their number names is settled, and the colleague is owed
+        if (party?.kind !== 'supplier') return UNRESOLVED(parsed, sellerUnknown(parsed));
+        return ready({ kind: 'colleague_purchase', personnelId: bank.personnelId, partyType: 'supplier', partyId: party.partyId, partyName: party.name, purchaseRef: purchaseRefKeys(parsed.invoiceRef).join('+') });
       }
       const projectId = projectOfRow(parsed, mapping);
       if (projectId === undefined) return UNRESOLVED(parsed, unmappedCentre(parsed));
-      return ready({ kind: 'colleague_expense', personnelId: bank.personnelId, partyName: parsed.partyName, contraAccountId: rowContra ?? expense.accountId, projectId });
+      return ready({ kind: 'colleague_expense', personnelId: bank.personnelId, partyName: parsed.partyName, contraAccountId: rowContra ?? expense.accountId, projectId, namedSupplierId });
     }
     if (expense.kind === 'account') {
       const projectId = projectOfRow(parsed, mapping);
       if (projectId === undefined) return UNRESOLVED(parsed, unmappedCentre(parsed));
-      return ready({ kind: 'payment', partyType: 'other', partyName: parsed.partyName || parsed.typeText, contraAccountId: rowContra ?? expense.accountId, projectId });
+      return ready({ kind: 'payment', partyType: 'other', partyName: parsed.partyName || parsed.typeText, contraAccountId: rowContra ?? expense.accountId, projectId, namedSupplierId });
     }
-    const seller = mapping.parties[parsed.partyName];
-    if (!seller || seller.kind !== 'supplier') return UNRESOLVED(parsed, `فروشندهٔ «${parsed.partyName}» باید به یک تأمین‌کننده وصل شود (خرید مواد، رسید انبار آن را ثبت کرده است).`);
+    if (party?.kind !== 'supplier') return UNRESOLVED(parsed, sellerUnknown(parsed));
     // each number in its key form, joined by «+», so the server splits the cell exactly as the stock import split the receipt's
     const purchaseRef = purchaseRefKeys(parsed.invoiceRef).join('+');
-    return ready({ kind: 'payment', partyType: 'supplier', partyId: seller.partyId, partyName: seller.name, settleOldest: true, ...(purchaseRef ? { purchaseRef, receiptAwaited: options.awaited?.[rowKey(parsed)] } : {}) });
+    return ready({ kind: 'payment', partyType: 'supplier', partyId: party.partyId, partyName: party.name, settleOldest: true, ...(purchaseRef ? { purchaseRef, receiptAwaited: options.awaited?.[rowKey(parsed)] } : {}) });
   }
 
   if (bank.kind !== 'bank') return UNRESOLVED(parsed, `«${parsed.bankName}» حساب شرکت نیست.`);
@@ -315,6 +363,26 @@ export function resolveTreasuryRow(
       return ready({ kind, partyType: 'personnel', partyId: party.personnelId, partyName: party.name, purpose: 'other', contraAccountId: rowContra }, true);
     }
   }
+}
+
+/**
+ * What a «حساب نقد و بانک» name is offered as: an account of the same title, or a supplier of the same name (request 20: a
+ * purchase on credit). A name that is a colleague's as well is left to the user.
+ */
+export function suggestBankTarget(
+  name: string,
+  lists: {
+    banks: ReadonlyArray<{ id: number; title: string }>;
+    parties: ReadonlyArray<{ id: number; name: string; type: string }>;
+    personnel: ReadonlyArray<{ id: number; name: string }>;
+  },
+): BankTarget | null {
+  const bank = lists.banks.find(b => b.title.trim() === name);
+  if (bank) return { kind: 'bank', bankAccountId: bank.id };
+  const key = headerKey(name);
+  const suppliers = lists.parties.filter(p => p.type !== 'customer' && headerKey(p.name) === key);
+  if (suppliers.length !== 1 || lists.personnel.some(p => headerKey(p.name) === key)) return null;
+  return { kind: 'supplier', partyId: suppliers[0].id, name: suppliers[0].name };
 }
 
 /** Names a later import offers automatically: the same text as a customer, supplier, colleague or account title. */

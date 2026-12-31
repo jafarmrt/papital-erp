@@ -26,7 +26,7 @@ interface Props {
   onAwait: (key: string, refs: string | null) => void;
 }
 
-const KIND_LABEL: Record<string, string> = { receipt: 'دریافت', payment: 'پرداخت', transfer: 'انتقال', payslip: 'پرداخت فیش حقوق', colleague_expense: 'هزینهٔ پرداختی همکار' };
+const KIND_LABEL: Record<string, string> = { receipt: 'دریافت', payment: 'پرداخت', transfer: 'انتقال', payslip: 'پرداخت فیش حقوق', colleague_expense: 'هزینهٔ پرداختی همکار', credit_purchase: 'خرید نسیه', colleague_purchase: 'خرید با پول همکار' };
 export const USE_LABEL: Record<PersonnelUse, string> = { payslip: 'حقوق (از فیش)', advance: 'مساعده', colleague_account: 'حساب جاری همکار (تنخواه یا بازپرداخت)', partner_account: 'حساب جاری شریک (به یورو، با نرخ تسعیر)', other: 'پرداخت دیگر' };
 
 export function TreasuryImportPreview({ resolved, result, uses, accepted, advances, awaited, bankTitle, bankCurrency, amountText, onUse, onAccept, onAdvance, onAwait }: Props) {
@@ -69,7 +69,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
         </span>
       );
     }
-    const settled = o.settled?.map(s => `فاکتور ${formatPersianCode(s.refNumber)}: ${moneyText(String(s.amount), s.currency)}`).join('، ');
+    const settled = o.settled?.map(s => `${s.creditPurchase ? '' : 'فاکتور '}${formatPersianCode(s.refNumber)}: ${moneyText(String(s.amount), s.currency)}`).join('، ');
     return (
       <span className="text-emerald-700 dark:text-emerald-400">
         {result?.committed ? `ثبت شد${o.created?.length ? ` (${o.created.map(formatPersianCode).join('، ')})` : ''}` : 'درست است'}
@@ -114,7 +114,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
     return (
       <div className="mt-1 space-y-1 font-normal text-slate-700 dark:text-slate-200">
         {/* on a row still held, what it does name a receipt for is said here; an accepted row says it above */}
-        {o.status === 'error' && (o.settled ?? []).map(s => <span key={s.refNumber} className="block">روی رسید {formatPersianCode(s.refNumber)}: {moneyText(String(s.amount), s.currency)}</span>)}
+        {o.status === 'error' && (o.settled ?? []).map(s => <span key={s.refNumber} className="block">روی {s.creditPurchase ? '' : 'رسید '}{formatPersianCode(s.refNumber)}: {moneyText(String(s.amount), s.currency)}</span>)}
         <span className="block">
           {Number(amount) > 0
             ? `منتظر رسید خرید ${refs.map(ref => formatPersianCode(ref)).join('، ')}: ${amountText(amount)} علی‌الحساب`
@@ -163,7 +163,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
                 <tr key={key} className="align-top">
                   <td className="p-2 whitespace-nowrap">{r.parsed.sheet} — {formatPersianNumber(r.parsed.rowNo)}</td>
                   <td className="p-2 whitespace-nowrap">{formatPersianCode(r.parsed.date)}</td>
-                  <td className="p-2">{r.status === 'ready' && r.row.kind !== 'colleague_expense' ? bankTitle(r.row.bankAccountId) : r.parsed.bankName}</td>
+                  <td className="p-2">{r.status === 'ready' && r.row.bankAccountId ? bankTitle(r.row.bankAccountId) : r.parsed.bankName}</td>
                   <td className="p-2">
                     {whatCell(r)}
                     {((r.status === 'ready' && r.personnel && r.row.kind !== 'colleague_expense') || (r.status === 'unresolved' && r.personnel)) && (

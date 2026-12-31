@@ -141,6 +141,15 @@ export async function assertVoidHasNoTreasuryRows(tx: DbExecutor, doc: { id: num
   // v12 colleague sales: the «تسویه از حساب جاری» of an invoice goes with its void (`syncRunningAccountSettlement`)
   const parts = (await fetchLiveAllocations(tx, [doc.id])).filter(p => p.source !== 'running_account');
   if (rows.length === 0 && parts.length === 0) return;
+  const ofColleague = parts.filter(p => p.source === 'colleague_expense');
+  if (ofColleague.length > 0) {
+    // v12 request 20: that voucher debits the supplier for this very receipt, so its money can't be put on account
+    throw new ConflictError(
+      `سند «${doc.refNumber || doc.id}» با پول همکار پرداخت شده است و باطل نمی‌شود: ${ofColleague.map(p => `${p.status} (${formatPersianNumber(p.amount, 4)})`).join('، ')}. اول آن خرید را در خزانه، «هزینهٔ پرداختی همکار»، ابطال کنید.`,
+      { allocations: ofColleague.map(p => ({ id: p.id, source: p.source, sourceId: p.sourceId, amount: p.amount })) },
+      'DOCUMENT_PAID_BY_COLLEAGUE',
+    );
+  }
   const listed = [
     ...(rows.length > 0 ? [treasuryRowsListText(rows)] : []),
     ...parts.map(p => `سهم ${p.source === 'cheque' ? 'چک' : 'تراکنش'} «${p.sourceNumber}» (${formatPersianNumber(p.amount, 4)})`),
