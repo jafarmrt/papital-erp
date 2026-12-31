@@ -18,7 +18,7 @@ const correction = (id: number, oldUnitPrice: number, newUnitPrice: number): Ope
   lines: [{ transactionId: 11, oldUnitPrice, newUnitPrice }],
 });
 const sheet: OpeningCorrectionSheet = {
-  itemId: 7, itemCode: 'A-7', itemName: 'صدف', unit: 'عدد', version: 3, earliestDate: '2026-07-12', corrections: [],
+  itemId: 7, itemCode: 'A-7', itemName: 'صدف', unit: 'عدد', version: 3, earliestDate: '2026-07-12', startDate: '2026-07-12', corrections: [],
   lines: [{ transactionId: 11, date: '2026-03-21', location: 'main', quantity: 800, enteredUnitPrice: 500_000, unitPrice: 500_000 }],
 };
 const preview: OpeningCorrectionPreview = {
@@ -106,6 +106,16 @@ describe('the opening stock price window of the Kardex', () => {
       { url: '/items/7/opening-corrections/preview', body: { ...input, reason: '' } },
       { url: '/items/7/opening-corrections', body: { ...input, reason: 'یک صفر اضافه' } },
     ]);
+  });
+
+  it('starts after the locked days', async () => {
+    sheetNow = { ...sheet, startDate: '2026-07-23' };
+    const dialog = await openWindow();
+    expect(dialog.textContent).toContain('بسته یا قفل است');
+    fireEvent.change(priceField(), { target: { value: '50000' } });
+    fireEvent.click(within(dialog).getByRole('button', PREVIEW));
+    await within(dialog).findByRole('button', RECORD);
+    expect(posts()[0].body.date).toBe('2026-07-23');
   });
 
   it('asks for the effect again after another price, and keeps the typed price when the server refuses', async () => {

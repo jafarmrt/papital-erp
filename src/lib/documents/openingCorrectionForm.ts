@@ -6,11 +6,11 @@ import { CORRECTION_REASON_MIN } from './priceCorrectionForm.js';
 export interface OpeningCorrectionDraft { lines: Array<{ transactionId: number; unitPrice: number }>; date: string; reason: string }
 
 /**
- * The day starts at the last movement of the item, not at today: once recorded, nothing before that day can be entered for the
+ * The day starts at the last movement of the item (or the first open day after it), not at today: once recorded, nothing before that day can be entered for the
  * item, so a history that is still being entered goes on from there.
  */
 export const draftOfOpening = (sheet: OpeningCorrectionSheet): OpeningCorrectionDraft => ({
-  lines: sheet.lines.map(({ transactionId, unitPrice }) => ({ transactionId, unitPrice })), date: sheet.earliestDate, reason: '',
+  lines: sheet.lines.map(({ transactionId, unitPrice }) => ({ transactionId, unitPrice })), date: sheet.startDate, reason: '',
 });
 
 export const changedOpeningLines = (sheet: OpeningCorrectionSheet, draft: OpeningCorrectionDraft): OpeningCorrectionLineInput[] =>

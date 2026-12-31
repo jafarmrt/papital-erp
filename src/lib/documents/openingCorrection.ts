@@ -52,6 +52,8 @@ export interface OpeningCorrectionSheet {
   version: number;
   /** the first day a correction may take: no movement of the item stands after it */
   earliestDate: string;
+  /** the day the form starts at: the same one, or the first one after it that is not closed or locked */
+  startDate: string;
   lines: OpeningCorrectionSheetLine[];
   /** the newest first */
   corrections: OpeningCorrectionRecord[];

@@ -41,8 +41,12 @@ async function importRows(h: Harness, rows: Array<Omit<StockImportRow, 'rowNo' |
 
 const codeOfItem = async (h: Harness, itemId: number) => String((await h.q(`SELECT code FROM items WHERE id = $1`, [itemId]))[0].code);
 
+/** opening stock entered by the import of the warehouse history */
+export const openedWith = async (h: Harness, itemId: number, quantity: number, unitCost: number) =>
+  importRows(h, [{ date: '1405-01-01', kind: 'opening', itemCode: await codeOfItem(h, itemId), quantity: String(quantity), unitCost: String(unitCost) }]);
+
 /** the unit price of every row, or of the rows named, at the version of the item now */
-async function correctOpening(h: Harness, itemId: number, unitPrice: number, extra: Q = {}, session = h.admin) {
+export async function correctOpening(h: Harness, itemId: number, unitPrice: number, extra: Q = {}, session = h.admin) {
   const { version, lines } = await sheetOf(h, itemId);
   return h.post(urlOf(itemId), { version, reason: 'typed one zero too many', lines: lines.map(l => ({ transactionId: l.transactionId, unitPrice })), ...extra }, session);
 }
@@ -154,14 +158,35 @@ async function rowsCase(h: Harness, wrong: string[]): Promise<string> {
   const { orm } = await import('../../db/drizzle.js');
   const { ItemCatalogService } = await import('../../services/items/itemCatalog.service.js');
   const { ItemOpeningService } = await import('../../services/inventory/itemOpening.service.js');
-  const old = Number((await orm.transaction(tx => ItemCatalogService.createItem({
-    type: 'raw_material', code: `OC-${h.tag}`, name: `ERP-TEST-MARKER opening ${h.tag}`, unit: 'عدد', category: '', weighted_average_cost: 1500, [`stock_${s.f.wh}`]: 4,
-  }, { username: 'reg' }, tx, { canEnterStock: true }))).insertedId);
-  await ItemOpeningService.issueItemOpeningVoucher(old, {});
-  const oldOpening = async () => (await getOk<OldOpeningList>(h, `${IMPORT}/old-openings`)).items.find(i => i.itemId === old)?.withdrawable;
+  const openedByForm = async (n: number) => {
+    const id = Number((await orm.transaction(tx => ItemCatalogService.createItem({
+      type: 'raw_material', code: `OC-${h.tag}-${n}`, name: `ERP-TEST-MARKER opening ${n} ${h.tag}`, unit: 'عدد', category: '', weighted_average_cost: 1500, [`stock_${s.f.wh}`]: 4,
+    }, { username: 'reg' }, tx, { canEnterStock: true }))).insertedId);
+    await ItemOpeningService.issueItemOpeningVoucher(id, {});
+    s.count(id);
+    return id;
+  };
+  const withdrawable = async (id: number) => (await getOk<OldOpeningList>(h, `${IMPORT}/old-openings`)).items.find(i => i.itemId === id)?.withdrawable;
+  const old = await openedByForm(0);
+  const oldOpening = () => withdrawable(old);
   const free = await oldOpening();
   const formed = await correctOpening(h, old, 1_200);
   is('opening of the item form', `${free} ${formed.status} ${await itemNow(h, old)} ${await oldOpening()}`, 'true 201 4 x 1200 false');
+
+  // corrected while none of it was in stock, so the correction has no Kardex row; then everything that moved is voided
+  const gone = await openedByForm(1);
+  const left = await s.post('remittance', [{ itemId: gone, quantity: 4, unit_price: 0 }]);
+  const next = await s.post('receipt', [{ itemId: gone, quantity: 4, unit_price: 1_000 }]);
+  const late = await correctOpening(h, gone, 500);
+  const valueRows = Number((await h.q(`SELECT count(*)::int AS n FROM transactions WHERE item_id = $1 AND type = 'value'`, [gone]))[0].n);
+  for (const id of [next, left]) {
+    const undone = await h.del(`/api/documents/${id}`);
+    if (undone.status >= 300) throw new Error(`the void answered ${brief(undone)}`);
+  }
+  is('an opening corrected when all of it was gone', `${late.status} ${valueRows} ${await itemNow(h, gone)} ${await withdrawable(gone)}`, '201 0 4 x 500 false');
+  const taken = await h.post(`${IMPORT}/old-openings/withdraw`, { itemIds: [gone] });
+  is('taking it back', `${taken.status} ${(taken.body as { code?: string }).code}`, '409 OLD_OPENING_NOT_WITHDRAWABLE');
+  wrong.push(...await s.problems('after an opening corrected when all of it was gone'));
 
   // the rule of an opening row is written twice, for a query and for a row already read
   const { sql } = await import('drizzle-orm');
@@ -178,7 +203,7 @@ async function rowsCase(h: Harness, wrong: string[]): Promise<string> {
 async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   const s = await setup(h);
   const item = await s.item();
-  await importRows(h, [{ date: '1405-01-01', kind: 'opening', itemCode: await codeOfItem(h, item), quantity: '5', unitCost: '3000' }]);
+  await openedWith(h, item, 5, 3_000);
   await s.post('remittance', [{ itemId: item, quantity: 1, unit_price: 0 }]);
   const refused = async (what: string, expected: string, attempt: Promise<{ status: number; body?: unknown }>) => {
     const res = await attempt;
@@ -195,7 +220,13 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   await refused('a day after today', '422 PURCHASE_CORRECTION_FUTURE_DATE', correctOpening(h, item, 2_000, { date: '2099-01-01' }));
   await refused('a day before the last movement', '422 PURCHASE_CORRECTION_BACKDATED', correctOpening(h, item, 2_000, { date: '2026-04-01' }));
   const [{ transactionId }] = (await sheetOf(h, item)).lines;
-  await refused('a row of another item', '422 PURCHASE_CORRECTION_LINE_UNKNOWN', correctOpening(h, item, 2_000, { lines: [{ transactionId: transactionId + 1, unitPrice: 2_000 }] }));
+  const neighbour = await s.item();
+  await openedWith(h, neighbour, 5, 3_000);
+  const others = (await sheetOf(h, neighbour)).lines.map(l => ({ transactionId: l.transactionId, unitPrice: 2_000 }));
+  await refused('a row of another item', '422 PURCHASE_CORRECTION_LINE_UNKNOWN', correctOpening(h, item, 2_000, { lines: others }));
+  await h.q(`UPDATE items SET weighted_average_cost = 2500 WHERE id = $1`, [neighbour]);
+  await refused('an average the Kardex does not make', '409 OPENING_CORRECTION_AVERAGE_MISMATCH', correctOpening(h, neighbour, 2_000));
+  await h.q(`UPDATE items SET weighted_average_cost = 3000 WHERE id = $1`, [neighbour]);
   const bought = await s.item();
   await s.post('receipt', [{ itemId: bought, quantity: 5, unit_price: 200_000 }]);
   await refused('an item without opening stock', '404 OPENING_CORRECTION_NO_OPENING', h.get(urlOf(bought)));
@@ -224,10 +255,12 @@ async function lockedCase(wrong: string[]): Promise<string> {
   try {
     const s = await setup(h);
     const item = await s.item();
-    await importRows(h, [{ date: '1405-01-01', kind: 'opening', itemCode: await codeOfItem(h, item), quantity: '5', unitCost: '3000' }]);
+    await openedWith(h, item, 5, 3_000);
     await h.q(`UPDATE journal_vouchers SET status = 'approved' WHERE status = 'draft' AND is_deleted = 0`);
     const locked = await h.put('/api/accounting/lock', { lockDate: '2026-04-30', version: 1 });
     if (locked.status >= 300) throw new Error(`the lock answered ${brief(locked)}`);
+    const { earliestDate, startDate } = await sheetOf(h, item);
+    if (`${earliestDate} ${startDate}` !== '2026-03-21 2026-05-01') wrong.push(`the window starts at ${startDate}, the last movement is on ${earliestDate}`);
     for (const [date, expected] of [['2026-04-30', '409 ACCOUNTS_LOCKED'], ['2026-05-01', '201']]) {
       const res = await correctOpening(h, item, 1_000, { date });
       const got = `${res.status} ${(res.body as { code?: string } | undefined)?.code ?? ''}`.trim();

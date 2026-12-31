@@ -8,6 +8,9 @@ import type { OpeningCorrectionInput, OpeningCorrectionPreview, OpeningCorrectio
 import { fin } from '../../../lib/financialDecimal.js';
 import { checkOccVersion } from '../../../lib/occHelper.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
+import { formatPersianNumber } from '../../../utils/persianNumber.js';
+import { FiscalPeriodService } from '../../accounting/fiscalPeriod.service.js';
+import { replayKardexWac, wacDiffersFromReplay } from '../../inventory/kardexReplay.js';
 import { OPENING_KARDEX_ROW } from '../../inventory/itemOpeningValue.js';
 import { correctedShares } from '../../inventory/priceCorrectionShares.js';
 import { booksOf, correctionDay, earliestDay, lockedBooksOf } from './correctionBooks.js';
@@ -72,10 +75,25 @@ async function assertDefined(tx: DbExecutor, item: OpeningGoods['item']): Promis
   if (waiting) throw new ConflictError(`تعریف «${item.name}» هنوز در گردش کار است. اول آن را تأیید یا رد کنید.`, { itemId: item.id }, 'OPENING_CORRECTION_ITEM_PENDING');
 }
 
+/**
+ * The difference is shared by the cost the Kardex says each row had. Where the average on the card is another one (an opening
+ * row an older version wrote again, for example), the correction would carry that error on to a price that looks right.
+ */
+function assertAverageOfKardex(item: OpeningGoods['item'], books: ItemBooks | undefined): void {
+  if (!books) return;
+  const replay = replayKardexWac([...books.flow], books.average).wac.round(4);
+  if (!wacDiffersFromReplay(books.average, replay, books.stock)) return;
+  throw new ConflictError(
+    `میانگین بهای «${item.name}» (${formatPersianNumber(books.average.toNumber())}) با کاردکس آن (${formatPersianNumber(replay.toNumber())}) نمی‌خواند. اول آن را در «بررسی سلامت و تطبیق موجودی» درست کنید، بعد بهای موجودی اولیه را اصلاح کنید.`,
+    { itemId: item.id }, 'OPENING_CORRECTION_AVERAGE_MISMATCH',
+  );
+}
+
 /** The plan of an input over the stored opening, refused where the correction may not be recorded */
 async function planOf(tx: DbExecutor, { item, state, day: openingDay }: OpeningGoods, input: OpeningCorrectionInput, books: ReadonlyMap<number, ItemBooks>): Promise<{ plan: CorrectionPlan; day: string }> {
   checkOccVersion(item, { entityType: 'Item', entityId: item.id, expectedVersion: input.version });
   await assertDefined(tx, item);
+  assertAverageOfKardex(item, books.get(item.id));
   const plan = planCorrection(state, input.lines.map(({ transactionId, unitPrice }) => ({ documentItemId: transactionId, unitPrice, discount: 0 })), books);
   return { plan, day: await correctionDay(tx, openingDay, input.date, [{ itemId: item.id, itemName: item.name }]) };
 }
@@ -109,8 +127,9 @@ async function correctionsOf(tx: DbExecutor, rowIds: number[]): Promise<OpeningC
 
 export async function openingCorrectionSheet(itemId: number): Promise<OpeningCorrectionSheet> {
   const { item, rows, day } = await readOpening(orm, itemId);
+  const earliestDate = await earliestDay(orm, day, itemId);
   return {
-    itemId, itemCode: item.code, itemName: item.name, unit: item.unit, version: item.version, earliestDate: await earliestDay(orm, day, itemId),
+    itemId, itemCode: item.code, itemName: item.name, unit: item.unit, version: item.version, earliestDate, startDate: await FiscalPeriodService.firstOpenDay(earliestDate),
     lines: rows.map(({ id, date, location, state }) => ({
       transactionId: id, date, location, quantity: state.quantity.toNumber(), enteredUnitPrice: state.issued.unitPrice.toNumber(), unitPrice: state.now.unitPrice.toNumber(),
     })),

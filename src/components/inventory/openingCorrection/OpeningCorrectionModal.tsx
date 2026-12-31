@@ -129,7 +129,9 @@ function CorrectionForm({ sheet, correction, onClose, closeRef }: CorrectionForm
             className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50 focus:outline-none focus:border-indigo-400" />
         </div>
         <p className="sm:col-span-3 text-[11px] leading-5 text-slate-500">
-          آخرین گردش این کالا {formatPersianDate(sheet.earliestDate)} است و تاریخ اصلاح پیش از آن نمی‌شود. پس از ثبت، گردشی با تاریخ پیش از روز اصلاح برای این کالا پذیرفته نمی‌شود؛ اگر سابقهٔ انبار هنوز کامل وارد نشده، همین تاریخ را نگه دارید.
+          آخرین گردش این کالا {formatPersianDate(sheet.earliestDate)} است و تاریخ اصلاح پیش از آن نمی‌شود.
+          {sheet.startDate > sheet.earliestDate && ` حساب‌ها تا پیش از ${formatPersianDate(sheet.startDate)} بسته یا قفل است.`}
+          {' '}پس از ثبت، گردشی با تاریخ پیش از روز اصلاح برای این کالا پذیرفته نمی‌شود؛ اگر سابقهٔ انبار هنوز کامل وارد نشده، تاریخ را از {formatPersianDate(sheet.startDate)} جلوتر نبرید.
         </p>
       </div>
 

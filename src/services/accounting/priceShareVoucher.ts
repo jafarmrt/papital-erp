@@ -35,6 +35,8 @@ export const PURCHASE_COST_MODULE = 'purchase_cost';
 /** its own module too: opening stock is no purchase */
 export const OPENING_CORRECTION_MODULE = 'opening_correction';
 const MODULE_OF: Record<PurchaseCorrectionKind, string> = { price: PURCHASE_CORRECTION_MODULE, cost: PURCHASE_COST_MODULE, opening: OPENING_CORRECTION_MODULE };
+/** the vouchers of every kind of correction */
+export const CORRECTION_MODULES: readonly string[] = Object.values(MODULE_OF);
 export const PRICE_SHARE_REFERENCE_PREFIX = 'PRICE-SHARE-';
 
 export interface StockPart { itemType: string | null; amount: FinancialDecimal }
