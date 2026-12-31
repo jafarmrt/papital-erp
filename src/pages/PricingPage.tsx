@@ -14,7 +14,6 @@ import {
   formatPersianDateTime, 
   getStrategyCanonicalKey,
   formatStrategyDisplayTitle,
-  cleanDecimalString,
   errorMessageOf,
   codeInText,
 } from '../utils';
@@ -28,7 +27,7 @@ import { knownCount, readStateOf } from '../lib/readState';
 // v10.0.219 (OBS-R1-79): کتابخانه اکسل و پنجره جامع اکسل فقط هنگام نیاز بارگذاری می‌شوند
 const UnifiedExcelModal = lazy(() => import('../components/UnifiedExcelModal'));
 import { buildQuickPriceUpdates } from '../lib/items/quickPriceImport';
-import { priceSaveUpdates, type PriceFieldEdit } from '../lib/items/priceInput';
+import { priceFieldText, priceSaveUpdates, type PriceFieldEdit } from '../lib/items/priceInput';
 import { ITEM_WAC_COLUMN, priceExportCells } from '../lib/items/excelPriceColumns';
 import { priceMarginPercent } from '../lib/items/priceMargin';
 import { PRICING_PAGE_SIZE, pricingPageUrl, type PricingPage, type PricingPageQuery, type PricingPagePrice } from '../lib/items/pricingPage';
@@ -135,7 +134,7 @@ export default function PricingPage() {
 
     if (existing) {
       return {
-        price: existing.price !== undefined && existing.price !== null ? cleanDecimalString(existing.price, 1) : '',
+        price: priceFieldText(existing.price),
         currency: existing.currency || 'IRR'
       };
     }

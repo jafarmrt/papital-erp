@@ -12,7 +12,7 @@ const { warehousesResult, suppliersResult } = vi.hoisted(() => {
 });
 vi.mock('../../hooks/queries/useSettingsQueries', () => ({ useWarehousesQuery: () => warehousesResult }));
 vi.mock('../../hooks/useEntitySelectors', () => ({ useSupplierSelectOptions: () => suppliersResult }));
-vi.mock('../../hooks/useAppCurrency', () => ({ useRialDisplay: () => ({ label: 'ریال', amount: (v: number) => `${v} ریال`, number: String }) }));
+vi.mock('../../hooks/useAppCurrency', () => ({ useRialDisplay: () => ({ label: 'ریال', amount: (v: number) => `${v} ریال`, number: String, money: (v: number) => `${v} ریال` }) }));
 vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, useHasAnyPermission: () => true }));
 vi.mock('../../components/SearchableSelect', () => ({
   SearchableSelect: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (

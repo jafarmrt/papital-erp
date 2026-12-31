@@ -30,7 +30,7 @@ import { computeInvoiceTotals } from '../lib/invoiceTotals';
 import { serviceChargeInputOf } from '../lib/invoices/serviceChargeInput';
 import { InvoiceServiceChargeField } from '../components/invoices/create/InvoiceServiceChargeField';
 import { currencyChangeError, lineDiscountError, pricesForCurrency } from '../lib/invoices/invoiceLine';
-import { amountDecimalsOf } from '../lib/invoices/invoiceListDocuments';
+import { amountDecimalsOf } from '../lib/currencyScale';
 import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject } from '../lib/invoices/invoiceForm';
 import { selectedPartyId } from '../lib/documents/partySelection';
 import { dueDateError } from '../lib/transactions/documentDueDate';

@@ -20,6 +20,7 @@ import { isRialCurrency, rialDisplayOf } from '../../../lib/rialDisplay';
 import { ActionMenu } from '../../ActionMenu';
 import type { BankAccount } from '../../../types';
 import { BANK_DISCREPANT_LABEL, BANK_PENDING_APPROVAL_LABEL } from '../../../lib/treasury/bankSyncStatus';
+import { amountDecimalsOf } from '../../../lib/currencyScale';
 
 /** v10.1.32 (D-16): کارهای تنخواه‌گردان — شارژ و برگشت وجه با انتقال وجه، خرج‌ها با صورت‌هزینه */
 export type PettyCashAction = 'charge' | 'expense' | 'return';
@@ -60,7 +61,7 @@ export const BankAccountCard: React.FC<BankAccountCardProps> = React.memo(({
   const isPendingApproval = bank.syncStatus === 'pending_approval';
   const rial = rialDisplayOf(appCurrency);
   const isRialBank = isRialCurrency(bank.currency);
-  const bankNumber = (value: number) => (isRialBank ? rial.number(value) : formatPersianPrice(value));
+  const bankNumber = (value: number) => (isRialBank ? rial.number(value) : formatPersianPrice(value, undefined, amountDecimalsOf(bank.currency)));
 
   return (
     <div

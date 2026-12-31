@@ -12,6 +12,7 @@ import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
 import { INVOICE_FIELD, INVOICE_LABEL, INVOICE_NUMBER_FIELD } from './invoiceFormStyles';
 import { RialEquivalent } from '../../common/RialEquivalent';
 import { isRialCurrency } from '../../../lib/rialDisplay';
+import { amountDecimalsOf } from '../../../lib/currencyScale';
 
 /** متن‌هایی که آزمون‌ها می‌خوانند */
 export const INVOICE_LINE_TEXT = {
@@ -106,7 +107,7 @@ export function InvoiceLinePicker(props: InvoiceLinePickerProps) {
           disabled={!selectedItem || prices.length === 0}>
           <option value="">{INVOICE_LINE_TEXT.manualPrice}</option>
           {prices.map((p, i) => (
-            <option key={`price-opt-${p.id || i}-${i}`} value={p.price}>{p.title} - {formatPersianPrice(p.price)} {formatCurrencyLabel(p.currency)}</option>
+            <option key={`price-opt-${p.id || i}-${i}`} value={p.price}>{p.title} - {formatPersianPrice(p.price, undefined, amountDecimalsOf(p.currency))} {formatCurrencyLabel(p.currency)}</option>
           ))}
         </select>
       </div>

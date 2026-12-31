@@ -26,7 +26,7 @@ import { needsApprovalWorkflow } from '../services/documents/documentApprovalSco
 import { NotFoundError, ForbiddenError, ValidationError } from '../errors/customErrors.js';
 import { extractClientIp, logActivity } from '../lib/auditLogger.js';
 import { orm } from '../db/drizzle.js';
-import { lockLeadForNewProforma, markLeadProforma, releaseLeadOfVoidedDocument } from '../services/crm/leadProforma.js';
+import { lockLeadForNewProforma, markLeadProforma } from '../services/crm/leadProforma.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { parsePagination } from '../lib/pagination.js';
 import { getStockCountSheetItems } from '../services/inventory/stockCountSheet.js';
@@ -693,13 +693,12 @@ router.delete('/documents/:id', authorizePermission(INVOICE_VOID_PERMISSION, STO
   const sessionUser: (AuthUserPayload & { name?: string }) | undefined = req.user;
   const currentUser = sessionUser?.username || sessionUser?.name || 'system';
   // v9.0.12 (TD-423): پرونده فروش سند در همان تراکنش ابطال، پیش از قفل کالاها و سند، آزاد می‌شود و «فروش موفق» برمی‌گردد
+  // (در خود سرویس ابطال تا ابطال فاکتور سفارش آنلاین هم همان کار را بکند)
   // v9.0.337 (TD-785): تنها ردیف ممیزی ابطال را سرویس درون همین تراکنش با سند پیش از ابطال می‌نویسد (پیش‌تر ردیف دومی
   // پس از commit از این مسیر)؛ آزاد شدن پرونده فروش به شرح همان ردیف می‌رود
   await idempotentTransaction(async (tx) => {
-    const released = await releaseLeadOfVoidedDocument(tx, { id: docId, refNumber: beforeDoc.ref_number ?? null }, req.user?.full_name || req.user?.username || 'سیستم');
     await DocumentService.deleteDocument(docId, currentUser, tx, {
       actor: { userId: req.user?.id, username: req.user?.username, userFullName: req.user?.full_name, ipAddress: extractClientIp(req) },
-      note: released ? `پرونده فروش #${released.leadId} برای پیش‌فاکتور تازه باز شد${released.reopenedFromWon ? ' و از «فروش موفق» برگشت' : ''}` : undefined,
     });
   });
 

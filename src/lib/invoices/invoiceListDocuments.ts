@@ -5,6 +5,7 @@
  * v7.0.98 (TD-235 بند ۴): جمع و تفریق مبالغ و تعدادها با FinancialDecimal است، نه `+` جاوااسکریپت
  * (مثلاً ۰٫۱ + ۰٫۲ دلار دقیقاً ۰٫۳ می‌شود)؛ مقدار نامعتبر صفر حساب می‌شود.
  */
+import { amountDecimalsOf } from '../currencyScale';
 import { fin } from '../financialDecimal';
 import { isOverdue } from '../transactions/documentDueDate';
 import { CONVERSION_TITLE, CONVERSION_TYPE, valuedLines, type ConversionSide } from '../documents/itemConversion';
@@ -124,14 +125,6 @@ export function documentStatusLabelOf(status: string | undefined, finalLabel = '
   if (status === 'proforma') return 'پیش‌فاکتور';
   if (status === 'draft') return 'پیش‌نویس';
   return finalLabel;
-}
-
-/**
- * v7.0.96 (TD-235 بند ۲): رقم اعشار مبالغ یک سند؛ سند ارزی تا ۲ رقم (مثل ۲۰۰٫۵ دلار)، ریالی بدون اعشار.
- * پیش‌تر مبلغ و مانده ردیف بدون ارز قالب‌بندی و اعشار سند ارزی گرد می‌شد.
- */
-export function amountDecimalsOf(currency: string | undefined): number {
-  return currency && currency !== 'IRR' ? 2 : 0;
 }
 
 /** how one document's amounts read on a screen: the figure without its unit, and the unit for the column or line */

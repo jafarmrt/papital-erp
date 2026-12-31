@@ -6,6 +6,9 @@ import type { StockImportResult, StockImportRow } from '../../lib/historyImport/
 import type { TreasuryImportResult, TreasuryImportRow } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
 import { newWorker } from '../invariants/payrollScenarios.js';
+import { money } from '../../lib/money.js';
+import { FinancialHealthService } from '../../services/accounting/financialHealth.service.js';
+import { inboxEntityFields } from '../../services/workflow/workflowInboxRows.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
 import { emptyBank } from './historyImportTreasuryV11Tests.js';
@@ -208,6 +211,79 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       problems.push(...await outOfBalance());
       assertNoProblems(problems);
       return 'a euro receipt and two rial receipts closed the euro invoice; the rate differences are in 5201 and 7008';
+    }));
+  }
+
+  const decimalsId = 'reg_foreign_price_three_decimals_v12';
+  if (shouldRun(decimalsId, 'v12', 'history_import', 'sales', 'settlement', 'currency')) {
+    await runCase(results, decimalsId, 'v12: a euro or dollar price of three decimals is kept as entered, by the history import and by the forms: on the line, in the sum of the invoice, in the customer\'s balance and in the receipt that settles it', () => inFiscalSandbox(async () => {
+      const problems: string[] = [];
+      const w = await euroWorld();
+      const customer = await createTestCustomer({ partyType: 'customer' });
+      const pricesOf = async (documentId: number) => ((await orm.execute(sql`SELECT unit_price::text AS price FROM document_items WHERE document_id = ${documentId} ORDER BY id`)).rows as Array<{ price: string }>).map(r => Number(r.price));
+      const same = (step: string, read: unknown, wanted: unknown) => { if (JSON.stringify(read) !== JSON.stringify(wanted)) problems.push(`${step}: ${JSON.stringify(read)}, expected ${JSON.stringify(wanted)}`); };
+
+      // 1 x 12.345 + 1 x 0.125 + 3 x 7.111 = 33.803 euros
+      const lines = [w.line(2, '830', customer, 1, '12.345'), w.line(3, '830', customer, 1, '0.125'), w.line(4, '830', customer, 3, '7.111')];
+      same('the preview', (await w.stock([...w.openings, ...lines], false)).euroInvoices.map(i => Number(i.total)), [33.803]);
+      if (!(await w.stock([...w.openings, ...lines], true)).committed) throw new Error('the invoice was not posted');
+      const imported = (await w.documentOf('830')).id;
+      same('the prices of the imported lines', await pricesOf(imported), [12.345, 0.125, 7.111]);
+      same('what the imported invoice has left', (await w.state(imported)).remaining, 33.803);
+      same('the balance of the customer', (await w.balance(customer, '1201', 'EUR')).amount, 33.803);
+      const euro = await emptyBank('EUR');
+      const paid = await w.treasury([w.receipt(2, '1405-05-15', euro, '12.347', customer, { rate: '1650000' })], true);
+      same('the receipt', paid.rows[0].settled?.map(s => s.amount), [12.347]);
+      same('the account', await w.bankBalance(euro), 12.347);
+      same('what is left after it', [(await w.state(imported)).remaining, (await w.balance(customer, '1201', 'EUR')).amount], [21.456, 21.456]);
+
+      let proforma = 0;
+      for (const currency of ['EUR', 'USD']) {
+        for (const type of ['proforma', 'invoice'] as const) {
+          const made = await w.document(type, await createTestCustomer({ partyType: 'customer' }), [{ itemId: w.items[0].id, quantity: 1, unit_price: 45.679 }], { currency, exchangeRate: RATE, inOut: 'out', status: type === 'proforma' ? 'proforma' : 'final' });
+          const id = Number(made.body?.docId);
+          if (made.status >= 300 || !id) problems.push(`the ${type} in ${currency} answered ${brief(made)}`);
+          else same(`the price of the ${type} in ${currency}`, await pricesOf(id), [45.679]);
+          if (type === 'proforma' && currency === 'EUR') proforma = id;
+        }
+      }
+
+      // the approval inbox: the opening balance of a euro account in euros, and a voucher of two rates in rials
+      const card = async (entityType: string, entityId: number) => {
+        const { amount, currency } = await inboxEntityFields({ id: 0, entityType, entityId: String(entityId), currentStateId: 0, startedBy: null, startedByName: '', snapshotDsl: null } as never);
+        return [amount, currency];
+      };
+      await orm.update(bankAccounts).set({ initialBalance: money('12.345') }).where(eq(bankAccounts.id, euro));
+      same('the inbox card of the euro account', await card('bank_account', euro), [12.345, 'EUR']);
+      const vouchers = (await orm.execute(sql`SELECT voucher_id AS id, COUNT(DISTINCT (currency, COALESCE(exchange_rate, 1)))::int AS kinds, MIN(currency) AS currency, SUM(debit)::float8 AS own,
+        SUM(ROUND(debit * CASE WHEN currency = 'IRR' THEN 1 ELSE exchange_rate END))::float8 AS rial FROM journal_voucher_items WHERE is_deleted = 0 GROUP BY voucher_id`)).rows as Array<{ id: number; kinds: number; currency: string; own: number; rial: number }>;
+      const mixed = vouchers.find(v => v.kinds > 1);
+      if (!mixed) throw new Error('setup: no voucher of two rates');
+      same('the inbox card of a voucher of two rates', await card('journal_voucher', mixed.id), [mixed.rial, 'IRR']);
+      const one = vouchers.find(v => v.kinds === 1 && v.currency !== 'IRR');
+      if (!one) throw new Error('setup: no voucher in one foreign currency');
+      await orm.execute(sql`UPDATE journal_vouchers SET currency = 'IRR', voucher_type = 'closing', source_fiscal_year = NULL WHERE id = ${one.id}`);
+      same('the inbox card of a voucher in one currency under a rial header', await card('journal_voucher', one.id), [one.own, one.currency]);
+
+      // the financial health lists name the currency of the record, not rial
+      await orm.execute(sql`UPDATE bank_accounts SET account_id = NULL WHERE id = ${euro}`);
+      await orm.execute(sql`UPDATE documents SET date = '2026-01-10' WHERE id = ${proforma}`);
+      const [cheque] = (await orm.execute(sql`INSERT INTO cheques (type, cheque_number, bank_name, issue_date, due_date, amount, currency, party_name, status)
+        VALUES ('received', 'ERP-TEST-E1', 'ERP-TEST-MARKER', '2026-01-10', '2026-01-11', 12.345, 'EUR', 'ERP-TEST-MARKER', 'received') RETURNING id`)).rows as Array<{ id: number }>;
+      const health = await FinancialHealthService.runHealthCheck();
+      const listed = (test: string, id: number | string) => {
+        const item = health.tests.find(t => t.id === test)?.items?.find(i => i.id === id);
+        return [item?.amount, item?.currency];
+      };
+      same('an account without a ledger account', listed('bank_accounts_mapping', euro), [12.347, 'EUR']);
+      same('an old proforma', listed('commercial_docs_unlinked', proforma), [45.679, 'EUR']);
+      same('an overdue cheque', listed('overdue_cheques', cheque.id), [12.345, 'EUR']);
+      same('a cheque without a voucher', listed('treasury_without_voucher', `cheque-${cheque.id}`), [12.345, 'EUR']);
+      same('a voucher of the closing type', listed('manual_vouchers_closing_type', one.id), [one.own, one.currency]);
+
+      problems.push(...await outOfBalance());
+      assertNoProblems(problems);
+      return 'three decimals stand on every line, sum, balance and receipt';
     }));
   }
 

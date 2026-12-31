@@ -5,6 +5,7 @@ import type { JournalVoucher } from '../../types';
 import { voucherTypeLabel } from '../../lib/accounting/voucherTypes';
 import { voucherPrintAmounts, type VoucherPrintRowAmounts } from '../../lib/accounting/voucherPrintAmounts';
 import { voucherMakerName } from '../../lib/accounting/voucherListViewer';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 
 interface VoucherPrintModalProps {
   voucher: JournalVoucher | null;
@@ -27,7 +28,7 @@ export function VoucherPrintModal({
   const amounts = voucherPrintAmounts(voucher.items, voucher.currency);
   const { totalDebit, totalCredit } = amounts;
   const currencyLabel = formatCurrencyLabel(amounts.currency);
-  const decimals = amounts.currency === 'IRR' ? 0 : 2;
+  const decimals = amountDecimalsOf(amounts.currency);
   const money = (value: number) => formatPersianPrice(value, undefined, decimals);
   const typeLabel = voucherTypeLabel(voucher.voucherType);
 

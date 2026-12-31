@@ -43,7 +43,7 @@ import { assertOutflowWithinSellable } from './documentSellableGate.js';
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { documentAuditSnapshot, type DocumentAuditChange, type DocumentAuditSnapshot, type DocumentVoidAudit } from './documentAudit.js';
 import { assertNameNotOtherKind, hasPricedLine, linkKnownDocumentParty } from './documentParty.js';
-import { assertLinkedLeadUnchanged, lockLinkedLead, markLinkedLeadSold } from './linkedLeadHooks.js';
+import { assertLinkedLeadUnchanged, assertNoLeadLinkedMeanwhile, lockLinkedLead, markLinkedLeadSold, releaseLinkedLead } from './linkedLeadHooks.js';
 import { assertNoOpenSiteOrder } from './siteOrderLock.js';
 import { lockRequisitionOfOrder, releaseVoidedProcurementOrder } from './procurementOrderVoid.js';
 import { documentVoidVoucherReason } from '../../lib/documents/documentTypeName.js';
@@ -330,9 +330,11 @@ export class DocumentLifecycleService {
    */
   static async deleteDocument(id: number, user?: string, externalTx?: DbExecutor, audit?: DocumentVoidAudit): Promise<void> {
     const execute = async (tx: DbExecutor): Promise<void> => {
-      const [peek] = await tx.select({ projectId: documents.projectId, procurementRequisitionId: documents.procurementRequisitionId }).from(documents)
+      const [peek] = await tx.select({ projectId: documents.projectId, procurementRequisitionId: documents.procurementRequisitionId, refNumber: documents.refNumber }).from(documents)
         .where(and(eq(documents.id, id), eq(documents.isDeleted, 0)));
       if (!peek) return;
+      // v9.0.12 (TD-423), v12 (request 24): the lead first (lead, items, project, document), on every path that voids
+      const leadNote = await releaseLinkedLead(tx, { id, refNumber: peek.refNumber }, audit?.actor?.userFullName || user || 'سیستم');
       // v10.0.99 (TD-1195): درخواست خرید سفارش پیش از کالاها و سند، همان ترتیب تحویل سفارش
       await lockRequisitionOfOrder(tx, peek.procurementRequisitionId);
 
@@ -358,6 +360,7 @@ export class DocumentLifecycleService {
         .where(and(eq(documents.id, id), eq(documents.isDeleted, 0)))
         .for('update');
       if (!doc) return;
+      await assertNoLeadLinkedMeanwhile(tx, id);
       // v12 phase 7: an open site order's proforma is voided only by cancelling the order (its SMS, discount use and
       // receipts). A document that is no longer a proforma (finalized or made a draft before this guard) may still be
       // voided here: that is the way out for its order, which the reservation sweep then cancels.
@@ -536,7 +539,7 @@ export class DocumentLifecycleService {
         action: 'DELETE',
         entity: 'اسناد انبار',
         entityId: id,
-        description: `ابطال سند شماره "${doc.refNumber || id}" (نوع: ${doc.type || ''}، خریدار: ${doc.buyerName || '—'})${audit?.note ? ` — ${audit.note}` : ''}`,
+        description: `ابطال سند شماره "${doc.refNumber || id}" (نوع: ${doc.type || ''}، خریدار: ${doc.buyerName || '—'})${[audit?.note, leadNote].filter(Boolean).map(note => ` — ${note}`).join('')}`,
         details: {
           documentId: id,
           refNumber: doc.refNumber,

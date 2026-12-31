@@ -26,7 +26,7 @@ const healthQuery = vi.hoisted(() => ({
     summary: { healthyTestsCount: 0, warningTestsCount: 0, errorTestsCount: 1, totalIssuesCount: 2 },
     tests: [{
       id: 'commercial_docs_unlinked', category: 'documents', title: 'docs', description: '', status: 'error', message: '',
-      scoreImpact: 10, items: [], metrics: { unlinkedFinalDocs: 2 },
+      scoreImpact: 10, items: [{ id: 1, title: 'old proforma', amount: 12.345, currency: 'EUR' }, { id: 2, title: 'old rial draft', amount: 5000 }], metrics: { unlinkedFinalDocs: 2 },
     }],
   },
   isFetching: false, isError: false, error: null, refetch: () => undefined,
@@ -92,6 +92,15 @@ describe('OBS-R1-51: the voucher sync message shows an error as an error', () =>
     fireEvent.click(screen.getByText(SYNC_BUTTON));
     await screen.findByText(SYNC_SUCCESS);
     expect(boxOf(SYNC_SUCCESS).className).toContain('emerald');
+  });
+});
+
+describe('v12: the health list shows an amount in its own currency', () => {
+  it('euros with their decimals, rial when no currency came', async () => {
+    renderWithQuery(<AccountingAuditChecklistView />);
+    if (!screen.queryByText(/old proforma/)) fireEvent.click(screen.getByText('docs'));
+    expect(await screen.findByText('۱۲٫۳۴۵ یورو')).toBeTruthy();
+    expect(screen.getByText('۵٬۰۰۰ ریال')).toBeTruthy();
   });
 });
 

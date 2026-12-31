@@ -3,6 +3,7 @@ import { cn, formatPersianPrice, formatPersianNumber, formatCurrencyLabel } from
 import { CodeText } from '../common/CodeText';
 import { priceHistoryRegisteredAt } from '../../lib/items/priceHistory';
 import { DialogLayer } from '../common/DialogLayer';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 
 interface PriceHistoryModalProps {
   historyItem: { id: number; name: string; code: string } | null;
@@ -167,7 +168,7 @@ export function PriceHistoryModal({
                       "font-mono font-bold px-3 py-1 rounded-xl border text-xs",
                       isActive ? "text-emerald-800 bg-emerald-100/80 border-emerald-300" : "text-blue-800 bg-blue-50/80 border-blue-200"
                     )}>
-                      {formatPersianPrice(h.price)} {formatCurrencyLabel(h.currency)}
+                      {formatPersianPrice(h.price, undefined, amountDecimalsOf(h.currency))} {formatCurrencyLabel(h.currency)}
                     </div>
                   </div>
                 </div>

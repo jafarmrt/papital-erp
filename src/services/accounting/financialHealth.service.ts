@@ -3,6 +3,7 @@ import { sql, asc, and, eq, or, like } from 'drizzle-orm';
 import { documents, legacyDateRepairs, refFiscalYearCorrections } from '../../db/schema.js';
 import { containsLikePattern } from '../../lib/sqlLike.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { LISTED_VOUCHER_ROWS, listedVoucherAmount } from './voucherListedAmount.js';
 import { readInventoryLedgerValues } from './inventoryLedgerValue.js';
 import { buildVoucherBalanceHealthTest, findVoucherBalanceDifferences } from './voucherBalanceHealth.js';
 import {
@@ -241,6 +242,7 @@ export class FinancialHealthService {
           d.date::text,
           d.buyer_name,
           d.status,
+          d.currency,
           COALESCE(SUM(di.quantity * di.unit_price - di.discount), 0)::float AS total_amount
         FROM documents d
         LEFT JOIN document_items di ON di.document_id = d.id AND di.is_deleted = 0 AND di.conversion_side IS DISTINCT FROM 'out'
@@ -250,7 +252,7 @@ export class FinancialHealthService {
           AND d.status = 'final' 
           AND d.type IN ('invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return', 'conversion') 
           AND v.id IS NULL
-        GROUP BY d.id, d.type, d.ref_number, d.date, d.buyer_name, d.status
+        GROUP BY d.id, d.type, d.ref_number, d.date, d.buyer_name, d.status, d.currency
         ORDER BY d.id DESC
         LIMIT 50;
       `),
@@ -264,13 +266,14 @@ export class FinancialHealthService {
           d.date::text,
           d.buyer_name,
           d.status,
+          d.currency,
           COALESCE(SUM(di.quantity * di.unit_price - di.discount), 0)::float AS total_amount
         FROM documents d
         LEFT JOIN document_items di ON di.document_id = d.id AND di.is_deleted = 0
         WHERE d.is_deleted = 0 
           AND d.status IN ('draft', 'proforma')
           AND d.date < (NOW() - INTERVAL '14 days')
-        GROUP BY d.id, d.type, d.ref_number, d.date, d.buyer_name, d.status
+        GROUP BY d.id, d.type, d.ref_number, d.date, d.buyer_name, d.status, d.currency
         ORDER BY d.id DESC
         LIMIT 50;
       `),
@@ -285,6 +288,7 @@ export class FinancialHealthService {
           c.bank_name,
           c.party_name,
           c.amount::float AS amount,
+          c.currency,
           c.due_date,
           c.status
         FROM cheques c
@@ -302,6 +306,7 @@ export class FinancialHealthService {
           b.title,
           b.type,
           b.current_balance::float AS current_balance,
+          b.currency,
           b.account_id,
           a.code AS account_code,
           a.name AS account_name
@@ -319,7 +324,9 @@ export class FinancialHealthService {
           v.voucher_number,
           v.date,
           v.status,
-          v.total_debit::float AS amount,
+          v.total_debit::text AS total_debit,
+          v.currency,
+          ${LISTED_VOUCHER_ROWS} AS rows,
           d.id AS doc_id,
           d.type AS doc_type,
           d.ref_number,
@@ -461,6 +468,7 @@ export class FinancialHealthService {
       buyer_name: string;
       status: string;
       total_amount: number;
+      currency: string | null;
     }>;
     const abandonedRows = (abandonedDraftsRes.rows || []) as Array<{
       id: number;
@@ -470,6 +478,7 @@ export class FinancialHealthService {
       buyer_name: string;
       status: string;
       total_amount: number;
+      currency: string | null;
     }>;
 
     const totalDocIssues = unlinkedRows.length + abandonedRows.length;
@@ -500,8 +509,9 @@ export class FinancialHealthService {
           id: d.id,
           code: `سند تجاری #${d.ref_number}`,
           title: `فاکتور نهایی فاقد سند: ${d.ref_number} (${d.buyer_name || 'بدون نام'})`,
-          subtitle: `نوع: ${d.type} | مبلغ کل: ${formatPersianPrice(d.total_amount)} ریال | تاریخ: ${jalaliLabel(d.date)}`,
+          subtitle: `نوع: ${d.type} | مبلغ کل: ${formatPersianPrice(d.total_amount, d.currency || 'IRR')} | تاریخ: ${jalaliLabel(d.date)}`,
           amount: d.total_amount,
+          currency: d.currency || 'IRR',
           date: d.date?.substring(0, 10),
           linkType: 'document',
           linkId: d.id,
@@ -515,6 +525,7 @@ export class FinancialHealthService {
           title: `پیش‌نویس معوق قدیمی: ${d.ref_number} (${d.buyer_name || 'بدون نام'})`,
           subtitle: `تاریخ ایجاد: ${jalaliLabel(d.date)} — بیش از ۱۴ روز در وضعیت معلق قرار دارد.`,
           amount: d.total_amount,
+          currency: d.currency || 'IRR',
           date: d.date?.substring(0, 10),
           linkType: 'document',
           linkId: d.id,
@@ -553,6 +564,7 @@ export class FinancialHealthService {
       bank_name: string;
       party_name: string;
       amount: number;
+      currency: string | null;
       due_date: string;
       status: string;
     }>;
@@ -603,8 +615,9 @@ export class FinancialHealthService {
           id: c.id,
           code: `چک #${c.cheque_number}`,
           title: `چک ${c.type === 'received' ? 'دریافتی' : 'پرداختی'} - ${c.party_name || 'طرف‌حساب نامشخص'}`,
-          subtitle: `بانک ${c.bank_name} | سررسید: ${isoToJalaliDate(c.due_date) || c.due_date} (${c.daysOverdue} روز تأخیر) | مبلغ: ${formatPersianPrice(c.amount)} ریال`,
+          subtitle: `بانک ${c.bank_name} | سررسید: ${isoToJalaliDate(c.due_date) || c.due_date} (${c.daysOverdue} روز تأخیر) | مبلغ: ${formatPersianPrice(c.amount, c.currency || 'IRR')}`,
           amount: c.amount,
+          currency: c.currency || 'IRR',
           date: c.due_date,
           linkType: 'cheque',
           linkId: c.id,
@@ -626,6 +639,7 @@ export class FinancialHealthService {
       title: string;
       type: string;
       current_balance: number;
+      currency: string | null;
       account_id: number | null;
       account_code: string | null;
       account_name: string | null;
@@ -667,8 +681,9 @@ export class FinancialHealthService {
           id: b.id,
           code: b.code,
           title: `${b.title} (${b.type})`,
-          subtitle: `موجودی ثبت‌شده: ${formatPersianPrice(b.current_balance)} ریال — فاقد کد معین`,
+          subtitle: `موجودی ثبت‌شده: ${formatPersianPrice(b.current_balance, b.currency || 'IRR')} — فاقد کد معین`,
           amount: b.current_balance,
+          currency: b.currency || 'IRR',
           linkType: 'bank_account',
           linkId: b.id,
           details: 'برای صدور خودکار اسناد دریافت و پرداخت، تعیین کد معین الزامی است.',
@@ -688,7 +703,9 @@ export class FinancialHealthService {
       voucher_number: number;
       date: string;
       status: string;
-      amount: number;
+      total_debit: string;
+      currency: string | null;
+      rows: unknown;
       doc_id: number;
       doc_type: string;
       ref_number: string;
@@ -725,7 +742,7 @@ export class FinancialHealthService {
           code: `سند حسابداری #${r.voucher_number}`,
           title: `سند تکراری برای سند شماره ${r.ref_number} (${r.doc_type})`,
           subtitle: `سند اصلی: #${r.primary_voucher_number} | وضعیت سند تکراری: ${r.status} | تاریخ: ${jalaliLabel(r.date)}`,
-          amount: r.amount,
+          ...listedVoucherAmount({ totalDebit: r.total_debit, currency: r.currency, rows: r.rows }),
           date: String(r.date || '').substring(0, 10),
           linkType: 'voucher' as const,
           linkId: r.id,

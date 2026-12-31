@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { InvoiceRowSettlementCell } from '../../components/invoices/list/InvoiceRowSettlementCell';
 import { InvoiceDetailsTotals } from '../../components/invoices/list/InvoiceDetailsTotals';
-import { amountDecimalsOf, docAmountFormatOf, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
+import { amountDecimalsOf } from '../../lib/currencyScale';
+import { docAmountFormatOf, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { rialDisplayOf } from '../../lib/rialDisplay';
 import { formatPersianPrice } from '../../utils';
 
 // v7.0.96 (TD-235 بند ۲): مبلغ و مانده سند ارزی با اعشار (تا ۲ رقم)؛ پیش‌تر ۲۰۰٫۵ دلار «۲۰۱» نمایش داده می‌شد
 describe('foreign-currency amounts in the invoices list', () => {
-  it('uses two decimals for foreign currencies and none for IRR', () => {
-    expect(amountDecimalsOf('USD')).toBe(2);
+  it('uses every stored decimal for foreign currencies and none for IRR', () => {
+    expect(amountDecimalsOf('USD')).toBe(4);
     expect(amountDecimalsOf('IRR')).toBe(0);
     expect(amountDecimalsOf(undefined)).toBe(0);
   });
