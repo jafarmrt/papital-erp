@@ -75,6 +75,7 @@ export interface LegacyChequePartyEntry {
   partyType: string;
   partyName: string;
   amount: string;
+  currency: string;
   issueDate: string;
 }
 
@@ -85,7 +86,7 @@ export interface LegacyChequePartyEntry {
  */
 export async function findLegacyChequePartyMismatches(): Promise<LegacyChequePartyEntry[]> {
   const res = await orm.execute(sql`
-    SELECT id, cheque_number, type, COALESCE(party_type, 'customer') AS party_type, party_name, amount::text AS amount,
+    SELECT id, cheque_number, type, COALESCE(party_type, 'customer') AS party_type, party_name, amount::text AS amount, currency,
            issue_date::text AS issue_date
       FROM cheques
      WHERE is_deleted = 0 AND party_account_id IS NULL AND voucher_id IS NOT NULL
@@ -99,6 +100,7 @@ export async function findLegacyChequePartyMismatches(): Promise<LegacyChequePar
     partyType: String(r.party_type ?? ''),
     partyName: String(r.party_name ?? ''),
     amount: String(r.amount ?? '0'),
+    currency: String(r.currency || 'IRR'),
     issueDate: String(r.issue_date ?? '').slice(0, 10),
   }));
 }
@@ -123,6 +125,7 @@ export function buildLegacyChequePartyHealthTest(entries: LegacyChequePartyEntry
       title: `${e.type === 'received' ? 'چک دریافتی از' : 'چک پرداختی به'} ${PARTY_LABEL[e.partyType] ?? e.partyType} — ${e.partyName}`,
       subtitle: `تاریخ صدور: ${isoToJalaliDate(e.issueDate) || e.issueDate}`,
       amount: fin(e.amount).toNumber(),
+      currency: e.currency,
       date: e.issueDate,
       linkType: 'cheque' as const,
       linkId: e.id,

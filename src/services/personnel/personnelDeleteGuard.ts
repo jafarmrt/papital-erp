@@ -96,7 +96,7 @@ export function describePersonnelDeleteBlockers(b: PersonnelDeleteBlockers): str
   if (b.openPayrollNumbers.length > 0) reasons.push(`فیش حقوق تسویه‌نشده شماره ${listed(b.openPayrollNumbers)}`);
   if (b.freeWorkLogCount > 0) reasons.push(`${toPersianDigits(b.freeWorkLogCount)} کارکرد ثبت‌شده بی فیش`);
   if (b.balances.length > 0) {
-    const amounts = b.balances.map(x => `${formatPersianPrice(fin(x.balance).abs().toString(), x.currency, 2)} ${fin(x.balance).isNegative() ? 'بستانکار' : 'بدهکار'}`);
+    const amounts = b.balances.map(x => `${formatPersianPrice(fin(x.balance).abs().toString(), x.currency)} ${fin(x.balance).isNegative() ? 'بستانکار' : 'بدهکار'}`);
     reasons.push(`مانده حساب ${amounts.join(' و ')}`);
   }
   if (b.draftVoucherNumbers.length > 0) reasons.push(`سند حسابداری پیش‌نویس شماره ${listed(b.draftVoucherNumbers)}`);

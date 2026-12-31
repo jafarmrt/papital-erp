@@ -4,7 +4,7 @@ import { STAGES } from '../../hooks/useCRMData';
 import { ActionMenu, type ActionMenuItem } from '../ActionMenu';
 import { formatPersianDate, formatPersianPrice, formatCurrencyLabel } from '../../utils';
 import { PIPELINE_DRAG_TYPE, isFollowupOverdue } from '../../lib/crm/pipelineBoard';
-import { currencyScale } from '../../lib/currencyScale';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 import { leadCurrency } from '../../lib/crm/leadCurrencyTotals';
 import { canIssueLeadProforma } from '../../lib/crm/leadProformaRule';
 
@@ -70,7 +70,7 @@ export function CRMPipelineCard({ lead, todayIso, draggable, ...actions }: CRMPi
       </div>
 
       <div className="text-[11px] font-black text-slate-900">
-        {formatPersianPrice(lead.estimatedValue, undefined, currencyScale(leadCurrency(lead.currency)))} {formatCurrencyLabel(leadCurrency(lead.currency))}
+        {formatPersianPrice(lead.estimatedValue, undefined, amountDecimalsOf(leadCurrency(lead.currency)))} {formatCurrencyLabel(leadCurrency(lead.currency))}
       </div>
 
       <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500">

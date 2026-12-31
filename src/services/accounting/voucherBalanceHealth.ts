@@ -23,6 +23,8 @@ export interface VoucherBalanceDifference {
   debit: string;
   credit: string;
   difference: string;
+  /** the currency the three are measured in: the rows' own, or rial for a voucher of more than one currency */
+  currency: string;
   /** more than VOUCHER_BALANCE_TOLERANCE: no save path accepts it */
   overTolerance: boolean;
 }
@@ -50,7 +52,7 @@ export async function findVoucherBalanceDifferences(): Promise<VoucherBalanceDif
        WHERE vi.is_deleted = 0
     ), sums AS (
       SELECT voucher_id,
-             COUNT(DISTINCT cur) AS currency_count,
+             COUNT(DISTINCT cur) AS currency_count, MIN(cur) AS own_currency,
              SUM(debit) AS raw_debit, SUM(credit) AS raw_credit,
              SUM(CASE WHEN cur = 'IRR' THEN debit ELSE ROUND(debit * rate, 0) END) AS irr_debit,
              SUM(CASE WHEN cur = 'IRR' THEN credit ELSE ROUND(credit * rate, 0) END) AS irr_credit
@@ -58,7 +60,8 @@ export async function findVoucherBalanceDifferences(): Promise<VoucherBalanceDif
     ), checked AS (
       SELECT v.id, v.voucher_number, v.date, v.description,
              COALESCE(CASE WHEN s.currency_count > 1 THEN s.irr_debit ELSE s.raw_debit END, 0) AS calc_debit,
-             COALESCE(CASE WHEN s.currency_count > 1 THEN s.irr_credit ELSE s.raw_credit END, 0) AS calc_credit
+             COALESCE(CASE WHEN s.currency_count > 1 THEN s.irr_credit ELSE s.raw_credit END, 0) AS calc_credit,
+             CASE WHEN s.currency_count = 1 THEN s.own_currency ELSE 'IRR' END AS balance_currency
         FROM journal_vouchers v
         LEFT JOIN sums s ON s.voucher_id = v.id
        WHERE v.is_deleted = 0
@@ -68,7 +71,7 @@ export async function findVoucherBalanceDifferences(): Promise<VoucherBalanceDif
        WHERE calc_debit <> calc_credit
     )
     SELECT id, voucher_number, date::text AS date, COALESCE(description, '') AS description,
-           calc_debit::text AS debit, calc_credit::text AS credit, difference::text AS difference, over_tolerance,
+           calc_debit::text AS debit, calc_credit::text AS credit, difference::text AS difference, balance_currency, over_tolerance,
            COUNT(*) FILTER (WHERE over_tolerance) OVER ()::int AS over_count,
            COUNT(*) FILTER (WHERE NOT over_tolerance) OVER ()::int AS small_count
       FROM differing
@@ -84,6 +87,7 @@ export async function findVoucherBalanceDifferences(): Promise<VoucherBalanceDif
       debit: String(r.debit ?? '0'),
       credit: String(r.credit ?? '0'),
       difference: String(r.difference ?? '0'),
+      currency: String(r.balance_currency ?? 'IRR'),
       overTolerance: r.over_tolerance === true,
     })),
     overToleranceCount: Number(raw[0]?.over_count ?? 0),
@@ -133,6 +137,7 @@ export function buildVoucherBalanceHealthTest(found: VoucherBalanceDifferences, 
         title: r.description || `سند شماره ${r.voucherNumber}`,
         subtitle: `تاریخ: ${isoToJalaliDate(r.date) || r.date} — بدهکار: ${formatPersianPrice(r.debit, undefined, 4)} | بستانکار: ${formatPersianPrice(r.credit, undefined, 4)}`,
         amount: difference,
+        currency: r.currency,
         discrepancy: difference,
         date: r.date,
         details: r.overTolerance

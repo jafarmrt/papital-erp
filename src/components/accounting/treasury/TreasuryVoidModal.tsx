@@ -5,6 +5,7 @@ import { ApiError } from '../../../api';
 import type { TreasuryTransaction } from '../../../types';
 import { DialogLayer } from '../../common/DialogLayer';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
+import { amountDecimalsOf } from '../../../lib/currencyScale';
 
 interface TreasuryVoidModalProps {
   target: TreasuryTransaction | null;
@@ -67,7 +68,7 @@ export const TreasuryVoidModal: React.FC<TreasuryVoidModalProps> = ({
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-6">
           تراکنش «<span className="font-mono font-bold">{target.transactionNumber}</span>» به مبلغ{' '}
-          <span className="font-bold">{formatPersianPrice(target.amount)}</span> ابطال می‌شود؛ یک تراکنش معکوس
+          <span className="font-bold">{formatPersianPrice(target.amount, undefined, amountDecimalsOf(target.currency))}</span> ابطال می‌شود؛ یک تراکنش معکوس
           با شماره سری جدید و سند معکوس حسابداری ثبت و مانده «{target.bankAccountTitle || '—'}» اصلاح خواهد شد.
           رکورد اصلی حذف نمی‌شود و با وضعیت «ابطال‌شده» در تاریخچه می‌ماند.
         </p>

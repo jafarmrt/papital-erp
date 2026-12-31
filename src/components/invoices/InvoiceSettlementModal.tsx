@@ -27,6 +27,7 @@ import {
   toEnglishDigits 
 } from '../../utils';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
+import { fin } from '../../lib/financialDecimal';
 import { accountCurrencyOf, defaultSettlementAccountId, settlementAccountsFor, halfRemainingAmount } from '../../lib/invoices/settlementAccounts';
 import { settlementDefaultDescription } from '../../lib/invoices/settlementDescription';
 import { DialogLayer } from '../common/DialogLayer';
@@ -123,7 +124,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
     const totalAmt = Number(doc.payableAmount ?? doc.totalAmount ?? doc.total_amount ?? 0);
     const paidAmt = Number(doc.paidAmount ?? 0);
-    const remain = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : (totalAmt - paidAmt));
+    const remain = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : fin(totalAmt).subtract(paidAmt).toNumber());
     
     setAmountStr(remain > 0 ? String(remain) : '');
     setExchangeRate('');
@@ -161,7 +162,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
   const totalAmount = Number(doc.payableAmount ?? doc.totalAmount ?? doc.total_amount ?? 0);
   const paidAmount = Number(doc.paidAmount ?? 0);
-  const remainingAmount = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : (totalAmount - paidAmount));
+  const remainingAmount = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : fin(totalAmount).subtract(paidAmount).toNumber());
   const currency = doc.currency || 'IRR';
   const isForeign = isForeignTreasuryCurrency(currency);
   // the money that moves: the document's own currency, or rials
