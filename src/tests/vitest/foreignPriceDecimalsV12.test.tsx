@@ -1,17 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FinancialAmountInput } from '../../components/common/FinancialAmountInput';
 import { InvoiceLinePicker } from '../../components/invoices/create/InvoiceLinePicker';
 import { PriceHistoryModal } from '../../components/pricing/PriceHistoryModal';
 import { JournalBookView } from '../../components/accounting/reports/JournalBookView';
 import { BankAccountCard } from '../../components/accounting/treasury/BankAccountCard';
+import { VoucherItemsTable, type VoucherItemDraft } from '../../components/accounting/VoucherItemsTable';
+import { ConfirmWarehouseDeliveryModal } from '../../components/procurement/ConfirmWarehouseDeliveryModal';
 import { ProcurementOrderLines } from '../../components/procurement/ProcurementOrderLines';
 import { voucherBalancingAmount } from '../../lib/accounting/voucherFormCurrency';
 import { amountDecimalsOf, currencyScale } from '../../lib/currencyScale';
 import { fin } from '../../lib/financialDecimal';
 import { docAmountFormatOf } from '../../lib/invoices/invoiceListDocuments';
 import { priceFieldText, priceSaveUpdate } from '../../lib/items/priceInput';
+import { amountsByCurrency } from '../../lib/procurement/procurementNumbers';
 import { rialDisplayOf } from '../../lib/rialDisplay';
 import { exactLineSplit } from '../../services/woocommerce/exactLineTotal';
 import { financialAmountToPersianWords, formatPersianPrice } from '../../utils';
@@ -30,6 +33,7 @@ describe('a foreign price keeps three decimals', () => {
     expect(formatPersianPrice(12.345, 'IRR')).toBe('۱۲ ریال');
     const rial = rialDisplayOf('IRR');
     expect(rial.money(12.345, 'EUR')).toBe(`${EURO} یورو`);
+    expect([fin('12.345').toDisplayString(), fin('1234.5').toDisplayString(), fin(1000).toDisplayString()]).toEqual(['12.345', '1,234.5', '1,000']);
     expect(docAmountFormatOf('EUR', rial).number(12.345)).toBe(EURO);
     expect(docAmountFormatOf('IRR', rial).number(12.345)).toBe('۱۲');
     expect(['EUR', 'usd', 'IRR', 'ریال', '', null, undefined].map(amountDecimalsOf)).toEqual([4, 4, 0, 0, 0, 0, 0]);
@@ -68,6 +72,8 @@ describe('a foreign price keeps three decimals', () => {
     const rows = [{ debit: 12.345, credit: 0, currency: 'EUR', exchangeRate: 1_000_000 }, { debit: 0, credit: 2_345_000, currency: '' }, { debit: 0, credit: 0, currency: 'EUR', exchangeRate: 1_000_000 }];
     expect(voucherBalancingAmount(rows, 1, { currency: 'IRR', rate: '' })).toEqual({ kind: 'amount', side: 'credit', amount: 12_345_000 });
     expect(voucherBalancingAmount([rows[0], { ...rows[1], credit: 1_000 }, rows[2]], 2, { currency: 'IRR', rate: '' })).toEqual({ kind: 'amount', side: 'credit', amount: 12.344 });
+    // no floating point noise: 12.345 - 0.1 is 12.245000000000001 in numbers
+    expect(voucherBalancingAmount([{ debit: 12.345, credit: 0 }, { debit: 0, credit: 0.1 }, { debit: 0, credit: 0 }], 2, { currency: 'EUR', rate: 1_000_000 })).toEqual({ kind: 'amount', side: 'credit', amount: 12.245 });
   });
 
   it('in a line of a site order; a price the column cannot hold is still split in cents', () => {
@@ -111,5 +117,33 @@ describe('the screens that cut a foreign price to a whole number', () => {
     const order = { id: 1, refNumber: 'PO-1', supplierName: 'تأمین‌کننده', user: 'کاربر', currency: 'EUR', totalAmount: 24.69, items: [{ id: 1, itemName: 'سنگ', quantity: 2, unit: 'عدد', unitPrice: 12.345, totalPrice: 24.69 }] };
     renderWithQuery(<ProcurementOrderLines order={order as never} />);
     expect(screen.getByText(`${EURO} یورو`)).toBeTruthy();
+  });
+
+  it('the delivery window of purchase orders, which adds each currency apart', () => {
+    const orders = [{ id: 1, refNumber: 'PO-1', totalAmount: 12.345, currency: 'EUR' }, { id: 2, refNumber: 'PO-2', totalAmount: 5000 }, { id: 3, refNumber: 'PO-3', totalAmount: 0.111, currency: 'EUR' }];
+    renderWithQuery(<ConfirmWarehouseDeliveryModal isOpen isSubmitting={false} onClose={vi.fn()} onConfirm={vi.fn()} order={null} bulkOrders={orders} />);
+    expect(screen.getByText(`${EURO} یورو`)).toBeTruthy();
+    expect(screen.getByText('۵٬۰۰۰ ریال و ۱۲٫۴۵۶ یورو')).toBeTruthy();
+    expect(amountsByCurrency([], () => 0)).toEqual([{ currency: 'IRR', amount: 0 }]);
+  });
+
+  it('the debit field of a euro voucher row takes 12.345, a rial row still takes no decimal', () => {
+    const row = (currency: string): VoucherItemDraft => ({ accountId: '', detailedType: 'none' as VoucherItemDraft['detailedType'], detailedId: null, detailedName: '', debit: 0, credit: 0, description: '', currency });
+    let latest: VoucherItemDraft[] = [];
+    const Host = () => {
+      const [items, setItems] = useState([row('EUR'), row('IRR')]);
+      latest = items;
+      const refs = useRef(items.map(() => ({ debitRef: { current: null }, creditRef: { current: null } })));
+      const nothing = () => undefined;
+      return <VoucherItemsTable items={items} selectableAccounts={[]} customers={[]} personnelList={[]} header={{ currency: 'IRR' }} updateItem={(i, patch) => setItems(prev => prev.map((it, n) => (n === i ? { ...it, ...patch } : it)))}
+        addRow={nothing} removeRow={nothing} handleAutoBalanceRow={nothing} handleSwapDebitCredit={nothing} rowRefs={refs} />;
+    };
+    renderWithQuery(<Host />);
+    const amounts = screen.getAllByPlaceholderText('۰') as HTMLInputElement[];
+    for (const text of ['12', '12.', '12.345']) fireEvent.change(amounts[0], { target: { value: text } });
+    expect(amounts[0].value).toBe(EURO);
+    for (const text of ['12', '12.']) fireEvent.change(amounts[2], { target: { value: text } });
+    expect(latest.map(it => it.debit)).toEqual([12.345, 12]);
+    expect(amounts[2].value).toBe('۱۲');
   });
 });

@@ -103,7 +103,7 @@ export function voucherBalancingAmount<T extends VoucherRowCurrencyDraft & { deb
   if (balance.rowsWithoutRate.length > 0) {
     return { kind: 'error', message: `نرخ تبدیل ردیف ${balance.rowsWithoutRate.join('، ')} را وارد کنید تا تراز ریالی سند حساب شود.` };
   }
-  const diff = balance.totalDebit - balance.totalCredit;
+  const diff = fin(balance.totalDebit).subtract(balance.totalCredit).round(FOREIGN_AMOUNT_DECIMALS).toNumber();
   if (Math.abs(diff) < 0.005) return { kind: 'balanced' };
   const side: 'debit' | 'credit' = diff > 0 ? 'credit' : 'debit';
   if (!balance.inRial) return { kind: 'amount', side, amount: Math.abs(diff) };

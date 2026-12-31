@@ -1,10 +1,11 @@
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { logger } from '../../middleware/logger.js';
-import { bankAccounts, documents, items, journalVouchers, productionProjects, purchaseRequisitions, users, workflowHistoryLogs, workflowInstances, workflowStates } from '../../db/schema.js';
+import { bankAccounts, documents, items, journalVoucherItems, journalVouchers, productionProjects, purchaseRequisitions, users, workflowHistoryLogs, workflowInstances, workflowStates } from '../../db/schema.js';
 import { getEntityContext } from './workflowDslParser.js';
 import { WorkflowTransitionExecutor, type WorkflowSnapshotDsl } from './workflowTransitionExecutor.js';
 import { isUsableSnapshot } from './workflowSnapshot.js';
+import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 
 /** اقدام یا امضای خود کاربر روی یک گام (ردیف تاریخچه با انتقال؛ شروع و بستن فرایند انتقال ندارند) */
@@ -50,6 +51,20 @@ async function starterDisplayName(instance: typeof workflowInstances.$inferSelec
 }
 
 /**
+ * v12: the amount of a card and its currency. A document and a requisition are in rial; the opening balance of a bank
+ * account is in its own currency, and a voucher shows the total its own page shows (in rial when its rows are of more
+ * than one currency). The card called every one of them rial: 12.345 euro read «۱۲ ریال».
+ */
+async function cardAmountOf(entityType: string, entityId: string, context: Record<string, unknown>): Promise<{ amount: number; currency: string }> {
+  const amount = Number(context.amount || context.totalAmount || 0);
+  if (entityType === 'bank_account') return { amount, currency: String(context.currency || 'IRR') };
+  if (entityType !== 'journal_voucher' || context.voucherNumber === undefined) return { amount, currency: 'IRR' };
+  const rows = await orm.select({ debit: journalVoucherItems.debit, credit: journalVoucherItems.credit, currency: journalVoucherItems.currency, exchangeRate: journalVoucherItems.exchangeRate })
+    .from(journalVoucherItems).where(and(eq(journalVoucherItems.voucherId, Number(entityId)), eq(journalVoucherItems.isDeleted, 0)));
+  return voucherShownTotal({ totalDebit: amount, currency: context.currency, items: rows.map(r => ({ ...r, debit: String(r.debit ?? 0), credit: String(r.credit ?? 0), exchangeRate: r.exchangeRate === null ? null : String(r.exchangeRate) })) });
+}
+
+/**
  * فیلدهای فرایند و موجودیت هر ردیف کارتابل. TD-465 (یافته B14-23): کارت کار عنوان گام جاری و نام آغازکننده را از همین
  * ردیف می‌خواند؛ پیش‌تر نه گام فرستاده می‌شد و نه نام، و کارت «گام جاری» را همان عنوان کار و «متقاضی» را همیشه
  * «ثبت‌کننده سیستم» نشان می‌داد. مبلغ سند ریالی است (workflowDocumentAmount).
@@ -61,8 +76,10 @@ export async function inboxEntityFields(
   // OBS-R2-67: the context read now passes a database error on; one card whose entity cannot be read is shown without
   // its number, party and amount instead of failing the whole inbox page
   let context: Record<string, unknown> = {};
+  let shown = { amount: 0, currency: 'IRR' };
   try {
     context = await readContext(instance.entityType, instance.entityId);
+    shown = await cardAmountOf(instance.entityType, instance.entityId, context);
   } catch (err) {
     logger.warn(`Workflow inbox: entity context of instance ${instance.id} (${instance.entityType} ${instance.entityId}) could not be read: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -85,7 +102,7 @@ export async function inboxEntityFields(
     buyerName: context.buyerName || '',
     // v10.0.149 (TD-1178): the entity's own priority (requisition, project) for the card badge
     ...(typeof context.priority === 'string' && context.priority ? { priority: context.priority } : {}),
-    amount: Number(context.amount || context.totalAmount || 0),
+    ...shown,
     currentStepTitle: await currentStepTitleOf(instance),
   };
 }

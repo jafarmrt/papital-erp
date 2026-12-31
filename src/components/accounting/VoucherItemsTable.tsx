@@ -175,6 +175,7 @@ export function VoucherItemsTable({
                       <FinancialAmountInput
                         ref={itemRefs.current[idx]?.debitRef}
                         value={it.debit}
+                        currency={rowCurrency}
                         variant="table"
                         showTomanEquivalent={rowCurrency === 'IRR'}
                         onFocus={() => setActiveRowIndex(idx)}
@@ -219,6 +220,7 @@ export function VoucherItemsTable({
                       <FinancialAmountInput
                         ref={itemRefs.current[idx]?.creditRef}
                         value={it.credit}
+                        currency={rowCurrency}
                         variant="table"
                         showTomanEquivalent={rowCurrency === 'IRR'}
                         onFocus={() => setActiveRowIndex(idx)}

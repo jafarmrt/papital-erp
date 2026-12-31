@@ -6,6 +6,8 @@ import type { StockImportResult, StockImportRow } from '../../lib/historyImport/
 import type { TreasuryImportResult, TreasuryImportRow } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
 import { newWorker } from '../invariants/payrollScenarios.js';
+import { money } from '../../lib/money.js';
+import { inboxEntityFields } from '../../services/workflow/workflowInboxRows.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
 import { emptyBank } from './historyImportTreasuryV11Tests.js';
@@ -242,6 +244,22 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
           else same(`the price of the ${type} in ${currency}`, await pricesOf(id), [45.679]);
         }
       }
+
+      // the approval inbox: the opening balance of a euro account in euros, and a voucher of two rates in rials
+      const card = async (entityType: string, entityId: number) => {
+        const { amount, currency } = await inboxEntityFields({ id: 0, entityType, entityId: String(entityId), currentStateId: 0, startedBy: null, startedByName: '', snapshotDsl: null } as never);
+        return [amount, currency];
+      };
+      await orm.update(bankAccounts).set({ initialBalance: money('12.345') }).where(eq(bankAccounts.id, euro));
+      same('the inbox card of the euro account', await card('bank_account', euro), [12.345, 'EUR']);
+      const vouchers = (await orm.execute(sql`SELECT voucher_id AS id, COUNT(DISTINCT (currency, COALESCE(exchange_rate, 1)))::int AS kinds, MIN(currency) AS currency, SUM(debit)::float8 AS own,
+        SUM(ROUND(debit * CASE WHEN currency = 'IRR' THEN 1 ELSE exchange_rate END))::float8 AS rial FROM journal_voucher_items WHERE is_deleted = 0 GROUP BY voucher_id`)).rows as Array<{ id: number; kinds: number; currency: string; own: number; rial: number }>;
+      const mixed = vouchers.find(v => v.kinds > 1);
+      if (!mixed) throw new Error('setup: no voucher of two rates');
+      same('the inbox card of a voucher of two rates', await card('journal_voucher', mixed.id), [mixed.rial, 'IRR']);
+      const one = vouchers.find(v => v.kinds === 1 && v.currency !== 'IRR');
+      if (one) same('the inbox card of a voucher in one currency', await card('journal_voucher', one.id), [one.own, one.currency]);
+
       problems.push(...await outOfBalance());
       assertNoProblems(problems);
       return 'three decimals stand on every line, sum, balance and receipt';

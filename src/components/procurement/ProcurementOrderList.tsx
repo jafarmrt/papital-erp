@@ -4,7 +4,7 @@ import { ProcurementOrder } from '../../types';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import { CodeText } from '../common/CodeText';
 import { ProcurementPager } from './ProcurementPager';
-import { sumAmounts } from '../../lib/procurement/procurementNumbers';
+import { amountsByCurrency } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { OrderPriceApprovalPanel } from './OrderPriceNotice';
 import { ProcurementOrderLines } from './ProcurementOrderLines';
@@ -53,9 +53,7 @@ export function ProcurementOrderList({
   const searchTerm = search;
   const filteredOrders = useMemo(() => (Array.isArray(orders) ? orders : []), [orders]);
 
-  const totalAmount = useMemo(() => {
-    return sumAmounts(filteredOrders, o => o.totalAmount);
-  }, [filteredOrders]);
+  const totals = useMemo(() => amountsByCurrency(filteredOrders, o => o.totalAmount), [filteredOrders]);
 
   return (
     <div className="space-y-4 font-farsi">
@@ -102,7 +100,7 @@ export function ProcurementOrderList({
             تعداد اسناد: <span className="text-slate-900 font-mono font-black">{formatPersianNumber(total)}</span>
           </div>
           <div>
-            مجموع مبلغ این صفحه: <span className="text-amber-800 font-mono font-black text-sm">{rial.amount(totalAmount)}</span>
+            مجموع مبلغ این صفحه: <span className="text-amber-800 font-mono font-black text-sm">{totals.map(t => rial.money(t.amount, t.currency)).join(' و ')}</span>
           </div>
         </div>
       </div>

@@ -22,6 +22,14 @@ export function sumAmounts<T>(rows: readonly T[], amountOf: (row: T) => DecimalV
   return (Array.isArray(rows) ? rows : []).reduce((sum, row) => sum.add(toDecimal(amountOf(row))), fin(0)).toNumber();
 }
 
+/** The sum of the rows in each currency, rial first: an amount in another currency is never added to rials */
+export function amountsByCurrency<T extends { currency?: string | null }>(rows: readonly T[], amountOf: (row: T) => DecimalValue | null | undefined): Array<{ currency: string; amount: number }> {
+  const groups = new Map<string, T[]>([['IRR', []]]);
+  for (const row of rows) groups.set(row.currency || 'IRR', [...(groups.get(row.currency || 'IRR') ?? []), row]);
+  return [...groups].filter(([currency, group]) => group.length > 0 || (currency === 'IRR' && groups.size === 1))
+    .map(([currency, group]) => ({ currency, amount: sumAmounts(group, amountOf) }));
+}
+
 /** حداکثر رقم اعشار مقدار درخواست خرید */
 export const REQUISITION_QTY_SCALE = 4;
 

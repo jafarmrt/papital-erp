@@ -448,7 +448,7 @@ export function RequisitionDetailModal({
 
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                         <span className="font-mono font-bold text-xs text-slate-900 ml-2">
-                          {rial.amount(order.totalAmount || 0)}
+                          {rial.money(order.totalAmount || 0, order.currency)}
                         </span>
 
                         {isDelivered ? (
