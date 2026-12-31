@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- The payslip issue form asks for a month and its year instead of two dates (request 14 of the 1405 data entry; no migration): the period runs from the first to the last day of the chosen Jalali month. «بازهٔ دلخواه (بخشی از ماه)» keeps the two dates for a part of a month, and opening an empty date no longer puts today in it. Vitest `payrollPeriodField.test.tsx`.
 
 ### v12.6.8 — ورود سابقه از اکسل: فاکتور یورویی، مساعدهٔ خودکار و ماندهٔ روزانه
 - The reorder point window saves an item without a colour, material or size (no migration): «ویرایش نقطه سفارش کالا» sent the whole row of the alert list, and the server refused the empty fields of the item, so no such item could be saved there. It now sends the item's version and the new reorder point only. A validation message names the colour, material and size, and a sentence that repeats is shown once.

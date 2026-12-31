@@ -94,7 +94,7 @@ export function jalaliYearBounds(jy: number): { firstDay: string; lastDay: strin
   return firstDay && lastDay && nextFirstDay ? { firstDay, lastDay, nextFirstDay } : null;
 }
 
-const JALALI_MONTH_NAMES = [
+export const JALALI_MONTH_NAMES = [
   'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
 ];
 
