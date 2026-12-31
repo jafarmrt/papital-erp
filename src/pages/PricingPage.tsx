@@ -197,6 +197,17 @@ export default function PricingPage() {
       prices: { ...prev.prices, [itemId]: Array.isArray(currentPrices) ? currentPrices : [] },
       upcoming: { ...prev.upcoming, [itemId]: upcoming },
     }));
+    // the invoice form keeps the prices it read
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.prices.all });
+  };
+
+  /** after a saved change: a failed reading is not reported as a failed save */
+  const readAgain = async (read: () => Promise<unknown>) => {
+    try {
+      await read();
+    } catch {
+      toast.error('تغییر ثبت شد، ولی قیمت‌ها دوباره خوانده نشد؛ صفحه را تازه کنید.');
+    }
   };
 
   const dropEdits = (itemId: number) => setLocalEdits((prev) => {
@@ -268,7 +279,7 @@ export default function PricingPage() {
       if (start.effectiveFrom) toast.success(pricesSavedMessage(saved, start.effectiveFrom, getTodayIsoDate()));
       else if (itemId === null) toast.success(`تمام تغییرات قیمت (${formatPersianNumber(updates.length)} مورد) با موفقیت ذخیره گردید.`);
       else toast.success('قیمت‌های این کالا با موفقیت ذخیره شدند.');
-      await (itemId === null ? loadData() : refreshItemPrices(itemId));
+      await readAgain(() => (itemId === null ? loadData() : refreshItemPrices(itemId)));
     } catch (err) {
       toast.error(errorMessageOf(err) || 'خطا در ذخیره قیمت‌ها');
     } finally {
@@ -339,7 +350,7 @@ export default function PricingPage() {
         // v9.0.152 (TD-647): فقط ستون‌های فهرست‌های قیمت تنظیم‌شده؛ ستون دیگرِ «قیمت …» نادیده گرفته و گزارش می‌شود
         const { updates, unknownColumns, invalidCells, invalidStarts } = buildQuickPriceUpdates(rawData, all.data, all.strategies.map(formatStrategyDisplayTitle).filter(Boolean));
         if (unknownColumns.length > 0) {
-          toast.error(`این ستون‌ها فهرست قیمت تنظیم‌شده‌ای نیستند و نادیده گرفته شدند: ${unknownColumns.join('، ')}`);
+          toast.error(`این ستون‌ها نه فهرست قیمت تنظیم‌شده‌اند و نه «از تاریخ»، و نادیده گرفته شدند: ${unknownColumns.join('، ')}`);
         }
         // v9.0.176 (TD-657): قیمت صفر، منفی یا نامعتبر و ارز ناشناخته فرستاده نمی‌شوند و گزارش می‌شوند
         if (invalidCells.length > 0) {
@@ -353,7 +364,7 @@ export default function PricingPage() {
         }
 
         if (updates.length === 0) {
-          toast.error('هیچ کالایی مطابقت پیدا نکرد یا ستون‌های قیمت اکسل شناسایی نشدند.');
+          if (invalidStarts.length === 0) toast.error('هیچ کالایی مطابقت پیدا نکرد یا ستون‌های قیمت اکسل شناسایی نشدند.');
           return;
         }
 
@@ -414,10 +425,12 @@ export default function PricingPage() {
     const opened = historyAbortRef.current;
     setCorrectingHistory(true);
     try {
-      await fetchJson(`/items/${historyItem.id}/prices/${row.id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      toast.success(done);
-      const [data] = await Promise.all([fetchJson(`/items/${historyItem.id}/prices/history`), refreshItemPrices(historyItem.id)]);
-      if (!opened?.signal.aborted) setHistoryData(Array.isArray(data) ? data : []);
+      const { currentChanged } = await fetchJson<{ currentChanged?: boolean }>(`/items/${historyItem.id}/prices/${row.id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      toast.success(currentChanged ? `${done}؛ قیمت امروز «${formatStrategyDisplayTitle(row.title)}» هم عوض شد.` : `${done}؛ قیمت امروز عوض نشد.`);
+      await readAgain(async () => {
+        const [data] = await Promise.all([fetchJson(`/items/${historyItem.id}/prices/history`), refreshItemPrices(historyItem.id)]);
+        if (!opened?.signal.aborted) setHistoryData(Array.isArray(data) ? data : []);
+      });
       return true;
     } catch (err) {
       toast.error(errorMessageOf(err) || 'اصلاح قیمت انجام نشد');
@@ -713,8 +726,8 @@ export default function PricingPage() {
         formatStrategyDisplayTitle={formatStrategyDisplayTitle}
         canEdit={canEditPrices}
         correcting={correctingHistory}
-        onCorrect={(row, effectiveFrom) => correctHistory(row, 'start-day', { effectiveFrom }, 'تاریخ شروع قیمت اصلاح شد.')}
-        onWithdraw={row => correctHistory(row, 'withdraw', {}, 'قیمت برداشته شد.')}
+        onCorrect={(row, effectiveFrom) => correctHistory(row, 'start-day', { effectiveFrom }, 'تاریخ شروع قیمت اصلاح شد')}
+        onWithdraw={row => correctHistory(row, 'withdraw', {}, 'قیمت برداشته شد')}
       />
 
       {pendingSave && (

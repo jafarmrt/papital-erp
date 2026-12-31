@@ -258,6 +258,13 @@ async function excelCase(ctx: Ctx): Promise<string> {
   const touched = await ctx.post('/api/items/unified-import/preview', { rows: [{ ...row, [`قیمت ${LIST}`]: 950, 'از تاریخ': isoToJalaliDate(day(-30)) }] });
   same('a changed cell with a day', touched.body.rows[0].changes.length, 1);
 
+  // stale: today's price changed after the export, and the dated cell would change it again
+  await ctx.save(item.id, 1100, day(-2));
+  const refused = await ctx.post('/api/items/unified-import/preview', { rows: [{ ...row, [`قیمت ${LIST}`]: 950, 'از تاریخ': isoToJalaliDate(day(-1)) }] });
+  same('a stale file with a day that sets today', refused.body.rows[0].action, 'refused');
+  const older = await ctx.post('/api/items/unified-import/preview', { rows: [{ ...row, [`قیمت ${LIST}`]: 950, 'از تاریخ': isoToJalaliDate(day(-30)) }] });
+  same('a stale file with an older day', older.body.rows[0].action, 'update');
+
   // a new item takes its price from the day of its row
   const code = `PS-${Number(ctx.tag) + 6}`.slice(0, 6);
   const fresh = await importItemFile(ctx.post, { rows: [{ 'کد کالا': code, 'نام محصول': `کالای تازهٔ تاریخ‌دار ${ctx.tag}`, 'نوع کالا': 'مواد اولیه', [`قیمت ${LIST}`]: 60, 'از تاریخ': isoToJalaliDate(day(-3)) }], typeFilter: 'raw_material' });
@@ -290,6 +297,7 @@ async function concurrencyCase(ctx: Ctx): Promise<string> {
 /** A price row of before the migration: recorded and last changed on days of 2025, just after midnight in Tehran (the day before in UTC) */
 interface OldPrice { id: number; item: number; title: string; price: number; created: string; updated?: string; deleted?: 1 }
 
+const ORPHAN = 999_999_999;
 const OLD_PRICES: OldPrice[] = [
   // 1: three prices one after another, one replaced on its own day
   { id: 1, item: 1, title: 'عمده', price: 10, created: '2025-02-01', updated: '2025-03-01', deleted: 1 },
@@ -305,6 +313,11 @@ const OLD_PRICES: OldPrice[] = [
   // 4: two live rows (a duplicate of an old version), and one recorded after the current price and deleted
   { id: 9, item: 4, title: 'عمده', price: 40, created: '2025-05-01' },
   { id: 10, item: 4, title: 'عمده', price: 41, created: '2025-04-01' },
+  // 5: one list spelled with other spaces
+  { id: 12, item: 5, title: '\u00a0قیمت فروش\u00a0عمده', price: 50, created: '2025-02-01', updated: '2025-03-01', deleted: 1 },
+  { id: 13, item: 5, title: '\tقیمت - فروش عمده\ufeff', price: 51, created: '2025-03-01' },
+  // 6: an item that is not in the table of items any more
+  { id: 14, item: ORPHAN, title: 'عمده', price: 60, created: '2025-02-01', updated: '2025-04-01', deleted: 1 },
   { id: 11, item: 4, title: 'عمده', price: 42, created: '2025-07-01', updated: '2025-08-01', deleted: 1 },
 ];
 
@@ -324,8 +337,10 @@ async function migrationCase(ctx: Ctx): Promise<string> {
     same('a removal and a gap', show(2), ['20 2025-02-01 0 ', '21 2025-06-01 0 ', 'removal 2025-04-01 0 ']);
     same('a removal for good', show(3), ['30 2025-02-01 0 ', '31 2025-02-01 1 ', 'removal 2025-04-01 0 ']);
     same('two live rows', show(4), ['40 2025-04-01 0 ', '41 2025-04-01 0 ', '42 2025-07-01 1 ']);
+    same('one list spelled with other spaces', show(5), ['50 2025-02-01 0 ', '51 2025-03-01 0 ']);
+    same('a price of a missing item', show(ORPHAN), ['60 2025-02-01 0 ']);
     const on = (item: number, day: string) => priceInForce(rows.filter(r => r.itemId === item && r.isDeleted === 0), day)?.price.toNumber() ?? null;
-    same('today\'s prices', [1, 2, 3, 4].map(item => on(item, '2026-01-01')), [13, 21, null, 41]);
+    same('today\'s prices', [1, 2, 3, 4, 5].map(item => on(item, '2026-01-01')), [13, 21, null, 41, 51]);
     same('prices of past days', [on(1, '2025-01-31'), on(1, '2025-02-28'), on(1, '2025-04-30'), on(2, '2025-03-31'), on(2, '2025-05-01'), on(3, '2025-04-01')], [null, 10, 12, 20, null, null]);
     same('updated_at is kept', updatedMs(rows[0].updatedAt), Date.parse('2025-03-01T00:45:00+03:30'));
     // a row written with no day after the migration starts today, and its trigger is on again

@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { CalendarClock, RefreshCw, Save, X } from 'lucide-react';
 import { formatPersianNumber, getTodayIsoDate } from '../../utils';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { PRICE_REASON_MAX } from '../../lib/items/priceTimeline';
 import { priceStartHint } from '../../lib/items/priceStartMessages';
@@ -30,6 +31,7 @@ export function PriceSaveDialog({ updates, saving, onClose, onSave }: {
   const [day, setDay] = useState(today);
   const [unreadable, setUnreadable] = useState(false);
   const [reason, setReason] = useState('');
+  const close = useAskBeforeClose(onClose, { day, reason });
   const removals = updates.filter(u => 'remove' in u).length;
   const prices = updates.length - removals;
   const hint = priceStartHint(day, today);
@@ -40,11 +42,11 @@ export function PriceSaveDialog({ updates, saving, onClose, onSave }: {
   };
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <DialogLayer onClose={onClose} disabled={saving} />
+      <DialogLayer onClose={close} disabled={saving} />
       <form onSubmit={submit} className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 text-right">
         <div className="p-4 border-b flex justify-between items-center gap-2">
           <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2"><CalendarClock size={18} className="text-blue-600" aria-hidden="true" /> ثبت قیمت</h3>
-          <button type="button" aria-label="بستن" onClick={onClose} disabled={saving} className="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer"><X size={18} /></button>
+          <button type="button" aria-label="بستن" onClick={close} disabled={saving} className="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer"><X size={18} /></button>
         </div>
         <div className="p-4 space-y-4 text-xs text-slate-700">
           <p>
@@ -64,7 +66,7 @@ export function PriceSaveDialog({ updates, saving, onClose, onSave }: {
           </div>
         </div>
         <div className="p-3 bg-slate-50 border-t rounded-b-2xl flex justify-end gap-2">
-          <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer">انصراف</button>
+          <button type="button" onClick={close} disabled={saving} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer">انصراف</button>
           <button type="submit" autoFocus disabled={!day || saving}
             className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer">
             {saving ? <RefreshCw size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />} ثبت قیمت

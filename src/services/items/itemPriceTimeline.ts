@@ -99,7 +99,7 @@ export async function priceRowOf(executor: DbExecutor, itemId: number, priceId: 
 }
 
 export async function writePriceEntry(tx: DbExecutor, itemId: number, title: string, plan: PriceEntryPlan): Promise<PriceRow | null> {
-  await closePriceRows(tx, plan.replaces.map(row => row.id), 'replaced');
+  await closePriceRows(tx, plan.replaces.map(row => row.id), plan.insert ? 'replaced' : 'withdrawn');
   if (!plan.insert) return null;
   const { price, effectiveFrom, reason } = plan.insert;
   return insertPriceRow(tx, {

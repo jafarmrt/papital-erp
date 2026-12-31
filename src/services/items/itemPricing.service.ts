@@ -216,7 +216,7 @@ export async function correctPriceStart(
   if (row.effectiveFrom === input.effectiveFrom) return { ...base, replacement: null, currentChanged: false };
   if (others.some(other => other.effectiveFrom === input.effectiveFrom)) {
     throw new ConflictError(
-      `فهرست «${title}» برای ${formatPersianDate(input.effectiveFrom)} قیمت دیگری دارد. اول آن را از تاریخچه بردارید یا تاریخش را اصلاح کنید.`,
+      `فهرست «${title}» برای ${formatPersianDate(input.effectiveFrom)} ردیف دیگری در تاریخچه دارد. اول آن را بردارید یا تاریخش را اصلاح کنید.`,
       undefined, 'PRICE_START_TAKEN',
     );
   }

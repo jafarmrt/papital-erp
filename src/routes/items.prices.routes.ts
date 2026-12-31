@@ -210,7 +210,7 @@ router.post('/items/prices/batch-update', authorizePermission('products.edit_pri
     return result.changes;
   });
 
-  res.json({ success: true, count: updates.length, changed: changes.length, current: changes.filter(c => c.currentChanged).length });
+  res.json({ success: true, count: updates.length, changed: changes.length, current: new Set(changes.filter(c => c.currentChanged).map(c => `${c.itemId}|${c.title}`)).size });
 }));
 
 const priceParams = z.object({ id: numericIdString, priceId: numericIdString });

@@ -1,4 +1,5 @@
 import { toStorageDate } from '../../utils/calendarDate.js';
+import { normalizePersianText } from '../../utils/formatters.js';
 
 /**
  * v12 (request 25): a sale price has a start day. The live rows of one price list of an item are its timeline: the price in
@@ -68,8 +69,15 @@ export interface SalePriceOption {
   forDay: boolean;
 }
 
+const isStartColumn = (header: string) => normalizePersianText(header) === PRICE_START_COLUMN;
+
+/** Date columns with another name: they date nothing, and the user is told so */
+export function otherDateColumns(row: Record<string, unknown>): string[] {
+  return Object.keys(row).filter(header => normalizePersianText(header).includes('تاریخ') && !isStartColumn(header));
+}
+
 function startCell(row: Record<string, unknown>): unknown {
-  const key = Object.keys(row).find(header => header.trim() === PRICE_START_COLUMN);
+  const key = Object.keys(row).find(isStartColumn);
   return key === undefined ? undefined : row[key];
 }
 

@@ -6,8 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { rialDisplayOf } from '../../lib/rialDisplay';
 
-const { fetchJson, toasts, confirmed } = vi.hoisted(() => ({
-  fetchJson: vi.fn(), toasts: { success: vi.fn(), error: vi.fn() }, confirmed: { answer: true },
+const { fetchJson, toasts, confirmed, rereads } = vi.hoisted(() => ({
+  fetchJson: vi.fn(), toasts: { success: vi.fn(), error: vi.fn() }, confirmed: { answer: true }, rereads: { fail: false },
 }));
 vi.mock('../../api', () => ({ fetchJson, isAbortError: () => false }));
 vi.mock('react-hot-toast', () => ({ toast: toasts, default: toasts }));
@@ -25,9 +25,10 @@ import { InvoiceLinePicker } from '../../components/invoices/create/InvoiceLineP
 import { getTodayIsoDate } from '../../utils';
 import { buildQuickPriceUpdates } from '../../lib/items/quickPriceImport';
 import { entryInForce, priceInForce, rowPriceStart } from '../../lib/items/priceTimeline';
+import { QUERY_KEYS } from '../../lib/queryKeys';
 import { priceStartHint, pricesSavedMessage } from '../../lib/items/priceStartMessages';
 
-afterEach(() => { cleanup(); fetchJson.mockReset(); toasts.success.mockReset(); toasts.error.mockReset(); });
+afterEach(() => { cleanup(); rereads.fail = false; fetchJson.mockReset(); toasts.success.mockReset(); toasts.error.mockReset(); });
 
 const START_CELLS: Array<[unknown, string | null]> = [
   [undefined, ''], ['', ''], [' ', ''], ['۱۴۰۵/۰۷/۰۱', '2026-09-23'], ['1405/7/1', '2026-09-23'], ['2026-09-23', '2026-09-23'], [46288, '2026-09-23'],
@@ -48,6 +49,12 @@ describe('the timeline of a price list', () => {
 
   it.each(START_CELLS)('a start day cell %j reads as %j', (cell, day) => {
     expect(rowPriceStart({ ' از تاریخ ': cell })).toBe(day);
+    expect(rowPriceStart({ 'از تاريخ': cell })).toBe(day);
+  });
+
+  it('the quick import names a date column of another name', () => {
+    const row = { 'کد کالا': 'A-1', 'قیمت عمده': 10, 'تاریخ شروع': '1405/07/01' };
+    expect(buildQuickPriceUpdates([row], [{ id: 1, code: 'A-1', name: 'الف' }], ['عمده']).unknownColumns).toEqual(['تاریخ شروع']);
   });
 
   it('the quick import dates the prices of a row, and a bad day keeps its row out', () => {
@@ -92,6 +99,9 @@ const HISTORY = [
   { ...PRICE, id: 3, price: 900, reason: null, createdAt: '2026-01-01T07:00:00Z', status: 'replaced' },
 ];
 
+/** what the invoice form keeps of an item's prices for a day */
+const INVOICE_PRICES = [...QUERY_KEYS.prices.all, 11, '2026-09-23'];
+
 async function openPage(answer: object = { success: true, count: 1, changed: 1, current: 0 }) {
   const posts: Array<{ url: string; body: unknown }> = [];
   fetchJson.mockImplementation((url: string, init?: { method?: string; body?: string }) => {
@@ -101,12 +111,15 @@ async function openPage(answer: object = { success: true, count: 1, changed: 1, 
     }
     if (url.startsWith('/items/pricing-page?')) return Promise.resolve(PAGE);
     if (url.endsWith('/prices/history')) return Promise.resolve(HISTORY);
-    if (url === '/items/11/prices') return Promise.resolve([PRICE]);
+    if (url === '/items/11/prices') return rereads.fail ? Promise.reject(new Error('offline')) : Promise.resolve([PRICE]);
     return Promise.resolve([]);
   });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><PricingPage /></MemoryRouter></QueryClientProvider>);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(INVOICE_PRICES, [PRICE]);
+  render(<QueryClientProvider client={client}><MemoryRouter><PricingPage /></MemoryRouter></QueryClientProvider>);
+  const invoiceStale = () => client.getQueryState(INVOICE_PRICES)?.isInvalidated;
   const field = await screen.findByPlaceholderText('مبلغ') as HTMLInputElement;
-  return { posts, field: () => screen.getByPlaceholderText('مبلغ') as HTMLInputElement, edit: (v: string) => fireEvent.change(field, { target: { value: v } }) };
+  return { posts, invoiceStale, field: () => screen.getByPlaceholderText('مبلغ') as HTMLInputElement, edit: (v: string) => fireEvent.change(field, { target: { value: v } }) };
 }
 
 describe('the pricing page', () => {
@@ -117,7 +130,8 @@ describe('the pricing page', () => {
   });
 
   it('asks the start day and the reason; today is sent as no day', async () => {
-    const { posts, edit } = await openPage();
+    const { posts, edit, invoiceStale } = await openPage();
+    expect(invoiceStale()).toBe(false);
     edit('2000');
     fireEvent.click(screen.getByRole('button', { name: /ذخیره تغییرات این کالا/ }));
     expect((screen.getByLabelText('از تاریخ') as HTMLInputElement).value).toBe(getTodayIsoDate());
@@ -125,6 +139,7 @@ describe('the pricing page', () => {
     await waitFor(() => expect(posts).toEqual([{ url: '/items/prices/batch-update', body: { updates: [{ itemId: 11, title: 'عمده', price: '2000', currency: 'IRR' }] } }]));
     await waitFor(() => expect(screen.queryByLabelText('از تاریخ')).toBeNull());
     expect(toasts.success).toHaveBeenCalledWith('قیمت‌های این کالا با موفقیت ذخیره شدند.');
+    expect(invoiceStale()).toBe(true);
   });
 
   it('a past price goes with its day and reason, and the field shows the current one price again', async () => {
@@ -163,6 +178,21 @@ describe('the pricing page', () => {
     confirmed.answer = true;
     fireEvent.click(screen.getAllByRole('button', { name: 'برداشتن' })[0]);
     await waitFor(() => expect(posts[1]?.url).toBe('/items/11/prices/2/withdraw'));
+  });
+
+  it('a correction says when it changed the price of today, and a failed reading after it is not a failed correction', async () => {
+    const { posts } = await openPage({ success: true, currentChanged: true });
+    fireEvent.click(screen.getByRole('button', { name: /تاریخچه/ }));
+    await screen.findByText('دلیل: شروع سال');
+    rereads.fail = true;
+    fireEvent.click(screen.getAllByRole('button', { name: 'اصلاح تاریخ شروع' })[1]);
+    fireEvent.change(screen.getByLabelText('تاریخ شروع درست'), { target: { value: '2025-09-23' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت تاریخ' }));
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledTimes(1));
+    expect(toasts.error.mock.calls[0][0]).toContain('تغییر ثبت شد');
+    expect(toasts.success.mock.calls[0][0]).toBe('تاریخ شروع قیمت اصلاح شد؛ قیمت امروز «عمده» هم عوض شد.');
+    await waitFor(() => expect(screen.queryByLabelText('تاریخ شروع درست')).toBeNull());
+    expect(posts).toHaveLength(1);
   });
 });
 

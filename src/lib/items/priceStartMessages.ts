@@ -33,7 +33,7 @@ export interface PriceSaveCounts {
 export function pricesSavedMessage(saved: PriceSaveCounts, effectiveFrom: string, today: string): string {
   if (saved.changed === 0) return 'قیمت آن روز همین بود و چیزی عوض نشد.';
   const n = formatPersianNumber;
-  const start = `${n(saved.changed)} قیمت با شروع از ${formatPersianDate(effectiveFrom)} ثبت شد`;
+  const start = `${n(saved.changed)} تغییر قیمت با شروع از ${formatPersianDate(effectiveFrom)} ثبت شد`;
   if (effectiveFrom > today) return `${start} و در آن روز خودش جاری می‌شود.`;
   return saved.current > 0 ? `${start} و قیمت امروز ${n(saved.current)} فهرست عوض شد.` : `${start}؛ قیمت امروز عوض نشد.`;
 }

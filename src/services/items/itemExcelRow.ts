@@ -400,7 +400,9 @@ export function planRowPrices(
       continue;
     }
     const current = priceInForce(list, days.today);
-    const decision = dated ? 'set' : cellDecision(price.text, shownPriceText(current ? [current] : []), exported);
+    // a past day with no later start is today's price too, so it is checked against the export like one without a day
+    const setsToday = effectiveFrom <= days.today && priceInForce(list, effectiveFrom)?.id === current?.id;
+    const decision = !setsToday ? 'set' : cellDecision(price.text, shownPriceText(current ? [current] : []), exported);
     if (decision === 'kept') plan.kept.push(`قیمت ${title}`);
     if (decision === 'conflict') plan.conflicts.push(`قیمت ${title}`);
     if (decision !== 'set') continue;

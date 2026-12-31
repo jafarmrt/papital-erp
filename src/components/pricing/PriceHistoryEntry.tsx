@@ -33,7 +33,7 @@ export function PriceHistoryEntry({ row, canEdit, busy, onCorrect, onWithdraw }:
   const withdraw = async () => {
     if (await confirmAction({
       title: 'برداشتن قیمت',
-      message: `«${title}» با شروع از ${formatPersianDate(row.effectiveFrom)} (${amount}) برداشته شود؟ از آن روز قیمت پیش از آن به حساب می‌آید. این ردیف با نشان «برداشته شد» در تاریخچه می‌ماند.`,
+      message: `«${title}» با شروع از ${formatPersianDate(row.effectiveFrom)} (${amount}) برداشته شود؟ از آن روز قیمت پیش از آن، اگر باشد، به حساب می‌آید. این ردیف با نشان «برداشته شد» در تاریخچه می‌ماند.`,
       confirmText: 'برداشتن',
     })) await onWithdraw(row);
   };

@@ -1,7 +1,7 @@
 import { normalizePersianText } from '../../utils/formatters.js';
 import { extractRowPriceColumns } from './excelPriceColumns.js';
 import { codeInText } from '../../utils/persianNumber.js';
-import { rowPriceStart, rowPriceStartText } from './priceTimeline.js';
+import { otherDateColumns, rowPriceStart, rowPriceStartText } from './priceTimeline.js';
 import { parsePriceAmount, priceAmountFits, priceCurrencyOf } from './priceInput.js';
 
 /**
@@ -70,7 +70,7 @@ export function buildQuickPriceUpdates(
       continue;
     }
     const { prices, unknownColumns } = extractRowPriceColumns(row, strategies);
-    unknownColumns.forEach(c => unknown.add(c));
+    [...unknownColumns, ...otherDateColumns(row)].forEach(c => unknown.add(c));
     const effectiveFrom = rowPriceStart(row);
     if (effectiveFrom === null) {
       if (prices.length > 0) invalidStarts.push(`${codeInText(String(item.code ?? item.id))}: ${rowPriceStartText(row)}`);
