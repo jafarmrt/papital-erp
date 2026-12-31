@@ -7,6 +7,7 @@ import type { TreasuryImportResult, TreasuryImportRow } from '../../lib/historyI
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
 import { newWorker } from '../invariants/payrollScenarios.js';
 import { money } from '../../lib/money.js';
+import { FinancialHealthService } from '../../services/accounting/financialHealth.service.js';
 import { inboxEntityFields } from '../../services/workflow/workflowInboxRows.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
@@ -236,12 +237,14 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       same('the account', await w.bankBalance(euro), 12.347);
       same('what is left after it', [(await w.state(imported)).remaining, (await w.balance(customer, '1201', 'EUR')).amount], [21.456, 21.456]);
 
+      let proforma = 0;
       for (const currency of ['EUR', 'USD']) {
         for (const type of ['proforma', 'invoice'] as const) {
           const made = await w.document(type, await createTestCustomer({ partyType: 'customer' }), [{ itemId: w.items[0].id, quantity: 1, unit_price: 45.679 }], { currency, exchangeRate: RATE, inOut: 'out', status: type === 'proforma' ? 'proforma' : 'final' });
           const id = Number(made.body?.docId);
           if (made.status >= 300 || !id) problems.push(`the ${type} in ${currency} answered ${brief(made)}`);
           else same(`the price of the ${type} in ${currency}`, await pricesOf(id), [45.679]);
+          if (type === 'proforma' && currency === 'EUR') proforma = id;
         }
       }
 
@@ -258,7 +261,25 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       if (!mixed) throw new Error('setup: no voucher of two rates');
       same('the inbox card of a voucher of two rates', await card('journal_voucher', mixed.id), [mixed.rial, 'IRR']);
       const one = vouchers.find(v => v.kinds === 1 && v.currency !== 'IRR');
-      if (one) same('the inbox card of a voucher in one currency', await card('journal_voucher', one.id), [one.own, one.currency]);
+      if (!one) throw new Error('setup: no voucher in one foreign currency');
+      await orm.execute(sql`UPDATE journal_vouchers SET currency = 'IRR', voucher_type = 'closing', source_fiscal_year = NULL WHERE id = ${one.id}`);
+      same('the inbox card of a voucher in one currency under a rial header', await card('journal_voucher', one.id), [one.own, one.currency]);
+
+      // the financial health lists name the currency of the record, not rial
+      await orm.execute(sql`UPDATE bank_accounts SET account_id = NULL WHERE id = ${euro}`);
+      await orm.execute(sql`UPDATE documents SET date = '2026-01-10' WHERE id = ${proforma}`);
+      const [cheque] = (await orm.execute(sql`INSERT INTO cheques (type, cheque_number, bank_name, issue_date, due_date, amount, currency, party_name, status)
+        VALUES ('received', 'ERP-TEST-E1', 'ERP-TEST-MARKER', '2026-01-10', '2026-01-11', 12.345, 'EUR', 'ERP-TEST-MARKER', 'received') RETURNING id`)).rows as Array<{ id: number }>;
+      const health = await FinancialHealthService.runHealthCheck();
+      const listed = (test: string, id: number | string) => {
+        const item = health.tests.find(t => t.id === test)?.items?.find(i => i.id === id);
+        return [item?.amount, item?.currency];
+      };
+      same('an account without a ledger account', listed('bank_accounts_mapping', euro), [12.347, 'EUR']);
+      same('an old proforma', listed('commercial_docs_unlinked', proforma), [45.679, 'EUR']);
+      same('an overdue cheque', listed('overdue_cheques', cheque.id), [12.345, 'EUR']);
+      same('a cheque without a voucher', listed('treasury_without_voucher', `cheque-${cheque.id}`), [12.345, 'EUR']);
+      same('a voucher of the closing type', listed('manual_vouchers_closing_type', one.id), [one.own, one.currency]);
 
       problems.push(...await outOfBalance());
       assertNoProblems(problems);

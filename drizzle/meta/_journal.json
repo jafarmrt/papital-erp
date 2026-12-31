@@ -533,6 +533,13 @@
       "when": 1800333400000,
       "tag": "0075_opening_price_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1800333500000,
+      "tag": "0076_purchase_advance_refs",
+      "breakpoints": true
     }
   ]
 }

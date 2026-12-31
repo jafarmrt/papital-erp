@@ -12,6 +12,7 @@ import {
   caretAfterSignificant, editWithoutFieldSeparators, persianDigitsOf, significantCharsBefore, stepOverGroupSeparator
 } from '../../lib/numberFieldDisplay';
 import { groupSeparatorError } from '../../lib/decimalInputText';
+import { normalizeDecimalString } from '../../lib/numericInput';
 import { RialEquivalent } from './RialEquivalent';
 
 export interface FinancialAmountInputProps {
@@ -190,7 +191,13 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
     const edit = typedGroupText !== null
       ? { text: input.value, caret: cursor }
       : editWithoutFieldSeparators(displayFormatted, input.value, cursor);
-    const result = readAmountText(edit.text, { scale, allowNegative });
+    // v12: a value that already has more decimals than its currency takes (12.345 of a row switched from euro to rial) can be
+    // shortened key by key; every such key was refused
+    const held = (draftMatchesValue && draft !== null ? draft : amountTextOf(value)).split('.')[1]?.length ?? 0;
+    const typedDecimals = normalizeDecimalString(edit.text).split('.')[1]?.length ?? 0;
+    const shortens = held > scale && typedDecimals < held;
+    const text = shortens && typedDecimals === 0 ? edit.text.replace(/[.٫]\s*$/, '') : edit.text;
+    const result = readAmountText(text, { scale: shortens ? Math.max(scale, typedDecimals) : scale, allowNegative });
     if (!result.ok) {
       setInputError(result.error);
       // فقط خطای «٬» نابه‌جا روی کادر می‌ماند؛ حرف، اعشار بیش از ارز یا منفی همچنان کلید را نمی‌پذیرد (TD-666)

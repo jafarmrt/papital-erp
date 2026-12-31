@@ -404,7 +404,7 @@ export function AccountingAuditChecklistView() {
                           <div className="text-left shrink-0">
                             <span className="text-[10px] text-slate-400 block">مبلغ / اختلاف</span>
                             <span className="font-bold text-xs text-slate-900 dark:text-white font-mono">
-                              {formatPersianPrice(item.amount)} ریال
+                              {formatPersianPrice(item.amount, item.currency || 'IRR')}
                             </span>
                           </div>
                         )}

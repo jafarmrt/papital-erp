@@ -610,6 +610,8 @@ export interface HealthCheckIssueItem {
   title: string;
   subtitle?: string;
   amount?: number;
+  /** v12: the currency of `amount`; rial when missing */
+  currency?: string;
   date?: string;
   discrepancy?: number;
   details?: string;

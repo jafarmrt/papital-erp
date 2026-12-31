@@ -35,6 +35,14 @@ export function registerDocumentRemainingReader(reader: DocumentRemainingReader)
   readDocumentRemaining = reader;
 }
 
+/** What a document still has left to settle, at the four decimals a part is stored with; never below zero */
+export async function documentRemainingAmount(tx: DbExecutor, documentId: number): Promise<FinancialDecimal> {
+  const doc = await readDocumentRemaining(tx, documentId);
+  if (!doc) return fin(0);
+  const remaining = doc.payable.subtract(doc.settled.isNegative() ? 0 : doc.settled).subtract(doc.returned).round(4);
+  return remaining.isNegative() ? fin(0) : remaining;
+}
+
 /**
  * `exact` (a part of a receipt or cheque, review of M11): no 0.01 of slack; the part and the remaining compare at the four
  * decimals a part is stored with, so 1,000,000.0099 no longer settles a remaining of 1,000,000.

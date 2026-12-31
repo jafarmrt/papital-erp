@@ -146,4 +146,18 @@ describe('the screens that cut a foreign price to a whole number', () => {
     expect(latest.map(it => it.debit)).toEqual([12.345, 12]);
     expect(amounts[2].value).toBe('۱۲');
   });
+
+  it('an amount that became rial with its decimals can be shortened key by key, not lengthened', () => {
+    const log: number[] = [];
+    const Host = () => {
+      const [value, setValue] = useState(12.345);
+      return <FinancialAmountInput value={value} currency="IRR" showWordsBadge={false} onChange={n => { log.push(n); setValue(n); }} />;
+    };
+    renderWithQuery(<Host />);
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '12.3456' } });
+    expect([input.value, log]).toEqual([EURO, []]);
+    for (const text of ['12.34', '12.3', '12.']) fireEvent.change(input, { target: { value: text } });
+    expect([input.value, log]).toEqual(['۱۲', [12.34, 12.3, 12]]);
+  });
 });

@@ -84,6 +84,8 @@ export async function listOpenSettlementDocuments(
   const found = await DocumentQueryService.getDocuments({
     types: query.direction === 'receipt' ? RECEIPT_SETTLED_TYPES : PAYMENT_SETTLED_TYPES,
     ...(query.partyId ? { party: { id: query.partyId, legacyName } } : { buyerName: legacyName }),
+    // also a document whose party goes by another name now: its part shows in the window and can be taken off
+    alsoIds: [...here.keys()],
     isExport: true,
   });
   const docs: FormattedDocument[] = Array.isArray(found) ? found : found.data;

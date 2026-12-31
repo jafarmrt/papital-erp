@@ -97,6 +97,7 @@ export function buildNoVoucherTreasuryHealthTest(entries: NoVoucherTreasuryEntry
       title: `${ENTRY_LABEL[e.entryType] ?? e.entryType} ${e.partyName ? `— ${e.partyName}` : ''}`.trim(),
       subtitle: `${e.bankTitle ? `حساب: ${e.bankTitle} | ` : ''}تاریخ: ${isoToJalaliDate(e.date) || e.date}${e.currency !== 'IRR' ? ` | ارز: ${e.currency}` : ''}`,
       amount: fin(e.amount).toNumber(),
+      currency: e.currency || 'IRR',
       date: e.date,
       ...(e.kind === 'cheque' ? { linkType: 'cheque' as const, linkId: e.id } : (e.bankAccountId ? { linkType: 'bank_account' as const, linkId: e.bankAccountId } : {})),
       details: 'بدون سند حسابداری ثبت شده است (TD-409).',
