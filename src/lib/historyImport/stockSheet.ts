@@ -13,7 +13,7 @@ import { amountText, headerKey } from './treasurySheet.js';
  * توضیحات (a «تبدیل» row has the number of its conversion there). Sheet «خروج دستی»: تاریخ · شماره · کد کالا · نوع خروج · تعداد · گیرنده · انبار · توضیحات. Sheet «اقلام
  * فاکتور» (tool 3, one row per invoice line): شماره فاکتور · تاریخ · مشتری · کد کالا · تعداد · سیاست قیمتی · قیمت · جمع
  * کل · وضعیت. Columns are found by their header, so their order and extra columns (نام محصول، واحد شمارش، دسته‌بندی) do
- * not matter.
+ * not matter. The optional «واحد» says which of the item's two units the quantity and the price of the row are in (request 7).
  */
 
 /** Opening stock is dated on the first day of 1405, whatever the Excel cell says (owner's decision, 6 Aban 1405). */
@@ -32,6 +32,8 @@ export interface ParsedStockRow {
   code: string;
   typeText: string;
   quantity: string;
+  /** «واحد»: the unit of the quantity and the price; empty is the item's main unit */
+  unitText: string;
   unitCost: string;
   supplierName: string;
   slipRef: string;
@@ -60,6 +62,7 @@ const HEADERS = {
   inType: ['نوع ورود'],
   outType: ['نوع خروج'],
   quantity: ['تعداد'],
+  unit: ['واحد'],
   unitCost: ['قیمت واحد (ریال)', 'قیمت واحد'],
   supplier: ['تأمین‌کننده', 'تامین کننده'],
   invoiceRef: ['شماره فاکتور مرجع'],
@@ -118,6 +121,7 @@ export function parseStockSheet(sheet: string, rows: readonly (readonly unknown[
       code: toEnglishDigits(cellText(at(row, HEADERS.code))),
       typeText: shape === 'sales' ? 'فروش' : cellText(at(row, shape === 'in' ? HEADERS.inType : HEADERS.outType)),
       quantity: amountText(at(row, HEADERS.quantity)),
+      unitText: cellText(at(row, HEADERS.unit)),
       unitCost: amountText(at(row, HEADERS.unitCost)),
       supplierName: cellText(at(row, HEADERS.supplier)),
       slipRef: toEnglishDigits(cellText(at(row, shape === 'in' ? HEADERS.invoiceRef : HEADERS.slip))),
@@ -232,6 +236,7 @@ export function resolveStockRow(parsed: ParsedStockRow, mapping: StockImportMapp
     kind,
     itemCode,
     quantity: parsed.quantity,
+    ...(parsed.unitText ? { unit: parsed.unitText } : {}),
     unitCost: parsed.unitCost || null,
     warehouse,
     slipRef: parsed.slipRef,
@@ -310,6 +315,7 @@ function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, ac
     kind: 'sale',
     itemCode: itemTarget?.kind === 'code' ? itemTarget.code : parsed.code,
     quantity: parsed.quantity,
+    ...(parsed.unitText ? { unit: parsed.unitText } : {}),
     unitPrice: euro ? parsed.foreignPrice : parsed.unitPrice,
     ...(euro ? { currency: 'EUR' as const, exchangeRate: parsed.rate } : {}),
     invoiceRef: parsed.invoiceRef,

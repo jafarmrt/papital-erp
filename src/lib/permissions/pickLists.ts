@@ -57,14 +57,14 @@ export interface CustomerPick {
 }
 
 /**
- * فیلدهای فهرست انتخاب کالا: شناسه، کد، نام، واحد، دسته و ویژگی‌ها برای انتخاب در سند، پروژه، خرید، انبارگردانی و
+ * فیلدهای فهرست انتخاب کالا: شناسه، کد، نام، واحد (و واحد دوم)، دسته و ویژگی‌ها برای انتخاب در سند، پروژه، خرید، انبارگردانی و
  * ارتباط با مشتری، و موجودی هر انبار (`stocks` و `stock_<کد انبار>`) برای بررسی مقدار خروج و انتقال. نقطه سفارش، رزروها،
  * نسخه رکورد و امکان ثبت افتتاحیه فقط در فهرست کامل (`products.view`) است. نام‌ها همان نام‌های فهرست کامل‌اند (هر دو شکل
  * camelCase و snake_case) تا فرم‌ها بی تغییر از آن بخوانند.
  */
 export const ITEM_PICK_FIELDS = [
-  'id', 'type', 'name', 'code', 'unit', 'category', 'image', 'thumbnail', 'color', 'weight', 'material', 'size',
-  'currentStock', 'current_stock', 'stocks',
+  'id', 'type', 'name', 'code', 'unit', 'secondUnit', 'secondUnitRatio', 'category', 'image', 'thumbnail', 'color', 'weight',
+  'material', 'size', 'currentStock', 'current_stock', 'stocks',
 ] as const;
 
 /** میانگین بهای کالا (بهای تمام‌شده) فقط برای دارندگان `products.view`؛ فرم‌های دیگر قیمت پیش‌فرض را خالی می‌گذارند */
@@ -85,6 +85,8 @@ export interface ItemPick {
   name: string;
   code: string;
   unit: string;
+  secondUnit: string | null;
+  secondUnitRatio: number | null;
   category: string | null;
   image: string | null;
   thumbnail: string | null;

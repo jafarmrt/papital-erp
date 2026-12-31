@@ -6,6 +6,9 @@ export interface Item {
   current_stock: number;
   currentStock?: number;
   unit: string;
+  /** v12 (request 7): a second unit a quantity can be written in, and how many of it one `unit` holds */
+  secondUnit?: string | null;
+  secondUnitRatio?: number | null;
   category?: string;
   image?: string;
   thumbnail?: string;

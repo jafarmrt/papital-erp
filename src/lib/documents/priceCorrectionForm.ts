@@ -13,7 +13,7 @@ export const draftOfSheet = (sheet: PurchaseCorrectionSheet, today: string): Cor
 
 /** Only a line issued without a price can be marked as really donated */
 export const mayBeDonated = (line: PurchaseCorrectionSheetLine): boolean =>
-  !fin(line.quantity).multiply(line.issuedUnitPrice).subtract(line.issuedDiscount).isPositive();
+  !fin(line.enteredQuantity ?? line.quantity).multiply(line.issuedUnitPrice).subtract(line.issuedDiscount).isPositive();
 
 export function changedLines(sheet: PurchaseCorrectionSheet, draft: CorrectionDraft): PurchaseCorrectionLineInput[] {
   return draft.lines.filter(own => {
@@ -21,7 +21,11 @@ export function changedLines(sheet: PurchaseCorrectionSheet, draft: CorrectionDr
     if (!now) return false;
     if (own.donated !== now.donated) return true;
     return !own.donated && !(fin(own.unitPrice).equals(now.unitPrice) && fin(own.discount).equals(now.discount));
-  }).map(({ documentItemId, unitPrice, discount, donated }) => (donated ? { documentItemId, unitPrice: 0, discount: 0, donated } : { documentItemId, unitPrice, discount, donated }));
+  }).map(({ documentItemId, unitPrice, discount, donated }) => {
+    if (donated) return { documentItemId, unitPrice: 0, discount: 0, donated };
+    const unit = sheet.lines.find(l => l.documentItemId === documentItemId)?.enteredUnit;
+    return { documentItemId, unitPrice, discount, donated, ...(unit ? { enteredUnit: unit } : {}) };
+  });
 }
 
 /** The first day the correction may take: none of the changed goods has a movement after it */

@@ -68,6 +68,7 @@ const stockImportRowSchema = z.object({
   itemCode: z.string().trim().min(1, 'کد کالای ردیف خالی است').max(100),
   // the quantity and cost are read again by the service, which names the row in its message
   quantity: decimalText,
+  unit: z.string().trim().max(50).nullish(),
   unitCost: decimalText.nullable().optional(),
   warehouse: warehouseCode,
   toWarehouse: warehouseCode,

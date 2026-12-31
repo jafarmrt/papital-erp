@@ -46,7 +46,12 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const saveMutation = useInventoryAuditSave();
 
-  const items = useMemo(() => withPhysicalStock(serverItems, auditedItemsMap), [serverItems, auditedItemsMap]);
+  // v12 (request 7): the unit a count is typed in is chosen before the count too, so it is kept beside the counted items
+  const [countUnits, setCountUnits] = useState<Record<number, string>>({});
+  const items = useMemo(
+    () => withPhysicalStock(serverItems, auditedItemsMap).map(i => (countUnits[i.id] ? { ...i, enteredUnit: countUnits[i.id] } : i)),
+    [serverItems, auditedItemsMap, countUnits],
+  );
   const categories = useMemo(() => auditCategories(items), [items]);
   const filteredItems = useMemo(() => filterAuditItems(items, categoryFilter, searchQuery), [items, categoryFilter, searchQuery]);
 
@@ -64,16 +69,23 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
     });
   };
 
+  const handleCountUnitChange = (itemId: number, enteredUnit: string) => {
+    setCountUnits(prev => ({ ...prev, [itemId]: enteredUnit }));
+    setAuditedItemsMap(prev => (prev[itemId] ? { ...prev, [itemId]: { ...prev[itemId], enteredUnit: enteredUnit || undefined } } : prev));
+  };
+
   const handleApplyCurrentStockAsPhysical = () => {
+    setCountUnits({});
     const updatedMap = { ...auditedItemsMap };
     items.forEach(i => {
-      updatedMap[i.id] = { ...i, physical_stock: String(i.system_stock_computed) };
+      updatedMap[i.id] = { ...i, physical_stock: String(i.system_stock_computed), enteredUnit: undefined };
     });
     setAuditedItemsMap(updatedMap);
   };
 
   const switchLocation = (code: string) => {
     setAuditedItemsMap({});
+    setCountUnits({});
     setPendingAuditSummary(null);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -125,6 +137,7 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
         setSuccessMsg(`سند انبارگردانی با شماره ${formatPersianCode(created?.refNumber || nextRef)} با موفقیت ثبت و موجودی انبار به‌روزرسانی شد.`);
         setPendingAuditSummary(null);
         setAuditedItemsMap({});
+        setCountUnits({});
         setNotes('');
       },
       onError: (err) => {
@@ -159,6 +172,7 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
     confirmLocationChange,
     cancelLocationChange: () => setPendingLocation(null),
     handlePhysicalChange,
+    handleCountUnitChange,
     handleApplyCurrentStockAsPhysical,
     handleSubmitAudit,
     confirmSubmitAudit,

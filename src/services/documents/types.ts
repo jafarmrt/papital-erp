@@ -2,6 +2,7 @@ import type { SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import type { InvoiceApprovalRecord } from '../../lib/transactions/invoiceApproval.js';
 import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
+import type { EnteredAmounts } from '../inventory/enteredUnits.js';
 import type { ConversionSide } from '../../lib/documents/itemConversion.js';
 
 export type DbClient = DbExecutor;
@@ -50,6 +51,12 @@ export interface DocumentLineItemInput {
   system_stock?: number;
   /** v12: this zero-price line of a receipt or purchase is donated goods (incomingLineCost.ts) */
   donated?: boolean;
+  /** v12 (request 7): the quantity (or the count) and the price are in this second unit of the item (`enteredLines.ts`) */
+  enteredUnit?: string | null;
+  /** v12: the ratio of the two units the form showed */
+  enteredRatio?: number | string | null;
+  /** v12: set by the server once the line is in the main unit: what was written, for the document line */
+  entered?: EnteredAmounts;
 }
 
 export interface CreateDocumentInput {
@@ -167,6 +174,9 @@ export interface FormattedDocumentItem {
   donated?: boolean;
   /** v12: the part of a conversion of goods the line belongs to */
   conversionSide?: ConversionSide | null;
+  /** v12: what was written in the second unit of the item; null for the main unit */
+  enteredQuantity?: number | null;
+  enteredUnit?: string | null;
 }
 
 export interface FormattedDocument {

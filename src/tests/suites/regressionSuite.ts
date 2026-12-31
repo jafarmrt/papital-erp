@@ -10804,6 +10804,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: one document that turns goods of the stock into others at the same cost
   const { runItemConversionTests } = await import('../regression/itemConversionV12Tests.js');
   results.push(...await runItemConversionTests(shouldRun));
+  const { runItemSecondUnitTests } = await import('../regression/itemSecondUnitV12Tests.js');
+  results.push(...await runItemSecondUnitTests(shouldRun));
   const { runPurchaseReturnLivesTests } = await import('../regression/purchaseReturnLivesTests.js');
   results.push(...await runPurchaseReturnLivesTests(shouldRun));
   const { runPurchaseReturnReportTests } = await import('../regression/purchaseReturnReportTests.js');
@@ -11337,6 +11339,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runHistoryImportPurchaseRefsV11Tests(shouldRun));
   const { runHistoryImportPurchaseAdvanceV12Tests } = await import('../regression/historyImportPurchaseAdvanceV12Tests.js');
   results.push(...await runHistoryImportPurchaseAdvanceV12Tests(shouldRun));
+  const { runHistoryImportNamedInvoiceV12Tests } = await import('../regression/historyImportNamedInvoiceV12Tests.js');
+  results.push(...await runHistoryImportNamedInvoiceV12Tests(shouldRun));
   const { runHistoryImportCloseV11Tests } = await import('../regression/historyImportCloseV11Tests.js');
   results.push(...await runHistoryImportCloseV11Tests(shouldRun));
   // v12 work-log import: the colleagues' work of the sheet «کارکرد و پروژه» through the hand entry

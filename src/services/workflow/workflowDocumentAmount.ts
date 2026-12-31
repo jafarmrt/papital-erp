@@ -41,6 +41,8 @@ export async function workflowDocumentAmount(executor: DbExecutor, doc: typeof d
   for (const line of lines) {
     net = net.add(fin(line.quantity).multiply(line.unitPrice)).subtract(line.discount ?? 0);
   }
+  // v12 (request 7): the unit price of a line written in the second unit has ten decimals
+  net = net.round(4);
   const payable = net.add(doc.vatAmount ?? 0).add(doc.serviceChargeAmount ?? 0);
   const currency = normalizeCurrency(doc.currency);
   const rate = await documentRate(executor, doc, currency);

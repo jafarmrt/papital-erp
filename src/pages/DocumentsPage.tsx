@@ -154,6 +154,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
             form={form}
             reservedRead={reservedRead}
             onItemSelect={actions.handleItemSelect}
+            onUnitSelect={actions.handleUnitSelect}
             onAddItem={actions.handleAddItem}
             onCreateItem={() => {
               form.setModalItemToEdit(null);
@@ -170,6 +171,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
             getItemReservationSummary={form.getItemReservationSummary}
             onUpdateItemQty={actions.handleUpdateItemQty}
             onUpdateItemPrice={actions.handleUpdateItemPrice}
+            onUpdateItemUnit={actions.handleUpdateItemUnit}
             onRemove={actions.handleRemove}
             priceLocked={form.returnTermsLocked}
             docType={docType}

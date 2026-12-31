@@ -7,19 +7,9 @@ import type { WarehouseItem } from '../../hooks/queries/useSettingsQueries';
 import { useOnlineStatus } from '../../lib/pwa/useOnlineStatus';
 import { usePhoneWidth } from '../../lib/pwa/usePhoneWidth';
 import { auditCountError } from '../../lib/inventoryAudit/auditSheet';
-import { AuditCountInput, AuditSheetCardList, AuditSubmitButton, AuditVariance } from './AuditSheetCards';
+import { AuditCountInput, AuditSheetCardList, AuditSubmitButton, AuditVariance, type AuditCardItem } from './AuditSheetCards';
 import { ListStateRow } from '../common/ListState';
 import type { ReadState } from '../../lib/readState';
-
-interface AuditItemInput {
-  id: number;
-  code: string;
-  name: string;
-  category: string;
-  unit: string;
-  system_stock_computed: number;
-  physical_stock: string;
-}
 
 interface PhysicalAuditSheetTabProps {
   /** کد انبار شمارش (TD-480) */
@@ -39,12 +29,13 @@ interface PhysicalAuditSheetTabProps {
   categoryFilter: string;
   setCategoryFilter: (val: string) => void;
   categories: string[];
-  filteredItems: AuditItemInput[];
-  auditedItemsMap: Record<number, AuditItemInput>;
+  filteredItems: AuditCardItem[];
+  auditedItemsMap: Record<number, AuditCardItem>;
   submitting: boolean;
   errorMsg: string | null;
   successMsg: string | null;
   handlePhysicalChange: (itemId: number, value: string) => void;
+  handleCountUnitChange: (itemId: number, enteredUnit: string) => void;
   handleApplyCurrentStockAsPhysical: () => void;
   handleSubmitAudit: () => void;
 }
@@ -70,6 +61,7 @@ export function PhysicalAuditSheetTab({
   errorMsg,
   successMsg,
   handlePhysicalChange,
+  handleCountUnitChange,
   handleApplyCurrentStockAsPhysical,
   handleSubmitAudit
 }: PhysicalAuditSheetTabProps) {
@@ -184,7 +176,7 @@ export function PhysicalAuditSheetTab({
       </div>
 
       {/* v10.0.19 (D-11): روی گوشی هر کالا یک کارت، از ۷۶۸ پیکسل جدول */}
-      {phone && <AuditSheetCardList read={read} items={filteredItems} onChange={handlePhysicalChange} />}
+      {phone && <AuditSheetCardList read={read} items={filteredItems} onChange={handlePhysicalChange} onUnitChange={handleCountUnitChange} />}
       {phone && auditedCount > 0 && <AuditSubmitButton {...submitProps} className="w-full" />}
 
       {/* Items Table */}
@@ -223,7 +215,7 @@ export function PhysicalAuditSheetTab({
                       {formatPersianNumber(item.system_stock_computed)}
                     </td>
                     <td className="py-3 px-3 bg-emerald-50/40 border-x border-emerald-100">
-                      <AuditCountInput item={item} onChange={handlePhysicalChange} />
+                      <AuditCountInput item={item} onChange={handlePhysicalChange} onUnitChange={handleCountUnitChange} />
                     </td>
                     <td className="py-3 px-3 text-center font-mono font-bold">
                       <AuditVariance item={item} />

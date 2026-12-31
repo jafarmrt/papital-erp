@@ -501,7 +501,7 @@ export class VoucherSyncService {
     // V6.0.4 (TD-143) / v7.0.63 (TD-198): نرخ تسعیر فاکتور خرید ارزی از ستون ساختاریافته سند (ریالی = ۱)
     const exchangeRate = await VoucherSyncService.resolveVoucherExchangeRate(executor, doc, options?.exchangeRate);
     const lineNetOf = (it: typeof itemsList[number], unitPrice: DecimalValue) => {
-      const net = fin(it.quantity).multiply(unitPrice).subtract(it.discount);
+      const net = fin(it.quantity).multiply(unitPrice).subtract(it.discount).round(4);
       return net.isNegative() ? fin(0) : net;
     };
 

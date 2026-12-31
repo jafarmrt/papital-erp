@@ -4,6 +4,7 @@ import { ItemFormData } from './types';
 import { RefreshCw, CheckCircle2 } from 'lucide-react';
 import { parseCleanNumber } from '../../../utils';
 import { DecimalInput } from '../../common/DecimalInput';
+import { ItemSecondUnitFields } from './ItemSecondUnitFields';
 
 interface ItemBasicFormProps {
   form: ItemFormData;
@@ -286,6 +287,7 @@ export const ItemBasicForm: React.FC<ItemBasicFormProps> = ({
           />
         </div>
         {unitNotice && <div className="col-span-2">{unitNotice}</div>}
+        <ItemSecondUnitFields form={form} setForm={setForm} />
       </div>
     </div>
   );

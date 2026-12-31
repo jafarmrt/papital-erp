@@ -57,7 +57,7 @@ async function readOpening(tx: DbExecutor, itemId: number): Promise<OpeningGoods
       id: row.id, date: String(row.date ?? '').slice(0, 10), location: row.location ?? '',
       state: {
         id: row.id, itemId, itemName: item.name, itemCode: item.code, itemType: found.type, unit: item.unit, location: row.location, quantity: fin(row.quantity),
-        issued, now: last === undefined ? issued : { unitPrice: fin(last), discount: fin(0) }, donated: false, found: false, opening: true, costs: fin(0),
+        issued, entered: null, now: last === undefined ? issued : { unitPrice: fin(last), discount: fin(0) }, donated: false, found: false, opening: true, costs: fin(0),
         received: { id: row.id, total: fin(row.total ?? 0).add(shares.get(row.id)?.amount ?? 0) },
       },
     };

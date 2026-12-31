@@ -1,5 +1,6 @@
 import type { User } from '../../types';
 import { getTodayIsoDate, parseCleanNumber } from '../../utils';
+import { enteredUnitFields, mainQuantityOf, type EnteredUnitInput } from '../units/secondUnit';
 import { DECIMAL_PATTERN, normalizeDecimalString } from '../numericInput';
 
 /**
@@ -14,6 +15,9 @@ export interface AuditItemRow {
   name: string;
   category: string;
   unit: string;
+  /** v12 (request 7): the second unit of the item, a count can be typed in it */
+  secondUnit?: string | null;
+  secondUnitRatio?: number | null;
   system_stock_computed: number;
   [key: string]: unknown;
 }
@@ -21,6 +25,8 @@ export interface AuditItemRow {
 /** ردیف برگه شمارش با مقدار شمارش‌شده (رشته ورودی کاربر) */
 export interface AuditSheetItem extends AuditItemRow {
   physical_stock: string;
+  /** the unit of `physical_stock` when it is the second one of the item */
+  enteredUnit?: string;
 }
 
 export type AuditedItemsMap = Record<number, AuditSheetItem>;
@@ -43,7 +49,7 @@ export interface AuditSavePayload {
   user: string;
   notes: string;
   status: 'final';
-  items: Array<{ itemId: number; system_stock: number; physical_stock: number; quantity: number; location: string }>;
+  items: Array<{ itemId: number; system_stock: number; physical_stock: number; quantity: number; location: string } & EnteredUnitInput>;
 }
 
 
@@ -64,7 +70,7 @@ export function normalizeAuditItems(raw: unknown[]): AuditItemRow[] {
 
 /** ردیف‌های برگه با مقدار شمارش‌شده‌ای که کاربر وارد کرده است */
 export function withPhysicalStock(items: AuditItemRow[], audited: AuditedItemsMap): AuditSheetItem[] {
-  return items.map(i => ({ ...i, physical_stock: audited[i.id]?.physical_stock || '' }));
+  return items.map(i => ({ ...i, physical_stock: audited[i.id]?.physical_stock || '', enteredUnit: audited[i.id]?.enteredUnit }));
 }
 
 /**
@@ -85,6 +91,12 @@ export function invalidAuditCounts(list: AuditSheetItem[]): AuditSheetItem[] {
   return list.filter(i => auditCountError(i.physical_stock) !== null);
 }
 
+/** The count in the main unit of the item; a count in the second one that agrees with the book stock but for rounding is the book stock */
+export function countedStock(item: Pick<AuditSheetItem, 'physical_stock' | 'enteredUnit' | 'secondUnit' | 'secondUnitRatio' | 'system_stock_computed'>): number {
+  // v10.0.19 (D-11): شمار با رقم فارسی («۱۲») همان ۱۲ است، نه صفر
+  return mainQuantityOf(item, parseCleanNumber(item.physical_stock, 0), item.enteredUnit, item.system_stock_computed, 'count');
+}
+
 /** خلاصه شمارش برای مودال تایید پیش از ثبت نهایی (V10-3.4) */
 export function summarizeAudit(list: AuditSheetItem[]): AuditSummary {
   let matched = 0;
@@ -93,8 +105,7 @@ export function summarizeAudit(list: AuditSheetItem[]): AuditSummary {
   let surplusQty = 0;
   let shortageQty = 0;
   for (const it of list) {
-    // v10.0.19 (D-11): شمار با رقم فارسی («۱۲») همان ۱۲ است، نه صفر
-    const phys = parseCleanNumber(it.physical_stock, 0);
+    const phys = countedStock(it);
     const sys = Number(it.system_stock_computed) || 0;
     const variance = phys - sys;
     if (Math.abs(variance) < 1e-9) {
@@ -134,6 +145,7 @@ export function buildAuditPayload(
         physical_stock: phys,
         quantity: phys,
         location,
+        ...enteredUnitFields(i, i.enteredUnit),
       };
     }),
   };

@@ -18,7 +18,7 @@ import { DOCUMENT_VERSION_REQUIRED } from '../lib/documents/documentVersion.js';
 import { assertManualRefAllowed, assertNotProjectDelivery, assertRecordableDocument, createdDocumentStatus, permissionToCreateDocument, permissionToFinalizeDocument } from '../services/documents/documentRecordRule.js';
 import { BACKDATE_PERMISSION } from '../services/inventory/stockMovementDate.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, storageDateParam, decimalInput, donatedItemIdsInput } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, storageDateParam, decimalInput, donatedItemIdsInput, enteredUnitFields } from '../middleware/validate.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { DocumentService } from '../services/document.service.js';
 import { WorkflowEngineService } from '../services/workflow/workflowEngineService.js';
@@ -78,6 +78,8 @@ export const documentItemInputSchema = z.object({
   unit: z.string().max(50).optional(),
   // v12: a zero-price line of a receipt or purchase is donated goods; without it the final document is refused
   donated: z.boolean().optional(),
+  // v12 (request 7): the quantity (or the count) and the price are in this second unit of the item, at the ratio the form showed
+  ...enteredUnitFields,
 });
 
 const refineDocumentItems = (ctx: z.RefinementCtx, docLines: Array<Record<string, unknown>>, skipQuantityCheck: boolean): void => {

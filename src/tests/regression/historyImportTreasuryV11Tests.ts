@@ -87,7 +87,7 @@ export async function runHistoryImportTreasuryV11Tests(shouldRun: ShouldRun): Pr
       const rows: TreasuryImportRow[] = [
         { rowNo: 2, sheet: SHEET, date: '1405-02-12', kind: 'payment', bankAccountId: bankB, amount: '300,000'.replace(/,/g, ''), partyType: 'other', partyName: 'کارمزد بانکی', contraAccountId: misc, description: 'کارمزد', costCenter: 'عمومی و مشترک' },
         { rowNo: 3, sheet: SHEET, date: '1405-02-12', kind: 'transfer', bankAccountId: w.bank, toBankAccountId: bankB, amount: '2000000', description: 'واریز به حساب دوم', invoiceRef: 'ACH1' },
-        { rowNo: 4, sheet: SHEET, date: '1405/02/10', kind: 'receipt', bankAccountId: w.bank, amount: String(payable + 250_000), partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true, invoiceRef: '61', description: 'واریز فروشگاه' },
+        { rowNo: 4, sheet: SHEET, date: '1405/02/10', kind: 'receipt', bankAccountId: w.bank, amount: String(payable + 250_000), partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true, invoiceRef: 'TR-61', description: 'واریز فروشگاه' },
         { rowNo: 5, sheet: SHEET, date: '1405-02-15', kind: 'payment', bankAccountId: w.bank, amount: '200000', partyType: 'personnel', partyId: worker, partyName: 'همکار آزمون', purpose: 'advance', description: 'مساعده' },
         { rowNo: 6, sheet: SHEET, date: '1405-02-20', kind: 'payslip', bankAccountId: w.bank, amount: '600000', personnelId: worker, description: 'حقوق فروردین' },
       ];
@@ -119,7 +119,7 @@ export async function runHistoryImportTreasuryV11Tests(shouldRun: ShouldRun): Pr
       const dated = (await orm.execute(sql`SELECT to_char(date::date, 'YYYY-MM-DD') AS d, description FROM treasury_transactions WHERE bank_account_id = ${bankB} AND type = 'payment' AND is_deleted = 0`)).rows as Array<{ d: string; description: string }>;
       if (dated[0]?.d !== '2026-05-02' || !String(dated[0]?.description).includes('مرکز هزینه')) problems.push(`the fee row reads ${JSON.stringify(dated)}, expected 1405-02-12 (2026-05-02) with its cost centre in the description`);
       const receiptRow = (await orm.execute(sql`SELECT description FROM treasury_transactions WHERE bank_account_id = ${w.bank} AND type = 'receipt' AND party_id = ${w.customer.id} AND is_deleted = 0`)).rows as Array<{ description: string }>;
-      if (!String(receiptRow[0]?.description).includes('مرجع اکسل: 61')) problems.push(`the receipt's description is ${JSON.stringify(receiptRow)}, expected the Excel invoice number`);
+      if (!String(receiptRow[0]?.description).includes('مرجع اکسل: TR-61')) problems.push(`the receipt's description is ${JSON.stringify(receiptRow)}, expected the Excel invoice number`);
       const drafts = await count(sql`SELECT count(*)::int AS n FROM journal_vouchers WHERE is_deleted = 0 AND status <> 'draft' AND voucher_number > ${before.voucherSeq}`);
       if (drafts !== 0) problems.push(`${drafts} imported vouchers are not drafts`);
       if (problems.length > 0) throw new Error(problems.join(' | '));

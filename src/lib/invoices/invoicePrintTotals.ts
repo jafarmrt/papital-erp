@@ -66,7 +66,7 @@ export function printTotalsOf(doc: PrintableDocument): PrintTotals {
 
 /** مبالغ یک ردیف چاپی با Decimal */
 export function printLineAmounts(line: InvoiceListLine): PrintableLineAmounts {
-  const total = fin(line.quantity).multiply(fin(line.unit_price));
+  const total = fin(line.quantity).multiply(fin(line.unit_price)).round(4);
   return {
     quantity: fin(line.quantity).toNumber(),
     unitPrice: fin(line.unit_price).toNumber(),

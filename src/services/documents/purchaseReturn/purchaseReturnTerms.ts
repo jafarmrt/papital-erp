@@ -4,7 +4,7 @@ import { documentItems, documents } from '../../../db/schema.js';
 import { AppError, ConflictError, ValidationError } from '../../../errors/customErrors.js';
 import { PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection.js';
 import { PURCHASE_RETURN_TYPE, unpricedGoodsText, type PurchaseReturnRecord, type UnpricedGoods } from '../../../lib/documents/purchaseReturn.js';
-import { invoiceReturnTerms, isInvoiceNetUnitPrice, type ReturnItemTerms } from '../../../lib/documents/returnUnitPrice.js';
+import { invoiceReturnTerms, isInvoiceNetUnitPrice, PURCHASE_RETURN_UNIT_PRICE_SCALE, type ReturnItemTerms } from '../../../lib/documents/returnUnitPrice.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { money, type Money } from '../../../lib/money.js';
 import { normalizeCurrency } from '../../../lib/transactions/stockUnitPrice.js';
@@ -103,7 +103,7 @@ export async function readPurchaseReturnState(tx: DbExecutor, receiptId: number,
   }
   const earlier = await earlierReturnLines(tx, receiptId);
   const priced = lines.filter(line => netOf(line).isPositive());
-  const terms = invoiceReturnTerms(priced.map(({ itemId, quantity, now }) => ({ itemId, quantity, unitPrice: now.unitPrice, discount: now.discount })));
+  const terms = invoiceReturnTerms(priced.map(({ itemId, quantity, now }) => ({ itemId, quantity, unitPrice: now.unitPrice, discount: now.discount })), PURCHASE_RETURN_UNIT_PRICE_SCALE);
   const goods = new Map<number, ReturnableGoods>();
   for (const [itemId, itemTerms] of terms) {
     const own = priced.filter(line => line.itemId === itemId);
@@ -226,7 +226,7 @@ async function costsOfLines<T extends DocumentLineItemInput>(tx: DbExecutor, rec
 export async function purchaseReturnsOf(tx: DbExecutor, receiptId: number): Promise<PurchaseReturnRecord[]> {
   const rows = await tx.select({
     id: documents.id, refNumber: documents.refNumber, date: documents.date,
-    amount: sql<string>`COALESCE(SUM(${documentItems.quantity} * ${documentItems.unitPrice} - COALESCE(${documentItems.discount}, 0)), 0)::text`,
+    amount: sql<string>`ROUND(COALESCE(SUM(${documentItems.quantity} * ${documentItems.unitPrice} - COALESCE(${documentItems.discount}, 0)), 0), 4)::text`,
   }).from(documents)
     .innerJoin(documentItems, and(eq(documentItems.documentId, documents.id), eq(documentItems.isDeleted, 0)))
     .where(and(eq(documents.returnOfDocumentId, receiptId), eq(documents.type, PURCHASE_RETURN_TYPE), eq(documents.isDeleted, 0)))

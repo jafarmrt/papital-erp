@@ -117,6 +117,8 @@ export class DocumentQueryService {
       unit: string | null;
       category: string | null;
       conversionSide: ConversionSide | null;
+      enteredQuantity: number | null;
+      enteredUnit: string | null;
     }> = [];
     let treasurySettlements: SettlementRow[] = [];
     let returnCredits = new Map<number, FinancialDecimal>();
@@ -136,6 +138,8 @@ export class DocumentQueryService {
         unit: items.unit,
         category: items.category,
         conversionSide: documentItems.conversionSide,
+        enteredQuantity: documentItems.enteredQuantity,
+        enteredUnit: documentItems.enteredUnit,
       })
       .from(documentItems)
       .leftJoin(items, eq(documentItems.itemId, items.id))
@@ -287,6 +291,7 @@ export class DocumentQueryService {
         category: (row.category as string) || null,
         donated: Number(row.donated) === 1,
         ...(row.conversion_side ? { conversionSide: row.conversion_side as ConversionSide } : {}),
+        ...(row.entered_unit ? { enteredQuantity: Number(row.entered_quantity), enteredUnit: String(row.entered_unit) } : {}),
         variance,
         system_stock: Number(row.quantity || 0) - variance
       };
@@ -444,6 +449,8 @@ function documentAmounts(
     gross = gross.add(fin(line.quantity).multiply(line.unitPrice));
     discount = discount.add(line.discount);
   }
+  // v12 (request 7): a unit price turned from the second unit has ten decimals; the amount is money again
+  gross = gross.round(4);
   const total = gross.subtract(discount);
   // v7.0.103 (TD-191): هزینه ارسال و کارمزد ساختاریافته فاکتور جزء مبلغ قابل وصول است
   const payable = total.add(corrected).add(vatAmount).add(serviceChargeAmount ?? 0);

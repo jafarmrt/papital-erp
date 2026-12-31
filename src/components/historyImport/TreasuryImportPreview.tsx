@@ -41,7 +41,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
   const shown = resolved.filter(r => {
     if (!onlyProblems) return true;
     const o = outcomeOf.get(rowKey(r.parsed));
-    return r.status !== 'ready' || (o && o.status !== 'ok');
+    return r.status !== 'ready' || (o && (o.status !== 'ok' || o.notice || o.wages?.notes?.length));
   });
 
   const statusCell = (r: ResolvedTreasuryRow) => {
@@ -141,7 +141,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
     <div className="space-y-2">
       <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
         <input type="checkbox" checked={onlyProblems} onChange={e => setOnlyProblems(e.target.checked)} />
-        فقط ردیف‌های دارای ایراد
+        فقط ردیف‌های دارای ایراد یا هشدار
       </label>
       <div className="overflow-x-auto max-h-[55vh]">
         <table className="w-full text-xs text-right">
