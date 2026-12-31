@@ -1,5 +1,5 @@
 import { fin, type DecimalValue } from '../financialDecimal.js';
-import type { TreasuryImportAccountDays, TreasuryImportRow } from './treasuryHistoryImport.js';
+import { NO_BANK_KINDS, type TreasuryImportAccountDays, type TreasuryImportRow } from './treasuryHistoryImport.js';
 
 /**
  * v12 history import, request 19: how much each account holds at the end of every day of the file, as if every row went
@@ -21,9 +21,9 @@ export interface DailyBalanceAccount {
   currentBalance: DecimalValue | null;
 }
 
-/** What the row does to each account of ours it touches; an expense a colleague paid themselves touches none. */
+/** What the row does to each account of ours it touches; a purchase on credit and what a colleague paid themselves touch none. */
 function movesOf({ row }: DailyBalanceRow): Array<{ id: number; out: boolean }> {
-  if (row.kind === 'colleague_expense') return [];
+  if (NO_BANK_KINDS.includes(row.kind)) return [];
   const own = { id: row.bankAccountId, out: row.kind !== 'receipt' };
   return row.kind === 'transfer' && row.toBankAccountId ? [own, { id: row.toBankAccountId, out: false }] : [own];
 }

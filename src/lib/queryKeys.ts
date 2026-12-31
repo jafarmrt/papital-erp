@@ -137,6 +137,9 @@ export const QUERY_KEYS = {
     pettyCashLines: (id: number) => ['accounting', 'treasury', 'petty-cash-lines', id] as const,
     /** v12 request 18: under `treasury`, so every treasury change reads the waiting advances again */
     purchaseAdvances: () => ['accounting', 'treasury', 'purchase-advances'] as const,
+    /** v12 request 20: under `treasury` too, so a payment put on a purchase on credit shows in its list */
+    creditPurchases: () => ['accounting', 'treasury', 'credit-purchases'] as const,
+    purchaseAccounts: () => ['accounting', 'treasury', 'purchase-accounts'] as const,
     colleagueExpenses: () => ['accounting', 'treasury', 'colleague-expenses'] as const,
     /** 10.3 (ARCH review finding 3): who has approved insurance or tax in a Jalali month, and what each one still owes (statutory remittance form) */
     statutoryRemittanceOptions: (kind: string, year: number, month: number) => ['accounting', 'treasury', 'statutory-remittance-options', kind, year, month] as const,
@@ -185,6 +188,8 @@ export const QUERY_KEYS = {
     payroll: (payrollId: number) => ['piecework', 'payrolls', payrollId] as const,
     /** the signed-in user's own payslips (`GET /piecework/payrolls/mine`) */
     myPayrolls: () => ['piecework', 'payrolls', 'mine'] as const,
+    /** the payslips a month would give with the amounts typed so far (`POST /piecework/payrolls/month/preview`) */
+    payrollMonth: (year: number, month: number, entries: ReadonlyArray<object>) => ['piecework', 'payroll-month', year, month, entries] as const,
     advanceBalance: (personnelId: number) => ['piecework', 'advance-balance', personnelId] as const,
     eidiPreview: (personnelId: number, year: number) => ['piecework', 'eidi-preview', personnelId, year] as const,
     statutoryPreview: (params: Record<string, unknown> | object) => ['piecework', 'statutory-preview', params] as const,

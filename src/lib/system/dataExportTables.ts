@@ -80,6 +80,7 @@ export const DATA_EXPORT_TABLES: ReadonlyArray<{ table: string; group: DataExpor
   { table: 'petty_cash_expense_lines', group: 'accounting' },
   { table: 'colleague_expenses', group: 'accounting' },
   { table: 'colleague_expense_lines', group: 'accounting' },
+  { table: 'credit_purchases', group: 'accounting' },
   { table: 'purchase_corrections', group: 'accounting' },
   { table: 'purchase_correction_lines', group: 'accounting' },
   { table: 'purchase_correction_shares', group: 'accounting' },
