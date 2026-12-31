@@ -23,7 +23,7 @@ interface Props {
 
 const KIND_LABEL: Record<string, string> = {
   opening: 'موجودی اولیه', purchase: 'رسید خرید', production: 'رسید تولید', consumption: 'حواله مصرف', waste: 'ضایعات', transfer: 'انتقال',
-  sale: 'فاکتور فروش', return: 'برگشت از فروش',
+  conversion_out: 'تبدیل: مصرف‌شده', conversion_in: 'تبدیل: ساخته‌شده', sale: 'فاکتور فروش', return: 'برگشت از فروش',
 };
 
 function CodeFix({ code, onMap }: { code: string; onMap: (target: string) => void }) {

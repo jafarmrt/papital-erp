@@ -45,4 +45,5 @@ const UNDO_HINTS: Readonly<Record<string, string>> = {
   waste: 'برای ضایعات، رسید یا شمارش انبار',
   audit: 'برای انبارگردانی، شمارش تازه',
   transfer: 'برای حواله انتقال، انتقال وارونه',
+  conversion: 'برای تبدیل کالا، تبدیل وارونه',
 };

@@ -29,13 +29,15 @@ import { kardexInCostByItem } from './productionReceiptCost.js';
 import { projectProductionCreditRows } from './productionWipCredit.js';
 import { documentOutflowCost } from './outflowVoucherCost.js';
 import { syncPurchaseReturnVoucher } from './purchaseReturnVoucher.js';
+import { syncConversionVoucher } from './conversionVoucher.js';
+import { CONVERSION_TYPE } from '../../lib/documents/documentDirection.js';
 import { balancedCostRows, irrToForeignAmount, rateForRial, rowExchangeRate } from './foreignCostRow.js';
 import { ValidationError, NotFoundError } from '../../errors/customErrors.js';
 import type { Account, JournalVoucher } from '../../types.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 
 /** انواع اسنادی که VoucherSync برایشان سند حسابداری خودکار صادر می‌کند */
-export const AUTO_VOUCHER_DOC_TYPES = ['invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return'] as const;
+export const AUTO_VOUCHER_DOC_TYPES = ['invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return', 'conversion'] as const;
 
 /**
  * پیشوند شماره مرجع اسنادی که از روی یک سند حسابداری دیگر ساخته می‌شوند (معکوس، اصلاحی، ابطال و ثبت مجدد)
@@ -1268,6 +1270,8 @@ export class VoucherSyncService {
       return this.syncWarehouseDocumentVoucher(documentId, { userId, username, strict: isStrict }, tx);
     } else if (doc.type === 'purchase_return') {
       return syncPurchaseReturnVoucher(documentId, await documentVoucherPartyId(executor, doc), { userId, username }, executor);
+    } else if (doc.type === CONVERSION_TYPE) {
+      return syncConversionVoucher(documentId, { userId, username }, executor);
     }
 
     return null;

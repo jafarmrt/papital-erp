@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { formatPersianPrice, formatPersianNumber, formatPersianCode, formatCurrencyLabel, formatPersianDate, financialAmountToPersianWords } from '../utils';
 import { CodeText } from './common/CodeText';
 import { usePublicSettingsQuery, useSettingsQuery } from '../hooks/queries/useSettingsQueries';
@@ -5,6 +6,7 @@ import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDo
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
 import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTotals';
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
+import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
 
@@ -42,6 +44,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
   const isInvoice = isSalesFormDocType(printedDoc.type);
   const isReceipt = printedDoc.type === 'receipt';
   const isSupplierReturn = printedDoc.type === PURCHASE_RETURN_TYPE;
+  const isConversion = printedDoc.type === CONVERSION_TYPE;
   const isProforma = printedDoc.status === 'proforma' || printedDoc.type === 'proforma';
   const hasMonetaryValues = isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0));
   const currencyLabel = formatCurrencyLabel(printedDoc.currency);
@@ -52,6 +55,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
   else if (printedDoc.type === 'remittance') title = 'حواله خروج کالا و مصرف';
   else if (printedDoc.type === 'return') title = 'رسید برگشت از فروش';
   else if (isSupplierReturn) title = 'سند برگشت از خرید';
+  else if (isConversion) title = 'سند تبدیل کالا';
   else if (printedDoc.type === 'waste') title = 'حواله ضایعات و افت کیفی';
 
   // v7.0.32 (TD-197) / v7.0.103 (TD-191): مالیات و هزینه ارسال ساختاریافته سند. v8.0.106 (TD-383): جمع‌ها با Decimal،
@@ -162,7 +166,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
         </table>
       ) : (
         <div className="flex justify-between items-center mb-4 text-sm font-medium border p-3 rounded bg-slate-50">
-          <div>{printedDoc.type === 'return' ? 'تحویل دهنده:' : isSupplierReturn ? 'تأمین‌کننده (تحویل‌گیرنده):' : 'گیرنده حواله / مصرف‌کننده:'} <strong>{printedDoc.buyer_name || '-'}</strong></div>
+          {!isConversion && <div>{printedDoc.type === 'return' ? 'تحویل دهنده:' : isSupplierReturn ? 'تأمین‌کننده (تحویل‌گیرنده):' : 'گیرنده حواله / مصرف‌کننده:'} <strong>{printedDoc.buyer_name || '-'}</strong></div>}
           {isSupplierReturn && printedDoc.returnOfRefNumber && <div>از سند خرید: <strong>{formatPersianCode(printedDoc.returnOfRefNumber)}</strong></div>}
           <div>مسئول صدور سند: <strong>{printedDoc.user || '-'}</strong></div>
         </div>
@@ -194,22 +198,29 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
           </tr>
         </thead>
         <tbody>
-          {(printedDoc.items || []).map((item: any, idx: number) => {
-            const { quantity: itemQty, unitPrice: itemUnitPrice, discount: itemDisc, total, net: final } = printLineAmounts(item);
-            return (
-              <tr key={item.id || idx} className="h-7 hover:bg-slate-50 break-inside-avoid">
-                <td className="border p-1 font-medium bg-slate-50">{formatPersianNumber(idx + 1)}</td>
-                <td className="border p-1 font-mono text-[11px]" dir="ltr"><CodeText value={item.code} fallback="-" /></td>
-                <td className="border p-1 font-bold text-right pr-3 text-slate-800">{item.name}</td>
-                <td className="border p-1 font-bold font-mono">{formatPersianNumber(itemQty)}</td>
-                <td className="border p-1 text-slate-600">{item.unit || 'عدد'}</td>
-                {hasMonetaryValues && <td className="border p-1 font-mono">{price(itemUnitPrice)}</td>}
-                {hasMonetaryValues && <td className="border p-1 font-mono">{price(total)}</td>}
-                {hasMonetaryValues && <td className="border p-1 font-mono text-rose-700">{itemDisc > 0 ? price(itemDisc) : '-'}</td>}
-                {hasMonetaryValues && <td className="border p-1 font-bold font-mono bg-slate-50 text-slate-900">{price(final)}</td>}
-              </tr>
-            );
-          })}
+          {documentParts<any>(printedDoc.items || []).map(({ title: part, lines }) => (
+            <Fragment key={part ?? 'all'}>
+              {part && (
+                <tr><th colSpan={hasMonetaryValues ? 9 : 5} className="border p-1 text-right pr-3 font-bold bg-slate-100">{part}</th></tr>
+              )}
+              {lines.map((item, idx) => {
+                const { quantity: itemQty, unitPrice: itemUnitPrice, discount: itemDisc, total, net: final } = printLineAmounts(item);
+                return (
+                  <tr key={item.id || idx} className="h-7 hover:bg-slate-50 break-inside-avoid">
+                    <td className="border p-1 font-medium bg-slate-50">{formatPersianNumber(idx + 1)}</td>
+                    <td className="border p-1 font-mono text-[11px]" dir="ltr"><CodeText value={item.code} fallback="-" /></td>
+                    <td className="border p-1 font-bold text-right pr-3 text-slate-800">{item.name}</td>
+                    <td className="border p-1 font-bold font-mono">{formatPersianNumber(itemQty)}</td>
+                    <td className="border p-1 text-slate-600">{item.unit || 'عدد'}</td>
+                    {hasMonetaryValues && <td className="border p-1 font-mono">{price(itemUnitPrice)}</td>}
+                    {hasMonetaryValues && <td className="border p-1 font-mono">{price(total)}</td>}
+                    {hasMonetaryValues && <td className="border p-1 font-mono text-rose-700">{itemDisc > 0 ? price(itemDisc) : '-'}</td>}
+                    {hasMonetaryValues && <td className="border p-1 font-bold font-mono bg-slate-50 text-slate-900">{price(final)}</td>}
+                  </tr>
+                );
+              })}
+            </Fragment>
+          ))}
         </tbody>
       </table>
 
@@ -281,7 +292,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
                   printColorAdjust: 'exact' 
                 }}
               >
-                {isReceipt ? 'ارزش کل فاکتور خرید:' : isSupplierReturn ? 'مبلغی که از بدهی کم شد:' : 'مبلغ نهایی قابل پرداخت:'}
+                {isReceipt ? 'ارزش کل فاکتور خرید:' : isSupplierReturn ? 'مبلغی که از بدهی کم شد:' : isConversion ? 'ارزش کالاهای ساخته‌شده:' : 'مبلغ نهایی قابل پرداخت:'}
               </td>
               <td 
                 className={`border p-2 text-left font-black text-base font-mono ${isReceipt ? 'bg-emerald-50 text-emerald-950' : 'bg-indigo-50 text-indigo-950'}`} 
@@ -340,11 +351,11 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
       ) : (
         <div className="mt-8 flex justify-between items-center text-center font-bold px-8 text-xs text-slate-700 break-inside-avoid">
           <div>
-            <p className="mb-8">{isReceipt ? 'امضاء و تایید تامین‌کننده / تحویل‌دهنده' : isSupplierReturn ? 'امضاء تأمین‌کننده / تحویل‌گیرنده' : 'مهر و امضاء خریدار'}</p>
+            <p className="mb-8">{isReceipt ? 'امضاء و تایید تامین‌کننده / تحویل‌دهنده' : isSupplierReturn ? 'امضاء تأمین‌کننده / تحویل‌گیرنده' : isConversion ? 'امضاء مسئول تبدیل کالا' : 'مهر و امضاء خریدار'}</p>
             <div className="w-36 border-b border-dashed border-slate-400 mx-auto"></div>
           </div>
           <div>
-            <p className="mb-8">{isReceipt || isSupplierReturn ? 'امضاء انباردار / مسئول خرید کارگاه' : 'مهر و امضاء فروشنده (کارگاه)'}</p>
+            <p className="mb-8">{isReceipt || isSupplierReturn ? 'امضاء انباردار / مسئول خرید کارگاه' : isConversion ? 'امضاء انباردار' : 'مهر و امضاء فروشنده (کارگاه)'}</p>
             <div className="w-36 border-b border-dashed border-slate-400 mx-auto"></div>
           </div>
         </div>

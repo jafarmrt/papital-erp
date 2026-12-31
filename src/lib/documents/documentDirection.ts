@@ -5,10 +5,14 @@
  * با `inOut: in` کالا را وارد می‌کرد.
  *
  * انبارگردانی (`audit`) جهت نوعی ندارد: هر ردیف به اندازه اختلاف شمارش با موجودی دفتری وارد یا خارج می‌شود. حواله انتقال
- * بین انبارها (`transfer`) فقط از مسیر انتقال ثبت می‌شود (TD-489).
+ * بین انبارها (`transfer`) فقط از مسیر انتقال ثبت می‌شود (TD-489). تبدیل کالا (`conversion`) هر دو جهت را دارد و فقط از پنجرهٔ
+ * خودش ثبت می‌شود (itemConversion.service.ts).
  *
  * این فایل به چیزی از سرور یا مرورگر وابسته نیست.
  */
+
+/** v12: a conversion of goods: a part of its lines leaves the stock and the other part comes in */
+export const CONVERSION_TYPE = 'conversion';
 
 export type DocumentStockDirection = 'in' | 'out';
 

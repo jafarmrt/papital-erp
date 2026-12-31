@@ -68,6 +68,8 @@ const COMPOSITION_ROOTS = new Set([
   'src/services/historyImport/treasuryHistoryImport.service.ts', 'src/services/historyImport/stockHistoryImport.service.ts',
   // its wages rows (payslip payments and advances), a part of the treasury import kept in its own file
   'src/services/historyImport/treasuryImportWages.ts',
+  // its conversions of goods («تبدیل»), a part of the stock import kept in its own file
+  'src/services/historyImport/stockImportConversion.ts',
   // its supplier payments that name purchase receipts, kept in its own file the same way
   'src/services/historyImport/treasuryImportPurchases.ts',
   // its sales invoices close their CRM sales file (tool 3, «شماره پرونده»)
