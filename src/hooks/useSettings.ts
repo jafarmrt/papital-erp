@@ -318,8 +318,7 @@ export function useSettings() {
     const candidateSettings: { key: string; value: string }[] = [
         { key: 'invoice_start_number', value: invoiceStartNum },
         { key: 'fast_moving_days', value: fastMovingDays },
-        { key: 'slow_moving_days', value: slowMovingDays },
-        { key: 'dead_stock_days', value: deadStockDays },
+        { key: 'slow_moving_days', value: slowMovingDays }, { key: 'dead_stock_days', value: deadStockDays },
         { key: TREASURY_HIGH_VALUE_THRESHOLD_KEY, value: treasuryHighValueThreshold },
         { key: CHEQUE_REMINDER_DAYS_KEY, value: chequeReminderDays }, { key: PROFORMA_VALID_DAYS_KEY, value: proformaValidDays },
         { key: 'pricing_strategies', value: serializePricingStrategies(pricingStrategies) },
