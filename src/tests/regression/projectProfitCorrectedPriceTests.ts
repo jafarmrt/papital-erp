@@ -1,6 +1,7 @@
 import type { TestCaseResult } from '../types.js';
 import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
 import { brief, fixture } from './documentEntryTests.js';
+import { correctOpening, openedWith } from './openingCorrectionV12Tests.js';
 import { allocate, delivered, project } from './productionRealCostTests.js';
 import { accountIds, expectSame, pair, profitOf, recorded, voucher } from './projectProfitReportTests.js';
 import { accountCodes, correct, setup } from './purchaseCorrectionV12Tests.js';
@@ -11,7 +12,7 @@ import { runReservationCases } from './stockReservationTests.js';
 export async function runProjectProfitCorrectedPriceTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runReservationCases(shouldRun, [
     ['reg_project_profit_corrected_price_v12',
-      'v12: a purchase price corrected, or freight recorded, after the goods went to projects changes their materials, waste and sold goods once, whether the project is open or closed, and goods that came back leave nothing behind',
+      'v12: the price of a purchase or of opening stock corrected, or freight recorded, after the goods went to projects changes their materials, waste and sold goods once, whether the project is open or closed, and goods that came back leave nothing behind',
       ['reports', 'projects', 'purchase_correction', 'package11', 'v12'], correctedCase],
     ['reg_project_profit_corrected_between_receipts_v12',
       'v12: a purchase price corrected between the deliveries of two products is named on the project, whose whole cost is at the new price, and a correction that is put right leaves no difference for a later expense to clear',
@@ -19,16 +20,19 @@ export async function runProjectProfitCorrectedPriceTests(shouldRun: ShouldRun):
   ]);
 }
 
-async function correctedCase(h: Harness, wrong: string[]): Promise<string> {
+const correctedCase = async (h: Harness, wrong: string[]) => `${await costOfProjects(h, wrong, false)}; ${await costOfProjects(h, wrong, true)}`;
+
+async function costOfProjects(h: Harness, wrong: string[], opening: boolean): Promise<string> {
   const f = await fixture(h);
   const s = await setup(h);
   const codes = await accountCodes();
   const { cash } = await accountIds(h);
   const [{ id: variance }] = await h.q('SELECT id FROM accounts WHERE code = $1 AND is_deleted = 0', [codes.variance]);
   const [material, ring] = [await f.item(0, 0), await f.item(0, 0)];
-  const receipt = await recorded(h, f, 'receipt', material, 40, 10_000);
+  const receipt = opening ? 0 : await recorded(h, f, 'receipt', material, 40, 10_000);
+  if (opening) await openedWith(h, material, 40, 10_000);
   const price = async (unitPrice: number) => {
-    const res = await correct(h, s, receipt, [{ documentItemId: (await s.sheet(receipt)).lines[0].documentItemId, unitPrice }]);
+    const res = opening ? await correctOpening(h, material, unitPrice) : await correct(h, s, receipt, [{ documentItemId: (await s.sheet(receipt)).lines[0].documentItemId, unitPrice }]);
     if (res.status >= 300) throw new Error(`setup: the correction to ${unitPrice} answered ${brief(res)}`);
   };
   const close = (id: number, status: string) => h.q('UPDATE production_projects SET status = $2 WHERE id = $1', [id, status]);
@@ -86,6 +90,7 @@ async function correctedCase(h: Harness, wrong: string[]): Promise<string> {
   await every('after the price went down', 4_000);
   expectSame(wrong, 'both differences of the project without work in progress on the variance account', await onVariance(emptied), -6_000);
 
+  if (opening) return 'the same with a corrected price of opening stock';
   // freight of the receipt is a cost of the same goods: 2,000 for each of the 40
   const { add, cancel, sheet } = await costSetup(h, wrong);
   const freight = await add(receipt, { amount: 80_000 });

@@ -112,7 +112,7 @@ describe('voucher row menu follows the server rules (TD-568, B03-26)', () => {
     expect(finalize.message).toContain('سند شماره ۱۲');
     expect(voucherConfirmTexts('finalize', { status: 'approved', voucherNumber: 12, sourceKind: 'payroll' }).message).toContain('ابطال فیش حقوق');
     // v12: sources that are changed on their own page are never said to be voided
-    const ways = { purchase_correction: 'یک اصلاح بهای دیگر', purchase_cost: 'آن هزینه را لغو کنید', purchase_cost_cancel: 'هزینه را دوباره ثبت کنید', stock_value: 'فقط تأیید می‌شود' };
+    const ways = { purchase_correction: 'یک اصلاح بهای دیگر', purchase_cost: 'آن هزینه را لغو کنید', purchase_cost_cancel: 'هزینه را دوباره ثبت کنید', opening_correction: 'در کاردکس همان کالا', stock_value: 'فقط تأیید می‌شود' };
     for (const [sourceKind, way] of Object.entries(ways)) {
       const { message } = voucherConfirmTexts('finalize', { status: 'approved', voucherNumber: 12, sourceKind });
       expect(message).toContain(way);

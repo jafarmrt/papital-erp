@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, projectBomAllocations, purchaseCorrectionLines, purchaseCorrections, transactions } from '../../db/schema.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
@@ -6,6 +6,7 @@ import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financi
 import { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_TYPES, PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
 import { countLineOfRow } from './countLines.js';
+import { isOpeningKardexRow } from './itemOpeningValue.js';
 import { receiptGoodsHeldNow, type PriceFlowRow } from './priceDifferenceFlow.js';
 
 /**
@@ -15,7 +16,8 @@ import { receiptGoodsHeldNow, type PriceFlowRow } from './priceDifferenceFlow.js
  * difference. An incoming row whose cost follows other goods names them, or `average` when it came in at the average cost of
  * its day: a return without an invoice, goods found at a count, and a receipt line that has no price until today. Goods that
  * went back to their supplier took the cost of their receipt with them; what the supplier gives back for them is their price,
- * so a cost beside it (freight) is lost with them, on the stock difference. The caller holds the lock of the item.
+ * so a cost beside it (freight) is lost with them, on the stock difference. Opening stock has a cost of its own, the one it was
+ * entered with or was given since, and follows no other goods. The caller holds the lock of the item.
  */
 
 /** `documentType` of the two rows a material allocation writes; they have no document of their own */
@@ -70,7 +72,7 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
       case 'remittance': return { use: projectUse(row.projectId) };
       case 'waste': return { use: 'waste' };
       case 'receipt': case 'purchase': return row.cost === null ? { use: 'donated', bringsBack: 'average' } : { use: 'count' };
-      case 'audit': return { use: 'count', bringsBack: 'average' };
+      case 'audit': return isOpeningKardexRow(row) ? { use: 'count' } : { use: 'count', bringsBack: 'average' };
       case PURCHASE_RETURN_TYPE: return { use: 'count', takesBack: receiptRows.get(row.returnOf ?? 0) ?? [] };
       default: return { use: 'count' };
     }
@@ -115,7 +117,7 @@ async function receiptCosts(tx: DbExecutor, itemId: number, rows: readonly Enter
     .where(eq(purchaseCorrectionLines.itemId, itemId)).orderBy(asc(purchaseCorrectionLines.id));
   const lastPrice = new Map(corrections.filter(c => c.kind === 'price').map(c => [c.documentItemId, c]));
   const besidePrice = new Map<number, FinancialDecimal>();
-  for (const { kind, documentItemId, goods } of corrections) if (kind === 'cost') besidePrice.set(documentItemId, (besidePrice.get(documentItemId) ?? fin(0)).add(goods));
+  for (const { kind, documentItemId, goods } of corrections) if (kind === 'cost' && documentItemId !== null) besidePrice.set(documentItemId, (besidePrice.get(documentItemId) ?? fin(0)).add(goods));
   const costs = new Map<number, FinancialDecimal | null>();
   for (const [documentId, ownRows] of entered) {
     if (ownRows[0].ownType === COUNT_DOCUMENT_TYPE) {
@@ -139,6 +141,14 @@ async function receiptCosts(tx: DbExecutor, itemId: number, rows: readonly Enter
   return costs;
 }
 
+/** What the opening rows of the item cost that were given another price since, by row */
+async function openingCosts(tx: DbExecutor, itemId: number): Promise<Map<number, FinancialDecimal>> {
+  const given = await tx.select({ rowId: transactions.id, quantity: transactions.quantity, unitPrice: purchaseCorrectionLines.newUnitPrice }).from(purchaseCorrectionLines)
+    .innerJoin(transactions, eq(transactions.id, purchaseCorrectionLines.openingTransactionId))
+    .where(and(eq(purchaseCorrectionLines.itemId, itemId), isNotNull(purchaseCorrectionLines.openingTransactionId))).orderBy(asc(purchaseCorrectionLines.id));
+  return new Map(given.map(({ rowId, quantity, unitPrice }) => [rowId, fin(quantity).multiply(unitPrice).round(4)]));
+}
+
 async function loadSources(tx: DbExecutor, itemId: number): Promise<{ sources: FlowSource[]; allocations: AllocationRow[] }> {
   const rows = await tx.select({
     id: transactions.id, type: transactions.type, quantity: transactions.quantity, unitPrice: transactions.unitPrice, totalPrice: transactions.totalPrice,
@@ -150,7 +160,7 @@ async function loadSources(tx: DbExecutor, itemId: number): Promise<{ sources: F
     .orderBy(asc(transactions.id));
   const allocations = await tx.select({ id: projectBomAllocations.id, projectId: projectBomAllocations.projectId, sourceTransactionId: projectBomAllocations.sourceTransactionId })
     .from(projectBomAllocations).where(eq(projectBomAllocations.itemId, itemId));
-  const costs = await receiptCosts(tx, itemId, rows);
+  const costs = new Map([...await receiptCosts(tx, itemId, rows), ...(rows.some(isOpeningKardexRow) ? await openingCosts(tx, itemId) : [])]);
   return { sources: rows.map(row => ({ ...row, cost: costs.get(row.id) })), allocations };
 }
 

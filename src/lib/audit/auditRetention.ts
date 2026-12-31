@@ -64,6 +64,7 @@ export const CRITICAL_AUDIT_ENTITIES = [
   'treasury_reconciliation',
   'colleague_expense',
   'purchase_correction',
+  'opening_correction',
   // v12 colleague sales: a colleague's or partner's invoice settled from their running account
   'تسویه از حساب جاری',
   'حسابداری:کدینگ_پیش‌فرض',

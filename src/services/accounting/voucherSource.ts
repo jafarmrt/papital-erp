@@ -52,6 +52,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
              WHEN EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id) THEN 'colleague_expense'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.cancels_id IS NOT NULL) THEN 'purchase_cost_cancel'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'cost') THEN 'purchase_cost'
+             WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'opening') THEN 'opening_correction'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id) THEN 'purchase_correction'
              WHEN ${STOCK_VALUE_SQL} THEN 'stock_value'
            END AS kind

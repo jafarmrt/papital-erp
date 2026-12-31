@@ -43,6 +43,8 @@ export async function setup(h: Harness) {
   const scope = (): InvariantScope => ({ ...mark, itemIds });
   return {
     f, mark,
+    /** an item the test made itself, for the checks of `problems` */
+    count: (id: number) => { itemIds.push(id); },
     async item(type: 'product' | 'raw_material' = 'raw_material') {
       const { id } = await createTestItem({ type, stocks: {}, weightedAverageCost: 0 } as never);
       itemIds.push(Number(id));

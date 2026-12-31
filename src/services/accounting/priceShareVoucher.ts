@@ -20,7 +20,8 @@ import { VoucherService } from './voucher.service.js';
  * sales, the project's work in progress, consumption without a project, waste, stock difference). A line that was first taken
  * for donated goods gives its value back from «درآمد کالای اهدایی». A cost beside the price (`purchase_cost`) is the same
  * voucher with its own party in the place of the supplier, and the first cost of goods a stock count found stands against the
- * stock difference, with nobody to owe it to.
+ * stock difference, with nobody to owe it to. Another price of the opening stock of an item (`opening_correction`) stands
+ * against the opening capital, as its opening voucher does; that voucher, which it may share with other items, is left alone.
  *
  * Goods that left before the correction and come back after it (the void of an invoice, a released allocation) bring their
  * share of it back: `postPriceShareReturn` moves it from the same account to the inventory.
@@ -31,6 +32,11 @@ type Detail = Pick<VoucherLine, 'detailedType' | 'detailedId' | 'detailedName'>;
 export const PURCHASE_CORRECTION_MODULE = 'purchase_correction';
 /** its own module: a cost is no part of what the purchase report counts, so its ledger line leaves it out */
 export const PURCHASE_COST_MODULE = 'purchase_cost';
+/** its own module too: opening stock is no purchase */
+export const OPENING_CORRECTION_MODULE = 'opening_correction';
+const MODULE_OF: Record<PurchaseCorrectionKind, string> = { price: PURCHASE_CORRECTION_MODULE, cost: PURCHASE_COST_MODULE, opening: OPENING_CORRECTION_MODULE };
+/** the vouchers of every kind of correction */
+export const CORRECTION_MODULES: readonly string[] = Object.values(MODULE_OF);
 export const PRICE_SHARE_REFERENCE_PREFIX = 'PRICE-SHARE-';
 
 export interface StockPart { itemType: string | null; amount: FinancialDecimal }
@@ -137,6 +143,8 @@ export interface PurchaseCorrectionVoucherInput {
   donated: FinancialDecimal;
   /** what the goods a stock count found are worth more, in rials */
   found: FinancialDecimal;
+  /** what the opening stock is worth more, in rials */
+  opening: FinancialDecimal;
   /** one for each corrected line, whose goods are rounded to the rial by themselves */
   stock: readonly StockPart[];
   uses: PriceShareUses;
@@ -157,6 +165,10 @@ export async function issuePurchaseCorrectionVoucher(tx: DbExecutor, input: Purc
     const count = await account(AccountMappingService.getInventoryCountDifferenceAccount(tx), PRICE_SHARE_TITLES.count);
     rows.push(rialRow(count.id, input.found.negate(), `${description}، کالای پیداشده`, { detailedType: 'other', detailedName: PRICE_SHARE_TITLES.count }));
   }
+  if (!input.opening.isZero()) {
+    const capital = await account(AccountMappingService.getOpeningCapitalAccount(tx), 'سرمایه اولیه');
+    rows.push(rialRow(capital.id, input.opening.negate(), description, { detailedType: 'other', detailedName: 'سرمایه اولیه' }));
+  }
   const { amount } = input.supplier;
   const payables = amount.isZero() ? null : await account(AccountMappingService.getTradePayablesAccount(tx), 'حساب‌های پرداختنی تجاری');
   if (payables) {
@@ -175,7 +187,7 @@ export async function issuePurchaseCorrectionVoucher(tx: DbExecutor, input: Purc
     voucherType: 'general',
     status: 'draft',
     description: input.description,
-    referenceModule: input.kind === 'cost' ? PURCHASE_COST_MODULE : PURCHASE_CORRECTION_MODULE,
+    referenceModule: MODULE_OF[input.kind],
     referenceId: input.correctionId,
     referenceNumber: input.refNumber,
     currency: input.supplier.currency,
@@ -216,7 +228,7 @@ export async function postPriceShareReturn(
     const before = uses.get(use) ?? { amount: fin(0), variance: fin(0) };
     uses.set(use, { amount: before.amount.subtract(amount), variance: before.variance.subtract(variance) });
   }
-  const description = `برگشت سهم اصلاح بهای خرید همراه کالای سند ${source.refNumber}`;
+  const description = `برگشت سهم اصلاح بها همراه کالای سند ${source.refNumber}`;
   const items = [...await stockRows(tx, stock, description), ...await rowsOfUses(tx, uses, description)];
   if (items.length === 0) return null;
   return VoucherService.createJournalVoucher({

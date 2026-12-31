@@ -14,5 +14,5 @@ export async function fetchPriceCorrections(documentIds: number[], db: DbExecuto
     .from(purchaseCorrections)
     .where(and(inArray(purchaseCorrections.documentId, documentIds), eq(purchaseCorrections.kind, 'price')))
     .groupBy(purchaseCorrections.documentId);
-  return new Map(rows.map(row => [row.documentId, fin(row.amount)]));
+  return new Map(rows.map(row => [Number(row.documentId), fin(row.amount)]));
 }

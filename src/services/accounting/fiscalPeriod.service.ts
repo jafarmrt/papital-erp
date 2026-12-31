@@ -3,8 +3,10 @@ import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { fiscalPeriods } from '../../db/schema.js';
 import { resolveJalaliFiscalYear } from '../../lib/businessClock.js';
 import { BusinessLogicError, ConflictError } from '../../errors/customErrors.js';
+import { addDaysIso } from '../../lib/treasury/chequeReminder.js';
+import { jalaliYearBounds } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { assertAfterAccountingLock, isLockedDay } from './accountingLock.service.js';
+import { assertAfterAccountingLock, isLockedDay, readAccountingLock } from './accountingLock.service.js';
 
 /**
  * v7.0.49 (audit P2-5): وضعیت باز/بسته سال‌های مالی در جدول fiscal_periods.
@@ -88,6 +90,18 @@ export class FiscalPeriodService {
   /** v12: whether a day is up to the lock date of the accounts; `hold` keeps the lock where it is until the transaction ends */
   static isLocked(date: string, db: DbExecutor, options: { hold: boolean }): Promise<boolean> {
     return isLockedDay(date, db, options);
+  }
+
+  /** v12: the first day from this one on that is neither in a closed year nor locked, for the day a form starts at; holds nothing */
+  static async firstOpenDay(from: string): Promise<string> {
+    const { lockDate } = await readAccountingLock();
+    let day = lockDate && from <= lockDate ? addDaysIso(lockDate, 1) : from;
+    while (await this.isClosed(day)) {
+      const next = jalaliYearBounds(this.yearOf(day))?.nextFirstDay;
+      if (!next) break;
+      day = next;
+    }
+    return day;
   }
 
   static async isClosed(date: string, tx?: DbExecutor): Promise<boolean> {

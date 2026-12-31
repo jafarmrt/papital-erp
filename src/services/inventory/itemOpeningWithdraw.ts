@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, items, transactions, users } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
@@ -11,6 +11,13 @@ import { ItemWarehouseStockService } from './itemWarehouseStock.service.js';
 import { LEDGER_ROW_FILTER } from './stockMovementDate.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
+
+/**
+ * v12: the price of an opening row of the item was corrected. The voucher of the correction stands on that row, so the opening
+ * is not taken back, also when nothing is left of it in stock and the correction has no Kardex row of its own.
+ */
+export const openingPriceCorrected = (itemId: SQL) => sql`EXISTS (SELECT 1 FROM purchase_correction_lines l
+  JOIN transactions o ON o.id = l.opening_transaction_id AND o.is_deleted = 0 WHERE o.item_id = ${itemId})`;
 
 /**
  * v11 phase 6.1j (S13): an item whose definition goes through a workflow enters its opening stock when it is defined, and
@@ -55,7 +62,8 @@ export async function withdrawUnapprovedOpening(tx: DbExecutor, itemId: number, 
      WHERE t.item_id = ${itemId} AND ${LEDGER_ROW_FILTER}
        AND t.id NOT IN (${sql.join(openingIds.map(id => sql`${id}`), sql`, `)})
      LIMIT 1`);
-  const otherRow = other.rows?.[0];
+  const corrected = await tx.execute(sql`SELECT ${openingPriceCorrected(sql`${itemId}`)} AS yes`);
+  const otherRow = other.rows?.[0] ?? (corrected.rows?.[0]?.yes === true);
   const [line] = await tx.select({ id: documentItems.id }).from(documentItems)
     .where(and(eq(documentItems.itemId, itemId), eq(documentItems.isDeleted, 0))).limit(1);
   if (otherRow || line) {
