@@ -51,11 +51,18 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
 
     // a design stored with Persian digits before is edited as the record it is, never copied to the Latin code
     await orm.insert(transfers).values({ code: storedInPersian, title: 'stored before' });
+    const bothCodes = [storedInPersian, `${code}P`];
     const edited = await save({ code: storedInPersian, title: 'edited', version: 1 });
-    const both = await orm.select().from(transfers).where(inArray(transfers.code, [storedInPersian, storedInPersian.replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))]));
+    const both = await orm.select().from(transfers).where(inArray(transfers.code, bothCodes));
     if (edited.status !== 200 || both.length !== 1 || both[0].title !== 'edited') {
       wrong.push(`editing a code stored in Persian digits answered ${edited.status}: ${JSON.stringify(both.map(r => ({ c: r.code, t: r.title })))}`);
     }
+
+    // deleted after the form was opened: the edit is refused, and no design of the Latin code appears
+    await orm.update(transfers).set({ isDeleted: 1 }).where(eq(transfers.code, storedInPersian));
+    const late = await save({ code: storedInPersian, title: 'too late', version: both[0]?.version ?? 1 });
+    const stillLive = await orm.select().from(transfers).where(and(inArray(transfers.code, bothCodes), eq(transfers.isDeleted, 0)));
+    if (late.status !== 409 || stillLive.length !== 0) wrong.push(`editing a deleted design answered ${late.status} and left ${stillLive.length} live`);
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({

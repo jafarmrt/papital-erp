@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
@@ -100,23 +101,23 @@ export async function setWorkflowDefinitionActive(params: { id: number; active: 
       if (!isActive) return { changed: false, definition: def };
       const refusal = workflowDeactivationRefusal(def.entityType);
       if (refusal) throw new ConflictError(refusal, undefined, 'WF_REQUIRED_WORKFLOW');
-      await writeState(tx, def, { isActive: 0, isArchived: 0 }, `غیرفعال کردن گردش کار «${def.title}»`, params.req);
+      await writeState(tx, def, { isActive: 0, isArchived: 0 }, `غیرفعال کردن گردش کار «${approvalSpelling(def.title)}»`, params.req);
       return { changed: true, definition: { ...def, isActive: 0 } };
     }
 
     if (Number(def.isArchived ?? 0) === 1) {
-      throw new ConflictError(`گردش کار «${def.title}» بایگانی شده است؛ نخست آن را از بایگانی بازگردانید.`, undefined, 'WF_DEFINITION_ARCHIVED');
+      throw new ConflictError(`گردش کار «${approvalSpelling(def.title)}» بایگانی شده است؛ نخست آن را از بایگانی بازگردانید.`, undefined, 'WF_DEFINITION_ARCHIVED');
     }
     if (isActive) return { changed: false, definition: def };
     const errors = await storedDesignErrors(tx, def);
     if (errors.length > 0) {
-      throw new ValidationError(`گردش کار «${def.title}» فعال نشد: ${errors.join(' ')}`, { errors }, 'WF_DEFINITION_DESIGN_INVALID');
+      throw new ValidationError(`گردش کار «${approvalSpelling(def.title)}» فعال نشد: ${errors.join(' ')}`, { errors }, 'WF_DEFINITION_DESIGN_INVALID');
     }
     const others = await activeDefinitionsOfType(tx, def.entityType, def.id);
     if (others.length > 0 && !params.replaceActive) {
       const current = others[0];
       throw new ConflictError(
-        `گردش کار «${current.title}» برای «${workflowEntityTypeLabel(def.entityType)}» فعال است؛ با فعال کردن این گردش کار، آن یکی غیرفعال می‌شود.`,
+        `گردش کار «${approvalSpelling(current.title)}» برای «${workflowEntityTypeLabel(def.entityType)}» فعال است؛ با فعال کردن این گردش کار، آن یکی غیرفعال می‌شود.`,
         { activeDefinitionId: current.id, activeTitle: current.title },
         'WF_ACTIVE_DEFINITION_EXISTS',
       );
@@ -140,7 +141,7 @@ export async function setWorkflowDefinitionArchived(params: { id: number; archiv
     const isArchived = Number(def.isArchived ?? 0) === 1;
     if (params.archived === isArchived) return { changed: false, definition: def };
     if (params.archived && Number(def.isActive ?? 0) === 1) {
-      throw new ConflictError(`گردش کار «${def.title}» فعال است؛ نخست آن را غیرفعال کنید، سپس بایگانی کنید.`, undefined, 'WF_DEFINITION_ACTIVE');
+      throw new ConflictError(`گردش کار «${approvalSpelling(def.title)}» فعال است؛ نخست آن را غیرفعال کنید، سپس بایگانی کنید.`, undefined, 'WF_DEFINITION_ACTIVE');
     }
     const next = { isActive: 0, isArchived: params.archived ? 1 : 0 };
     await writeState(tx, def, next, params.archived ? `بایگانی گردش کار «${def.title}»` : `بازگرداندن گردش کار «${def.title}» از بایگانی`, params.req);
