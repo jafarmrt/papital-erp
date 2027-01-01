@@ -258,10 +258,10 @@ export function ChartOfAccountsTab({
 
           <div className="flex items-center gap-3">
             <div className="text-left font-mono text-xs">
-              <span className={`font-bold ${(node.balance || 0) >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+              <span className={`font-bold ${(node.balance || 0) >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
                 {formatPersianPrice(Math.abs(node.balance || 0))}
               </span>
-              <span className="text-[10px] text-slate-500 mr-1">
+              <span className="text-[10px] text-slate-600 mr-1">
                 {(node.balance || 0) >= 0 ? (node.nature === 'credit' ? 'بس' : 'بد') : (node.nature === 'credit' ? 'بد' : 'بس')}
               </span>
             </div>

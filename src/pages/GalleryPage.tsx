@@ -91,7 +91,7 @@ export default function GalleryPage({ user }: { user: User }) {
       <div>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
           {itemsError && (
-            <div role="alert" className={cn('col-span-full text-center text-rose-600', paginatedItems.length ? 'py-3' : 'py-20')}>{itemsError}</div>
+            <div role="alert" className={cn('col-span-full text-center text-rose-700', paginatedItems.length ? 'py-3' : 'py-20')}>{itemsError}</div>
           )}
           {!isLoading && paginatedItems.map((item, idx) => {
             const stock = Number(item.current_stock || 0);

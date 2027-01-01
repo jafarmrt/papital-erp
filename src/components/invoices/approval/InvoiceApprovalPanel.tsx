@@ -50,7 +50,7 @@ export function InvoiceApprovalPanel({ doc, canApprove, disabled, onApprove }: I
             <li key={r.id}>
               تأیید فاکتور: {r.approvedByName}، {formatPersianDateTime(r.approvedAt)}
               {r.approvalNote && <> · {r.approvalNote}</>}
-              {r.reason && <span className="text-slate-500"> (دلیل انتظار: {r.reason})</span>}
+              {r.reason && <span className="text-slate-600"> (دلیل انتظار: {r.reason})</span>}
             </li>
           ))}
         </ul>

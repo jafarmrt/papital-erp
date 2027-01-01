@@ -157,7 +157,7 @@ export function SettingsNavigationSidebar({
                             'p-1.5 rounded-lg shrink-0 transition-colors mt-0.5',
                             isActive 
                               ? 'bg-blue-600 text-white shadow-2xs' 
-                              : 'bg-slate-100 text-slate-600 group-hover:bg-slate-200/70 group-hover:text-slate-700'
+                              : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/70 group-hover:text-slate-700'
                           )}>
                             <TabIcon size={15} />
                           </div>

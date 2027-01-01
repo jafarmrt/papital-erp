@@ -36,13 +36,13 @@ export function AuditConfirmSummaryModal({ summary, nextRef, selectedLocation, n
             <strong className="text-emerald-800 text-base font-mono">{formatPersianNumber(summary.matched)}</strong>
           </div>
           <div className={`p-3 rounded-xl border ${summary.surplus > 0 ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
-            <span className={summary.surplus > 0 ? 'block text-amber-700' : 'block text-slate-500'}>اقلام اضافی (+)</span>
+            <span className={summary.surplus > 0 ? 'block text-amber-700' : 'block text-slate-600'}>اقلام اضافی (+)</span>
             <strong className={`${summary.surplus > 0 ? 'text-amber-800' : 'text-slate-800'} text-base font-mono`}>
               {formatPersianNumber(summary.surplus)} مورد / {formatPersianNumber(summary.surplusQty)}
             </strong>
           </div>
           <div className={`p-3 rounded-xl border ${summary.shortage > 0 ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50'}`}>
-            <span className={summary.shortage > 0 ? 'block text-rose-700' : 'block text-slate-500'}>اقلام کسری (−)</span>
+            <span className={summary.shortage > 0 ? 'block text-rose-700' : 'block text-slate-600'}>اقلام کسری (−)</span>
             <strong className={`${summary.shortage > 0 ? 'text-rose-800' : 'text-slate-800'} text-base font-mono`}>
               {formatPersianNumber(summary.shortage)} مورد / {formatPersianNumber(summary.shortageQty)}
             </strong>

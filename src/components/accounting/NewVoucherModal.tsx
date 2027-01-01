@@ -835,7 +835,7 @@ export function NewVoucherModal({
                 )}
                 {isOutOfBalance && balance.rowsWithoutRate.length === 0 && (
                   <div className="text-[11px] opacity-90 mt-0.5">
-                    مابه‌التفاوت بدهکار و بستانکار: <strong className="font-mono text-rose-600 dark:text-rose-400">{formatPersianPrice(difference, balance.currency)}</strong>
+                    مابه‌التفاوت بدهکار و بستانکار: <strong className="font-mono text-rose-700 dark:text-rose-400">{formatPersianPrice(difference, balance.currency)}</strong>
                     {debitSurplus > 0 ? ' (بدهکار بیشتر است)' : ' (بستانکار بیشتر است)'}
                     {balance.inRial ? ' — سند چندارزی به ریال و با نرخ هر ردیف تراز می‌شود' : ''}
                   </div>

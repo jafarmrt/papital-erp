@@ -39,6 +39,14 @@ describe('v12 evaluation: no text is paler than it can be read', () => {
     expect(gaps('<a className="bg-indigo-50 text-indigo-600">{name}</a>')).toEqual([]);
   });
 
+  it('the paler steps of a colour count too, and a row that is tinted at times is a tinted surface', () => {
+    expect(gaps('<p className="text-rose-400">{error}</p>')).toEqual(['text-rose-400 text-rose-600']);
+    expect(gaps('<p className="text-amber-300">{note}</p>')).toEqual(['text-amber-300 text-amber-700']);
+    expect(gaps('<li className={on ? "bg-indigo-50" : "hover:bg-slate-50"}><b className="text-slate-500">{city}</b></li>')).toEqual(['text-slate-500 text-slate-600']);
+    expect(gaps('<li className={`bg-white ${on ? "bg-indigo-50" : ""}`}><b className="text-slate-500">{city}</b></li>')).toEqual([]);
+    expect(gaps('<div className="bg-slate-900"><div className="bg-white/10"><b className="text-slate-300">{city}</b></div></div>')).toEqual([]);
+  });
+
   it('an icon keeps its tint and a text on a dark surface stays light', () => {
     expect(gaps('<span className="text-amber-500"><Star /></span>')).toEqual([]);
     expect(gaps('<div className="bg-slate-900"><p className="text-slate-400">نسخه</p></div>')).toEqual([]);

@@ -212,7 +212,7 @@ export function RequisitionDetailModal({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs truncate">۱. بررسی و تأیید</div>
-                  <div className="text-[10px] text-slate-500 truncate">کنترل موجودی و تأیید خرید</div>
+                  <div className="text-[10px] text-slate-600 truncate">کنترل موجودی و تأیید خرید</div>
                 </div>
               </div>
 
@@ -235,7 +235,7 @@ export function RequisitionDetailModal({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs truncate">۲. تأیید شده (در حال خرید)</div>
-                  <div className="text-[10px] text-slate-500 truncate">سفارش‌گذاری با تامین‌کننده</div>
+                  <div className="text-[10px] text-slate-600 truncate">سفارش‌گذاری با تامین‌کننده</div>
                 </div>
               </div>
 

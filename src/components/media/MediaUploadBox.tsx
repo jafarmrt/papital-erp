@@ -68,7 +68,7 @@ export function MediaUploadBox({ sectionId, itemId, onUploaded }: Props) {
       >
         <UploadCloud size={28} className="text-blue-500" />
         <p className="text-sm font-bold text-slate-700">تصویر یا فیلم را اینجا رها کنید</p>
-        <p className="text-[11px] text-slate-500">تصویر JPG، PNG، WEBP یا TIFF و فیلم MP4، MOV یا WEBM، هر فایل حداکثر ۵۰ مگابایت</p>
+        <p className="text-[11px] text-slate-600">تصویر JPG، PNG، WEBP یا TIFF و فیلم MP4، MOV یا WEBM، هر فایل حداکثر ۵۰ مگابایت</p>
         <button type="button" onClick={() => inputRef.current?.click()} className="px-4 h-8 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">انتخاب فایل</button>
         <input
           ref={inputRef}

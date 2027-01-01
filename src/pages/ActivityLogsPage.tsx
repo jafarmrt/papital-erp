@@ -619,7 +619,7 @@ export default function ActivityLogsPage() {
 
                             {selectedLog.details.reason && (
                               <div className="bg-white p-3 rounded-lg border border-rose-100 bg-rose-50/30">
-                                <span className="text-rose-400 block mb-0.5 text-2xs">علت عدم موفقیت:</span>
+                                <span className="text-rose-700 block mb-0.5 text-2xs">علت عدم موفقیت:</span>
                                 <span className="font-bold text-rose-700">{selectedLog.details.reason}</span>
                               </div>
                             )}

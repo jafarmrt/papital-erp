@@ -175,7 +175,7 @@ export function EventSourcingReplaySubTab() {
                 <span className="text-xs font-bold">{t.title.split(' ')[0]}</span>
                 {getAggregateIcon(t.type)}
               </div>
-              <span className="text-[10px] text-slate-500 line-clamp-1">{t.description}</span>
+              <span className="text-[10px] text-slate-600 line-clamp-1">{t.description}</span>
             </button>
           ))}
         </div>
@@ -389,7 +389,7 @@ export function EventSourcingReplaySubTab() {
                   موتور بازپخش و شبیه‌سازی رویداد
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  رویداد <span className="font-mono text-indigo-400">{selectedEventForReplay.eventType}</span> برای {selectedType}#{formatPersianCode(selectedAggregateId)}
+                  رویداد <span className="font-mono text-indigo-600">{selectedEventForReplay.eventType}</span> برای {selectedType}#{formatPersianCode(selectedAggregateId)}
                 </p>
               </div>
               <button aria-label="بستن"

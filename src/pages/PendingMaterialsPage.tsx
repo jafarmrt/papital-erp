@@ -175,14 +175,14 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">در انتظار مرور و تأیید</span>
+            <span className="text-xs font-bold text-slate-600">در انتظار مرور و تأیید</span>
             <div className="p-2 bg-amber-100 text-amber-800 rounded-xl">
               <Clock className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-amber-900 font-mono">
             {knownCount(queueRead, pendingCount)}
-            <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
+            <span className="text-xs font-normal text-slate-600 mr-1">مورد</span>
           </div>
         </div>
 
@@ -195,14 +195,14 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">تأیید شده و موجود در انبار</span>
+            <span className="text-xs font-bold text-slate-600">تأیید شده و موجود در انبار</span>
             <div className="p-2 bg-emerald-100 text-emerald-800 rounded-xl">
               <CheckCircle2 className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-emerald-900 font-mono">
             {knownCount(queueRead, approvedCount)}
-            <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
+            <span className="text-xs font-normal text-slate-600 mr-1">مورد</span>
           </div>
         </div>
 
@@ -215,14 +215,14 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">رد شده (صرفاً در پروژه)</span>
+            <span className="text-xs font-bold text-slate-600">رد شده (صرفاً در پروژه)</span>
             <div className="p-2 bg-rose-100 text-rose-800 rounded-xl">
               <XCircle className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-rose-900 font-mono">
             {knownCount(queueRead, rejectedCount)}
-            <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
+            <span className="text-xs font-normal text-slate-600 mr-1">مورد</span>
           </div>
         </div>
       </div>

@@ -20,10 +20,10 @@ import { WorkflowInstanceTerminate } from './WorkflowInstanceTerminate';
 import { stepperStepStatus, stepperVisibleSteps, workflowTakesActions, type StepperStepStatus } from '../../lib/workflow/stepperStepStatus';
 
 const STEP_STATUS_VIEW: Record<Exclude<StepperStepStatus, 'current'>, { label: string; className: string }> = {
-  pending: { label: 'در انتظار', className: 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700 opacity-70' },
-  unreached: { label: 'نرسیده', className: 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700 opacity-60' },
+  pending: { label: 'در انتظار', className: 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700' },
+  unreached: { label: 'نرسیده', className: 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700' },
   rejected: { label: 'ردشده', className: 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-800 font-bold' },
-  skipped: { label: 'عبورکرده', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 opacity-80' },
+  skipped: { label: 'عبورکرده', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' },
   completed: { label: 'تکمیل‌شده', className: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-800 font-medium' },
 };
 

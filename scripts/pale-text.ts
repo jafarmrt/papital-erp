@@ -3,7 +3,7 @@
  *
  * On the light cards of the app `slate-400` is 2.6 to 1 and `emerald-600`, `amber-600`, `teal-600` and `orange-600` stay
  * under 4 to 1; text needs 4.5 (WCAG AA). So an element that holds words takes `slate-500` (`slate-600` on a `slate-100`
- * tab) and the 700 of a colour; a red is readable from its 600 on white, a blue or purple from its 600 on any light surface. An icon keeps its tint, and so does text on a dark surface (a `bg-*-700` or darker, black
+ * tab) and the 700 of a colour; a red is readable from its 600 on white, a blue or purple from its 600 on white and on a 50 tint. An icon keeps its tint, and so does text on a dark surface (a `bg-*-700` or darker, black
  * or a gradient around it in the same file). `-- --fix` rewrites the gaps. Vitest `paleTextV12.test.ts` requires none.
  */
 import fs from 'fs';
@@ -16,10 +16,12 @@ const PALE = /(?<![\w:-])text-(slate|gray|emerald|amber|teal|orange|green|yellow
 const DARK_SURFACE = /(?<![\w:-])(bg-(?:slate|gray|zinc|neutral|indigo|blue|purple|emerald|rose|red|amber|violet|teal|sky|cyan)-(?:600|700|800|900|950)|bg-black|bg-gradient|from-(?:\w+)-(?:600|700|800|900|950)|from-black)/;
 /** the grey of a tab strip or a chip and the tint of a coloured card, on which `slate-500` is under 4.5 to 1 */
 const GREY_SURFACE = /(?<![\w:-])bg-(?:(?:slate|gray)-(?:100|200)|(?!slate|gray|white)\w+-(?:50|100|200))(?![\w])/;
-const LIGHT_SURFACE = /(?<![\w:-])bg-(white|\w+-(50|100|200))(?!\w)/;
+const LIGHT_SURFACE = /(?<![\w:-])bg-(white(?!\/(?:5|[1-4][05])\b)|\w+-(50|100|200))(?!\w)/;
 
 /** they stand in the dark side menu, whose background is in another file */
-const IN_THE_DARK_MENU = /layout\/(AppVersionLabel|Sidebar\w*)\.tsx$/;
+const IN_THE_DARK_MENU = /(layout\/(AppVersionLabel|Sidebar\w*)|pwa\/InstallAppButton)\.tsx$/;
+/** a full tint; a faint one (`/20`) hardly changes the white behind it */
+const FULL_TINT = /(?<![\w:-])bg-(?:(?:slate|gray)-(?:100|200)|(?!slate|gray|white)\w+-(?:50|100|200))(?![\w/])/;
 
 /** the background of a page or a total row, on which a red 600 is already under 4.5 to 1 */
 const FAINT_SURFACE = /(?<![\w:-])bg-(?:slate|gray)-50(?!\w)/;
@@ -42,9 +44,8 @@ export function readableTextClass(color: string, step: string, surface: Surface 
     if (surface === 'grey') return step === '600' ? undefined : `text-${color}-600`;
     return step === '300' || step === '400' ? `text-${color}-500` : undefined;
   }
-  if (DEEP.test(color)) return step === '500' ? `text-${color}-600` : undefined;
-  if (REDS.test(color) && surface === 'light') return step === '500' ? `text-${color}-600` : undefined;
-  return step === '600' || step === '500' ? `text-${color}-700` : undefined;
+  if (DEEP.test(color) || (REDS.test(color) && surface === 'light')) return step === '600' ? undefined : `text-${color}-600`;
+  return `text-${color}-700`;
 }
 
 export interface PaleTextGap {
@@ -79,6 +80,8 @@ function classStrings(initializer: ts.Node | undefined): ClassString[] {
 
 const alwaysOn = (element: ts.JsxElement) => classStrings(classOf(element)).filter(s => !s.conditional).map(s => s.text).join(' ');
 const darkAtTimes = (element: ts.JsxElement) => classStrings(classOf(element)).some(s => s.conditional && surfaceOf(s.text) === 'dark');
+
+const tintedAtTimes = (element: ts.JsxElement) => classStrings(classOf(element)).some(s => s.conditional && FULL_TINT.test(s.text));
 
 /** whether the colour of a className always comes from itself; a value that is not written there may hold one */
 function hasOwnColor(node: ts.Node | undefined): boolean {
@@ -151,7 +154,10 @@ export function paleTextGapsOfSource(source: string, file: string): PaleTextGap[
       if (!ts.isJsxElement(p)) continue;
       // a row that turns dark when it is open tints its own text with the same condition, so it is left alone
       if (p !== element && darkAtTimes(p)) return 'dark';
-      const surface = surfaceOf(alwaysOn(p));
+      const always = alwaysOn(p);
+      // a row that is tinted while it is selected must be readable then too
+      if (p !== element && !/(?<![\w:-])bg-white(?![\w/])/.test(always) && tintedAtTimes(p)) return 'grey';
+      const surface = surfaceOf(always);
       if (surface) return surface;
     }
     return 'light';

@@ -168,7 +168,7 @@ export function InteractiveJalaliCalendar({ read, events = [], onSelectDate, onE
         {/* Days of week header */}
         <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-500 mb-1.5">
           {WEEKDAY_NAMES.map((w, idx) => (
-            <div key={idx} className={`py-1 ${idx === 6 ? 'text-rose-400 font-extrabold' : ''}`}>
+            <div key={idx} className={`py-1 ${idx === 6 ? 'text-rose-600 font-extrabold' : ''}`}>
               {w}
             </div>
           ))}
@@ -201,7 +201,7 @@ export function InteractiveJalaliCalendar({ read, events = [], onSelectDate, onE
                     : isToday
                     ? 'bg-blue-50 text-blue-700 font-extrabold border border-blue-200'
                     : isFriday
-                    ? 'text-rose-600 hover:bg-rose-50'
+                    ? 'text-rose-700 hover:bg-rose-50'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >

@@ -138,8 +138,8 @@ export function WorkflowVersionHistoryModal({ definitionId, title, onClose }: {
                         <span className="font-bold font-mono text-gray-900 dark:text-white">نسخه {toPersianDigits(v.version)}</span>
                         <StatusLabel status={v.status} />
                       </span>
-                      <span className="block text-[10px] text-gray-500">{formatVersionDate(v.createdAt)}</span>
-                      <span className="block text-[10px] text-gray-500 truncate">{v.description}</span>
+                      <span className="block text-[10px] text-gray-600">{formatVersionDate(v.createdAt)}</span>
+                      <span className="block text-[10px] text-gray-600 truncate">{v.description}</span>
                     </button>
                   </li>
                 ))}
