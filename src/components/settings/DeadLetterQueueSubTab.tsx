@@ -410,7 +410,7 @@ export function DeadLetterQueueSubTab() {
             <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="p-3 w-10 text-center">
-                  {canManage && <button onClick={toggleSelectAll} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                  {canManage && <button aria-label="انتخاب همه" onClick={toggleSelectAll} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                     {selectedIds.length === items.length && items.length > 0 ? (
                       <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     ) : (
@@ -456,7 +456,7 @@ export function DeadLetterQueueSubTab() {
                         }`}
                       >
                         <td className="p-3 text-center">
-                          {canManage && <button onClick={() => toggleSelectOne(item.id)}>
+                          {canManage && <button aria-pressed={isSelected} aria-label={`انتخاب ردیف ${formatPersianNumber(item.id)}`} onClick={() => toggleSelectOne(item.id)}>
                             {isSelected ? (
                               <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                             ) : (
@@ -635,7 +635,7 @@ export function DeadLetterQueueSubTab() {
                   مقادیر معیوب را اصلاح کنید و سپس رویداد را در گذرگاه دامنه‌ای بازپخش کنید.
                 </p>
               </div>
-              <button onClick={closeEditor} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <button aria-label="بستن" onClick={closeEditor} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 ✕
               </button>
             </div>

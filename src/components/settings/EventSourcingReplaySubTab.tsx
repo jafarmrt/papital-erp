@@ -316,7 +316,7 @@ export function EventSourcingReplaySubTab() {
                           </button>
                         )}
 
-                        <button
+                        <button aria-expanded={isExpanded} aria-label="جزئیات رویداد"
                           onClick={() => setExpandedTimelineId(isExpanded ? null : item.id)}
                           className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-md"
                         >
@@ -392,7 +392,7 @@ export function EventSourcingReplaySubTab() {
                   رویداد <span className="font-mono text-indigo-400">{selectedEventForReplay.eventType}</span> برای {selectedType}#{formatPersianCode(selectedAggregateId)}
                 </p>
               </div>
-              <button
+              <button aria-label="بستن"
                 onClick={() => {
                   setSelectedEventForReplay(null);
                   setSimulationResult(null);

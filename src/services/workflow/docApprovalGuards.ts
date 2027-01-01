@@ -6,6 +6,8 @@ import { publishedVersionOf, recordDefinitionVersion } from './workflowSnapshot.
 import { isUnguardedAction, liveActionStableKey, mergeWorkflowActionRows, publishedWorkflowActions } from '../accounting/publishedWorkflowActions.js';
 import { SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
 import type { SeedGuardUpgrade, SeedStepGuard } from './seedGuardUpgrade.js';
+// an older install keeps the titles as the seed of its day wrote them («تایید»)
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 
 /**
  * v9.0.35 (TD-445، یافته B14-03، تصمیم مالک محصول ت۲ «فقط مجوز»): گام‌های گردش‌کار پیش‌فرض اسناد با مجوز بسته می‌شوند،
@@ -90,7 +92,7 @@ export async function upgradeLegacyDocApprovalGuards(): Promise<boolean> {
       const legacy = legacyByKey.get(key);
       const rules = Array.isArray(t.ruleConditionsJson) ? t.ruleConditionsJson : [];
       const untouched = legacy && !seen.has(key)
-        && (t.title ?? '') === legacy.title && (t.requiredRole ?? '') === legacy.requiredRole && (t.requiredPermission ?? '') === legacy.requiredPermission
+        && approvalSpelling(t.title ?? '') === legacy.title && (t.requiredRole ?? '') === legacy.requiredRole && (t.requiredPermission ?? '') === legacy.requiredPermission
         && (t.approvalRuleType ?? 'SINGLE') === 'SINGLE' && rules.length === 0 && !(t.autoActionKey ?? '')
         && Number(t.isInitiatorExcluded ?? 0) === 0 && Number(t.isInitiatorOnly ?? 0) === 0;
       if (!untouched) return false;

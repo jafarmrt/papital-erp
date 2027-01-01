@@ -48,7 +48,7 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
             <Printer size={16} className="text-indigo-600" />
             پیش‌نمایش چاپ
           </h3>
-          <button
+          <button aria-label="بستن"
             onClick={onClose}
             className="w-7 h-7 text-slate-400 hover:text-slate-600 font-bold flex items-center justify-center rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
           >

@@ -41,7 +41,7 @@ export function DeliveryProductRow({ product: p, index: idx, projectItemId, cata
     >
       {/* Product Info */}
       <div className="flex items-center gap-3 min-w-[260px]">
-        <button type="button" onClick={toggleSelect} className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer shrink-0">
+        <button aria-pressed={isSelected} aria-label={`انتخاب ${p.item_name}`} type="button" onClick={toggleSelect} className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer shrink-0">
           {isSelected ? <CheckSquare className="w-4 h-4 text-amber-600" /> : <Square className="w-4 h-4 text-slate-300" />}
         </button>
 

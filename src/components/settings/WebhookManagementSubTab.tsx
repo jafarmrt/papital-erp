@@ -647,7 +647,7 @@ export function WebhookManagementSubTab() {
                   پیکربندی نشانی مقصد، رویدادهای اشتراک و کلید امضا
                 </p>
               </div>
-              <button onClick={closeForm} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <button aria-label="بستن" onClick={closeForm} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 ✕
               </button>
             </div>

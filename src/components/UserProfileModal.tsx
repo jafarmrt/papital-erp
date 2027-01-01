@@ -478,7 +478,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                     placeholder="رمز عبور فعلی خود را وارد کنید..."
                     className="w-full pr-3.5 pl-10 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-left ltr"
                   />
-                  <button
+                  <button aria-label={showCurrentPassword ? 'مخفی کردن رمز کنونی' : 'نمایش رمز کنونی'}
                     type="button"
                     onClick={() => setShowCurrentPassword(!showCurrentPassword)}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
@@ -499,7 +499,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                     placeholder={PASSWORD_HINT}
                     className="w-full pr-3.5 pl-10 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-left ltr"
                   />
-                  <button
+                  <button aria-label={showNewPassword ? 'مخفی کردن رمز تازه' : 'نمایش رمز تازه'}
                     type="button"
                     onClick={() => setShowNewPassword(!showNewPassword)}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"

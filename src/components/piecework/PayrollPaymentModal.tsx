@@ -170,7 +170,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
             <BanknoteArrowUp size={16} className="text-emerald-600" />
             پرداخت فیش حقوقی {formatPersianCode(payroll.payrollNumber)}
           </h3>
-          <button
+          <button aria-label="بستن"
             type="button"
             onClick={close}
             className="w-7 h-7 text-slate-400 hover:text-slate-600 font-bold flex items-center justify-center rounded-lg hover:bg-slate-200 cursor-pointer"

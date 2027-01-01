@@ -100,7 +100,7 @@ export default function GalleryPage({ user }: { user: User }) {
             const stockBadgeCls = stock > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-600 border-rose-200';
             return (
             <div key={`gal-card-${item.id || idx}-${idx}`} className="bg-white rounded-xl shadow-sm border overflow-hidden flex flex-col hover:shadow-md transition-shadow group relative">
-              <button onClick={() => setLightboxImage(item.image || item.thumbnail || null)} className="aspect-square w-full bg-slate-50 flex items-center justify-center p-2 relative overflow-hidden cursor-zoom-in">
+              <button aria-label={`بزرگ‌نمایی تصویر ${item.name}`} onClick={() => setLightboxImage(item.image || item.thumbnail || null)} className="aspect-square w-full bg-slate-50 flex items-center justify-center p-2 relative overflow-hidden cursor-zoom-in">
                 <SafeImage src={item.image || item.thumbnail} alt={item.name} className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform" fallbackIcon={<ImageIcon size={28} />} />
               </button>
               <div className="p-3 bg-white flex flex-col gap-1 border-t">

@@ -325,10 +325,11 @@ export function BankAndTreasuryTab({
           kind: 'treasury', id: a.treasuryId, number: a.transactionNumber, amount: a.amount, currency: a.currency, partyLabel: 'تامین‌کننده', partyName: a.supplierName,
         }) : undefined} />
         {/* the report and the two upkeep jobs are rarer, so they stand in the menu (AGENTS §6.8) */}
+        {isSyncingBanks && <span role="status" className="inline-flex items-center gap-1 text-xs text-slate-600"><RefreshCw className="w-3.5 h-3.5 animate-spin" /> در حال همگام‌سازی…</span>}
         <ActionMenu title="کارهای دیگر خزانه" items={[
           { label: 'گزارش جریان نقدینگی', icon: TrendingUp, onClick: () => setIsCashFlowModalOpen(true) },
           ...(canImportHistory ? [{ label: 'ورود سابقه از اکسل', icon: FileSpreadsheet, onClick: () => setIsHistoryImportOpen(true) }] : []),
-          ...(onSyncAndReconcileBanks ? [{ label: 'همگام‌سازی و مغایرت‌گیری بانکی', icon: RefreshCw, onClick: () => { void onSyncAndReconcileBanks(); }, disabled: isSyncingBanks }] : []),
+          ...(onSyncAndReconcileBanks ? [{ label: 'همگام‌سازی بانک‌ها', icon: RefreshCw, onClick: () => { void onSyncAndReconcileBanks(); }, disabled: isSyncingBanks }] : []),
         ]} />
       </PageActions>
 

@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { workflowDefinitions, workflowInstances, workflowTasks } from '../../db/schema.js';
@@ -65,7 +66,7 @@ export class WorkflowSlaReminderService {
           const context = await getEntityContext(instance.entityType, instance.entityId, tx);
           const ref = String(context.refNumber || context.code || instance.entityId);
           const step = tasks[0].title;
-          const message = `مهلت «${step}» در فرایند «${instance.workflowTitle}» برای ${ref} به پایان رسید؛ لطفاً از کارتابل تأیید اقدام کنید.`;
+          const message = `مهلت «${approvalSpelling(step)}» در فرایند «${approvalSpelling(instance.workflowTitle ?? '')}» برای ${ref} به پایان رسید؛ لطفاً از کارتابل تأیید اقدام کنید.`;
           await createNotifications(tx, [...recipients].map((userId) => ({
             userId,
             category: 'workflow_sla' as const,

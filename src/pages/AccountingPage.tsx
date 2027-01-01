@@ -158,7 +158,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
         actions={(
           <>
             {/* v11 phase 6.3b (U14): the vouchers tab and the dashboard have their own button for a new voucher */}
-            {hasPerm('accounting.vouchers') && currentTab !== 'vouchers' && currentTab !== 'dashboard' && (
+            {hasPerm('accounting.vouchers') && currentTab !== 'vouchers' && (currentTab !== 'dashboard' || !isTabAllowed) && (
               <button type="button" onClick={() => { setEditingVoucher(null); setIsNewVoucherModalOpen(true); }} className={HEADER_BUTTON}>
                 <Plus className="w-4 h-4" />
                 <span>ثبت سند جدید</span>

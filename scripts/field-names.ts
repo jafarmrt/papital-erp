@@ -5,7 +5,8 @@
  * (`<input>`, `<textarea>`) and the shared ones (`JalaliDateInput`, `DecimalInput`, `SearchableSelect`, ...) each need
  * `aria-label` (`ariaLabel`), `aria-labelledby`, a `<label>` around it or a `<label htmlFor>` with its `id`. A plain text
  * field may be named by its `placeholder`, as browsers do; a list, a tick and a date have none. A field that passes its own
- * `id` or spreads its props is named where it is used. Vitest `fieldNamesV12.test.ts` requires no gap in pages and components.
+ * `id` or spreads its props is named where it is used. A `<button>` that holds no words (an icon, «×») needs `aria-label` or
+ * `title`. Vitest `fieldNamesV12.test.ts` requires no gap in pages and components.
  */
 import fs from 'fs';
 import path from 'path';
@@ -33,6 +34,23 @@ export interface FieldNameGap {
 
 const attributesOf = (node: Opening) => node.attributes.properties.filter(ts.isJsxAttribute);
 
+/** whether an element shows words: text with a letter or digit, or a value that is not an element (an icon is one) */
+function showsWords(element: ts.JsxElement | ts.JsxFragment, sf: ts.SourceFile): boolean {
+  const inValue = (node: ts.Expression): boolean => {
+    if (ts.isParenthesizedExpression(node)) return inValue(node.expression);
+    if (ts.isJsxElement(node) || ts.isJsxFragment(node)) return showsWords(node, sf);
+    if (ts.isJsxSelfClosingElement(node) || node.kind === ts.SyntaxKind.NullKeyword) return false;
+    if (ts.isConditionalExpression(node)) return inValue(node.whenTrue) || inValue(node.whenFalse);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return inValue(node.right);
+    return ts.isStringLiteralLike(node) ? /[\p{L}\p{N}]/u.test(node.text) : true;
+  };
+  return element.children.some(child => {
+    if (ts.isJsxText(child)) return /[\p{L}\p{N}]/u.test(child.text);
+    if (ts.isJsxExpression(child)) return child.expression ? inValue(child.expression) : false;
+    return ts.isJsxElement(child) || ts.isJsxFragment(child) ? showsWords(child, sf) : false;
+  });
+}
+
 export function fieldNameGapsOfSource(source: string, file: string): FieldNameGap[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const textOf = (node: Opening, name: string) => {
@@ -41,7 +59,9 @@ export function fieldNameGapsOfSource(source: string, file: string): FieldNameGa
   };
   const labelled = new Set<string>();
   const fields: Opening[] = [];
+  const buttons: ts.JsxElement[] = [];
   const visit = (node: ts.Node) => {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(sf) === 'button') buttons.push(node);
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(sf);
       const htmlFor = textOf(node, 'htmlFor');
@@ -67,7 +87,10 @@ export function fieldNameGapsOfSource(source: string, file: string): FieldNameGa
     if (id && (labelled.has(id) || /^\{(props\.)?\w*[iI]d\}$/.test(id))) return true;
     return NAMED_BY_PLACEHOLDER.has(tag) && !NO_PLACEHOLDER_TYPE.test(type) && (textOf(node, 'placeholder') ?? '""') !== '""';
   };
-  return fields.filter(node => !named(node)).map(node => ({
+  const wordless = (button: ts.JsxElement) => !showsWords(button, sf)
+    && ![...NAME_ATTRIBUTES, 'title'].some(name => (textOf(button.openingElement, name) ?? '""') !== '""')
+    && !button.openingElement.attributes.properties.some(ts.isJsxSpreadAttribute);
+  return [...fields.filter(node => !named(node)), ...buttons.filter(wordless).map(button => button.openingElement)].map(node => ({
     file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, field: node.tagName.getText(sf),
   }));
 }

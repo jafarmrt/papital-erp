@@ -224,7 +224,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
               <button
                 type="button"
                 onClick={() => setShowPassword(prev => !prev)}
-                className="absolute left-2.5 top-2 p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
+                className="absolute left-1 md:left-2.5 inset-y-0 my-auto h-fit p-0.5 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
                 title={showPassword ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور'}
                 tabIndex={-1}
               >

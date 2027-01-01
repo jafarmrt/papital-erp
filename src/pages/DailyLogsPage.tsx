@@ -137,7 +137,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
             {dl.searchQuery && (
               <button aria-label="پاک کردن جست‌وجو"
                 onClick={() => dl.setSearchQuery('')}
-                className="absolute left-3 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute left-1 md:left-3 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

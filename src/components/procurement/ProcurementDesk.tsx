@@ -180,7 +180,7 @@ export function ProcurementDesk({ initialStatus = 'all' }: { initialStatus?: Req
               </button>
             )}
             {access.canManage && selectedIds.length >= 2 && (
-              <button type="button" onClick={() => setIsConsolidateModalOpen(true)} className={`${HEADER_BUTTON} border-purple-200 bg-purple-50 text-purple-800`}>
+              <button type="button" onClick={() => setIsConsolidateModalOpen(true)} className={HEADER_BUTTON}>
                 <Layers className="w-4 h-4" />
                 تجمیع ({formatPersianNumber(selectedIds.length)} درخواست انتخابی)
               </button>

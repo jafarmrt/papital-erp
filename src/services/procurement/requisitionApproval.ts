@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import type { DbExecutor, DbTransaction } from '../../db/drizzle.js';
 import { purchaseRequisitions, users, workflowDefinitions, workflowInstances, workflowStates, workflowTasks, workflowTransitions } from '../../db/schema.js';
@@ -171,7 +172,7 @@ export async function ensureRequisitionApproved(
     const approve = flow.instance.status === 'IN_PROGRESS' ? transitionFromStep(flow, APPROVE_ACTION_KEYS) : undefined;
     if (!opts.mayApprove || !approve) {
       throw new ConflictError(
-        `درخواست خرید ${req.code} هنوز تأیید نشده است (گام «${flow.stepTitle || flow.stepKey || '-'}»)؛ سفارش و تحویل پس از تأیید درخواست انجام می‌شود.`,
+        `درخواست خرید ${req.code} هنوز تأیید نشده است (گام «${approvalSpelling(flow.stepTitle || flow.stepKey || '-')}»)؛ سفارش و تحویل پس از تأیید درخواست انجام می‌شود.`,
         { step: flow.stepKey }, 'REQUISITION_NOT_APPROVED',
       );
     }

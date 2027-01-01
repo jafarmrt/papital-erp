@@ -96,7 +96,7 @@ export function CRMInteractionModal({
                 <PhoneCall className="text-blue-600" size={20} />
                 {isEditingActivity ? 'ویرایش اقدام' : 'ثبت تماس / اقدام انجام‌شده'}
               </h3>
-              <button
+              <button aria-label="بستن"
                 onClick={closeActivity}
                 disabled={isSavingActivity}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -357,7 +357,7 @@ export function CRMInteractionModal({
                 <CheckCircle2 className="text-emerald-600" size={20} />
                 ثبت نتیجه و تکمیل پیگیری
               </h3>
-              <button
+              <button aria-label="بستن"
                 type="button"
                 onClick={closeResult}
                 disabled={isSubmittingFollowupResult}

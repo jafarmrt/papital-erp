@@ -128,7 +128,7 @@ export function DailyLogsMentionsWidget({
           {searchQuery && (
             <button aria-label="پاک کردن جست‌وجو"
               onClick={() => setSearchQuery('')}
-              className="absolute left-2.5 top-2 text-slate-500 hover:text-slate-600"
+              className="absolute left-0 md:left-2.5 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-500 hover:text-slate-600"
             >
               <X size={13} />
             </button>

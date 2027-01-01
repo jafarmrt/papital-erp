@@ -58,7 +58,7 @@ export function ItemFormModal(props: ItemFormModalProps) {
           <h2 className="text-sm font-bold text-slate-800">
             {item ? 'ویرایش کالا' : (form.type === 'product' ? 'ثبت محصول نهایی جدید' : 'ثبت ماده اولیه / قطعه جدید')}
           </h2>
-          <button 
+          <button aria-label="بستن" 
             type="button" 
             onClick={close} 
             className="text-slate-400 hover:text-slate-600 font-bold text-lg w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"

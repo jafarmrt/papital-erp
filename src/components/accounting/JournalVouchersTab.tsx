@@ -685,7 +685,7 @@ export function JournalVouchersTab({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                    گردش کار و چرخه تأییدها سند شماره #{formatPersianNumber(workflowTargetVoucher.voucherNumber)}
+                    گردش کار و چرخه تأییدهای سند شماره #{formatPersianNumber(workflowTargetVoucher.voucherNumber)}
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     {workflowTargetVoucher.description}

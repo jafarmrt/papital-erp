@@ -1,10 +1,12 @@
 import request from 'supertest';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { orm, pool } from '../../db/drizzle.js';
 import { purchaseRequisitions, workflowDefinitions, workflowInstances, workflowStates, workflowTransitions } from '../../db/schema.js';
 import { WorkflowEngineService } from '../../services/workflow/workflowEngineService.js';
 import { ensurePublishedSnapshot, publishedVersionOf } from '../../services/workflow/workflowSnapshot.js';
 import { ensureRequisitionApproved } from '../../services/procurement/requisitionApproval.js';
+import { DOC_APPROVAL_SUBMIT_GUARD_UPGRADE, DOC_APPROVAL_WORKFLOW_CODE, upgradeLegacyDocApprovalGuards } from '../../services/workflow/docApprovalGuards.js';
+import { SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
 import { upgradeLegacySeedGuards } from '../../services/workflow/seedGuardUpgrade.js';
 import { PURCHASE_REQUISITION_GUARD_UPGRADE } from '../../services/workflow/purchaseWorkflowGuards.js';
 import { buildUnguardedPurchaseActionHealthTest, findUnguardedPurchaseActions } from '../../services/accounting/unguardedPurchaseActionHealth.js';
@@ -68,8 +70,8 @@ export async function runPurchaseWorkflowGuardTests(shouldRun: ShouldRun): Promi
         && seeded.cancel_order?.perm === 'procurement.approve' && seeded.reopen?.perm === 'procurement.create', `new seed guards ${JSON.stringify(seeded)}`);
       expect((await findUnguardedPurchaseActions(orm)).length === 0, 'fresh seed is listed as unguarded');
 
-      // back to the seed before v10.0.37, as an existing install holds it
-      const toLegacy = () => orm.update(workflowTransitions).set({ requiredPermission: '', isInitiatorExcluded: 0 })
+      // back to the seed before v10.0.37, as an existing install holds it: its titles with the old spelling too
+      const toLegacy = () => orm.update(workflowTransitions).set({ requiredPermission: '', isInitiatorExcluded: 0, title: sql`replace(${workflowTransitions.title}, 'تأیید', 'تایید')` })
         .where(eq(workflowTransitions.workflowDefinitionId, def.id));
       await toLegacy();
       expect((await findUnguardedPurchaseActions(orm)).length === 5, 'legacy seed actions are not listed');
@@ -88,6 +90,23 @@ export async function runPurchaseWorkflowGuardTests(shouldRun: ShouldRun): Promi
       const health = buildUnguardedPurchaseActionHealthTest(await findUnguardedPurchaseActions(orm));
       expect(health.status === 'warning' && health.count === 5, `health check ${health.status} / ${health.count}`);
       return 'seed guards every action; upgrade runs once and only on the untouched old seed; an edited one is listed';
+    }));
+  }
+
+  if (shouldRun('reg_document_workflow_guard_old_spelling_v12', 'workflow', 'spelling')) {
+    await runCase(results, 'reg_document_workflow_guard_old_spelling_v12', 'v12 evaluation: an untouched document workflow of an old install, whose titles are stored with the old spelling, still gets its step permissions at boot', () => inFiscalSandbox(async () => {
+      await WorkflowEngineService.seedDefaultWorkflows();
+      const [def] = await orm.select().from(workflowDefinitions).where(eq(workflowDefinitions.code, DOC_APPROVAL_WORKFLOW_CODE));
+      expect(!!def, 'document workflow is not seeded');
+      const ofDefinition = eq(workflowTransitions.workflowDefinitionId, def.id);
+      await orm.update(workflowTransitions).set({ requiredPermission: '', requiredRole: '', isInitiatorExcluded: 0, isInitiatorOnly: 0, title: sql`replace(${workflowTransitions.title}, 'تأیید', 'تایید')` }).where(ofDefinition);
+      await orm.update(workflowTransitions).set({ requiredPermission: 'workflow.approve', requiredRole: SYSTEM_ADMIN_ROLE }).where(and(ofDefinition, eq(workflowTransitions.actionKey, 'direct_approve')));
+      expect(await upgradeLegacyDocApprovalGuards() === true, 'the first upgrade did not know the old seed');
+      expect(await upgradeLegacySeedGuards(DOC_APPROVAL_SUBMIT_GUARD_UPGRADE) === true, 'the second upgrade did not know the old seed');
+      const guards = await guardsOf(def.id);
+      expect(guards.approve_warehouse?.perm === 'warehouse.out' && guards.approve_accounting?.perm === 'accounting.vouchers'
+        && guards.submit_to_warehouse?.perm === 'documents.create', `upgraded guards ${JSON.stringify(guards)}`);
+      return 'both boot upgrades recognise the old titles and write the permissions of the steps';
     }));
   }
 

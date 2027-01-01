@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
+import { fetchWorkflow } from '../../lib/workflow/fetchWorkflow';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 import type { DocumentListSummary } from '../../lib/documents/documentListSummary';
@@ -87,7 +88,7 @@ export function useDocSignaturesQuery(docId: number | null) {
   return useQuery({
     queryKey: [...QUERY_KEYS.documents.detail(docId ?? 0), 'signatures'],
     queryFn: async ({ signal }) => {
-      const res = await fetchJson<{ signatures?: unknown } | null>(`/accounting/doc-signatures?entityId=${docId}`, { signal });
+      const res = await fetchWorkflow<{ signatures?: unknown } | null>(`/accounting/doc-signatures?entityId=${docId}`, { signal });
       return Array.isArray(res?.signatures) ? res.signatures as DocSignature[] : [];
     },
     enabled: docId !== null,

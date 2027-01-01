@@ -232,7 +232,7 @@ export function ChartOfAccountsTab({
         >
           <div className="flex items-center gap-2">
             {hasChildren ? (
-              <button 
+              <button aria-expanded={isExpanded} aria-label={`زیرحساب‌های ${node.name}`} 
                 onClick={() => toggleExpand(node.id)}
                 className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded"
               >

@@ -3,6 +3,8 @@ import { orm } from '../../db/drizzle.js';
 import { workflowDefinitions, workflowStates, workflowTransitions } from '../../db/schema.js';
 import { publishedVersionOf, recordDefinitionVersion } from './workflowSnapshot.js';
 import { logActivity } from '../../lib/auditLogger.js';
+// an older install keeps the titles as the seed of its day wrote them («تایید»)
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 
 /** نگهبان یک اقدام seed: from، to و کلید اقدام آن را می‌شناسند */
 export interface SeedStepGuard {
@@ -62,7 +64,7 @@ export async function upgradeLegacySeedGuards(upgrade: SeedGuardUpgrade): Promis
       const legacy = legacyByKey.get(key);
       const rules = Array.isArray(t.ruleConditionsJson) ? t.ruleConditionsJson : [];
       const untouched = legacy && nextByKey.has(key) && !seen.has(key)
-        && (t.title ?? '') === legacy.title && (t.requiredRole ?? '') === legacy.requiredRole
+        && approvalSpelling(t.title ?? '') === legacy.title && (t.requiredRole ?? '') === legacy.requiredRole
         && (t.requiredPermission ?? '') === legacy.requiredPermission
         && (t.approvalRuleType ?? 'SINGLE') === 'SINGLE' && rules.length === 0 && !(t.autoActionKey ?? '')
         && Number(t.isInitiatorExcluded ?? 0) === (legacy.isInitiatorExcluded ? 1 : 0)

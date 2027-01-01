@@ -201,7 +201,7 @@ export function AutoActionsSubTab() {
             {notification.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertCircle className="w-4 h-4 text-rose-600" />}
             <span>{notification.text}</span>
           </div>
-          <button onClick={() => setNotification(null)} className="text-slate-400 hover:text-slate-600">×</button>
+          <button aria-label="بستن پیام" onClick={() => setNotification(null)} className="text-slate-400 hover:text-slate-600">×</button>
         </div>
       )}
 

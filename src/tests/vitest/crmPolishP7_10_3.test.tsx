@@ -73,7 +73,7 @@ describe('crm_polish_10_3_p7', () => {
         isSavingLead onSaveLead={() => undefined} customersList={[]} personnelList={[]} currentPersonnelId={null} currentLoggedInUser="u" />,
     ));
     disabledLook(screen.getByRole('button', { name: 'انصراف' }));
-    disabledLook(screen.getByRole('button', { name: '✕' }));
+    disabledLook(screen.getByRole('button', { name: 'بستن' }));
     lead.unmount();
 
     const interaction = (savingActivity: boolean, savingResult: boolean) => (
@@ -85,11 +85,11 @@ describe('crm_polish_10_3_p7', () => {
     );
     const activity = render(withClient(interaction(true, false)));
     disabledLook(screen.getByRole('button', { name: 'انصراف' }));
-    disabledLook(screen.getByRole('button', { name: '✕' }));
+    disabledLook(screen.getByRole('button', { name: 'بستن' }));
     activity.unmount();
     render(withClient(interaction(false, true)));
     disabledLook(screen.getByRole('button', { name: 'انصراف' }));
-    disabledLook(screen.getByRole('button', { name: '✕' }));
+    disabledLook(screen.getByRole('button', { name: 'بستن' }));
   });
 
   it('disables the cancel button of the lost reason window while it records', async () => {

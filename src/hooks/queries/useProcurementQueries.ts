@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
+import { fetchWorkflow } from '../../lib/workflow/fetchWorkflow';
 import type { ProcurementInboxSummary, PurchaseRequisition } from '../../types';
 import type { RequisitionWorkflowActions } from '../../lib/procurement/requisitionActions';
 import { QUERY_KEYS } from '../../lib/queryKeys';
@@ -110,7 +111,7 @@ export function useRequisitionWorkflowActionsQuery(requisitionId: number | undef
   const result = useQuery<RequisitionWorkflowActions>({
     queryKey: QUERY_KEYS.procurement.workflowActions(requisitionId ?? 0, status),
     queryFn: async ({ signal }) => {
-      const res = await fetchJson<{ data: RequisitionWorkflowActions }>(`/api/procurement/requisitions/${requisitionId}/workflow-actions`, { signal });
+      const res = await fetchWorkflow<{ data: RequisitionWorkflowActions }>(`/api/procurement/requisitions/${requisitionId}/workflow-actions`, { signal });
       const data = res?.data;
       return { hasInstance: Boolean(data?.hasInstance), actions: Array.isArray(data?.actions) ? data.actions : [] };
     },

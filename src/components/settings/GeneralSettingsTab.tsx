@@ -140,7 +140,7 @@ export function GeneralSettingsTab({
               {companyLogo && (
                 <div className="relative w-12 h-12 border rounded-lg overflow-hidden bg-white p-1 shrink-0 flex items-center justify-center">
                   <img src={companyLogo} alt="Logo" className="max-w-full max-h-full object-contain" />
-                  <button
+                  <button aria-label="برداشتن نشان تجاری" data-compact
                     type="button"
                     onClick={() => setCompanyLogo('')}
                     className="absolute top-0 right-0 bg-red-600 text-white rounded-bl p-0.5 text-[9px] cursor-pointer"

@@ -223,7 +223,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
                       }`}
                     >
                       <td className="p-2 text-center">
-                        <button
+                        <button aria-pressed={isSelected} aria-label={`انتخاب ${p.item_name}`}
                           type="button"
                           onClick={() => toggleSelectSku(p.item_id)}
                           className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"

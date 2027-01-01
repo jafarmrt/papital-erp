@@ -38,7 +38,7 @@ export const ItemSpecificationsForm: React.FC<ItemSpecificationsFormProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200"
                   >
                     {c}
-                    <button
+                    <button data-compact aria-label={`برداشتن رنگ ${c}`}
                       type="button"
                       onClick={() => {
                         const current = parseMultiValue(form.color);
@@ -109,7 +109,7 @@ export const ItemSpecificationsForm: React.FC<ItemSpecificationsFormProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"
                   >
                     {m}
-                    <button
+                    <button data-compact aria-label={`برداشتن جنس ${m}`}
                       type="button"
                       onClick={() => {
                         const current = parseMultiValue(form.material);
