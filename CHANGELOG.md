@@ -23,6 +23,8 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+
+### v12.6.9 — اصلاح قیمت فروش، تبدیل کالا، فیش‌های ماه و تأیید یک‌جای سندها
 - Document reading permissions aligned (no migration). Guards: `sec_document_read_scope_v12`, Vitest `documentReadScope.test.tsx`.
 - The draft vouchers can be numbered by date before their approval (fourth piece of `docs/roadmap/V12_EVALUATION_START_PLAN.md`; no migration): «مرتب کردن شماره پیش‌نویس‌ها» in the voucher page shows a preview, then lets the drafts share out their own numbers again, oldest day first; approved, permanent and deleted vouchers and the number sequence never move, a plan that changed since the preview is refused, and the activity log keeps every old and new number. The app never runs it by itself. Guard: `reg_draft_voucher_numbering_v12`, `src/tests/vitest/draftNumbering.test.tsx`.
 - Every draft of a voucher filter is approved together (third piece of `docs/roadmap/V12_EVALUATION_START_PLAN.md`; no migration): «تأیید همه پیش‌نویس‌های این فهرست» in the voucher page first shows how many drafts will be approved, their amount and the ones that stay with the reason (`GET /accounting/vouchers/approval-preview`), then approves exactly those in the version shown, in parts that can be stopped. Guard: `reg_voucher_list_approval_v12`, `src/tests/vitest/voucherListApproval.test.tsx`.
