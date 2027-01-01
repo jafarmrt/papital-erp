@@ -1,7 +1,9 @@
 /**
  * v7.0.89 (TD-085 بند ۱): متن فارسی شرط‌های انتقال ورکفلو (ruleConditionsJson) برای پیش‌نمایش پیش از اقدام و پیام خطا.
- * خالص و بدون وابستگی است؛ سرور (getInstanceByEntity / executeTransition) و فرانت هر دو از آن استفاده می‌کنند.
+ * خالص است؛ سرور (getInstanceByEntity / executeTransition) و فرانت هر دو از آن استفاده می‌کنند.
  */
+
+import { showsCost, WORKFLOW_DOCUMENT_AMOUNTS } from './transactions/documentAmounts.js';
 
 export interface WorkflowRuleLike {
   field: string;
@@ -100,8 +102,15 @@ export function describeWorkflowRule(rule: WorkflowRuleLike): string {
   return `${label} ${opText} ${formatRuleValue(rule.value)} باشد`;
 }
 
-/** «مبلغ کل بیشتر از ۵۰٬۰۰۰ باشد (مقدار فعلی: ۳۰٬۰۰۰)» */
-export function describeUnmetWorkflowRule(rule: WorkflowRuleLike, actualValue: unknown): string {
+/**
+ * «مبلغ کل بیشتر از ۵۰٬۰۰۰ باشد (مقدار فعلی: ۳۰٬۰۰۰)». v12: `docType` is the type of the document the rule was read on; the
+ * amount of one that is not a sale is not said (`src/lib/transactions/documentAmounts.ts`).
+ */
+export function describeUnmetWorkflowRule(rule: WorkflowRuleLike, actualValue: unknown, docType?: unknown): string {
   if (String(rule.operator).toLowerCase() === 'invalid_rule') return INVALID_RULE_TEXT;
+  // the rule engine reads «context.amount» and « amount» as the same field, and «context.» as the whole document
+  const field = String(rule.field || '').trim().split('.').filter(Boolean).pop() ?? '';
+  const isAmount = WORKFLOW_DOCUMENT_AMOUNTS.includes(field) || (typeof actualValue === 'object' && actualValue !== null);
+  if (typeof docType === 'string' && showsCost(docType) && isAmount) return describeWorkflowRule(rule);
   return `${describeWorkflowRule(rule)} (مقدار فعلی: ${formatRuleValue(actualValue)})`;
 }

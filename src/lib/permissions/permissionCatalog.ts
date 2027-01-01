@@ -31,7 +31,7 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
   {
     category: 'مدیریت کالا و محصولات',
     permissions: [
-      { key: 'products.view', title: 'مشاهده کالاها و موجودی', description: 'دسترسی به لیست کالاها، جزئیات و قیمت‌ها' },
+      { key: 'products.view', title: 'مشاهده کالاها و موجودی', description: 'دسترسی به فهرست کالاها، جزئیات و قیمت‌ها، و مبلغ رسید، حواله و سندهای خرید برای کسی که سندها را می‌بیند' },
       { key: 'products.create', title: 'تعریف کالای جدید', description: 'امکان اضافه کردن کالا و محصول جدید به انبار', requires: ['products.view'] },
       { key: 'products.edit', title: 'ویرایش اطلاعات کالا', description: 'تغییر عنوان، وزن، رنگ و تصویر کالاها', requires: ['products.view'] },
       { key: 'products.change_code', title: 'تغییر کد کالا', description: 'تغییر کد کالای ثبت‌شده با دلیل، با سابقه کدهای قبلی؛ سفارش سایت با کد قدیم هم کالا را پیدا می‌کند', requires: ['products.edit'] },
@@ -69,7 +69,7 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
   {
     category: 'اسناد و فاکتورها',
     permissions: [
-      { key: 'documents.view', title: 'مشاهده فاکتورها', description: 'مشاهده لیست فاکتورهای فروش و پیش‌فاکتورها' },
+      { key: 'documents.view', title: 'مشاهده فاکتورها', description: 'مشاهده فهرست فاکتورها، پیش‌فاکتورها و سندهای انبار. مبلغ رسید، حواله و سندهای خرید با «مشاهده کالاها و موجودی» دیده می‌شود' },
       { key: 'documents.create', title: 'صدور فاکتور و پیش‌فاکتور', description: 'ثبت پیش‌نویس و پیش‌فاکتور فروش و برگشت از فروش', requires: ['documents.view'] },
       // v9.0.125 (TD-541 / TD-771، تصمیم ت۱ بسته ۸): جای قاعده «کاربر فروش فقط پیش‌فاکتور» که با کد نقش نوشته شده بود
       { key: 'documents.finalize', title: 'قطعی کردن سند فروش', description: 'ثبت قطعی یا نهایی کردن فاکتور، پیش‌فاکتور و برگشت از فروش، با کسر یا افزایش موجودی و صدور سند حسابداری', requires: ['documents.view'] },

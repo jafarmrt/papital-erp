@@ -1,8 +1,10 @@
 import { eq, and, or, asc, desc, inArray, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import {
-  bankAccounts, customers, documentItems, documents, items, journalVouchers, personnel, pieceworkPayrolls, productionProjects, salesCorrections, treasuryTransactions,
+  bankAccounts, customers, documentItems, documents, items, journalVouchers, personnel, pieceworkPayrolls, productionProjects, purchaseCorrections, salesCorrections,
+  treasuryTransactions,
 } from '../../db/schema.js';
+import { SALES_AMOUNT_DOCUMENT_TYPES } from '../../lib/transactions/documentAmounts.js';
 import type { RialDisplayUnit } from '../../lib/rialDisplay.js';
 import { parseGlobalSearch, type SectionSearch } from '../../lib/search/globalSearchQuery.js';
 import {
@@ -29,25 +31,28 @@ import { amountEquals, matchesAny, matchesCompact, matchRank } from './globalSea
  */
 
 /** a section left out is not searched */
-export type GlobalSearchScope = Partial<Record<GlobalSearchSection, boolean>>;
+export type GlobalSearchScope = Partial<Record<GlobalSearchSection, boolean>> & {
+  /** v12: a document that is not a sale is found by its amount too (`READ_PERMISSIONS.documentCosts`) */
+  documentCosts?: boolean;
+};
 
 const SECTION_LIMIT = 5;
 
-/** a sales document's payable amount, as its list shows it, over its joined lines */
-const SALES_DOCUMENT_TYPES = ['invoice', 'proforma', 'return'];
-const salesPayable: SQL = sql`(coalesce(sum(${documentItems.quantity} * coalesce(${documentItems.unitPrice}, 0) - coalesce(${documentItems.discount}, 0)), 0)
+/** a document's payable amount, as its list shows it, over its joined lines */
+const documentPayable: SQL = sql`(coalesce(sum(${documentItems.quantity} * coalesce(${documentItems.unitPrice}, 0) - coalesce(${documentItems.discount}, 0)), 0)
   + ${documents.vatAmount} + ${documents.serviceChargeAmount}
+  + coalesce((SELECT sum(${purchaseCorrections.amount}) FROM ${purchaseCorrections} WHERE ${purchaseCorrections.documentId} = ${documents.id} AND ${purchaseCorrections.kind} = 'price'), 0)
   + coalesce((SELECT sum(${salesCorrections.amount}) FROM ${salesCorrections} WHERE ${salesCorrections.documentId} = ${documents.id}), 0))`;
 
-/** the newest sales documents of the searched amount, read apart, so the text search never sums the lines of every document */
-async function salesOfAmount(amount: SectionSearch['amount']): Promise<number[]> {
+/** the newest documents of the searched amount, read apart, so the text search never sums the lines of every document */
+async function documentsOfAmount(amount: SectionSearch['amount'], costs: boolean | undefined): Promise<number[]> {
   if (!amount) return [];
   const rows = await orm.select({ id: documents.id })
     .from(documents)
-    .leftJoin(documentItems, and(eq(documentItems.documentId, documents.id), eq(documentItems.isDeleted, 0)))
-    .where(and(eq(documents.isDeleted, 0), inArray(documents.type, SALES_DOCUMENT_TYPES)))
+    .leftJoin(documentItems, and(eq(documentItems.documentId, documents.id), eq(documentItems.isDeleted, 0), sql`${documentItems.conversionSide} IS DISTINCT FROM 'out'`))
+    .where(and(eq(documents.isDeleted, 0), costs ? undefined : inArray(documents.type, [...SALES_AMOUNT_DOCUMENT_TYPES])))
     .groupBy(documents.id)
-    .having(amountEquals(salesPayable, documents.currency, amount))
+    .having(amountEquals(documentPayable, documents.currency, amount))
     .orderBy(desc(documents.date), asc(documents.id))
     .limit(SECTION_LIMIT);
   return rows.map(row => row.id);
@@ -68,7 +73,7 @@ const ACCOUNT_TEXTS = [
   bankAccounts.title, bankAccounts.code, bankAccounts.bankName, bankAccounts.accountNumber, bankAccounts.cardNumber, bankAccounts.shebaNumber,
 ];
 
-type Reader<S extends GlobalSearchSection> = (search: SectionSearch) => Promise<GlobalSearchSections[S]>;
+type Reader<S extends GlobalSearchSection> = (search: SectionSearch, scope: GlobalSearchScope) => Promise<GlobalSearchSections[S]>;
 
 const readItems: Reader<'items'> = search => orm.select({
   id: items.id,
@@ -104,8 +109,8 @@ const readCustomers: Reader<'customers'> = search => {
     .limit(SECTION_LIMIT);
 };
 
-const readDocuments: Reader<'documents'> = async search => {
-  const ofAmount = inArray(documents.id, await salesOfAmount(search.amount));
+const readDocuments: Reader<'documents'> = async (search, scope) => {
+  const ofAmount = inArray(documents.id, await documentsOfAmount(search.amount, scope.documentCosts));
   return orm.select({
     id: documents.id,
     ref_number: documents.refNumber,
@@ -255,7 +260,7 @@ export class GlobalSearchService {
     const run = async <S extends GlobalSearchSection>(section: S): Promise<void> => {
       if (!scope[section]) return;
       try {
-        (result as GlobalSearchSections)[section] = await READERS[section](queries[section]);
+        (result as GlobalSearchSections)[section] = await READERS[section](queries[section], scope);
       } catch (e) {
         logger.error({ message: `Global search section ${section} failed`, error: e });
         failed.add(section);

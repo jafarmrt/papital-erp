@@ -74,13 +74,15 @@ describe('computeInvoiceListSummary', () => {
       overduePurchases: {},
       proformaTotals: { IRR: 300, EUR: 7 },
       proformaCount: 2,
+      purchasesHidden: 0,
+      proformasHidden: 0,
       otherCount: 2,
     });
   });
 
   it('returns empty buckets for an empty page', () => {
     expect(computeInvoiceListSummary([])).toEqual({
-      salesTotals: {}, salesCount: 0, purchaseTotals: {}, purchaseCount: 0, overdueSales: {}, overduePurchases: {}, proformaTotals: {}, proformaCount: 0, otherCount: 0,
+      salesTotals: {}, salesCount: 0, purchaseTotals: {}, purchaseCount: 0, overdueSales: {}, overduePurchases: {}, proformaTotals: {}, proformaCount: 0, purchasesHidden: 0, proformasHidden: 0, otherCount: 0,
     });
   });
 });
