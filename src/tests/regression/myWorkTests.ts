@@ -187,13 +187,15 @@ async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisit
 
   // approvals: a proforma sent to the warehouse step waits for the keeper of that step
   const seller = await h.sessionWith(['documents.view', 'documents.create', 'documents.edit', 'workflow.view', 'workflow.execute']);
+  // steps other tests left open for anyone with these keys
+  const waitedFor = (await work(seller)).find(r => r.key === 'approvals')?.count ?? 0;
   const proforma = await draftSalesDocument(h, 'proforma');
   made.documents.push(proforma);
   const flow = await h.start({ workflowCode: 'DOC_APPROVAL_WORKFLOW', entityType: 'document', entityId: proforma }, seller);
   made.flows.push(Number(flow.body?.data?.id));
   // before it is sent it waits for its maker, who sends it and approves nothing
   const toSend = (await only(seller, ['approvals'], 'the seller')).approvals;
-  if (toSend?.count !== 1 || toSend.toSend !== 1) wrong.push(`the seller has ${toSend?.count} in the inbox and ${toSend?.toSend} to send, expected 1 and 1`);
+  if (toSend?.count !== waitedFor + 1 || toSend.toSend !== 1) wrong.push(`the seller has ${toSend?.count} in the inbox and ${toSend?.toSend} to send, expected ${waitedFor + 1} and 1`);
   // who may also approve that step directly still only has to send their own
   const manager = await h.sessionWith(['documents.view', 'documents.create', 'documents.edit', 'documents.finalize', 'workflow.view', 'workflow.execute', 'workflow.admin']);
   const managed = await draftSalesDocument(h, 'proforma');

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, isNull, like, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { fiscalPeriods, journalVouchers, notifications } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
@@ -19,7 +19,7 @@ interface NumberingPlan extends Omit<DraftNumberingPreview, 'sample' | 'confirme
 async function numbersInNotices(db: DbExecutor): Promise<Set<number>> {
   const label = `${workflowEntityTypeLabel('journal_voucher')} `;
   const rows = await db.selectDistinct({ message: notifications.message }).from(notifications)
-    .where(and(eq(notifications.type, 'workflow_rejected'), isNull(notifications.dismissedAt), like(notifications.message, `${label}%`)));
+    .where(and(eq(notifications.type, 'workflow_rejected'), isNull(notifications.dismissedAt), sql`starts_with(${notifications.message}, ${label})`));
   return new Set(rows.map(({ message }) => parseInt(toEnglishDigits(message.slice(label.length)), 10)));
 }
 
