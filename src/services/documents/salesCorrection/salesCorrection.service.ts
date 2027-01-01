@@ -128,6 +128,7 @@ export async function salesCorrectionSheet(documentId: number): Promise<SalesCor
       ...(l.entered ? { enteredUnit: l.entered.unit, enteredQuantity: l.entered.quantity.toNumber() } : {}),
       returned: (state.returned.get(l.itemId)?.quantity ?? fin(0)).toNumber(), sold: sold(l.itemId).toNumber(),
       issuedUnitPrice: shownPrice(l, l.issued.unitPrice), issuedDiscount: l.issued.discount.toNumber(), unitPrice: shownPrice(l, l.now.unitPrice), discount: l.now.discount.toNumber(),
+      discountPercent: l.discountPercent,
     })),
     corrections: await listCorrections(orm, documentId, state.lines),
   };

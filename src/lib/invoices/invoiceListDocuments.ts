@@ -27,6 +27,8 @@ export interface InvoiceListLine {
   quantity?: number | string | null;
   unit_price?: number | string | null;
   discount?: number | string | null;
+  /** v12: the percent `discount` was made from, null for one written as an amount (`shownDiscountPercent`) */
+  discountPercent?: number | null;
   /** v12 (request 7): what was typed, when it was in the second unit of the item */
   enteredQuantity?: number | null;
   enteredUnit?: string | null;
@@ -66,6 +68,9 @@ export interface InvoiceListDocument {
   projectId?: number | null;
   projectCode?: string | null;
   projectTitle?: string | null;
+  /** v12: the personnel who made the sale, on an invoice or a proforma */
+  sellerPersonnelId?: number | null;
+  sellerName?: string | null;
   notes?: string;
   items?: InvoiceListLine[];
   /** v12: the reader does not see the amounts of this document, so they came null (`src/lib/transactions/documentAmounts.ts`) */

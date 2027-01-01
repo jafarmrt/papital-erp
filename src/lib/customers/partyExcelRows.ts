@@ -3,6 +3,7 @@ import { excelRowVersion } from './customerVersion.js';
 import { partyAfterPlan, planPartyRow, type PartyImportDecision, type PartyImportPlan, type PartyImportRow, type PlannedParty } from './partyImportPlan.js';
 import { PartyIndex, type PartyQuestion } from './partyMatch.js';
 import { PAYMENT_DAYS_LABEL } from './paymentDays.js';
+import { CUSTOMER_DISCOUNT_PERCENT_LABEL } from '../transactions/discountPercent.js';
 import { parsePartyTypeCell } from './partyTypeCell.js';
 
 /** Full review fixes, package 5: reading the party Excel sheet and planning its rows, apart from the window */
@@ -49,6 +50,7 @@ export function readPartySheet(rawRows: ReadonlyArray<Record<string, unknown>>):
         partyType: parsePartyTypeCell(cell('نوع طرف حساب', 'نوع', 'نقش', 'نوع شخص', 'partytype', 'type')),
         supplierCategory: cell('دسته تامین', 'دسته تامین متریال', 'دسته', 'رسته', 'suppliercategory'),
         paymentDays: cell(PAYMENT_DAYS_LABEL, 'مهلت پرداخت', 'paymentdays'),
+        discountPercent: cell(CUSTOMER_DISCOUNT_PERCENT_LABEL, 'تخفیف همیشگی', 'discountpercent'),
         country: cell('کشور', 'country'),
         province: cell('استان', 'province'),
         city: cell('شهر', 'city'),

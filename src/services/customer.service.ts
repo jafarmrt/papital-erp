@@ -51,6 +51,8 @@ export interface CreateCustomerInput {
   runningAccount?: string | null;
   /** v12: after how many days its sales invoices are to be paid; null for none, and a supplier has none */
   paymentDays?: number | null;
+  /** v12: the percent discount the invoice form proposes for it; null for none, and a supplier has none */
+  discountPercent?: number | null;
 }
 
 /**
@@ -143,6 +145,7 @@ export class CustomerService {
         personnelId: link.personnelId,
         runningAccount: link.runningAccount,
         paymentDays: partyType === 'supplier' ? null : data.paymentDays ?? null,
+        discountPercent: partyType === 'supplier' ? null : data.discountPercent ?? null,
         createdAt,
         isDeleted: 0,
         version: 1
@@ -211,6 +214,7 @@ export class CustomerService {
       personnelId: link.personnelId,
       runningAccount: link.runningAccount,
       paymentDays: partyType === 'supplier' ? null : data.paymentDays === undefined ? prevCust.paymentDays : data.paymentDays,
+      discountPercent: partyType === 'supplier' ? null : data.discountPercent === undefined ? prevCust.discountPercent : data.discountPercent,
       name,
       contactName,
       country,

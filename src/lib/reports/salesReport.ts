@@ -5,6 +5,7 @@ import {
 } from './reportPeriods.js';
 import type { LedgerCheckUnavailable, ReportLedgerCheck } from './ledgerCheck.js';
 import { LOCKED_VOID_LABEL, laterVoidedMeta } from './lockedVoids.js';
+import { NO_SELLER_FILTER, NO_SELLER_LABEL, SELLER_LABEL } from './saleSeller.js';
 import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
 /**
@@ -16,7 +17,7 @@ import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './
  * مبلغ خودشان (ت۴). بها و سود ناخالص فقط برای خواننده بهای کالا (ت۳)، و مقدار فقط وقتی کالا در تفکیک یا پالایه است.
  */
 
-export const SALES_DIMENSIONS = ['item', 'customer', 'category', 'period', 'project', 'channel'] as const;
+export const SALES_DIMENSIONS = ['item', 'customer', 'category', 'period', 'project', 'channel', 'seller'] as const;
 export type SalesDimension = typeof SALES_DIMENSIONS[number];
 export const SALES_DIMENSION_LABELS: Record<SalesDimension, string> = {
   item: 'کالا',
@@ -25,6 +26,7 @@ export const SALES_DIMENSION_LABELS: Record<SalesDimension, string> = {
   period: 'دوره',
   project: 'پروژه',
   channel: 'کانال فروش',
+  seller: SELLER_LABEL,
 };
 
 export const SALES_CHANNELS = ['online', 'direct'] as const;
@@ -39,6 +41,7 @@ export const SALES_EMPTY_GROUP_LABELS: Record<SalesDimension, string> = {
   period: 'بی دوره',
   project: 'بی پروژه',
   channel: 'نامعلوم',
+  seller: NO_SELLER_LABEL,
 };
 
 export const SALES_REPORT_DEFAULT_LIMIT = 50;
@@ -53,6 +56,8 @@ export interface SalesReportFilters {
   category?: string | null;
   projectId?: number | null;
   channel?: SalesChannel | null;
+  /** v12: the personnel id of a seller, or `NO_SELLER_FILTER` */
+  sellerId?: string | null;
 }
 
 export interface SalesReportParams extends SalesReportFilters {
@@ -165,6 +170,7 @@ export function defaultSalesParams(todayIso: string): SalesReportParams {
     projectId: null,
     category: null,
     channel: null,
+    sellerId: null,
     page: 1,
     limit: SALES_REPORT_DEFAULT_LIMIT,
   };
@@ -175,6 +181,7 @@ export interface SalesFilterLabels {
   party?: string;
   item?: string;
   project?: string;
+  seller?: string;
 }
 
 /** سطرهای مشخصات پالایه‌های گزارش برای سربرگ چاپ و برگه اکسل */
@@ -186,6 +193,7 @@ export function salesFilterMeta(filters: SalesReportFilters, labels: SalesFilter
   if (filters.category) meta.push(['دسته کالا', filters.category]);
   if (filters.projectId) meta.push(['پروژه', named(filters.projectId, labels.project)]);
   if (filters.channel) meta.push(['کانال فروش', SALES_CHANNEL_LABELS[filters.channel]]);
+  if (filters.sellerId) meta.push([SELLER_LABEL, filters.sellerId === NO_SELLER_FILTER ? NO_SELLER_LABEL : named(Number(filters.sellerId), labels.seller)]);
   return meta;
 }
 

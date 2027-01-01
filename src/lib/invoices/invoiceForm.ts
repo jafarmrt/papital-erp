@@ -1,6 +1,8 @@
 import type { Customer, Item } from '../../types';
 import { formatPersianDate } from '../../utils';
 import { projectLabelOf } from '../transactions/documentProject';
+import { fin } from '../financialDecimal';
+import { recordedOwnDiscount } from './invoiceDiscount';
 
 /**
  * صفحه صدور فاکتور («صدور فاکتور»): نوع‌ها و توابع خالص فرم — منتقل‌شده بدون تغییر رفتار از CreateInvoicePage
@@ -13,6 +15,10 @@ export interface InvoiceDocItem {
   quantity: number;
   unitPrice: number;
   discount: number;
+  /** v12: the percent the discount is made from */
+  discountPercent?: number | null;
+  /** v12: `discount` was written by hand, 0 too; without it and a percent the line takes the percent of the whole invoice */
+  ownDiscount?: boolean;
   /** v9.0.300 (TD-790): انبار خود ردیف در پیش‌فاکتور چندانباره؛ بی آن ردیف از انبار بالای فرم است */
   location?: string;
 }
@@ -34,6 +40,7 @@ export interface InvoiceDocumentLine {
   unitPrice?: number | string;
   unit_price?: number | string;
   discount?: number | string;
+  discountPercent?: number | null;
   /** انبار ردیف (سند ستون انبار ندارد؛ انبار در ردیف است) */
   location?: string | null;
 }
@@ -66,6 +73,11 @@ export interface InvoiceDocumentDetails {
   dueDate?: string | null;
   /** v12: the number printed on the paper invoice */
   paperNumber?: string | null;
+  /** v12: the percent discount of the whole invoice */
+  discountPercent?: number | null;
+  /** v12: the personnel who made the sale */
+  sellerPersonnelId?: number | null;
+  sellerName?: string | null;
   /** v12: the last ISO day a proforma holds its goods */
   validUntil?: string | null;
   /** v12: the production project the sale is for */
@@ -115,6 +127,10 @@ export interface InvoiceSavePayload {
   dueDate: string | null | undefined;
   /** v12: the number printed on the paper invoice, null for none */
   paperNumber: string | null;
+  /** v12: the percent discount of the whole invoice, null for none */
+  discountPercent: number | null;
+  /** v12: the personnel who made the sale, null for none; not sent, the one the sales file is assigned to */
+  sellerPersonnelId: number | null | undefined;
   /** v12: the last ISO day a proforma holds its goods, null for no end; an invoice has none */
   validUntil?: string | null;
   /** v12: the production project the sale is for, null for none */
@@ -122,7 +138,7 @@ export interface InvoiceSavePayload {
   vatPercent: number;
   /** v10.0.108 (TD-972): ویرایش نسخه‌ای را می‌فرستد که فرم از آن ساخته شده است */
   version?: number;
-  items: Array<{ itemId: number; quantity: number; unit_price: number; discount: number; location: string }>;
+  items: Array<{ itemId: number; quantity: number; unit_price: number; discount?: number; discountPercent?: number; location: string }>;
 }
 
 /** استخراج امن آرایه از پاسخ صفحه‌بندی‌شده `{ data }` یا آرایه خام (AGENTS §2) */
@@ -198,6 +214,18 @@ export function invoiceProjectOf(raw: unknown): InvoiceProject | null {
   return Number.isInteger(Number(id)) && Number(id) > 0 ? { id: Number(id), label: typeof label === 'string' ? label : '' } : null;
 }
 
+/** v12: the seller chosen on the form, with the name for the closed picker */
+export interface InvoiceSeller {
+  id: number;
+  name: string;
+}
+
+/** The seller of a saved form draft or of a sales file, or null when it names none */
+export function invoiceSellerOf(raw: unknown): InvoiceSeller | null {
+  const { id, name } = (raw ?? {}) as { id?: unknown; name?: unknown };
+  return Number.isInteger(Number(id)) && Number(id) > 0 ? { id: Number(id), name: typeof name === 'string' ? name : '' } : null;
+}
+
 /** مقادیر فرم برای ویرایش یک سند (پیش‌فاکتور) بارگذاری‌شده */
 export interface InvoiceFormValues extends BuyerFields {
   docType: string;
@@ -218,6 +246,8 @@ export interface InvoiceFormValues extends BuyerFields {
   dueDate: string;
   /** '' for none */
   paperNumber: string;
+  discountPercent: number | null;
+  seller: InvoiceSeller | null;
   /** '' for no end */
   validUntil: string;
   project: InvoiceProject | null;
@@ -246,6 +276,8 @@ export function invoiceFormFromDocument(doc: InvoiceDocumentDetails, fallbackRef
     partyId: Number(doc.partyId) > 0 ? Number(doc.partyId) : null,
     dueDate: doc.dueDate ?? '',
     paperNumber: doc.paperNumber ?? '',
+    discountPercent: doc.discountPercent ?? null,
+    seller: invoiceSellerOf({ id: doc.sellerPersonnelId, name: doc.sellerName }),
     validUntil: doc.validUntil ?? '',
     project: invoiceProjectOf({ id: doc.projectId, label: projectLabelOf({ title: doc.projectTitle, projectCode: doc.projectCode }) }),
     version: Number(doc.version) > 0 ? Number(doc.version) : null,
@@ -261,7 +293,7 @@ export function invoiceFormFromDocument(doc: InvoiceDocumentDetails, fallbackRef
         } as Item,
         quantity: Number(it.quantity || 0),
         unitPrice: Number(it.unitPrice || it.unit_price || 0),
-        discount: Number(it.discount || 0),
+        ...recordedOwnDiscount({ discount: Number(it.discount || 0), discountPercent: it.discountPercent ?? null }, doc.discountPercent ?? null),
         location: it.location || undefined,
       }))
       : null,
@@ -296,16 +328,25 @@ export function lineLocationOf(line: Pick<InvoiceDocItem, 'location'>, headerLoc
   return line.location || headerLocation;
 }
 
+/** How much of an item the lines take from one warehouse: an item may stand on several lines, with another price or discount */
+export const quantityOnLines = (lines: readonly InvoiceDocItem[], itemId: InvoiceDocItem['item']['id'], location: string, headerLocation: string): number =>
+  lines.reduce((sum, l) => (l.item.id === itemId && lineLocationOf(l, headerLocation) === location ? sum.add(l.quantity) : sum), fin(0)).toNumber();
+
+/** One line can say both: the same price and the same own discount; an amount of money is of its own line only */
+const sameTerms = (a: InvoiceDocItem, b: InvoiceDocItem): boolean => a.unitPrice === b.unitPrice && !(a.discount > 0) && !(b.discount > 0)
+  && (a.discountPercent ?? null) === (b.discountPercent ?? null) && Boolean(a.ownDiscount) === Boolean(b.ownDiscount);
+
 /**
  * افزودن ردیف: کالای تکراری در همان انبار به مقدار ردیف موجود اضافه می‌شود، در انبار دیگر ردیف تازه است. v11 phase 6.3b
  * (U26): the merged line takes the picker's item, which carries today's stock figures, over one read back from the
- * stored proforma, which carries none
+ * stored proforma, which carries none. v12 evaluation: with another price or discount it is a new line; before, the price and
+ * the discount just typed were dropped without a word.
  */
 export function addInvoiceLine(lines: InvoiceDocItem[], line: InvoiceDocItem, headerLocation: string): InvoiceDocItem[] {
   const target = lineLocationOf(line, headerLocation);
-  const index = lines.findIndex(p => p.item.id === line.item.id && lineLocationOf(p, headerLocation) === target);
+  const index = lines.findIndex(p => p.item.id === line.item.id && lineLocationOf(p, headerLocation) === target && sameTerms(p, line));
   if (index < 0) return [...lines, line];
-  return lines.map((p, i) => (i === index ? { ...p, item: { ...p.item, ...line.item }, quantity: p.quantity + line.quantity } : p));
+  return lines.map((p, i) => (i === index ? { ...p, item: { ...p.item, ...line.item }, quantity: fin(p.quantity).add(line.quantity).toNumber() } : p));
 }
 
 /**

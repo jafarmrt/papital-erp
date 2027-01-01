@@ -11015,6 +11015,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentDueDateTests(shouldRun));
   const { runInvoiceListFormTests } = await import('../regression/invoiceListFormTests.js');
   results.push(...await runInvoiceListFormTests(shouldRun));
+  const { runInvoiceDiscountSellerTests } = await import('../regression/invoiceDiscountSellerTests.js');
+  results.push(...await runInvoiceDiscountSellerTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));

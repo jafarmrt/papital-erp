@@ -16,6 +16,7 @@ import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js
 import { salesCorrectionOf } from './salesCorrection/salesCorrection.service.js';
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentListWhere } from './documentListFilter.js';
+import { sellerNames } from './documentSeller.js';
 import { auditLineVariances } from './auditLineVariances.js';
 import { fetchInvoiceApprovals } from './invoiceApproval.service.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';
@@ -57,6 +58,7 @@ export class DocumentQueryService {
       quantity: number;
       unit_price: Money | null;
       discount: Money | null;
+      discountPercent: number | null;
       location: string | null;
       name: string | null;
       code: string | null;
@@ -78,6 +80,7 @@ export class DocumentQueryService {
         quantity: documentItems.quantity,
         unit_price: documentItems.unitPrice,
         discount: documentItems.discount,
+        discountPercent: documentItems.discountPercent,
         location: documentItems.location,
         name: items.name,
         code: items.code,
@@ -161,6 +164,8 @@ export class DocumentQueryService {
     }
     const rejected = await rejectedWorkflowDocumentIds(docs.filter(d => d.status === 'draft').map(d => d.id));
     for (const d of formattedDocs) if (rejected.has(d.id)) d.workflowRejected = true;
+    const sellers = await sellerNames(orm, docs.map(d => d.sellerPersonnelId));
+    for (const d of formattedDocs) d.sellerName = sellers.get(Number(d.sellerPersonnelId)) ?? null;
     const approvals = await fetchInvoiceApprovals(orm, formattedDocs.filter(d => d.type === 'invoice').map(d => d.id));
     for (const d of formattedDocs) d.awaitingApproval = approvals.get(d.id)?.find(a => a.approvedAt === null) ?? null;
 
@@ -217,6 +222,7 @@ export class DocumentQueryService {
         unit_price: Number(row.unit_price || 0),
         unitPrice: Number(row.unit_price || 0),
         discount: Number(row.discount || 0),
+        discountPercent: row.discount_percent === null ? null : Number(row.discount_percent),
         location: String(row.location || 'main'),
         name: itemName,
         item_name: itemName,
@@ -300,6 +306,7 @@ export class DocumentQueryService {
       project_id: doc.projectId ?? null,
       projectCode: project?.code ?? null,
       projectTitle: project?.title ?? null,
+      sellerName: (await sellerNames(orm, [doc.sellerPersonnelId])).get(Number(doc.sellerPersonnelId)) ?? null,
       itemsCount: formattedItems.length,
       totalQuantity: amounts.totalQuantity,
       totalDiscount: amounts.totalDiscount,

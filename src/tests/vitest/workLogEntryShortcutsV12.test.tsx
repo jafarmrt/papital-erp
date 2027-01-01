@@ -122,7 +122,7 @@ describe('v12 sales invoice line picker', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <InvoiceLinePicker location="" status="proforma" editingDocId={null} warehouses={[]} currency="IRR" selectedItem="" onItemSelect={vi.fn()} prices={[]}
-          quantity="" onQuantityChange={vi.fn()} unitPrice="" onUnitPriceChange={vi.fn()} discount="" onDiscountChange={vi.fn()} onAdd={onAdd} />
+          quantity="" onQuantityChange={vi.fn()} unitPrice="" onUnitPriceChange={vi.fn()} discount="" onDiscountChange={vi.fn()} discountKind="amount" onDiscountKindChange={vi.fn()} invoicePercent={null} onAdd={onAdd} />
       </QueryClientProvider>,
     );
     act(() => { fireEvent.keyDown(window, { key: 'n', altKey: true }); });

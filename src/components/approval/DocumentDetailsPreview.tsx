@@ -5,6 +5,9 @@ import { docAmountFormatOf } from '../../lib/invoices/invoiceListDocuments';
 import { HIDDEN_AMOUNTS_TEXT } from '../../lib/transactions/documentAmounts';
 import { UNKNOWN_NUMBER } from '../../lib/readState';
 import { fin } from '../../lib/financialDecimal';
+import { recordedLinePercent, takesDiscountPercent } from '../../lib/transactions/discountPercent';
+import { DiscountPercent } from '../documents/DiscountPercent';
+import { DocumentUnderListNotice } from '../documents/UnderListNotice';
 import { serverPayableOf, type PayableAmountFields } from '../../lib/invoices/documentPayable';
 import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
 import { lineStockOf, type DocumentLineStock } from '../../lib/documents/documentLineStock';
@@ -24,12 +27,15 @@ export interface ApprovalDocumentItemRow {
   unitPrice?: number;
   price?: number;
   discount?: number;
+  /** v12: the percent `discount` was made from */
+  discountPercent?: number | null;
   total_price?: number;
   total?: number;
 }
 
 export interface ApprovalDocumentDetails extends PayableAmountFields {
   id?: number | string;
+  type?: string;
   ref_number?: string;
   refNumber?: string;
   buyer_name?: string;
@@ -103,6 +109,8 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
         </div>
       </div>
 
+      {showsAmounts && Number(docDetails.id) > 0 && takesDiscountPercent(docDetails.type) && <DocumentUnderListNotice documentId={Number(docDetails.id)} currency={docDetails.currency} />}
+
       {/* Items Table */}
       {Array.isArray(docDetails.items) && docDetails.items.length > 0 ? (
         <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
@@ -137,7 +145,11 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
                       </td>
                     )}
                     {showsAmounts && <td className="p-2 text-left font-mono text-gray-600 dark:text-gray-300">{amounts.number(linePrice)}</td>}
-                    {showsAmounts && <td className="p-2 text-left font-mono font-bold text-gray-800 dark:text-gray-200">{amounts.number(lineTotal)}</td>}
+                    {showsAmounts && <td className="p-2 text-left font-mono font-bold text-gray-800 dark:text-gray-200">{amounts.number(lineTotal)}
+                      {Number(it.discount || 0) > 0 && (
+                        <span className="block text-[10px] font-normal text-rose-600 dark:text-rose-400">تخفیف {amounts.number(Number(it.discount))}<DiscountPercent percent={recordedLinePercent({ ...it, unit_price: linePrice }, docDetails.currency)} /></span>
+                      )}
+                    </td>}
                   </tr>
                 );
               })}

@@ -11,6 +11,7 @@ import { cleanup, render } from '@testing-library/react';
 
 vi.mock('../../components/workflow/WorkflowStepperWidget', () => ({ WorkflowStepperWidget: () => null }));
 vi.mock('../../components/invoices/list/InvoiceDetailsInfoCards', () => ({ InvoiceDetailsInfoCards: () => <section data-part="info" /> }));
+vi.mock('../../components/documents/UnderListNotice', () => ({ DocumentUnderListNotice: () => null }));
 vi.mock('../../components/invoices/list/InvoiceDetailsItemsTable', () => ({ InvoiceDetailsItemsTable: () => <section data-part="items" /> }));
 vi.mock('../../components/invoices/list/InvoiceDetailsTotals', () => ({ InvoiceDetailsTotals: () => <section data-part="totals" /> }));
 vi.mock('../../components/invoices/list/InvoiceDetailsSettlementCard', () => ({ InvoiceDetailsSettlementCard: () => <section data-part="settlement" /> }));

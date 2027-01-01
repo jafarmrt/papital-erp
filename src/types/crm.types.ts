@@ -14,6 +14,8 @@ export interface Customer {
   runningAccount?: '' | 'colleague' | 'partner';
   /** v12: after how many days its sales invoices are to be paid; null for none */
   paymentDays?: number | null;
+  /** v12: the percent discount the invoice form proposes for it; null for none */
+  discountPercent?: number | null;
   id: number;
   name: string;
   code?: string;

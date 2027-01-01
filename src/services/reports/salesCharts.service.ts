@@ -45,6 +45,7 @@ export async function salesChartSeries(params: SalesChartParams): Promise<SalesC
     projectId: params.projectId,
     category: params.category,
     channel: params.channel,
+    sellerId: params.sellerId,
   };
   const period = trendPeriodFor(range);
   const [trend, categoryRes, total] = await Promise.all([

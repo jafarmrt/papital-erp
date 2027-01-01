@@ -210,7 +210,7 @@ describe('the invoice line', () => {
       <QueryClientProvider client={new QueryClient()}>
         <InvoiceLinePicker location="main" status="proforma" editingDocId={null} warehouses={[]} currency="IRR" selectedItem="5" onItemSelect={nothing} date="2026-09-23"
           prices={[{ id: 1, item_id: 5, title: 'عمده', price: 1000, currency: 'IRR', effectiveFrom: '2026-10-23', forDay }]} quantity={1} onQuantityChange={nothing}
-          unitPrice={77} onUnitPriceChange={nothing} discount={0} onDiscountChange={nothing} onAdd={nothing} />
+          unitPrice={77} onUnitPriceChange={nothing} discount={0} onDiscountChange={nothing} discountKind="amount" onDiscountKindChange={nothing} invoicePercent={null} onAdd={nothing} />
       </QueryClientProvider>
     );
     const { rerender } = render(picker(false));

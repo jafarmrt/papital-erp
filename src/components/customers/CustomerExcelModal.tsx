@@ -9,6 +9,7 @@ import {
   isWritingRow, partyImportPayload, planPartySheet, readPartySheet, type PartyRowDecisions, type PartySheetRow, type PlannedSheetRow,
 } from '../../lib/customers/partyExcelRows';
 import { PAYMENT_DAYS_LABEL } from '../../lib/customers/paymentDays';
+import { CUSTOMER_DISCOUNT_PERCENT_LABEL } from '../../lib/transactions/discountPercent';
 import { DialogLayer } from '../common/DialogLayer';
 import { downloadSheet, loadXlsx } from '../../lib/excel/downloadSheet';
 import { CustomerImportPreviewStep } from './CustomerImportPreviewStep';
@@ -100,6 +101,7 @@ export function CustomerExcelModal({
         { wch: 15 }, // نوع طرف حساب
         { wch: 18 }, // دسته تامین
         { wch: 16 }, // مهلت پرداخت
+        { wch: 16 }, // تخفیف همیشگی
         { wch: 12 }, // کشور
         { wch: 14 }, // استان
         { wch: 14 }, // شهر
@@ -134,6 +136,7 @@ export function CustomerExcelModal({
         'نوع طرف حساب': 'مشتری',
         'دسته تامین': '',
         [PAYMENT_DAYS_LABEL]: 30,
+        [CUSTOMER_DISCOUNT_PERCENT_LABEL]: 5,
         'کشور': 'ایران',
         'استان': 'تهران',
         'شهر': 'تهران',
@@ -154,6 +157,7 @@ export function CustomerExcelModal({
         'نوع طرف حساب': 'تامین‌کننده',
         'دسته تامین': 'سنگ، مهره و عقیق',
         [PAYMENT_DAYS_LABEL]: '',
+        [CUSTOMER_DISCOUNT_PERCENT_LABEL]: '',
         'کشور': 'ایران',
         'استان': 'البرز',
         'شهر': 'کرج',
@@ -171,7 +175,7 @@ export function CustomerExcelModal({
 
     try {
       await downloadSheet(sampleRows, 'الگوی_طرفین_حساب', 'الگوی_استاندارد_ورود_طرفین_حساب.xlsx', [
-        { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 15 }, { wch: 20 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 35 },
+        { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 15 }, { wch: 20 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 35 },
         { wch: 15 }, { wch: 18 }, { wch: 20 }, { wch: 26 }, { wch: 24 }, { wch: 26 }, { wch: 18 }, { wch: 28 },
       ]);
     } catch (err) {

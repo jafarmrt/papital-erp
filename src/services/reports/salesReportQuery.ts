@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { PeriodBucket, ReportRange } from '../../lib/reports/reportPeriods.js';
+import { NO_SELLER_FILTER } from '../../lib/reports/saleSeller.js';
 import { correctedShareSum } from '../accounting/priceShareSum.js';
 import type { SalesDimension, SalesReportFilters } from '../../lib/reports/salesReport.js';
 import { countedDocumentsCte, countedLine, salesCorrectionEvents } from './countedDocuments.js';
@@ -12,6 +13,7 @@ import { countedDocumentsCte, countedLine, salesCorrectionEvents } from './count
  *   قطعی و باطل‌نشده (`is_deleted = 0`)، به تاریخ خود سند (ت۵).
  * - طرف حساب: شناسه سند، وگرنه مشتری زنده‌ای با دقیقاً همان نام (همان قاعده سند حسابداری، `documentVoucherPartyId`).
  * - پروژه برگشت: پروژه خودش، وگرنه پروژه فاکتور اصلی. کانال: فاکتوری (یا فاکتور اصلی برگشتی) که سفارش ووکامرس دارد برخط است.
+ * - v12 evaluation: the seller is the personnel named on the invoice; a return and a correction count for the seller of their invoice.
  * - ارز (ت۴): نمای «all» هر سند ارزی را با نرخ خود سند به ریال می‌آورد و سند ارزی بی نرخ را کنار می‌گذارد؛ نمای یک ارز فقط
  *   سندهای همان ارز با مبلغ خودشان، و بهای ریالی کاردکس را با نرخ سند به آن ارز می‌برد.
  * - بها: جمع `total_price` ردیف‌های خروج (برای برگشت، ورود) فعال و غیرمعکوس همان سند و کالا؛ بی ردیف کاردکس، مقدار × میانگین
@@ -39,6 +41,7 @@ function baseDocsCte(scope: SalesScope): SQL {
   if (scope.partyId) filters.push(sql`b.party_id = ${scope.partyId}`);
   if (scope.projectId) filters.push(sql`b.project_id = ${scope.projectId}`);
   if (scope.channel) filters.push(sql`b.channel = ${scope.channel}`);
+  if (scope.sellerId) filters.push(scope.sellerId === NO_SELLER_FILTER ? sql`b.seller_id IS NULL` : sql`b.seller_id = ${Number(scope.sellerId)}`);
   const where = filters.length > 0 ? sql`WHERE ${sql.join(filters, sql` AND `)}` : sql``;
   return sql`${countedDocumentsCte(scope.range, ['invoice', 'proforma', 'return'])},
   sales_events AS (
@@ -59,6 +62,7 @@ function baseDocsCte(scope: SalesScope): SQL {
              )) AS party_id,
              btrim(COALESCE(d.buyer_name, '')) AS buyer_name,
              COALESCE(d.project_id, o.project_id) AS project_id,
+             COALESCE(d.seller_personnel_id, o.seller_personnel_id) AS seller_id,
              UPPER(COALESCE(NULLIF(btrim(d.currency), ''), 'IRR')) AS currency,
              NULLIF(d.exchange_rate, 0) AS rate,
              COALESCE(cd.vat, d.vat_amount, 0) AS vat,
@@ -136,6 +140,7 @@ export function salesFactsCte(scope: SalesScope): SQL {
   ${bucketsCte(scope.buckets)},
   sales_facts AS (
     SELECT sd.id AS doc_id, sd.kind, sd.voided, sd.later, sd.sign, sd.day, sd.channel, sd.project_id,
+           sd.seller_id, sp.full_name AS seller_name,
            CASE WHEN sd.party_id IS NOT NULL THEN 'p' || sd.party_id ELSE 'n' || lower(sd.buyer_name) END AS customer_key,
            COALESCE(c.name, NULLIF(sd.buyer_name, '')) AS customer_label,
            sl.item_id, i.name AS item_name, i.code AS item_code, i.unit AS item_unit,
@@ -152,6 +157,7 @@ export function salesFactsCte(scope: SalesScope): SQL {
       LEFT JOIN items i ON i.id = sl.item_id
       LEFT JOIN customers c ON c.id = sd.party_id
       LEFT JOIN production_projects pp ON pp.id = sd.project_id
+      LEFT JOIN personnel sp ON sp.id = sd.seller_id
       LEFT JOIN sales_kardex sk ON sk.document_id = sl.document_id AND sk.item_id = sl.item_id
       LEFT JOIN sales_buckets bk ON sd.day BETWEEN bk.from_day AND bk.to_day
     ${lineWhere}
@@ -180,6 +186,7 @@ export const DIMENSION_SQL: Record<SalesDimension, DimensionSql> = {
   period: { key: sql`COALESCE(f.period_key, '')`, label: sql`NULL::text`, code: sql`NULL::text`, unit: sql`NULL::text` },
   project: { key: sql`COALESCE(f.project_id::text, '')`, label: sql`f.project_title`, code: sql`f.project_code`, unit: sql`NULL::text` },
   channel: { key: sql`f.channel`, label: sql`NULL::text`, code: sql`NULL::text`, unit: sql`NULL::text` },
+  seller: { key: sql`COALESCE(f.seller_id::text, '')`, label: sql`f.seller_name`, code: sql`NULL::text`, unit: sql`NULL::text` },
 };
 
 /** the sales with what their corrections added; how many invoices there are is counted by `INVOICE` */

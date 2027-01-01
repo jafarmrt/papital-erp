@@ -45,6 +45,9 @@ import { setInvoiceAwaiting } from '../services/documents/invoiceApproval.servic
 import { INVOICE_APPROVAL_TEXT_MAX } from '../lib/transactions/invoiceApproval.js';
 import { documentDueDateInput, updateDocumentDueDate } from '../services/documents/documentDueDate.js';
 import { updateDocumentPaperNumber } from '../services/documents/documentPaperNumber.js';
+import { documentUnderList } from '../services/documents/documentUnderList.js';
+import { documentSellerOptions, updateDocumentSeller } from '../services/documents/documentSeller.js';
+import { NO_SELLER_FILTER } from '../lib/reports/saleSeller.js';
 
 const router = Router();
 
@@ -69,6 +72,9 @@ const sentPrice = (label: string) => decimalInput(label)
   .refine(v => v !== undefined, { message: `${label} خالی است؛ عدد آن را وارد کنید (برای کالای رایگان ۰)` })
   .optional();
 
+/** v12: a percent discount, of a line or of the whole sales document (its bounds are checked in the service); null for none */
+const discountPercentInput = z.union([z.number(), z.string().max(20), z.null()]).optional();
+
 export const documentItemInputSchema = z.object({
   itemId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/)]).transform(v => Number(v)),
   quantity: decimalInput('تعداد').optional(),
@@ -76,6 +82,7 @@ export const documentItemInputSchema = z.object({
   unitPrice: sentPrice('قیمت واحد'),
   price: sentPrice('قیمت واحد'),
   discount: decimalInput('تخفیف').optional(),
+  discountPercent: discountPercentInput,
   system_stock: decimalInput('موجودی دفتری').optional(),
   physical_stock: decimalInput('موجودی شمارش‌شده').optional(),
   location: z.string().max(100).optional(),
@@ -128,6 +135,8 @@ const exchangeRateInput = z.union([
 const dueDateInput = z.union([z.string().max(20), z.null()]);
 /** v12: the paper invoice number of a sales document, or null for none (its length is checked in the service) */
 const paperNumberInput = z.union([z.string().max(200), z.null()]);
+/** v12: the seller of a sales document, one of the personnel, or null for none */
+const sellerInput = z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]);
 
 export const documentCreateSchema = z.object({
   body: z.object({
@@ -160,6 +169,8 @@ export const documentCreateSchema = z.object({
     projectId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     dueDate: dueDateInput.optional(),
     paperNumber: paperNumberInput.optional(),
+    discountPercent: discountPercentInput,
+    sellerPersonnelId: sellerInput.optional(),
     validUntil: dueDateInput.optional(),
     // v10.1.37 (N-01, TD-1283): the remittance's recipient personnel (remittance only, checked in the service)
     recipientPersonnelId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
@@ -218,6 +229,11 @@ export const updateDocumentPaperNumberSchema = z.object({
   params: z.object({ id: numericIdString })
 });
 
+export const updateDocumentSellerSchema = z.object({
+  body: z.object({ version: recordVersionInput, sellerPersonnelId: sellerInput }),
+  params: z.object({ id: numericIdString })
+});
+
 export const updateDocumentValidUntilSchema = z.object({
   body: z.object({ version: recordVersionInput, validUntil: dueDateInput }),
   params: z.object({ id: numericIdString })
@@ -266,6 +282,8 @@ export const documentUpdateSchema = z.object({
     projectId: projectIdInput.optional(),
     dueDate: dueDateInput.optional(),
     paperNumber: paperNumberInput.optional(),
+    discountPercent: discountPercentInput,
+    sellerPersonnelId: sellerInput.optional(),
     validUntil: dueDateInput.optional(),
     expectedVersion: z.number().int().positive().optional(),
     version: z.number().int().positive().optional(),
@@ -338,6 +356,7 @@ export const documentsQuerySchema = z.object({
     startDate: storageDateParam,
     endDate: storageDateParam,
     projectId: z.union([z.string(), z.number()]).optional(),
+    sellerId: z.union([z.literal(NO_SELLER_FILTER), numericIdString]).optional(),
     overdue: z.enum(['true', 'false']).optional(),
     awaitingApproval: z.enum(['true', 'false']).optional(),
     page: z.union([z.string(), z.number()]).optional(),
@@ -493,6 +512,7 @@ async function requestedDocuments(req: Request): Promise<GetDocumentsFilter> {
     endDate: req.query.endDate as string,
     // V3.1.46 (TD-070): فیلتر پروژه‌محور اسناد
     projectId: req.query.projectId as string | undefined,
+    sellerId: req.query.sellerId as string | undefined,
     overdue: req.query.overdue === 'true',
     where: req.query.overdue === 'true' ? await unpaidReadableBy(req.user) : undefined,
     awaitingApproval: req.query.awaitingApproval === 'true',
@@ -523,6 +543,11 @@ router.get('/documents', authorizePermission(...READ_PERMISSIONS.documents, ...R
 // v12 evaluation: the cards above the list, for every document of its filter (the page and its size do not count)
 router.get('/documents/summary', authorizePermission(...READ_PERMISSIONS.documents, ...READ_PERMISSIONS.stockCountDocuments), validate(documentsQuerySchema), asyncHandler(async (req, res) => {
   res.json(await documentListSummary(await requestedDocuments(req), { costs: await can(req.user, ...READ_PERMISSIONS.documentCosts) }));
+}));
+
+// v12 evaluation: the sellers the filter of the list and of the sales report choose from; only the names already on the documents
+router.get('/documents/sellers', authorizePermission(...READ_PERMISSIONS.documentSellers), asyncHandler(async (_req, res) => {
+  res.json(await documentSellerOptions(orm));
 }));
 
 router.get('/documents/by-ref/:ref', authorizePermission(...READ_PERMISSIONS.documentRecord, ...READ_PERMISSIONS.stockCountDocuments), validate(paramsRefSchema), asyncHandler(async (req, res) => {
@@ -586,6 +611,15 @@ router.get('/documents/:id/line-stock', authorizePermission(...READ_PERMISSIONS.
   if (!doc) throw new NotFoundError(`سند با شناسه ${req.params.id} یافت نشد`);
   assertDocumentTypeReadable(readable, doc.type);
   res.json({ data: await documentLineStock(orm, Number(req.params.id)) });
+}));
+
+// v12 evaluation: the lines under the list price of the document's day; a notice only, nothing waits for it
+router.get('/documents/:id/under-list-price', authorizePermission(...READ_PERMISSIONS.documentUnderList), validate(paramsDocIdSchema), asyncHandler(async (req, res) => {
+  const readable = await readableDocumentTypes(req.user, READ_PERMISSIONS.documentRecord);
+  const doc = await DocumentService.getDocumentById(Number(req.params.id));
+  if (!doc) throw new NotFoundError(`سند با شناسه ${req.params.id} یافت نشد`);
+  assertDocumentTypeReadable(readable, doc.type);
+  res.json(await documentUnderList(orm, Number(req.params.id)));
 }));
 
 // v9.0.125 (TD-541 / TD-771): نهایی‌سازی همان مجوز ثبت قطعی همان نوع سند را می‌خواهد (پیش‌تر «ویرایش فاکتورها» بس بود و
@@ -750,6 +784,27 @@ router.put('/documents/:id/paper-number', authorizePermission('documents.edit'),
     return change.after;
   });
   res.json({ success: true, paperNumber: after?.paperNumber ?? null, version: after?.version ?? null });
+}));
+
+// v12: the seller of a recorded sales document is named, changed or taken off; a final one takes it too
+router.put('/documents/:id/seller', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentSellerSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const after = await idempotentTransaction(async (tx) => {
+    const change = await updateDocumentSeller(tx, docId, req.body.sellerPersonnelId, req.body.version);
+    if (change.after && change.before?.sellerPersonnelId !== change.after.sellerPersonnelId) {
+      await logActivity({
+        req,
+        tx,
+        action: 'UPDATE',
+        entity: 'اسناد انبار / پیش‌فاکتور',
+        entityId: docId,
+        description: change.after.sellerPersonnelId ? `ثبت فروشندهٔ سند شماره "${change.after.refNumber}"` : `برداشتن فروشندهٔ سند شماره "${change.after.refNumber}"`,
+        details: documentAuditDetails(change.before, change.after),
+      });
+    }
+    return change.after;
+  });
+  res.json({ success: true, sellerPersonnelId: after?.sellerPersonnelId ?? null, version: after?.version ?? null });
 }));
 
 // v12 evaluation: the last day an open proforma holds its goods is set, moved or taken off, also while it is in review

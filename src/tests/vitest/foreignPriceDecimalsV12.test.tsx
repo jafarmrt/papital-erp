@@ -87,7 +87,7 @@ describe('the screens that cut a foreign price to a whole number', () => {
   it('the price list of the invoice line', () => {
     renderWithQuery(<InvoiceLinePicker location="main" status="proforma" editingDocId={null} warehouses={[]} currency="EUR" selectedItem="5" onItemSelect={vi.fn()}
       prices={[{ id: 1, title: 'عمده', price: 12.345, currency: 'EUR' }] as never} quantity={1} onQuantityChange={vi.fn()} unitPrice={0} onUnitPriceChange={vi.fn()}
-      discount={0} onDiscountChange={vi.fn()} onAdd={vi.fn()} />);
+      discount={0} onDiscountChange={vi.fn()} discountKind="amount" onDiscountKindChange={vi.fn()} invoicePercent={null} onAdd={vi.fn()} />);
     expect(screen.getByRole('option', { name: `عمده - ${EURO} یورو` })).toBeTruthy();
   });
 

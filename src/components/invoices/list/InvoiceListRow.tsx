@@ -6,6 +6,7 @@ import {
   docAmountFormatOf, INVOICE_TYPE_BADGES, partyLabelOf, resolveInvoiceRowFigures,
   type InvoiceListDocument, type InvoiceTypeBadgeKind,
 } from '../../../lib/invoices/invoiceListDocuments';
+import { SELLER_LABEL } from '../../../lib/reports/saleSeller';
 import { PAPER_NUMBER_LABEL } from '../../../lib/transactions/paperNumber';
 import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
 import { UNKNOWN_NUMBER } from '../../../lib/readState';
@@ -99,6 +100,7 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
         ) : (
           <span className="text-slate-500 font-medium">-</span>
         )}
+        {doc.sellerName && <span className="block text-[11px] text-slate-500">{SELLER_LABEL}: {doc.sellerName}</span>}
       </td>
 
       {/* Quantity & Items Count */}

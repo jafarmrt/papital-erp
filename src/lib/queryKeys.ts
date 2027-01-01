@@ -238,6 +238,7 @@ export const QUERY_KEYS = {
     // صفحه صدور فاکتور: شماره بعدی سند و پیش‌فاکتورهای باز (زیر documents تا ابطال دامنه اسناد آن‌ها را هم تازه کند)
     nextRef: (type: string) => ['documents', 'next-ref', type] as const,
     openProformas: () => ['documents', 'open-proformas'] as const,
+    sellers: () => ['documents', 'sellers'] as const,
   },
 
   // رزرو موجودی (پیش‌فاکتورها و پروژه‌ها) — فرم رسید/حواله انبار
@@ -291,6 +292,7 @@ export const QUERY_KEYS = {
     /** the prices of an item for the day of a document; without a day, today's */
     byItem: (itemId?: number | null, day?: string) => ['prices', 'by-item', itemId ?? 'none', day || 'today'] as const,
     forItems: (ids: readonly number[]) => ['prices', 'for-items', ids.join(',')] as const,
+    lowest: (ids: readonly number[], day: string, currency: string) => ['prices', 'lowest', ids.join(','), day || 'today', currency] as const,
   },
 
   // v10.1.8 (D-03): گزارش‌های مدیریتی؛ پارامترهای هر گزارش بخشی از کلیدند

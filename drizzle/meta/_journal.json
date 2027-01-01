@@ -610,6 +610,13 @@
       "when": 1800433500000,
       "tag": "0086_budget_cost_centers",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1800443500000,
+      "tag": "0087_invoice_discount_percent_seller",
+      "breakpoints": true
     }
   ]
 }

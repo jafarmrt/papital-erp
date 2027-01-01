@@ -90,6 +90,9 @@ export const INVALIDATION_PRESETS = {
   // v12: the payment due day of a recorded document moves: its lists and the overdue part of the aging report
   documentDueDateChange: ['documents', 'reports'] as QueryDomain[],
 
+  // v12: the seller of a recorded sales document is named or taken off: its lists and the sales report
+  documentSellerChange: ['documents', 'reports'] as QueryDomain[],
+
   // v12: the paper invoice number of a recorded sales document is written or taken off: its lists
   documentPaperNumberChange: ['documents'] as QueryDomain[],
 

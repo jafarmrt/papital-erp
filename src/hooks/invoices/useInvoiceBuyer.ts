@@ -88,11 +88,12 @@ export function useInvoiceBuyer(customersList: Customer[]) {
     if (customer) setBuyer(buyerFieldsOf(customer));
   };
 
-  // v12: after how many days the chosen customer pays; the due day of the invoice comes from it
-  const paymentDays = candidates.find(c => String(c.id) === selectedCustomerId)?.paymentDays ?? null;
+  // v12: after how many days the chosen customer pays and the discount they usually get; the form fills both from them
+  const chosen = candidates.find(c => String(c.id) === selectedCustomerId);
 
   return {
-    paymentDays,
+    paymentDays: chosen?.paymentDays ?? null,
+    discountPercent: chosen?.discountPercent ?? null,
     buyerName, setBuyerName,
     buyerCity, setBuyerCity,
     buyerPhone, setBuyerPhone,

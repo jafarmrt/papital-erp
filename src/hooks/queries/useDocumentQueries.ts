@@ -3,6 +3,7 @@ import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 import type { DocumentListSummary } from '../../lib/documents/documentListSummary';
+import type { DocumentSellerOption } from '../../lib/transactions/documentSeller';
 import type { DocumentLineStock } from '../../lib/documents/documentLineStock';
 
 export interface DocumentFilters {
@@ -15,6 +16,8 @@ export interface DocumentFilters {
   endDate?: string;
   /** v12: the documents of one project, or `NO_PROJECT_FILTER` for those that name none */
   projectId?: number | string;
+  /** v12: the sales of one seller, or `NO_SELLER_FILTER` for those that name none */
+  sellerId?: string;
   /** v12: only final documents with an unpaid part after their payment due day */
   overdue?: boolean;
   /** v12: only sales invoices that wait for their own approval */
@@ -33,6 +36,7 @@ function documentFilterParams(filters: DocumentFilters): URLSearchParams {
   if (filters.startDate) params.set('startDate', filters.startDate);
   if (filters.endDate) params.set('endDate', filters.endDate);
   if (filters.projectId) params.set('projectId', String(filters.projectId));
+  if (filters.sellerId) params.set('sellerId', filters.sellerId);
   if (filters.overdue) params.set('overdue', 'true');
   if (filters.awaitingApproval) params.set('awaitingApproval', 'true');
   return params;
@@ -114,5 +118,14 @@ export function useDocumentLineStockQuery(docId: number | null) {
     },
     enabled: docId !== null,
     ...READ_ON_EVERY_OPENING,
+  });
+}
+
+/** v12 evaluation: the sellers named on recorded sales documents, for the filters (`GET /documents/sellers`) */
+export function useDocumentSellersQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.documents.sellers(),
+    queryFn: async ({ signal }) => (await fetchJson<DocumentSellerOption[]>('/documents/sellers', { signal })) ?? [],
+    staleTime: 60 * 1000,
   });
 }

@@ -31,6 +31,8 @@ export interface GetDocumentsFilter {
   statuses?: string[];
   /** v12: only the documents whose payment due day has passed and that still have an unpaid part */
   overdue?: boolean;
+  /** v12: the sales of one seller, or `NO_SELLER_FILTER` for the ones without */
+  sellerId?: number | string;
   /** v12 request 23: only the sales invoices that wait for their own approval */
   awaitingApproval?: boolean;
   /** v12: a further condition on the row of `documents`, given by a service (never from a request) */
@@ -45,6 +47,8 @@ export interface DocumentLineItemInput {
   unitPrice?: number | string;
   price?: number | string;
   discount?: number | string;
+  /** v12: the percent the discount is made from; it goes before `discount`. Neither of the two: the percent of the whole document */
+  discountPercent?: number | string | null;
   location?: string;
   targetLoc?: string;
   physical_stock?: number;
@@ -78,6 +82,10 @@ export interface CreateDocumentInput {
   dueDate?: string | null;
   /** v12: the paper invoice number of a sales document; empty for none */
   paperNumber?: string | null;
+  /** v12: the percent discount of the whole sales document, for its lines without a discount of their own; empty for none */
+  discountPercent?: number | string | null;
+  /** v12: the personnel who made the sale; empty for none; not sent, the one its sales file is assigned to */
+  sellerPersonnelId?: number | string | null;
   /** v12: the last day a sales proforma holds its goods, Jalali or ISO; empty for no end */
   validUntil?: string | null;
   user?: string;
@@ -153,6 +161,10 @@ export interface UpdateDocumentInput {
   dueDate?: string | null;
   /** v12: the paper invoice number (`null` or empty: none); not sent, the stored one stays */
   paperNumber?: string | null;
+  /** v12: the percent discount of the whole document (`null` or empty: none), sent with the lines; not sent, the stored one stays */
+  discountPercent?: number | string | null;
+  /** v12: the seller (`null` or empty: none); not sent, the stored one stays */
+  sellerPersonnelId?: number | string | null;
   /** v12: the last valid day of a proforma (`null` or empty: no end); not sent, the stored one stays */
   validUntil?: string | null;
   /** v9.0.336 (TD-778): طرف حساب (`null` یا رشته خالی: بی طرف حساب)؛ فرستاده نشود، با نام خریدار تازه دوباره یافته می‌شود */
@@ -170,6 +182,8 @@ export interface FormattedDocumentItem {
   unit_price: number;
   unitPrice?: number;
   discount: number;
+  /** v12: the percent `discount` was made from; null for an amount written by hand */
+  discountPercent?: number | null;
   location: string;
   name: string | null;
   item_name?: string | null;
@@ -238,6 +252,11 @@ export interface FormattedDocument {
   dueDate?: string | null;
   /** v12: the paper invoice number of a sales document */
   paperNumber?: string | null;
+  /** v12: the percent discount of the whole document */
+  discountPercent?: number | null;
+  /** v12: the personnel who made the sale */
+  sellerPersonnelId?: number | null;
+  sellerName?: string | null;
   /** v12: the last ISO day a proforma holds its goods */
   validUntil?: string | null;
   /** v12: the user who recorded the document */

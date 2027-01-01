@@ -66,7 +66,7 @@ describe('list states of cheques and warehouses', () => {
     <InvoiceHeaderFields status="proforma" onStatusChange={nothing} finalDisabled={false} finalOptionNote="" currency="IRR" onCurrencyChange={nothing}
       exchangeRate={0} onExchangeRateChange={nothing} warehouses={[]} warehousesRead={read} location="" onLocationChange={nothing} multiWarehouseEdit={false}
       refNumber="auto" date="2026-10-01" onDateChange={nothing} dueDate="" onDueDateChange={nothing} dueDateFill={null} paperNumber="" onPaperNumberChange={nothing}
-      validUntil="" onValidUntilChange={nothing} project={null} onProjectChange={nothing} />, { wrapper });
+      validUntil="" onValidUntilChange={nothing} project={null} onProjectChange={nothing} seller={null} onSellerChange={nothing} />, { wrapper });
 
   it('the invoice form names an unread list of warehouses, not «no warehouse is defined»', () => {
     header(readFailed());

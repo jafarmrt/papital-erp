@@ -28,7 +28,8 @@ import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.servi
 import { DocumentStockEngine } from './documentStockEngine.service.js';
 import { resolveDocumentVat, parseVatInput } from './documentVat.js';
 import { resolveServiceCharge } from './documentServiceCharge.js';
-import { assertLineDiscountsWithinAmount } from './lineDiscount.js';
+import { discountColumns, documentDiscountPercentInput, editedDiscountPercent, linesWithDiscounts } from './documentDiscountPercent.js';
+import { documentSeller, documentSellerInput } from './documentSeller.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
 import { assertDonatedLinesAreFree, assertIncomingLinesHaveCost, donatedItemsKept, isFreeIncomingLine } from './incomingLineCost.js';
@@ -103,9 +104,6 @@ export class DocumentCreationService {
       buyer_name, buyer_city, buyer_phone, buyer_address,
       status, notes, location, currency, items: sentLines
     } = body;
-
-    // v8.0.103 (TD-380): تخفیف هر ردیف حداکثر برابر مبلغ همان ردیف
-    if (Array.isArray(sentLines)) assertLineDiscountsWithinAmount(sentLines);
 
     const leadTarget = documentLeadLinkOf(body.crmLeadId);
     const requestedPartyId = parseDocumentPartyId(body.partyId);
@@ -212,7 +210,10 @@ export class DocumentCreationService {
         });
       }
 
-      const docLines = Array.isArray(sentLines) ? await documentLinesInMainUnit(tx, existingDoc.type, sentLines, { location: '', date: '', final: false }) : sentLines;
+      const discountPercent = editedDiscountPercent(existingDoc.discountPercent, documentDiscountPercentInput(existingDoc.type, body.discountPercent), Array.isArray(sentLines));
+      const docLines = Array.isArray(sentLines)
+        ? await documentLinesInMainUnit(tx, existingDoc.type, linesWithDiscounts(existingDoc.type, sentLines, discountPercent, currency || existingDoc.currency), { location: '', date: '', final: false })
+        : sentLines;
       // v9.0.273 (TD-788، تصمیم ت۱۰ الف): پیش‌نویس برگشتِ دارای فاکتور مرجع هم ارز، نرخ و قیمت خالص را از همان فاکتور می‌گیرد
       const returnTerms = existingDoc.type === 'return' && existingDoc.returnOfDocumentId
         ? await enforceReturnInvoiceTerms(tx, Number(existingDoc.returnOfDocumentId), {
@@ -301,6 +302,8 @@ export class DocumentCreationService {
         dueDate: editedDueDate(existingDoc, requestedDueDate, newDocDate),
         paperNumber: documentPaperNumberInput(existingDoc.type, body.paperNumber) ?? (body.paperNumber === undefined ? existingDoc.paperNumber : null),
         validUntil: editedValidUntil(existingDoc, requestedValidUntil, newDocDate),
+        sellerPersonnelId: await documentSeller(tx, existingDoc.type, { requested: documentSellerInput(existingDoc.type, body.sellerPersonnelId), stored: existingDoc.sellerPersonnelId, leadId: leadTarget }),
+        discountPercent,
         user: user || existingDoc.user,
         notes: orderEdit?.note ? [nextNotes, orderEdit.note].filter(Boolean).join('\n') : nextNotes,
         projectId,
@@ -359,6 +362,7 @@ export class DocumentCreationService {
             quantity: qty,
             unitPrice: money(price),
             discount: money(disc),
+            ...discountColumns(item),
             location: targetLoc,
             donated: Number(item.donated ?? (keepsDonated.has(Number(itemId)) && isFreeIncomingLine(existingDoc.type, { itemId, quantity: qty, unitPrice: price, discount: disc }))),
             ...enteredColumns(item),
@@ -460,7 +464,9 @@ export class DocumentCreationService {
     const serviceChargeAmount = resolveServiceCharge(docType, body.serviceChargeAmount);
 
     // v8.0.103 (TD-380): تخفیف هر ردیف حداکثر برابر مبلغ همان ردیف
-    assertLineDiscountsWithinAmount(sentLines);
+    const discountPercent = documentDiscountPercentInput(docType, body.discountPercent) ?? null;
+    const pricedLines = linesWithDiscounts(docType, sentLines, discountPercent, currency);
+    const requestedSeller = documentSellerInput(docType, body.sellerPersonnelId);
 
     const finalBuyerName = buyerName || buyer_name || '';
     const requestedPartyId = parseDocumentPartyId(body.partyId);
@@ -478,7 +484,7 @@ export class DocumentCreationService {
       // کالاها به ترتیب دیگر به بن‌بست می‌رسید
       if (docStatus === 'final') await lockStockItems(tx, (sentLines || []).map(l => l.itemId));
       // v12 (request 7): a line written in the second unit of its item goes on in the main one; a stock count has its own way below
-      const docLines = docType === 'audit' ? sentLines : await documentLinesInMainUnit(tx, docType, sentLines, { location: docLocation, date: normalizedDocDate, final: docStatus === 'final' });
+      const docLines = docType === 'audit' ? sentLines : await documentLinesInMainUnit(tx, docType, pricedLines, { location: docLocation, date: normalizedDocDate, final: docStatus === 'final' });
       // v11 phase 3.1 (M23): a draft or final document is never dated in a closed fiscal year (a draft there could be saved but
       // never finalized); a proforma is exempt, since it takes the finalize day (proformaInvoice.ts)
       if (docType !== 'proforma' && docStatus !== 'proforma') await FiscalPeriodService.assertOpen(normalizedDocDate, tx);
@@ -557,6 +563,8 @@ export class DocumentCreationService {
         dueDate: requestedDueDate === undefined && docStatus === 'final' ? await customerDueDate(tx, docType, party.partyId, normalizedDocDate) : writtenDueDate,
         paperNumber,
         validUntil,
+        sellerPersonnelId: await documentSeller(tx, docType, { requested: requestedSeller, leadId: documentLeadLinkOf(body.crmLeadId) }),
+        discountPercent,
         createdById: actor.userId ?? null,
         user,
         notes: finalNotes,
@@ -759,6 +767,7 @@ export class DocumentCreationService {
             quantity: qty,
             unitPrice: money(price),
             discount: money(disc),
+            ...discountColumns(item),
             location: targetLoc,
             donated: Number(item.donated ?? false),
             ...enteredColumns(item),

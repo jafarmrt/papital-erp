@@ -7,6 +7,8 @@ import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDo
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
 import { correctedAmountLabel, correctedInvoice, salesCorrectionNote } from '../lib/invoices/correctedInvoice';
 import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTotals';
+import { recordedLinePercent } from '../lib/transactions/discountPercent';
+import { DiscountPercent } from './documents/DiscountPercent';
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
 import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
@@ -235,7 +237,7 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
                     <td className="border p-1 text-slate-600">{item.unit || 'عدد'}</td>
                     {hasMonetaryValues && <td className="border p-1 font-mono">{price(itemUnitPrice)}</td>}
                     {hasMonetaryValues && <td className="border p-1 font-mono">{price(total)}</td>}
-                    {hasMonetaryValues && <td className="border p-1 font-mono text-rose-700">{itemDisc > 0 ? price(itemDisc) : '-'}</td>}
+                    {hasMonetaryValues && <td className="border p-1 font-mono text-rose-700">{itemDisc > 0 ? price(itemDisc) : '-'}<DiscountPercent percent={recordedLinePercent(item, printedDoc.currency)} /></td>}
                     {hasMonetaryValues && <td className="border p-1 font-bold font-mono bg-slate-50 text-slate-900">{price(final)}</td>}
                   </tr>
                 );

@@ -14,6 +14,9 @@ import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
 import { InvoiceDetailsPaperNumber } from './InvoiceDetailsPaperNumber';
 import { InvoiceDetailsValidDay } from './InvoiceDetailsValidDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
+import { DocumentUnderListNotice } from '../../documents/UnderListNotice';
+import { takesDiscountPercent } from '../../../lib/transactions/discountPercent';
+import { InvoiceDetailsSeller } from './InvoiceDetailsSeller';
 import { ActionMenu } from '../../ActionMenu';
 import { ReadNotice } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
@@ -78,12 +81,13 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
   const isPurchase = selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
-  const [editing, setEditing] = useState<'project' | 'dueDay' | 'validDay' | 'paperNumber' | null>(null);
+  const [editing, setEditing] = useState<'project' | 'dueDay' | 'validDay' | 'paperNumber' | 'seller' | null>(null);
   const [rowUnsaved, setRowUnsaved] = useState(false);
   const editProject = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'project' : null); setRowUnsaved(unsaved); }, []);
   const editDueDay = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'dueDay' : null); setRowUnsaved(unsaved); }, []);
   const editValidDay = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'validDay' : null); setRowUnsaved(unsaved); }, []);
   const editPaperNumber = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'paperNumber' : null); setRowUnsaved(unsaved); }, []);
+  const editSeller = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'seller' : null); setRowUnsaved(unsaved); }, []);
   const openedId = selectedDocDetails.id;
   const applyChange = useCallback((change: Partial<InvoiceListDocument>) => {
     setSelectedDocDetails(current => (current?.id === openedId ? { ...current, ...change } : current));
@@ -161,9 +165,12 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
           <InvoiceDetailsPaperNumber key={`paper-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'paperNumber')} onEditingChange={editPaperNumber} />
+          <InvoiceDetailsSeller key={`seller-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'seller')} onEditingChange={editSeller} />
           <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'project')} onEditingChange={editProject} />
           <InvoiceDetailsDueDay key={`due-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'dueDay')} onEditingChange={editDueDay} />
           <InvoiceDetailsValidDay key={`valid-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'validDay')} onEditingChange={editValidDay} />
+
+          {takesDiscountPercent(selectedDocDetails.type) && <DocumentUnderListNotice documentId={openedId} currency={selectedDocDetails.currency} />}
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}

@@ -50,7 +50,11 @@ router.post('/crm/leads/:id/link-invoice', authenticateToken, requirePermission(
       details: { operation: 'link_invoice', documentId: invoice.id, refNumber: invoice.refNumber, ...leadAuditDetails(before, after) },
     });
     // the invoice changed too (its link and version), so its own history shows it
-    const link = { before: { crmLeadId: invoice.crmLeadId, version: invoice.version }, after: { crmLeadId: after.id, version: invoice.version + 1 } };
+    const { seller } = invoice;
+    const link = {
+      before: { crmLeadId: invoice.crmLeadId, sellerPersonnelId: seller.before, version: invoice.version },
+      after: { crmLeadId: after.id, sellerPersonnelId: seller.after, version: invoice.version + 1 },
+    };
     await logActivity({
       req,
       tx,

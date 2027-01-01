@@ -1,6 +1,8 @@
 import { ReportPickField, pickLabelWithCode } from '../ReportPickField';
 import { ReportRangeFields } from '../ReportRangeFields';
 import { REPORT_LABEL_CLASS as LABEL_CLASS, REPORT_SELECT_CLASS as SELECT_CLASS } from '../reportFieldClasses';
+import { DocumentSellerFilter } from '../../documents/DocumentSellerFilter';
+import { SELLER_LABEL } from '../../../lib/reports/saleSeller';
 import { useCategoriesQuery } from '../../../hooks/queries/useSettingsQueries';
 import { PICK_LIST_URLS } from '../../../lib/permissions/pickLists';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
@@ -76,6 +78,10 @@ export function SalesReportFilters({ params, labels, todayIso, onChange }: Sales
             <option value="">همه</option>
             {SALES_CHANNELS.map(c => <option key={c} value={c}>{SALES_CHANNEL_LABELS[c]}</option>)}
           </select>
+        </label>
+        <label className={LABEL_CLASS}>
+          <span>{SELLER_LABEL}</span>
+          <DocumentSellerFilter value={params.sellerId ?? ''} allLabel="همه" onChange={(sellerId, seller) => onChange({ sellerId: sellerId || null }, { seller })} className={SELECT_CLASS} />
         </label>
       </div>
       <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-700">

@@ -4,6 +4,8 @@ import { documents } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
+import { NO_SELLER_FILTER } from '../../lib/reports/saleSeller.js';
+import { SELLER_DOCUMENT_TYPES } from '../../lib/transactions/documentSeller.js';
 import { overdueDocumentIds } from './documentDueDate.js';
 import { documentPartyCondition } from './documentParty.js';
 import { awaitingApprovalCondition } from './invoiceApproval.service.js';
@@ -39,6 +41,7 @@ export async function documentListWhere(filter: GetDocumentsFilter): Promise<SQL
       conditions.push(eq(documents.projectId, projId));
     }
   }
+  if (filter.sellerId) conditions.push(filter.sellerId === NO_SELLER_FILTER ? sql`(${isNull(documents.sellerPersonnelId)} AND ${inArray(documents.type, [...SELLER_DOCUMENT_TYPES])})` : eq(documents.sellerPersonnelId, Number(filter.sellerId)));
   // one parameter for all of them: a list would be one for each, of which PostgreSQL takes 65,535
   if (filter.overdue) conditions.push(sql`${documents.id} = ANY(${`{${(await overdueDocumentIds(orm, await businessTodayIsoDate())).join(',')}}`}::int[])`);
   if (filter.awaitingApproval) conditions.push(awaitingApprovalCondition());

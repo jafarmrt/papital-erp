@@ -45,6 +45,8 @@ export interface SalesCorrectionSheetLine {
   /** after the corrections so far */
   unitPrice: number;
   discount: number;
+  /** v12 evaluation: the percent the discount was made from when the invoice was written, null for an amount */
+  discountPercent: number | null;
 }
 
 export interface SalesCorrectionRecord {
