@@ -16,7 +16,7 @@ const PART = 61_283;
 
 /** numbers of a document that are no amount: whose it is, how much of what, and which day */
 const NOT_AMOUNTS = new Set([
-  'id', 'document_id', 'item_id', 'partyId', 'version', 'refFiscalYear', 'refNumber', 'ref_number', 'quantity', 'totalQuantity', 'itemsCount', 'system_stock', 'variance', 'isDeleted', 'voidCountedOnline',
+  'id', 'document_id', 'item_id', 'partyId', 'createdById', 'version', 'refFiscalYear', 'refNumber', 'ref_number', 'quantity', 'totalQuantity', 'itemsCount', 'system_stock', 'variance', 'isDeleted', 'voidCountedOnline',
 ]);
 
 /** every number of an answer with its key, a number written as text too */

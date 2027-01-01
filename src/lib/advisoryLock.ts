@@ -54,6 +54,8 @@ export const ADVISORY_LOCK_KEYS = {
   PARTY_PHONE_AND_NAME: 91140,
   /** Full review fixes, package 11: the reminders of cheques about to fall due; one run at a time */
   CHEQUE_DUE_REMINDER: 91150,
+  /** v12 evaluation: the notices of proformas whose validity ended; one run at a time */
+  PROFORMA_EXPIRY_NOTICE: 91160,
   /** OBS-R2-10: the daily purge of expired idempotency keys and old completed outbox events; one run at a time */
   OPERATIONAL_PURGE: 91100,
 } as const;

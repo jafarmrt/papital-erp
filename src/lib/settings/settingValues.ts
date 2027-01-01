@@ -163,10 +163,33 @@ export function resolveChequeReminderDays(stored: unknown): number {
 }
 
 /**
+ * v12 evaluation: how many days a new proforma holds its goods («اعتبار پیش‌فاکتور»), a whole number from 1 to 365. Empty is
+ * the default and means no end: the form proposes no «معتبر تا», as before.
+ */
+export const PROFORMA_VALID_DAYS_KEY = 'proforma_valid_days';
+export const PROFORMA_VALID_DAYS_MAX = 365;
+
+/** The number of days, `null` for none (empty), or `undefined` when it is neither */
+export function readProformaValidDays(raw: unknown): number | null | undefined {
+  const text = normalizeGroupedDecimalString(String(raw ?? '')).trim();
+  if (text === '') return null;
+  if (!/^\d+$/.test(text)) return undefined;
+  const n = Number(text);
+  return n >= 1 && n <= PROFORMA_VALID_DAYS_MAX ? n : undefined;
+}
+
+export function proformaValidDaysError(raw: unknown): string | null {
+  return readProformaValidDays(raw) === undefined
+    ? `«اعتبار پیش‌فاکتور» باید عدد صحیحی از ${persianDigits(1)} تا ${persianDigits(PROFORMA_VALID_DAYS_MAX)} روز باشد، یا خالی بماند.`
+    : null;
+}
+
+/**
  * The value is this setting's default. The form sends it while none is stored, and it is not written then, so a later
  * default still reaches this install (`useSettings`, `SystemSettingsService`).
  */
 export function isDefaultSettingValue(key: string, value: unknown): boolean {
   if (key === TREASURY_HIGH_VALUE_THRESHOLD_KEY) return readTreasuryHighValueThreshold(value) === TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT;
+  if (key === PROFORMA_VALID_DAYS_KEY) return readProformaValidDays(value) === null;
   return key === CHEQUE_REMINDER_DAYS_KEY && readChequeReminderDays(value) === CHEQUE_REMINDER_DAYS_DEFAULT;
 }

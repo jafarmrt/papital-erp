@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, can, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { permissionDefinition } from '../lib/permissions/permissionCatalog.js';
-import { CRM_LEAD_LINK_PERMISSION, documentVoidPermission, INVOICE_VOID_PERMISSION, PRODUCTION_RECEIPT_PERMISSION, SALES_FINALIZE_PERMISSION, STOCK_DOCUMENT_VOID_PERMISSION } from '../lib/permissions/documentPermissions.js';
+import { CRM_LEAD_LINK_PERMISSION, documentVoidPermission, INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS, PRODUCTION_RECEIPT_PERMISSION, SALES_FINALIZE_PERMISSION, STOCK_DOCUMENT_VOID_PERMISSION } from '../lib/permissions/documentPermissions.js';
 import { permissionRequiredMessage } from '../lib/permissions/permissionMessages.js';
 import { findFinalDocumentIdByRef } from '../services/documents/documentRefLookup.js';
 import { documentAuditDetails, documentAuditSnapshot, documentLineSummary } from '../services/documents/documentAudit.js';
@@ -37,6 +37,8 @@ import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
 import { documentProjectInput, updateDocumentProject } from '../services/documents/documentProjectLink.js';
+import { cancelOpenProforma, isOwnProforma } from '../services/documents/openProforma.js';
+import { updateDocumentValidUntil, validUntilInput } from '../services/documents/proformaValidity.js';
 import { setInvoiceAwaiting } from '../services/documents/invoiceApproval.service.js';
 import { INVOICE_APPROVAL_TEXT_MAX } from '../lib/transactions/invoiceApproval.js';
 import { documentDueDateInput, updateDocumentDueDate } from '../services/documents/documentDueDate.js';
@@ -152,6 +154,7 @@ export const documentCreateSchema = z.object({
     partyId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     projectId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     dueDate: dueDateInput.optional(),
+    validUntil: dueDateInput.optional(),
     // v10.1.37 (N-01, TD-1283): the remittance's recipient personnel (remittance only, checked in the service)
     recipientPersonnelId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     // v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش؛ v12: رسید یا فاکتور خرید برای برگشت از خرید
@@ -204,6 +207,11 @@ export const updateDocumentDueDateSchema = z.object({
   params: z.object({ id: numericIdString })
 });
 
+export const updateDocumentValidUntilSchema = z.object({
+  body: z.object({ version: recordVersionInput, validUntil: dueDateInput }),
+  params: z.object({ id: numericIdString })
+});
+
 /** v12 request 23: the state a final sales invoice is to have, waiting for its approval or approved, and why */
 export const invoiceApprovalSchema = z.object({
   body: z.object({
@@ -246,6 +254,7 @@ export const documentUpdateSchema = z.object({
     partyId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     projectId: projectIdInput.optional(),
     dueDate: dueDateInput.optional(),
+    validUntil: dueDateInput.optional(),
     expectedVersion: z.number().int().positive().optional(),
     version: z.number().int().positive().optional(),
     attachments: z.array(z.any()).optional(),
@@ -692,6 +701,45 @@ router.put('/documents/:id/due-date', authorizePermission('documents.edit'), ide
     return change.after;
   });
   res.json({ success: true, dueDate: after?.dueDate ?? null, version: after?.version ?? null });
+}));
+
+// v12 evaluation: the last day an open proforma holds its goods is set, moved or taken off, also while it is in review
+router.put('/documents/:id/valid-until', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentValidUntilSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const validUntil = validUntilInput(req.body.validUntil) ?? null;
+  const { after, warnings } = await idempotentTransaction(async (tx) => {
+    const change = await updateDocumentValidUntil(tx, docId, validUntil, req.body.version);
+    if (change.after && change.before?.validUntil !== change.after.validUntil) {
+      await logActivity({
+        req,
+        tx,
+        action: 'UPDATE',
+        entity: 'اسناد انبار / پیش‌فاکتور',
+        entityId: docId,
+        description: change.after.validUntil ? `ثبت «معتبر تا» برای پیش‌فاکتور شماره "${change.after.refNumber}"` : `برداشتن «معتبر تا» از پیش‌فاکتور شماره "${change.after.refNumber}"`,
+        details: documentAuditDetails(change.before, change.after),
+      });
+    }
+    return change;
+  });
+  res.json({ success: true, validUntil: after?.validUntil ?? null, version: after?.version ?? null, ...(warnings.length > 0 ? { warnings } : {}) });
+}));
+
+const cancelProformaSchema = paramsIdSchema.extend({ body: z.object({ version: recordVersionInput }).strict() });
+
+// v12 evaluation: a seller cancels an open proforma of their own; another colleague's needs «حذف فاکتور»
+router.post('/documents/:id/cancel-proforma', authorizePermission(...PROFORMA_CANCEL_PERMISSIONS), idempotency({ scope: 'documents' }), validate(cancelProformaSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const mayCancelAny = await can(req.user, INVOICE_VOID_PERMISSION);
+  const { refNumber } = await idempotentTransaction(async (tx) => {
+    if (!mayCancelAny && !(await isOwnProforma(tx, docId, req.user?.id))) {
+      throw new ForbiddenError(`این پیش‌فاکتور را همکار دیگری ثبت کرده است. ${permissionRequiredMessage([INVOICE_VOID_PERMISSION])}`, { permissions: [INVOICE_VOID_PERMISSION] }, 'PROFORMA_CANCEL_NOT_OWN');
+    }
+    return cancelOpenProforma(tx, docId, {
+      userId: req.user?.id, username: req.user?.username, userFullName: req.user?.full_name, ipAddress: extractClientIp(req),
+    }, 'لغو پیش‌فاکتور باز', { version: req.body.version });
+  });
+  res.json({ success: true, refNumber });
 }));
 
 // v12 request 23: marks a final sales invoice «منتظر تأیید» or approves it; its amounts, stock and voucher stay as they are

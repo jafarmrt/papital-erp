@@ -9,6 +9,7 @@ import {
 import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
 import { UNKNOWN_NUMBER } from '../../../lib/readState';
 import type { InvoiceListActions } from '../../../hooks/invoices/useInvoiceListActions';
+import { ProformaValidDay } from '../../documents/ProformaValidDay';
 import { DocumentDueDay } from '../../documents/DocumentDueDay';
 import { InvoiceAwaitingBadge } from '../approval/InvoiceApprovalPanel';
 import { InvoiceRowSettlementCell } from './InvoiceRowSettlementCell';
@@ -125,6 +126,7 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
       {/* Settlement Status */}
       <InvoiceRowSettlementCell isCommercial={isCommercial} settlementStatus={settlementStatus} remainingAmt={remainingAmt} amounts={amounts}>
         <DocumentDueDay doc={doc} />
+        <ProformaValidDay doc={doc} />
       </InvoiceRowSettlementCell>
 
       {/* Notes (Editable Inline) */}

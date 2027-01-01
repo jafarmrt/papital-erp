@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import InvoicesListPage from '../../pages/InvoicesListPage';
 import { SearchProvider } from '../../SearchContext';
@@ -72,7 +73,7 @@ function renderPage() {
   return render(
     <QueryClientProvider client={client}>
       <SearchProvider>
-        <InvoicesListPage />
+        <MemoryRouter><InvoicesListPage /></MemoryRouter>
       </SearchProvider>
     </QueryClientProvider>,
   );

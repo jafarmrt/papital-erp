@@ -6755,8 +6755,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
       // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
-      // ۱ قید sales_corrections.date (v12، درخواست ۹)
-      if (covered !== 39) violations.push(`number of validated date format constraints: ${covered} (expected 39)`);
+      // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until
+      if (covered !== 40) violations.push(`number of validated date format constraints: ${covered} (expected 40)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -10501,6 +10501,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
   const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
   results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
+  // v12 evaluation: the life of the proforma of a sales file
+  const { runLeadProformaLifeV12Tests } = await import('../regression/leadProformaLifeV12Tests.js');
+  results.push(...await runLeadProformaLifeV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));

@@ -35,6 +35,8 @@ const SHARED_KERNEL = [
   'src/services/accounting/fiscalPeriod.service.ts',
   // v11 phase 6.1j (S4): which documents reserve stock, two constants with no import, which the warehouse transfer reads too
   'src/lib/documents/reservingDocuments.ts',
+  // v12 evaluation: the same rule as one condition of a query, which the reservation report and the transfer read
+  'src/lib/documents/reservingDocumentsSql.ts',
   // v11 phase 6.1j (M21, review): the stock direction of each document type, a table with no import, which the stock vs
   // ledger health check reads for its incoming types
   'src/lib/documents/documentDirection.ts',

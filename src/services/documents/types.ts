@@ -76,6 +76,8 @@ export interface CreateDocumentInput {
   recipientPersonnelId?: number | string | null;
   /** v12: the payment due day of a sales or purchase document, Jalali or ISO; empty for none */
   dueDate?: string | null;
+  /** v12: the last day a sales proforma holds its goods, Jalali or ISO; empty for no end */
+  validUntil?: string | null;
   user?: string;
   inOut?: 'in' | 'out';
   buyer_name?: string;
@@ -147,6 +149,8 @@ export interface UpdateDocumentInput {
   projectId?: number | string | null;
   /** v12: the payment due day (`null` or empty: none); not sent, the stored one stays */
   dueDate?: string | null;
+  /** v12: the last valid day of a proforma (`null` or empty: no end); not sent, the stored one stays */
+  validUntil?: string | null;
   /** v9.0.336 (TD-778): طرف حساب (`null` یا رشته خالی: بی طرف حساب)؛ فرستاده نشود، با نام خریدار تازه دوباره یافته می‌شود */
   partyId?: number | string | null;
   expectedVersion?: number;
@@ -228,6 +232,10 @@ export interface FormattedDocument {
   project_id?: number | null;
   /** v12: the ISO day the document is to be paid by */
   dueDate?: string | null;
+  /** v12: the last ISO day a proforma holds its goods */
+  validUntil?: string | null;
+  /** v12: the user who recorded the document */
+  createdById?: number | null;
   /** v12: the name of the project, in the record of one document only */
   projectCode?: string | null;
   projectTitle?: string | null;

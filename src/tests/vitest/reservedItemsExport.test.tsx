@@ -104,7 +104,7 @@ describe('reserved items report export and source links (TD-828)', () => {
   it('opens the documents list searched by the number in its address', async () => {
     window.history.replaceState({}, '', '/invoices?search=PF%2F1001');
     fetchJson.mockImplementation((url: string) => Promise.resolve(url.startsWith('/documents?') ? { data: [], total: 0, page: 1, totalPages: 1 } : []));
-    renderWithQuery(<SearchProvider><InvoicesListPage /></SearchProvider>);
+    renderWithQuery(<MemoryRouter><SearchProvider><InvoicesListPage /></SearchProvider></MemoryRouter>);
     await waitFor(() => {
       const listUrls = fetchJson.mock.calls.map(c => String(c[0])).filter(u => u.startsWith('/documents?'));
       expect(listUrls.some(u => new URLSearchParams(u.split('?')[1]).get('search') === 'PF/1001')).toBe(true);

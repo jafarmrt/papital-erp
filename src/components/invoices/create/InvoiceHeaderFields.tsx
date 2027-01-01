@@ -1,12 +1,13 @@
 import { useId } from 'react';
 import { FileText } from 'lucide-react';
-import { formatCurrencyLabel } from '../../../utils';
+import { formatCurrencyLabel, getTodayIsoDate } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import { ExchangeRateField } from '../../documents/ExchangeRateField';
 import { DocumentDueDateInput } from '../../documents/DocumentDueDateInput';
 import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
-import { DUE_DATE_LABEL } from '../../../lib/transactions/documentDueDate';
+import { DUE_DATE_LABEL, isDueDay } from '../../../lib/transactions/documentDueDate';
+import { UNREADABLE_VALID_DAY, VALID_DAY_PASSED, VALID_UNTIL_LABEL } from '../../../lib/documents/proformaValidity';
 import type { InvoiceProject } from '../../../lib/invoices/invoiceForm';
 import { ListState } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
@@ -42,6 +43,11 @@ interface InvoiceHeaderFieldsProps {
   /** v12: the ISO day the buyer is to pay by, '' for none */
   dueDate: string;
   onDueDateChange: (iso: string) => void;
+  /** v12 evaluation: the last ISO day the proforma holds its goods, '' for no end */
+  validUntil: string;
+  /** the setting that proposes the day could not be read */
+  validDaysUnread?: boolean;
+  onValidUntilChange: (iso: string) => void;
   project: InvoiceProject | null;
   onProjectChange: (project: InvoiceProject | null) => void;
 }
@@ -54,7 +60,7 @@ interface InvoiceHeaderFieldsProps {
 export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
   const id = useId();
   const { status, onStatusChange, finalDisabled, finalOptionNote, currency, onCurrencyChange, exchangeRate, onExchangeRateChange,
-    warehouses, warehousesRead, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, project, onProjectChange } = props;
+    warehouses, warehousesRead, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, validUntil, validDaysUnread, onValidUntilChange, project, onProjectChange } = props;
   return (
     <InvoiceFormSection icon={FileText} title="مشخصات سند">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -115,6 +121,16 @@ export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
           <DocumentDueDateInput id={`${id}-due-date`} value={dueDate} onChange={onDueDateChange} className={INVOICE_FIELD} />
           <p className="mt-1 text-[11px] text-slate-500">فاکتوری که تا این روز تسویه نشود، «سررسید گذشته» نشان داده می‌شود.</p>
         </div>
+        {status !== 'final' && (
+          <div>
+            <label htmlFor={`${id}-valid-until`} className={INVOICE_LABEL}>{VALID_UNTIL_LABEL} (اختیاری)</label>
+            <DocumentDueDateInput id={`${id}-valid-until`} value={validUntil} onChange={onValidUntilChange} className={INVOICE_FIELD}
+              label={VALID_UNTIL_LABEL} unreadableText={UNREADABLE_VALID_DAY} placeholder="بی پایان" />
+            <p className="mt-1 text-[11px] text-slate-500">پس از این روز کالای پیش‌فاکتور آزاد می‌شود. خالی یعنی تا وقتی باز است، کالا رزرو می‌ماند.</p>
+            {isDueDay(validUntil) && validUntil < getTodayIsoDate() && <p role="alert" className="mt-1 text-[11px] font-bold text-amber-800">{VALID_DAY_PASSED}</p>}
+            {validDaysUnread && <p role="alert" className="mt-1 text-[11px] font-bold text-amber-800">«اعتبار پیش‌فاکتور» از تنظیمات خوانده نشد؛ اگر روز پایان می‌خواهید، خودتان بنویسید.</p>}
+          </div>
+        )}
         <div>
           <label htmlFor={`${id}-project`} className={INVOICE_LABEL}>پروژه (اختیاری)</label>
           <DocumentProjectPicker id={`${id}-project`} project={project} onChange={onProjectChange} />

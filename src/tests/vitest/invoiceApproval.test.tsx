@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import InvoicesListPage from '../../pages/InvoicesListPage';
 import { SearchProvider } from '../../SearchContext';
 import { VoucherAwaitingInvoice, VoucherPrimaryActionCell } from '../../components/accounting/vouchers/VoucherPrimaryActionCell';
@@ -38,7 +39,7 @@ function open(refusal?: Error) {
   });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SearchProvider><InvoicesListPage /></SearchProvider>
+      <SearchProvider><MemoryRouter><InvoicesListPage /></MemoryRouter></SearchProvider>
     </QueryClientProvider>,
   );
 }
