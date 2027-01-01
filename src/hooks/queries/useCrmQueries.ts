@@ -31,10 +31,13 @@ const rowsOf = <T,>(res: unknown): T[] => {
   return Array.isArray(res) ? (res as T[]) : (Array.isArray(body?.data) ? (body.data as T[]) : []);
 };
 
-export function useCrmStatsQuery(enabled: boolean) {
+/** v12 evaluation: the cards' figures for the search conditions of the board and the table (`leadFilterQuery`) */
+export function useCrmStatsQuery(filterQuery: string, enabled: boolean) {
   return useQuery<Partial<CrmStats>>({
-    queryKey: QUERY_KEYS.crm.stats(),
-    queryFn: async ({ signal }) => ((await fetchJson('/crm/stats', { signal })) || {}) as Partial<CrmStats>,
+    queryKey: QUERY_KEYS.crm.stats(filterQuery),
+    queryFn: async ({ signal }) => ((await fetchJson(filterQuery ? `/crm/stats?${filterQuery}` : '/crm/stats', { signal })) || {}) as Partial<CrmStats>,
+    // like the board: the figures shown stay while those of the next search conditions load
+    placeholderData: keepPreviousData,
     // opening the page reads again what other users changed, as it did before; the cached figures show meanwhile
     refetchOnMount: 'always',
     enabled,
@@ -117,11 +120,11 @@ export function useCrmAttachmentsQuery(owner: CrmAttachmentOwner, ownerId: numbe
  * 10.3 (part 12): the items with their stock by warehouse, for the sales file drawer's «موجودی انبار» tab; under the
  * items key, so a stock change refreshes it, and read again each time the tab opens
  */
-export function useCrmStockItemsQuery(enabled: boolean) {
+export function useCrmStockItemsQuery(type: Item['type'], enabled: boolean) {
   return useQuery<Item[]>({
-    queryKey: [...QUERY_KEYS.items.all, 'options', 'crm-stock'] as const,
+    queryKey: [...QUERY_KEYS.items.all, 'options', 'crm-stock', type] as const,
     // v11 phase 6.1ch (C13): at most the cap; a search over a cut list also asks the server (`useCrmStockSearchQuery`)
-    queryFn: async ({ signal }) => takePickList(rowsOf<Item>(await fetchJson(cappedPickListUrl(PICK_LIST_URLS.items), { signal }))),
+    queryFn: async ({ signal }) => takePickList(rowsOf<Item>(await fetchJson(cappedPickListUrl(`${PICK_LIST_URLS.items}?type=${type}`), { signal }))),
     enabled,
     ...READ_ON_EVERY_OPENING,
   });
@@ -134,11 +137,11 @@ export const CRM_STOCK_SEARCH_ROWS = 30;
  * v11 phase 6.1ch (C13): the server's matches (name or code) for the stock tab's search when its item list was cut at the
  * cap, so an item beyond the cap is found too; under the items key, so a stock change refreshes them
  */
-export function useCrmStockSearchQuery(search: string, enabled: boolean) {
+export function useCrmStockSearchQuery(type: Item['type'], search: string, enabled: boolean) {
   return useQuery<Item[]>({
-    queryKey: [...QUERY_KEYS.items.all, 'options', 'crm-stock-search', search] as const,
+    queryKey: [...QUERY_KEYS.items.all, 'options', 'crm-stock-search', type, search] as const,
     queryFn: async ({ signal }) => rowsOf<Item>(await fetchJson(
-      `${PICK_LIST_URLS.items}?${new URLSearchParams({ search, limit: String(CRM_STOCK_SEARCH_ROWS) }).toString()}`, { signal },
+      `${PICK_LIST_URLS.items}?${new URLSearchParams({ type, search, limit: String(CRM_STOCK_SEARCH_ROWS) }).toString()}`, { signal },
     )),
     enabled: enabled && search !== '',
     staleTime: 30 * 1000,

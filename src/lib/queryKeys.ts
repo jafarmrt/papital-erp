@@ -156,7 +156,8 @@ export const QUERY_KEYS = {
   // CRM
   crm: {
     all: ['crm'] as const,
-    stats: () => ['crm', 'stats'] as const,
+    /** v12 evaluation: the cards of one set of the page's search conditions; without it, of every set */
+    stats: (filterQuery?: string) => (filterQuery === undefined ? ['crm', 'stats'] : ['crm', 'stats', filterQuery]) as readonly string[],
     leads: (filters?: Record<string, unknown> | object) => ['crm', 'leads', filters ?? {}] as const,
     activities: (filters?: Record<string, unknown> | object) => ['crm', 'activities', filters ?? {}] as const,
   },

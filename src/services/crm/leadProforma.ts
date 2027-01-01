@@ -5,6 +5,7 @@ import { ValidationError } from '../../errors/customErrors.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { crmTodayActivityDates } from '../../lib/storageDate.js';
 import { recordLeadStageChange } from './crmLeadStageHistory.js';
+import { probabilityAfterMove } from '../../lib/crm/leadStageProbability.js';
 import { isClosedLead as isClosedLeadRule } from '../../lib/crm/leadProformaRule.js';
 
 /**
@@ -53,6 +54,7 @@ export async function markLeadProforma(tx: DbExecutor, lead: Lead, docId: number
     proformaId: docId,
     stage: 'proposal',
     status: 'active',
+    probability: lead.stage === 'proposal' ? lead.probability : probabilityAfterMove(lead.stage, 'proposal', lead.probability),
     updatedAt: nowIso,
   }).where(eq(crmLeads.id, lead.id));
   // v10.1.18 (N-02 بخش ۲): رفتن به «پیش‌فاکتور و پیشنهاد» در تاریخچه مرحله
@@ -100,7 +102,7 @@ export async function releaseLeadOfVoidedDocument(
   await tx.update(crmLeads).set({
     hasProforma: 0,
     proformaId: null,
-    ...(reopenedFromWon ? { stage: 'proposal', status: 'active' } : {}),
+    ...(reopenedFromWon ? { stage: 'proposal', status: 'active', probability: probabilityAfterMove('won', 'proposal', lead.probability) } : {}),
     updatedAt: nowIso,
   }).where(eq(crmLeads.id, lead.id));
   if (reopenedFromWon) {
