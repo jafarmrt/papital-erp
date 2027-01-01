@@ -1441,6 +1441,8 @@ export async function runSecurityTests(filter?: string): Promise<TestCaseResult[
   results.push(...await runSessionGraceTests(shouldRunAccess));
   const { runAccessPackageTwoDocumentTests } = await import('../security/accessPackageTwoDocumentTests.js');
   results.push(...await runAccessPackageTwoDocumentTests(shouldRunAccess));
+  const { runDocumentReadScopeTests } = await import('../security/documentReadScopeTests.js');
+  results.push(...await runDocumentReadScopeTests(shouldRunAccess));
   const { runAccessPackageTwoSensitiveTests } = await import('../security/accessPackageTwoSensitiveTests.js');
   results.push(...await runAccessPackageTwoSensitiveTests(shouldRunAccess));
   const { runAccessPackageTwoNotificationTests } = await import('../security/accessPackageTwoNotificationTests.js');

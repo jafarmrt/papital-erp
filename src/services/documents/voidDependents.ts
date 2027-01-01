@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, purchaseCorrectionLines, purchaseCorrections, salesCorrectionLines, salesCorrections, treasuryTransactions } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
+import { showsCost } from '../../lib/transactions/documentAmounts.js';
 import { COUNT_DOCUMENT_TYPE } from '../../lib/documents/purchaseCorrection.js';
 import { PURCHASE_RETURN_TYPE } from '../../lib/documents/purchaseReturn.js';
 import { fin } from '../../lib/financialDecimal.js';
@@ -147,18 +148,21 @@ export async function liveTreasuryRowsOf(tx: DbExecutor, documentId: number): Pr
 
 /**
  * v10.0.141 (TD-1203): فهرست ردیف‌های خزانه در پیام رد ابطال؛ ارز با نام فارسی (`formatCurrencyLabel`)، نه کد خام «IRR».
+ * v12: `withAmounts` false names the rows only (`showsCost`).
  */
-export function treasuryRowsListText(rows: ReadonlyArray<Pick<VoidDependentTreasuryRow, 'transactionNumber' | 'type' | 'amount' | 'currency'>>): string {
+export function treasuryRowsListText(rows: ReadonlyArray<Pick<VoidDependentTreasuryRow, 'transactionNumber' | 'type' | 'amount' | 'currency'>>, withAmounts = true): string {
   return rows
-    .map(r => `«${r.transactionNumber}» (${r.type === 'payment' ? 'پرداخت' : 'دریافت'} ${formatPersianNumber(Number(r.amount) || 0, 4)} ${formatCurrencyLabel(r.currency || 'IRR')})`)
+    .map(r => `«${r.transactionNumber}» (${r.type === 'payment' ? 'پرداخت' : 'دریافت'}${withAmounts ? ` ${formatPersianNumber(Number(r.amount) || 0, 4)} ${formatCurrencyLabel(r.currency || 'IRR')}` : ''})`)
     .join('، ');
 }
 
 /**
  * v11 phase 6.1t (M11): a live part of a receipt, payment or cheque put on this document with others holds the void too;
- * the way out is the same window that made it («نشاندن روی فاکتورها» of the treasury row or the cheque).
+ * the way out is the same window that made it («نشاندن روی فاکتورها» of the treasury row or the cheque). v12: a document that is
+ * not a sale names what holds it without the amounts (`src/lib/transactions/documentAmounts.ts`).
  */
-export async function assertVoidHasNoTreasuryRows(tx: DbExecutor, doc: { id: number; refNumber: string | null }): Promise<void> {
+export async function assertVoidHasNoTreasuryRows(tx: DbExecutor, doc: { id: number; type: string; refNumber: string | null }): Promise<void> {
+  const withAmounts = !showsCost(doc.type);
   const rows = await liveTreasuryRowsOf(tx, doc.id);
   // v12 colleague sales: the «تسویه از حساب جاری» of an invoice goes with its void (`syncRunningAccountSettlement`)
   const parts = (await fetchLiveAllocations(tx, [doc.id])).filter(p => p.source !== 'running_account');
@@ -173,14 +177,14 @@ export async function assertVoidHasNoTreasuryRows(tx: DbExecutor, doc: { id: num
     );
   }
   const listed = [
-    ...(rows.length > 0 ? [treasuryRowsListText(rows)] : []),
-    ...parts.map(p => `سهم ${p.source === 'cheque' ? 'چک' : 'تراکنش'} «${p.sourceNumber}» (${formatPersianNumber(p.amount, 4)})`),
+    ...(rows.length > 0 ? [treasuryRowsListText(rows, withAmounts)] : []),
+    ...parts.map(p => `سهم ${p.source === 'cheque' ? 'چک' : 'تراکنش'} «${p.sourceNumber}»${withAmounts ? ` (${formatPersianNumber(p.amount, 4)})` : ''}`),
   ].join('، ');
   throw new ConflictError(
     `سند «${doc.refNumber || doc.id}» دریافت یا پرداخت خزانه دارد و باطل نمی‌شود: ${listed}. اول هر کدام را در خزانه «علی‌الحساب» کنید، به سند دیگری وصل کنید یا باطل کنید؛ سهم دریافت یا چک را از «نشاندن روی فاکتورها» همان ردیف بردارید.`,
     {
-      treasuryRows: rows.map(r => ({ ...r, amount: Number(r.amount) || 0 })),
-      allocations: parts.map(p => ({ id: p.id, source: p.source, sourceId: p.sourceId, sourceNumber: p.sourceNumber, amount: p.amount })),
+      treasuryRows: rows.map(r => ({ ...r, amount: withAmounts ? Number(r.amount) || 0 : null })),
+      allocations: parts.map(p => ({ id: p.id, source: p.source, sourceId: p.sourceId, sourceNumber: p.sourceNumber, amount: withAmounts ? p.amount : null })),
     },
     'DOCUMENT_HAS_TREASURY_ROWS',
   );

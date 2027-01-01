@@ -15,7 +15,9 @@ export interface ApprovalTaskEntityRef {
   instance?: { entityType?: string; entityId?: string | number };
   refNumber?: string;
   buyerName?: string;
-  amount?: number;
+  amount?: number | null;
+  /** v12: the reader does not see the amounts of this document */
+  amountsHidden?: boolean;
 }
 
 export interface ApprovalTaskEntity {
@@ -40,6 +42,7 @@ function documentFromRow(task: ApprovalTaskEntityRef, entityId: string | number)
     total_amount: task.amount || 0,
     currency: 'IRR',
     items: [],
+    ...(task.amountsHidden ? { amountsHidden: true } : {}),
   };
 }
 
