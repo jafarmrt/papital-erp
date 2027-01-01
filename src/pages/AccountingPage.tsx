@@ -26,6 +26,7 @@ const BankAndTreasuryTab = lazy(() => import('../components/accounting/BankAndTr
 const ChequesTab = lazy(() => import('../components/accounting/ChequesTab').then(m => ({ default: m.ChequesTab })));
 const FinancialReportsTab = lazy(() => import('../components/accounting/FinancialReportsTab').then(m => ({ default: m.FinancialReportsTab })));
 const FiscalYearClosingTab = lazy(() => import('../components/accounting/FiscalYearClosingTab').then(m => ({ default: m.FiscalYearClosingTab })));
+const FixedAssetsTab = lazy(() => import('../components/accounting/FixedAssetsTab').then(m => ({ default: m.FixedAssetsTab })));
 const AccountingLockPanel = lazy(() => import('../components/accounting/AccountingLockPanel').then(m => ({ default: m.AccountingLockPanel })));
 const AccountExplorerTab = lazy(() => import('../components/accounting/AccountExplorerTab').then(m => ({ default: m.AccountExplorerTab })));
 const NewVoucherModal = lazy(() => import('../components/accounting/NewVoucherModal').then(m => ({ default: m.NewVoucherModal })));
@@ -50,7 +51,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
   };
   const canApproveVoucher = hasPerm('accounting.vouchers_approve');
 
-  const validTabs = ['dashboard', 'coa', 'vouchers', 'explorer', 'treasury', 'cheques', 'reports', 'fiscal-closing'] as const;
+  const validTabs = ['dashboard', 'coa', 'vouchers', 'explorer', 'treasury', 'cheques', 'fixed-assets', 'reports', 'fiscal-closing'] as const;
   type TabType = typeof validTabs[number];
 
   const currentTab: TabType = (tab && (validTabs as readonly string[]).includes(tab)) ? (tab as TabType) : 'dashboard';
@@ -150,6 +151,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               {currentTab === 'explorer' && 'مرور حساب‌ها (درخت و کاردکس)'}
               {currentTab === 'treasury' && 'خزانه‌داری و حساب‌های بانکی'}
               {currentTab === 'cheques' && 'مدیریت چک‌های صیادی'}
+              {currentTab === 'fixed-assets' && 'دارایی‌های ثابت'}
               {currentTab === 'reports' && 'صورت‌ها و گزارش‌های مالی'}
               {currentTab === 'fiscal-closing' && 'بستن سال مالی و اسناد اختتامیه/افتتاحیه'}
             </h1>
@@ -334,6 +336,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               onDeleteCheque={handleDeleteCheque}
             />
           )}
+
+          {currentTab === 'fixed-assets' && <FixedAssetsTab />}
 
           {currentTab === 'reports' && (
             <FinancialReportsTab
