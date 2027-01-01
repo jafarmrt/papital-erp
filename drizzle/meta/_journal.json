@@ -624,6 +624,13 @@
       "when": 1800453500000,
       "tag": "0088_sales_commission",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1800463500000,
+      "tag": "0089_customer_groups",
+      "breakpoints": true
     }
   ]
 }

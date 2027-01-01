@@ -7,6 +7,7 @@ import { newPartyContacts, partyContactsAfter, phoneAfterRow, type PartyContact 
 import { PAYMENT_DAYS_ERROR, PAYMENT_DAYS_LABEL, readPaymentDays } from './paymentDays.js';
 import type { PartyType } from './partyTypeCell.js';
 import { CUSTOMER_DISCOUNT_PERCENT_LABEL, DISCOUNT_PERCENT_ERROR, readDiscountPercent } from '../transactions/discountPercent.js';
+import { CUSTOMER_GROUP_LABEL, customerGroupOfCell, type CustomerGroup } from './customerGroups.js';
 import { separateParty, sharedNumberLines, withoutSharedNumbers } from './separateParty.js';
 
 /**
@@ -52,6 +53,8 @@ export interface PartyImportRow {
   paymentDays?: string;
   /** «تخفیف همیشگی (درصد)» as the cell holds it */
   discountPercent?: string;
+  /** «گروه مشتری» as the cell holds it: the name of a group */
+  groupName?: string;
   decision?: PartyImportDecision;
   /** the party the user saw when deciding; a decision about another party is not used */
   decisionPartyId?: number;
@@ -77,6 +80,7 @@ export interface PlannedParty extends PartyIdentity {
   personnelId?: number | null;
   paymentDays?: number | null;
   discountPercent?: number | null;
+  groupId?: number | null;
   sheetRow?: number;
 }
 
@@ -116,6 +120,7 @@ export interface PartyImportValues {
   /** null for none; a supplier has none */
   paymentDays: number | null;
   discountPercent: number | null;
+  groupId: number | null;
   bankInfo: Record<string, unknown>;
   contacts: PartyContact[];
 }
@@ -136,10 +141,14 @@ const percentOf = (row: PartyImportRow): number | null => {
   const percent = readDiscountPercent(row.discountPercent);
   return percent === 'invalid' ? null : percent;
 };
+/** The live customer groups the «گروه مشتری» cells name */
+export type PartyGroups = readonly CustomerGroup[];
+const groupOf = (row: PartyImportRow, groups: PartyGroups): CustomerGroup | null => (text(row.groupName) ? customerGroupOfCell(text(row.groupName), groups) : null);
+const nameOfGroup = (id: number | null | undefined, groups: PartyGroups): string => groups.find(g => g.id === id)?.name ?? '';
 const inFile = (party: PlannedParty): string => `ردیف ${formatPersianNumber(party.sheetRow ?? 0)} همین فایل`;
 
 /** The party's values after the row: a filled cell replaces, an empty one keeps */
-function updatedValues(party: PlannedParty, row: PartyImportRow, name: string, byId: boolean): PartyImportValues {
+function updatedValues(party: PlannedParty, row: PartyImportRow, name: string, byId: boolean, groups: PartyGroups): PartyImportValues {
   const channels = normalizeContactChannels(filledChannels(row));
   // a file without ids cannot know the lines about shared numbers, so its notes keep them
   const kept = byId || !row.notes ? [] : sharedNumberLines(party).filter(line => !row.notes.includes(line));
@@ -148,24 +157,26 @@ function updatedValues(party: PlannedParty, row: PartyImportRow, name: string, b
   const bank = Object.fromEntries(BANK_FIELDS.flatMap(([key]) => (text(row[key]) ? [[key, text(row[key])]] : [])));
   const partyType = row.partyType ?? party.partyType ?? 'customer';
   return {
-    ...values as Omit<PartyImportValues, 'partyType' | 'paymentDays' | 'discountPercent' | 'bankInfo' | 'contacts'>,
+    ...values as Omit<PartyImportValues, 'partyType' | 'paymentDays' | 'discountPercent' | 'groupId' | 'bankInfo' | 'contacts'>,
     partyType,
     paymentDays: partyType === 'supplier' ? null : daysOf(row) ?? party.paymentDays ?? null,
     discountPercent: partyType === 'supplier' ? null : percentOf(row) ?? party.discountPercent ?? null,
+    groupId: partyType === 'supplier' ? null : groupOf(row, groups)?.id ?? party.groupId ?? null,
     bankInfo: { ...((party.bankInfo as Record<string, unknown> | null) ?? {}), ...bank },
     contacts: partyContactsAfter(party, { contactName: values.contactName, phone: values.phone }),
   };
 }
 
-function newValues(row: PartyImportRow, over: { name: string; phone: string; notes: string }): PartyImportValues {
+function newValues(row: PartyImportRow, over: { name: string; phone: string; notes: string }, groups: PartyGroups): PartyImportValues {
   const channels = normalizeContactChannels(filledChannels(row));
   const cells = { ...row, website: '', email: '', instagram: '', ...channels, ...over };
   return {
-    ...Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key])])) as Omit<PartyImportValues, 'partyType' | 'paymentDays' | 'discountPercent' | 'bankInfo' | 'contacts'>,
+    ...Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key])])) as Omit<PartyImportValues, 'partyType' | 'paymentDays' | 'discountPercent' | 'groupId' | 'bankInfo' | 'contacts'>,
     country: text(row.country) || 'ایران',
     partyType: row.partyType ?? 'customer',
     paymentDays: daysOf(row),
     discountPercent: percentOf(row),
+    groupId: groupOf(row, groups)?.id ?? null,
     bankInfo: Object.fromEntries(BANK_FIELDS.map(([key]) => [key, text(row[key])])),
     contacts: newPartyContacts(text(row.contactName), over.phone),
   };
@@ -176,12 +187,13 @@ function filledChannels(row: PartyImportRow): ContactChannelsInput {
 }
 
 /** «from … to …» of every field the row changes, for the preview and the audit */
-function changesOf(party: PlannedParty, values: PartyImportValues): PartyImportChange[] {
+function changesOf(party: PlannedParty, values: PartyImportValues, groups: PartyGroups): PartyImportChange[] {
   const bank = (party.bankInfo as Record<string, unknown> | null) ?? {};
   const shown = (key: string, value: string) => (DIGIT_FIELDS.has(key) ? toPersianDigits(value) : value);
   const pairs = [
     ...TEXT_FIELDS.map(([key, label]) => ({ label, from: shown(key, text(party[key])), to: shown(key, text(values[key])) })),
     { label: 'نوع', from: PARTY_TYPE_NAMES[party.partyType ?? 'customer'] ?? '', to: PARTY_TYPE_NAMES[values.partyType] ?? '' },
+    { label: CUSTOMER_GROUP_LABEL, from: nameOfGroup(party.groupId, groups), to: nameOfGroup(values.groupId, groups) },
     { label: PAYMENT_DAYS_LABEL, from: toPersianDigits(text(party.paymentDays)), to: toPersianDigits(text(values.paymentDays)) },
     { label: CUSTOMER_DISCOUNT_PERCENT_LABEL, from: toPersianDigits(text(party.discountPercent)), to: toPersianDigits(text(values.discountPercent)) },
     ...BANK_FIELDS.map(([key, label]) => ({ label, from: shown(key, text(bank[key])), to: shown(key, text(values.bankInfo[key])) })),
@@ -191,7 +203,7 @@ function changesOf(party: PlannedParty, values: PartyImportValues): PartyImportC
 
 /** The cells only a customer has, on the row of a supplier */
 function customerCellOfSupplier(row: PartyImportRow): string | null {
-  const label = daysOf(row) !== null ? PAYMENT_DAYS_LABEL : percentOf(row) !== null ? CUSTOMER_DISCOUNT_PERCENT_LABEL : null;
+  const label = daysOf(row) !== null ? PAYMENT_DAYS_LABEL : percentOf(row) !== null ? CUSTOMER_DISCOUNT_PERCENT_LABEL : text(row.groupName) ? CUSTOMER_GROUP_LABEL : null;
   return label && `«${label}» فقط برای مشتری است و این ردیف تأمین‌کننده است؛ آن خانه را خالی کنید.`;
 }
 /** A cell Excel formats as «5%» holds 0.05, which would be a discount of a twentieth of a percent */
@@ -231,7 +243,7 @@ function updateRefusal<P extends PlannedParty>(index: PartyIndex<P>, party: P, r
 }
 
 function planUpdate<P extends PlannedParty>(
-  index: PartyIndex<P>, party: P, row: PartyImportRow, by: 'id' | 'name' | 'decision', name: string, updateIfExists: boolean,
+  index: PartyIndex<P>, party: P, row: PartyImportRow, by: 'id' | 'name' | 'decision', name: string, updateIfExists: boolean, groups: PartyGroups,
 ): PartyImportPlan<P> {
   if (party.sheetRow !== undefined) {
     return { action: 'error', message: `طرف حساب «${party.name}» در ${inFile(party)} هم آمده است؛ هر طرف حساب فقط یک ردیف داشته باشد.` };
@@ -239,19 +251,19 @@ function planUpdate<P extends PlannedParty>(
   if (!updateIfExists) {
     return { action: 'error', message: `طرف حساب «${party.name}» از قبل در سامانه وجود دارد و گزینه به‌روزرسانی غیرفعال بود.` };
   }
-  const values = updatedValues(party, row, name, by === 'id');
+  const values = updatedValues(party, row, name, by === 'id', groups);
   const refusal = updateRefusal(index, party, row, by === 'id', values);
   if (refusal) return { action: 'error', message: refusal };
-  return { action: 'update', party, by, values, changes: changesOf(party, values) };
+  return { action: 'update', party, by, values, changes: changesOf(party, values, groups) };
 }
 
 /** The user said the row is another party than the one its name or phone points to */
-function planSeparate<P extends PlannedParty>(index: PartyIndex<P>, row: PartyImportRow, by: PartyQuestion): PartyImportPlan<P> {
+function planSeparate<P extends PlannedParty>(index: PartyIndex<P>, row: PartyImportRow, by: PartyQuestion, groups: PartyGroups): PartyImportPlan<P> {
   const fraction = fractionCell(row, null);
   if (fraction) return { action: 'error', message: fraction };
   const separate = separateParty(index, row);
   if (separate.takenName) return { action: 'error', message: `نام «${separate.takenName}» هم ثبت شده است؛ نام این ردیف را در فایل متمایز کنید.` };
-  const values = newValues(row, { name: separate.name, phone: separate.phone, notes: [row.notes, ...separate.noteLines].filter(Boolean).join('\n') });
+  const values = newValues(row, { name: separate.name, phone: separate.phone, notes: [row.notes, ...separate.noteLines].filter(Boolean).join('\n') }, groups);
   if (by === 'name') return { action: 'create', by: 'decision', note: `چون نام تکراری است، با نام «${separate.name}» ثبت می‌شود.`, values };
   if (separate.owners.length === 0) return { action: 'create', by: 'decision', values };
   const owners = separate.owners.map(name => `«${name}»`).join(' و ');
@@ -271,7 +283,7 @@ function questionMessage(party: PlannedParty, row: PartyImportRow, by: PartyQues
 }
 
 function planDecision<P extends PlannedParty>(
-  index: PartyIndex<P>, party: P, row: PartyImportRow, by: PartyQuestion, updateIfExists: boolean,
+  index: PartyIndex<P>, party: P, row: PartyImportRow, by: PartyQuestion, updateIfExists: boolean, groups: PartyGroups,
 ): PartyImportPlan<P> {
   const mayUpdate = updateIfExists && party.sheetRow === undefined;
   const choices: PartyImportDecision[] = [...(mayUpdate ? (by === 'name' ? ['same'] as const : ['same', 'rename'] as const) : []), 'separate'];
@@ -279,14 +291,14 @@ function planDecision<P extends PlannedParty>(
   // the preview numbers a party that the file is still to make by its row, below zero
   const aboutThis = row.decisionPartyId === party.id || (party.sheetRow !== undefined && row.decisionPartyId === -party.sheetRow);
   if (!decision || !choices.includes(decision) || !aboutThis) return { action: 'ask', by, party, choices, message: questionMessage(party, row, by) };
-  if (decision === 'separate') return planSeparate(index, row, by);
-  return planUpdate(index, party, row, 'decision', decision === 'rename' ? row.name : party.name, updateIfExists);
+  if (decision === 'separate') return planSeparate(index, row, by, groups);
+  return planUpdate(index, party, row, 'decision', decision === 'rename' ? row.name : party.name, updateIfExists, groups);
 }
 
 /** Room for a dozen numbers with their extensions; reading a much longer cell would hold the server up */
 const PHONE_CELL_MAX = 500;
 
-export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input: PartyImportRow, updateIfExists: boolean): PartyImportPlan<P> {
+export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input: PartyImportRow, updateIfExists: boolean, groups: PartyGroups = []): PartyImportPlan<P> {
   // a phone cell without a digit («-») is an empty cell
   const row = { ...input, name: text(input.name), phone: phoneMatchKey(input.phone) ? text(input.phone) : '', notes: text(input.notes) };
   if (!row.name) return { action: 'error', message: 'نام طرف حساب مشخص نشده است.' };
@@ -296,6 +308,9 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
 
   if (readPaymentDays(row.paymentDays) === 'invalid') return { action: 'error', message: PAYMENT_DAYS_ERROR };
   if (readDiscountPercent(row.discountPercent) === 'invalid') return { action: 'error', message: DISCOUNT_PERCENT_ERROR };
+  if (text(row.groupName) && !groupOf(row, groups)) {
+    return { action: 'error', message: `گروه «${text(row.groupName)}» در گروه‌های مشتری نیست؛ نام یکی از گروه‌ها را بنویسید یا نخست آن را در پنجره «گروه‌ها» بسازید.` };
+  }
   const misplaced = row.partyType === 'supplier' ? customerCellOfSupplier(row) : null;
   if (misplaced) return { action: 'error', message: misplaced };
 
@@ -306,7 +321,7 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
   const only = others.length === 0 ? namesake : undefined;
   const unreadable = toLatinDigits(row.phone) === toLatinDigits(text((party ?? only)?.phone)) ? null : unreadableNumber(row.phone);
   if (unreadable) return { action: 'error', message: `شماره «${toPersianDigits(unreadable)}» بیش از یک شماره است؛ شماره‌ها را با ویرگول از هم جدا کنید.` };
-  if (party) return planUpdate(index, party, row, 'id', row.name, updateIfExists);
+  if (party) return planUpdate(index, party, row, 'id', row.name, updateIfExists, groups);
   if (row.id !== undefined && text(row.version) !== '') {
     return { action: 'error', message: `طرف حساب شناسه ${formatPersianNumber(row.id)} دیگر در فهرست نیست؛ اگر باید دوباره ساخته شود، خانه‌های «شناسه» و «نسخه» این ردیف را خالی کنید.` };
   }
@@ -320,11 +335,11 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
     return { action: 'error', message: `${formatPersianNumber(match.parties.length)} طرف حساب با نام «${row.name}» هست (شناسه ${match.parties.filter(p => p.id > 0).map(p => formatPersianNumber(p.id)).join('، ')})؛ از فهرست خروجی بگیرید و همان فایل را که شناسه دارد ویرایش کنید.` };
   }
   // a row without an id is found by its name, so the name itself changes only by the user's decision
-  if (match.kind === 'same') return planUpdate(index, match.party, row, 'name', match.party.name, updateIfExists);
-  if (match.kind === 'ask') return planDecision(index, match.party, row, match.by, updateIfExists);
+  if (match.kind === 'same') return planUpdate(index, match.party, row, 'name', match.party.name, updateIfExists, groups);
+  if (match.kind === 'ask') return planDecision(index, match.party, row, match.by, updateIfExists, groups);
   const fraction = fractionCell(row, null);
   if (fraction) return { action: 'error', message: fraction };
-  return { action: 'create', by: 'new', values: newValues(row, { name: row.name, phone: row.phone, notes: row.notes }) };
+  return { action: 'create', by: 'new', values: newValues(row, { name: row.name, phone: row.phone, notes: row.notes }, groups) };
 }
 
 /**

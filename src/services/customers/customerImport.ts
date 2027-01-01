@@ -8,10 +8,12 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import {
   changedSincePreview, PARTY_IMPORT_DECISIONS, planPartyRow, type PartyImportDecision, type PartyImportPlan, type PartyImportRow,
 } from '../../lib/customers/partyImportPlan.js';
+import type { CustomerGroup } from '../../lib/customers/customerGroups.js';
 import { PartyIndex } from '../../lib/customers/partyMatch.js';
 import { parsePartyTypeCell } from '../../lib/customers/partyTypeCell.js';
 import { nextVersion } from '../../lib/occHelper.js';
 import { logger } from '../../middleware/logger.js';
+import { liveCustomerGroups, requireCustomerGroup } from './customerGroups.service.js';
 import { CUSTOMER_NAME_TAKEN_MESSAGE, isCustomerNameUniqueViolation } from './customerIdentity.js';
 
 type CustomerRow = typeof customers.$inferSelect;
@@ -64,7 +66,7 @@ function readRow(input: CustomerImportInput): PartyImportRow {
     bankName: cell(input.bankName || bank.bankName), accountNumber: cell(input.accountNumber || bank.accountNumber),
     shaba: cell(input.shaba || bank.shaba), cardNumber: cell(input.cardNumber || bank.cardNumber),
     website: cell(input.website), email: cell(input.email), instagram: cell(input.instagram),
-    paymentDays: cell(input.paymentDays), discountPercent: cell(input.discountPercent),
+    paymentDays: cell(input.paymentDays), discountPercent: cell(input.discountPercent), groupName: cell(input.groupName),
     decision, decisionPartyId: decision ? Number(input.decisionPartyId) : undefined,
     seen: readSeen(input.seen),
   };
@@ -73,7 +75,11 @@ function readRow(input: CustomerImportInput): PartyImportRow {
 type CreatePlan = Extract<PartyImportPlan<IndexedCustomer>, { action: 'create' }>;
 type UpdatePlan = Extract<PartyImportPlan<IndexedCustomer>, { action: 'update' }>;
 
-async function createParty(tx: DbExecutor, plan: CreatePlan, req: Request | undefined): Promise<CustomerRow> {
+/** What the audit keeps of the written values: the group by its name */
+const audited = <T extends { groupId?: number | null }>({ groupId, ...values }: T, groups: readonly CustomerGroup[]) =>
+  ({ ...values, customerGroup: groups.find(g => g.id === groupId)?.name ?? '' });
+
+async function createParty(tx: DbExecutor, plan: CreatePlan, groups: readonly CustomerGroup[], req: Request | undefined): Promise<CustomerRow> {
   const { values } = plan;
   const [created] = await tx.insert(customers).values({
     ...values,
@@ -84,13 +90,13 @@ async function createParty(tx: DbExecutor, plan: CreatePlan, req: Request | unde
   await logActivity({
     tx, req, action: 'CREATE', entity: created.partyType === 'supplier' ? 'تامین‌کننده' : 'طرف حساب', entityId: created.id,
     description: `ثبت دسته‌ای طرف حساب جدید "${created.name}" از طریق فایل اکسل`,
-    details: { after: { id: created.id, ...values } },
+    details: { after: { id: created.id, ...audited(values, groups) } },
   });
   return created;
 }
 
 /** The party at its new values, or null when the row it was planned on is no longer there */
-async function updateParty(tx: DbExecutor, plan: UpdatePlan, req: Request | undefined): Promise<CustomerRow | null> {
+async function updateParty(tx: DbExecutor, plan: UpdatePlan, groups: readonly CustomerGroup[], req: Request | undefined): Promise<CustomerRow | null> {
   const { party, values } = plan;
   const [saved] = await tx.update(customers).set({ ...values, version: nextVersion(party.version) })
     .where(and(eq(customers.id, party.id), eq(customers.version, party.version), eq(customers.isDeleted, 0))).returning();
@@ -99,7 +105,7 @@ async function updateParty(tx: DbExecutor, plan: UpdatePlan, req: Request | unde
   await logActivity({
     tx, req, action: 'UPDATE', entity: saved.partyType === 'supplier' ? 'تامین‌کننده' : 'طرف حساب', entityId: saved.id,
     description: `به‌روزرسانی دسته‌ای طرف حساب "${saved.name}" از طریق فایل اکسل`,
-    details: { before, after: values, matchedBy: plan.by },
+    details: { before: audited({ ...before, groupId: party.groupId }, groups), after: audited(values, groups), matchedBy: plan.by },
   });
   return saved;
 }
@@ -121,12 +127,14 @@ async function liveStamp(tx: DbExecutor): Promise<LiveStamp> {
  */
 class LiveParties {
   index = new PartyIndex<IndexedCustomer>([]);
+  groups: CustomerGroup[] = [];
   private stamp: LiveStamp = { count: -1, ids: 0, versions: 0 };
   private readonly rowOf = new Map<number, number>();
 
   /** Under the lock the party form takes too, so two files, or a file and a form, never give one number to two parties */
   async refresh(tx: DbExecutor): Promise<void> {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_KEYS.PARTY_PHONE_AND_NAME}::bigint)`);
+    this.groups = await liveCustomerGroups(tx);
     // the stamp comes first: a change between the two reads leaves it old, and the next row reads the parties again
     const now = await liveStamp(tx);
     if (now.count === this.stamp.count && now.ids === this.stamp.ids && now.versions === this.stamp.versions) return;
@@ -172,7 +180,7 @@ const STALE = {
 
 async function importRow(tx: DbExecutor, live: LiveParties, row: PartyImportRow, options: { updateIfExists: boolean; req?: Request }): Promise<RowOutcome> {
   await live.refresh(tx);
-  const plan = planPartyRow(live.index, row, options.updateIfExists);
+  const plan = planPartyRow(live.index, row, options.updateIfExists, live.groups);
   if (plan.action === 'error') return { kind: 'refused', message: plan.message };
   if (plan.action === 'ask') {
     return {
@@ -182,8 +190,10 @@ async function importRow(tx: DbExecutor, live: LiveParties, row: PartyImportRow,
   }
   if (plan.action === 'update' && plan.changes.length === 0) return { kind: 'unchanged', party: plan.party, before: plan.party };
   if (changedSincePreview(plan, row)) return STALE;
-  if (plan.action === 'create') return { kind: 'created', party: await createParty(tx, plan, options.req) };
-  const saved = await updateParty(tx, plan, options.req);
+  const before = plan.action === 'update' ? plan.party.groupId : null;
+  if (plan.values.groupId !== null && plan.values.groupId !== before) await requireCustomerGroup(tx, plan.values.groupId);
+  if (plan.action === 'create') return { kind: 'created', party: await createParty(tx, plan, live.groups, options.req) };
+  const saved = await updateParty(tx, plan, live.groups, options.req);
   return saved ? { kind: 'updated', party: saved, before: plan.party } : STALE;
 }
 

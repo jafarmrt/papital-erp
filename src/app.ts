@@ -24,6 +24,7 @@ import secondStepRoutes from './routes/secondStep.routes.js';
 import systemRoutes from './routes/system.routes.js';
 import itemsRoutes from './routes/items.routes.js';
 import customersRoutes from './routes/customers.routes.js';
+import customerGroupsRoutes from './routes/customerGroups.routes.js';
 import customerTagsRoutes from './routes/customerTags.routes.js';
 import categoriesRoutes from './routes/categories.routes.js';
 import warehousesRoutes from './routes/warehouses.routes.js';
@@ -403,6 +404,7 @@ export async function createApp(): Promise<express.Express> {
   app.use('/api', secondStepRoutes);
   app.use('/api', systemRoutes);
   app.use('/api', itemsRoutes);
+  app.use('/api', customerGroupsRoutes);
   app.use('/api', customerTagsRoutes);
   app.use('/api', customersRoutes);
   app.use('/api', categoriesRoutes);

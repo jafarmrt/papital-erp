@@ -1,7 +1,8 @@
 import { bankNumberCell, phoneCellText } from './customerExcelCells.js';
 import { excelRowVersion } from './customerVersion.js';
-import { partyAfterPlan, planPartyRow, type PartyImportDecision, type PartyImportPlan, type PartyImportRow, type PlannedParty } from './partyImportPlan.js';
+import { partyAfterPlan, planPartyRow, type PartyGroups, type PartyImportDecision, type PartyImportPlan, type PartyImportRow, type PlannedParty } from './partyImportPlan.js';
 import { PartyIndex, type PartyQuestion } from './partyMatch.js';
+import { CUSTOMER_GROUP_LABEL } from './customerGroups.js';
 import { PAYMENT_DAYS_LABEL } from './paymentDays.js';
 import { CUSTOMER_DISCOUNT_PERCENT_LABEL } from '../transactions/discountPercent.js';
 import { parsePartyTypeCell } from './partyTypeCell.js';
@@ -49,6 +50,7 @@ export function readPartySheet(rawRows: ReadonlyArray<Record<string, unknown>>):
         phone: phoneCellText(rawCell(raw, ['شماره تماس', 'تلفن', 'موبایل', 'تلفن همراه', 'phone', 'mobile'])),
         partyType: parsePartyTypeCell(cell('نوع طرف حساب', 'نوع', 'نقش', 'نوع شخص', 'partytype', 'type')),
         supplierCategory: cell('دسته تامین', 'دسته تامین متریال', 'دسته', 'رسته', 'suppliercategory'),
+        groupName: cell(CUSTOMER_GROUP_LABEL, 'گروه', 'customergroup', 'group'),
         paymentDays: cell(PAYMENT_DAYS_LABEL, 'مهلت پرداخت', 'paymentdays'),
         discountPercent: cell(CUSTOMER_DISCOUNT_PERCENT_LABEL, 'تخفیف همیشگی', 'discountpercent'),
         country: cell('کشور', 'country'),
@@ -79,15 +81,15 @@ export interface PlannedSheetRow extends PartySheetRow {
 
 /** Every row's plan in file order, each after the rows above it, as the server applies them */
 export function planPartySheet(
-  rows: readonly PartySheetRow[], parties: readonly PlannedParty[], updateIfExists: boolean, decisions: PartyRowDecisions,
+  rows: readonly PartySheetRow[], parties: readonly PlannedParty[], updateIfExists: boolean, decisions: PartyRowDecisions, groups: PartyGroups = [],
 ): PlannedSheetRow[] {
   const index = new PartyIndex<PlannedParty>(parties);
   return rows.map(item => {
     if (item.cellIssues.length) return { ...item, question: null, plan: { action: 'error', message: item.cellIssues.join(' | ') } };
-    const asked = planPartyRow(index, item.row, updateIfExists);
+    const asked = planPartyRow(index, item.row, updateIfExists, groups);
     const answer = decisions[item.sheetRow];
     const row = asked.action === 'ask' && answer ? { ...item.row, decision: answer.decision, decisionPartyId: answer.partyId } : item.row;
-    const plan = row === item.row ? asked : planPartyRow(index, row, updateIfExists);
+    const plan = row === item.row ? asked : planPartyRow(index, row, updateIfExists, groups);
     const after = partyAfterPlan(plan, item.sheetRow);
     if (after) index.set(after);
     return { ...item, row, plan, question: asked.action === 'ask' ? asked : null };

@@ -4,6 +4,7 @@ import { ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { formatPersianPhone } from '../../utils/cardValidation.js';
 import { findActiveCustomerByEmailKey, findActiveCustomerByName, findActiveCustomerByPhone, isCustomerNameUniqueViolation } from '../customers/customerIdentity.js';
+import { siteCustomerGroupId } from '../customers/customerGroups.service.js';
 import { emailMatchKey, maskedEmail } from '../../lib/storefront/storefrontEmailRules.js';
 
 /**
@@ -24,6 +25,8 @@ export interface SiteBuyer {
    * with another customer later.
    */
   email?: string;
+  /** v12: a party this makes goes in the group of the site's buyers; for an order, not for an approved wholesale account */
+  siteGroup?: boolean;
 }
 
 export const STOREFRONT_BOT_USER = 'فروشگاه سایت';
@@ -44,8 +47,9 @@ export async function resolveSiteCustomer(tx: DbExecutor, source: string, buyer:
     try {
       let createdId = 0;
       await tx.transaction(async (sp) => {
+        const groupId = buyer.siteGroup ? await siteCustomerGroupId(sp) : null;
         const [created] = await sp.insert(customers).values({
-          name, phone: byEmail ? '' : buyer.phone, email: byEmail ? buyer.email : '', city: buyer.city, address: buyer.address,
+          name, phone: byEmail ? '' : buyer.phone, email: byEmail ? buyer.email : '', city: buyer.city, address: buyer.address, groupId,
           notes: byEmail ? 'مشتری ثبت‌شده خودکار از سفارش سایت با ایمیل تأییدشده (شمارهٔ همراه سفارش تأیید نشده بود)' : 'مشتری ثبت‌شده خودکار از سفارش سایت',
         }).returning({ id: customers.id });
         await logActivity({

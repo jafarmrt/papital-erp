@@ -24,6 +24,8 @@ import { customerListConditions, listCustomerPicks } from '../services/customers
 import { customerTagNames, setCustomerTags, tagsByCustomer } from '../services/customers/customerTags.service.js';
 import { CUSTOMER_DISCOUNT_PERCENT_LABEL, DISCOUNT_PERCENT_ERROR, readDiscountPercent } from '../lib/transactions/discountPercent.js';
 import { PAYMENT_DAYS_ERROR, PAYMENT_DAYS_LABEL, PAYMENT_DAYS_MAX } from '../lib/customers/paymentDays.js';
+import { customerGroupName, liveCustomerGroups } from '../services/customers/customerGroups.service.js';
+import { CUSTOMER_GROUP_LABEL, readCustomerGroupFilter } from '../lib/customers/customerGroups.js';
 import { CUSTOMER_TAGS_PER_PARTY_MAX } from '../lib/customers/customerTags.js';
 
 const router = Router();
@@ -104,6 +106,12 @@ const paymentDaysInput = z.number(PAYMENT_DAYS_ERROR).int(PAYMENT_DAYS_ERROR).mi
 /** v12: the percent discount the invoice form proposes for it; null for none, not sent for no change */
 const discountPercentInput = z.number(DISCOUNT_PERCENT_ERROR).refine(percent => readDiscountPercent(percent) !== 'invalid', DISCOUNT_PERCENT_ERROR).nullable().optional();
 
+/** v12: the one group of the customer for the reports; null for none, not sent for no change */
+const groupIdInput = z.number('گروه مشتری معتبر نیست').int('گروه مشتری معتبر نیست').positive('گروه مشتری معتبر نیست').max(2147483647, 'گروه مشتری معتبر نیست').nullable().optional();
+
+/** What the audit keeps of a party: its columns, with the names of its tags and of its group */
+const auditedParty = ({ groupId: _groupId, ...party }: typeof customers.$inferSelect, tags: string[], customerGroup: string) => ({ ...party, tags, customerGroup });
+
 const customerSchema = z.object({
   name: z.string().min(1, 'نام طرف حساب الزامی است').max(150),
   contactName: z.string().max(100).optional().default(''),
@@ -125,6 +133,7 @@ const customerSchema = z.object({
   runningAccount: z.enum(['', 'colleague', 'partner']).nullable().optional(),
   paymentDays: paymentDaysInput,
   discountPercent: discountPercentInput,
+  groupId: groupIdInput,
   ...contactChannelFields,
 });
 
@@ -175,6 +184,7 @@ const customerPatchSchema = z.object({
   runningAccount: z.enum(['', 'colleague', 'partner']).nullable().optional(),
   paymentDays: paymentDaysInput,
   discountPercent: discountPercentInput,
+  groupId: groupIdInput,
   ...contactChannelFields,
 });
 
@@ -202,7 +212,7 @@ router.get('/customers', authorizePermission(...READ_PERMISSIONS.customers), asy
   const partyTypeFilter = (req.query.partyType || req.query.type) as string;
   const isExport = req.query.export === 'true';
 
-  const conditions = customerListConditions(search, partyTypeFilter, customersListTagParam(req.query.tagId));
+  const conditions = customerListConditions(search, partyTypeFilter, customersListTagParam(req.query.tagId), readCustomerGroupFilter(req.query.groupId));
 
   let query = orm.select().from(customers).where(conditions);
   query = query.orderBy(customers.name) as any;
@@ -215,7 +225,8 @@ router.get('/customers', authorizePermission(...READ_PERMISSIONS.customers), asy
   const rows = await partyRowsForUser(req.user, await query);
   // v10.1.23 (N-02 بخش ۳): برچسب‌های زنده هر سطر
   const tags = await tagsByCustomer(rows.map((r) => r.id), orm);
-  const allCustomers = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
+  const groupNames = new Map((await liveCustomerGroups(orm)).map(g => [g.id, g.name]));
+  const allCustomers = rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [], groupName: groupNames.get(r.groupId ?? 0) ?? null }));
 
   if (isExport) {
     return res.json(allCustomers);
@@ -257,6 +268,7 @@ router.get('/customers/export-excel', authorizePermission(...READ_PERMISSIONS.cu
   // v11 phase 6.1ch (C13, review): the list's own kind rule, so a party without a kind is exported with the customers
   const list = await orm.select().from(customers).where(customerListConditions(undefined, partyTypeFilter)).orderBy(customers.id);
 
+  const groupNames = new Map((await liveCustomerGroups(orm)).map(g => [g.id, g.name]));
   const exportRows = list.map(c => {
     const pType = c.partyType === 'supplier' ? 'تامین‌کننده' : (c.partyType === 'both' ? 'هر دو' : 'مشتری');
     const bank = (c.bankInfo as any) || {};
@@ -269,6 +281,7 @@ router.get('/customers/export-excel', authorizePermission(...READ_PERMISSIONS.cu
       'شماره تماس': c.phone || '',
       'نوع طرف حساب': pType,
       'دسته تامین': c.supplierCategory || '',
+      [CUSTOMER_GROUP_LABEL]: groupNames.get(c.groupId ?? 0) ?? '',
       [PAYMENT_DAYS_LABEL]: c.paymentDays ?? '',
       [CUSTOMER_DISCOUNT_PERCENT_LABEL]: c.discountPercent ?? '',
       'کشور': c.country || 'ایران',
@@ -326,7 +339,7 @@ router.get('/customers/:id', authorizePermission(...READ_PERMISSIONS.customers),
   if (found.length === 0) throw new NotFoundError('طرف حساب یافت نشد', { id }, 'CUSTOMER_NOT_FOUND');
   const [row] = await partyRowsForUser(req.user, found);
   const tags = await tagsByCustomer([id], orm);
-  res.json({ ...row, tags: tags.get(id) ?? [] });
+  res.json({ ...row, tags: tags.get(id) ?? [], groupName: await customerGroupName(orm, row.groupId) || null });
 }));
 
 // POST /api/customers/bulk-import - Bulk import and update counterparties from Excel
@@ -367,6 +380,7 @@ router.post('/customers', authorizePermission('customers.manage'), validate(crea
       runningAccount: req.body.runningAccount,
       paymentDays: req.body.paymentDays,
       discountPercent: req.body.discountPercent,
+      groupId: req.body.groupId,
     }, tx);
     const tagNames = tagIds === undefined ? [] : (await setCustomerTags(tx, row.id, tagIds, req.user?.id ?? null)).after;
 
@@ -378,7 +392,7 @@ router.post('/customers', authorizePermission('customers.manage'), validate(crea
       entityId: row.id,
       description: `تعریف طرف حساب جدید (${partyType === 'supplier' ? 'تامین‌کننده' : partyType === 'both' ? 'مشتری و تامین‌کننده' : 'مشتری'}) "${row.name}" (تلفن: ${row.phone || 'ثبت نشده'})`,
       details: {
-        after: { ...row, tags: tagNames }
+        after: auditedParty(row, tagNames, await customerGroupName(tx, row.groupId))
       }
     });
     return row;
@@ -420,6 +434,7 @@ router.put('/customers/:id', authorizePermission('customers.manage'), validate(u
       runningAccount: req.body.runningAccount,
       paymentDays: req.body.paymentDays,
       discountPercent: req.body.discountPercent,
+      groupId: req.body.groupId,
       version: req.body.version,
       expectedVersion: req.body.expectedVersion
     }, tx);
@@ -428,7 +443,9 @@ router.put('/customers/:id', authorizePermission('customers.manage'), validate(u
       ? await customerTagNames(tx, customerId).then((names) => ({ before: names, after: names }))
       : await setCustomerTags(tx, customerId, tagIds, req.user?.id ?? null);
 
-    const { diff, hasChanges } = computeAuditDiff({ ...prevCust, tags: beforeTags }, { ...currentCust, tags: afterTags });
+    const before = auditedParty(prevCust, beforeTags, await customerGroupName(tx, prevCust.groupId));
+    const after = auditedParty(currentCust, afterTags, await customerGroupName(tx, currentCust.groupId));
+    const { diff, hasChanges } = computeAuditDiff(before, after);
 
     await logActivity({
       req,
@@ -438,8 +455,8 @@ router.put('/customers/:id', authorizePermission('customers.manage'), validate(u
       entityId: customerId,
       description: `ویرایش اطلاعات طرف حساب "${currentCust.name}"`,
       details: {
-        before: { ...prevCust, tags: beforeTags },
-        after: { ...currentCust, tags: afterTags },
+        before,
+        after,
         changes: diff,
         hasChanges
       }

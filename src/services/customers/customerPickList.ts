@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { customers } from '../../db/schema.js';
 import { customerHasTagCondition } from './customerTags.service.js';
+import { customerInGroupCondition } from './customerGroups.service.js';
+import type { CustomerGroupFilter } from '../../lib/customers/customerGroups.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { phoneMatchKeySql, phoneSearchKey } from '../../lib/search/phoneMatchKey.js';
 import { containsLikePattern } from '../../lib/sqlLike.js';
@@ -16,7 +18,7 @@ import { canSeePartyBankInfo } from './partyBankInfoAccess.js';
  */
 
 /** شرط جست‌وجو و نوع طرف حساب، مشترک فهرست کامل و فهرست انتخاب */
-export function customerListConditions(search: string | undefined, partyType: string | undefined, tagId?: number): SQL {
+export function customerListConditions(search: string | undefined, partyType: string | undefined, tagId?: number, group?: CustomerGroupFilter | null): SQL {
   const conditions: SQL[] = [eq(customers.isDeleted, 0)];
   // v11 phase 6.3p (U8): one search rule (`foldedContains`); before, «0912…» in Latin digits or an Arabic «ي» found nothing here
   const searched = foldedContains([
@@ -46,6 +48,7 @@ export function customerListConditions(search: string | undefined, partyType: st
   }
   // v10.1.23 (N-02 بخش ۳): پالایش با برچسب زنده طرف حساب
   if (tagId !== undefined) conditions.push(customerHasTagCondition(tagId));
+  if (group) conditions.push(customerInGroupCondition(group));
   return and(...conditions) as SQL;
 }
 

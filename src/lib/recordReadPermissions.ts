@@ -55,6 +55,8 @@ export const READ_PERMISSIONS = {
   customersExport: ['customers.view'],
   /** v10.1.23 (N-02 بخش ۳): فهرست برچسب‌های طرف حساب؛ صفحه طرف حساب‌ها و پالایش پرونده‌های فروش */
   customerTags: ['customers.view', 'customers.manage', 'crm.view'],
+  /** v12: names of the customer groups (`/customers/groups`): the customers page and the filters of the sales report, receivables, invoices and sales files */
+  customerGroups: ['customers.view', 'customers.manage', 'crm.view', 'documents.view', 'documents.create', 'documents.edit', 'reports.sales', 'accounting.reports'],
   /** کارت حساب و مانده طرف حساب (همان مجوزهای کارت حساب گزارش‌های مالی؛ v9.0.4، TD-416) */
   partyAccountCard: ['accounting.reports', 'accounting.view', 'customers.view', 'customers.manage'],
   /**

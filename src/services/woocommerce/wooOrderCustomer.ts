@@ -3,6 +3,7 @@ import { customers } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { findActiveCustomerByName, findActiveCustomerByPhone, isCustomerNameUniqueViolation, namesakeCustomerName } from '../customers/customerIdentity.js';
+import { siteCustomerGroupId } from '../customers/customerGroups.service.js';
 import { phoneMatchKey } from './phoneMatchKey.js';
 
 /**
@@ -79,6 +80,7 @@ export async function resolveWooOrderCustomer(
           phone: buyer.buyerPhone,
           city: buyer.buyerCity,
           address: buyer.buyerAddress,
+          groupId: await siteCustomerGroupId(sp),
           notes: 'مشتری ثبت‌شده خودکار از فروشگاه ووکامرس',
         }).returning({ id: customers.id });
         await logActivity({

@@ -384,6 +384,7 @@ async function customerOf(tx: DbTransaction, buyer: OrderBuyer, orderNumber: str
   const ownAddress = !order.buyerName && !order.recipientPhone;
   return resolveSiteCustomer(tx, `سفارش سایت ${orderNumber}`, {
     name: order.buyerName ?? order.recipientName, phone: order.phone, city: ownAddress ? order.city : '', address: ownAddress ? order.address : '',
+    siteGroup: !buyer.group,
     // v12 phase 8e (owner's decision of 21 Aban 1405): an order proven by an email goes on the customer with that email
     ...(byEmail ? { email: byEmail.email } : {}),
   });

@@ -5,6 +5,29 @@ import { registerColumnRef, baseRelations } from './baseRelations';
 import { users } from './auth';
 import { moneyNumeric } from './moneyColumn';
 
+/** v12 (migration 0089): the groups of customers the reports tell apart; rule in src/lib/customers/customerGroups.ts */
+export const customerGroups = pgTable('customer_groups', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  /** 1 on the one group a party made by a site order gets */
+  isSiteDefault: integer('is_site_default').notNull().default(0),
+  createdById: integer('created_by_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+  isDeleted: integer('is_deleted').notNull().default(0),
+}, (table) => ({
+  uq_customer_groups_name_active: uniqueIndex('uq_customer_groups_name_active').on(sql`lower(btrim(${table.name}))`).where(sql`${table.isDeleted} = 0`),
+  uq_customer_groups_site_default: uniqueIndex('uq_customer_groups_site_default').on(table.isSiteDefault).where(sql`${table.isSiteDefault} = 1 AND ${table.isDeleted} = 0`),
+  idx_customer_groups_created_by_id: index('idx_customer_groups_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
+  chk_name: check('chk_customer_groups_name', sql`btrim(${table.name}) <> ''`),
+}));
+
+/** The groups a fresh install has (migration 0089), made again by the factory reset */
+export const FIRST_CUSTOMER_GROUPS: ReadonlyArray<typeof customerGroups.$inferInsert> = [
+  { name: 'فروشگاه‌ها' }, { name: 'مشتری‌های نهایی' }, { name: 'شرکت‌ها' }, { name: 'خریداران سایت', isSiteDefault: 1 },
+];
+
 export const customers = pgTable('customers', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
@@ -31,6 +54,8 @@ export const customers = pgTable('customers', {
   paymentDays: integer('payment_days'),
   /** The percent discount the invoice form proposes for the customer; NULL for none (src/lib/transactions/discountPercent.ts) */
   discountPercent: numeric('discount_percent', { precision: 7, scale: 4, mode: 'number' }),
+  /** The one group of the customer for the reports; NULL for none */
+  groupId: integer('group_id').references(() => customerGroups.id),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   version: integer('version').notNull().default(1),
   isDeleted: integer('is_deleted').default(0)
@@ -42,6 +67,7 @@ export const customers = pgTable('customers', {
   // فقط روی داده بدون نام تکراری می‌سازد (src/services/customers/customerIdentity.ts)؛ v9.0.448 (TD-613): اعلام‌شده تا اسکیما با پایگاه‌داده بخواند
   uq_customers_name_active: uniqueIndex('uq_customers_name_active').on(sql`lower(btrim(${table.name}))`).where(sql`${table.isDeleted} = 0`),
   idx_customers_personnel_id: index('idx_customers_personnel_id').on(table.personnelId).where(sql`${table.personnelId} IS NOT NULL`),
+  idx_customers_group_id: index('idx_customers_group_id').on(table.groupId).where(sql`${table.groupId} IS NOT NULL`),
   chk_discount_percent: check('chk_customers_discount_percent', sql`${table.discountPercent} BETWEEN 0 AND 100`),
   chk_payment_days: check('chk_customers_payment_days', sql`${table.paymentDays} BETWEEN 0 AND 365`),
   uq_customers_personnel_live: uniqueIndex('uq_customers_personnel_live').on(table.personnelId).where(sql`${table.isDeleted} = 0 AND ${table.personnelId} IS NOT NULL`),

@@ -10,6 +10,7 @@ import { partyContactFieldsAfter, partyFieldsOfContacts } from '../lib/customers
 import {
   assertCustomerNameAvailable, assertPartyNumbersAvailable, customerNameKey, guardCustomerName,
 } from './customers/customerIdentity.js';
+import { resolvePartyGroup } from './customers/customerGroups.service.js';
 import { assertCustomerDeletable } from './customers/customerDeleteGuard.js';
 
 export interface ContactPerson {
@@ -53,6 +54,8 @@ export interface CreateCustomerInput {
   paymentDays?: number | null;
   /** v12: the percent discount the invoice form proposes for it; null for none, and a supplier has none */
   discountPercent?: number | null;
+  /** v12: the one group of the customer for the reports; null for none, and a supplier has none */
+  groupId?: number | null;
 }
 
 /**
@@ -125,6 +128,8 @@ export class CustomerService {
     // v12 colleague sales: the link to a colleague or partner and their running account
     const link = await resolvePartyRunningAccount(executor, data, null, { partyType });
 
+    const groupId = await resolvePartyGroup(executor, data.groupId, null, partyType);
+
     const createdAt = systemNowUtcIso();
     const [created] = await guardCustomerName(() => executor
       .insert(customers)
@@ -146,6 +151,7 @@ export class CustomerService {
         runningAccount: link.runningAccount,
         paymentDays: partyType === 'supplier' ? null : data.paymentDays ?? null,
         discountPercent: partyType === 'supplier' ? null : data.discountPercent ?? null,
+        groupId,
         createdAt,
         isDeleted: 0,
         version: 1
@@ -210,11 +216,14 @@ export class CustomerService {
       { personnelId: prevCust.personnelId, runningAccount: (prevCust.runningAccount || '') as PartyRunningAccountLink['runningAccount'] },
       { partyType: partyType || 'customer', customerId });
 
+    const groupId = await resolvePartyGroup(executor, data.groupId, prevCust.groupId, partyType || 'customer');
+
     const updatedData: Partial<typeof customers.$inferInsert> = {
       personnelId: link.personnelId,
       runningAccount: link.runningAccount,
       paymentDays: partyType === 'supplier' ? null : data.paymentDays === undefined ? prevCust.paymentDays : data.paymentDays,
       discountPercent: partyType === 'supplier' ? null : data.discountPercent === undefined ? prevCust.discountPercent : data.discountPercent,
+      groupId,
       name,
       contactName,
       country,

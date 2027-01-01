@@ -3,7 +3,7 @@ import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import {
   users, personnel, personnelSalaryTerms, salesCommissionTerms, birthdayGreetings, customers, items, itemCodeHistory, categories, warehouses, itemPrices, itemWarehouseStocks,
   productionProjects, projectStages, projectProductStageProgress, projectBomAllocations, productionReceiptCosts, projectReservationReleases,
-  pendingMaterials, transfers, crmLeads, crmActivities, crmLeadStageHistory, customerTags, customerTagLinks, dailyWorkLogs,
+  pendingMaterials, transfers, crmLeads, crmActivities, crmLeadStageHistory, customerGroups, customerTags, customerTagLinks, dailyWorkLogs,
   documents, documentItems, invoiceApprovals, historyImportRefs, historyImportPurchaseRefs, transactions, appSettings, roles,
   accounts, fiscalPeriods, accountingLock, costCenters, budgets, budgetAmounts, journalVouchers, journalVoucherItems, itemOpeningVoucherItems,
   bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, salesCorrections, salesCorrectionLines, fixedAssetGroups, fixedAssets, fixedAssetVouchers, fixedAssetDepreciationRuns, fixedAssetDepreciations, statutoryRemittanceLines, settlementAllocations, purchaseAdvanceRefs, accountingSettings,
@@ -81,6 +81,7 @@ export const DATA_EXPORT_TABLE_SOURCES: Readonly<Record<string, TableSpecSource>
   storefront_discount_redemptions: { table: storefrontDiscountRedemptions, key: ['id'] },
   history_import_refs: { table: historyImportRefs, key: ['kind', 'excelRef'] },
   history_import_purchase_refs: { table: historyImportPurchaseRefs, key: ['documentId', 'excelRef'] },
+  customer_groups: { table: customerGroups, key: ['id'] },
   customers: { table: customers, key: ['id'] },
   crm_leads: { table: crmLeads, key: ['id'] },
   crm_activities: { table: crmActivities, key: ['id'] },

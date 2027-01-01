@@ -24,6 +24,8 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   paperNumber: 'شماره فاکتور کاغذی',
   paymentDays: 'مهلت پرداخت (روز)',
   discountPercent: 'درصد تخفیف',
+  customerGroup: 'گروه مشتری',
+  isSiteDefault: 'گروه خریداران سایت',
   sellerPersonnelId: 'فروشنده',
   validUntil: 'معتبر تا',
   awaitingApproval: 'منتظر تأیید',

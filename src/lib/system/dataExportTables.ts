@@ -51,6 +51,7 @@ export const DATA_EXPORT_TABLES: ReadonlyArray<{ table: string; group: DataExpor
   { table: 'storefront_order_refunds', group: 'documents' },
   { table: 'storefront_sms_messages', group: 'documents' },
   { table: 'storefront_discount_redemptions', group: 'documents' },
+  { table: 'customer_groups', group: 'customers' },
   { table: 'customers', group: 'customers' },
   { table: 'crm_leads', group: 'customers' },
   { table: 'crm_activities', group: 'customers' },
