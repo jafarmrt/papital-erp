@@ -3,6 +3,9 @@ import { UNKNOWN_NUMBER, knownCount } from '../../lib/readState';
 import type { CrmStats } from '../../lib/crm/leadCurrencyTotals';
 import { CurrencyTotalsLines } from './CurrencyTotals';
 
+/** whose follow-ups the card counts; nothing until the server says it */
+const FOLLOWUPS_OF = { mine: ' شما', all: ' همه همکاران' };
+
 interface CRMStatsCardsProps {
   stats: Partial<CrmStats>;
   /** false until the server answered: a number that was not read is «—», never zero */
@@ -80,7 +83,7 @@ export function CRMStatsCards({ stats, known, onOpenLeadModal }: CRMStatsCardsPr
             <Clock size={20} />
           </div>
           <div>
-            <p className="text-[11px] text-slate-400">پیگیری‌های امروز/معوقه</p>
+            <p className="text-[11px] text-slate-400">پیگیری امروز و معوق{stats?.pendingFollowupsScope ? FOLLOWUPS_OF[stats.pendingFollowupsScope] : ''}</p>
             <p className="text-lg font-black text-rose-300">{knownCount({ known }, stats?.pendingFollowupsCount || 0)} کار</p>
           </div>
         </div>
