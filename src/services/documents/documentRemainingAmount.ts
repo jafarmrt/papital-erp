@@ -43,14 +43,10 @@ export async function readDocumentPayableAndSettled(
   return { type: doc.type, refNumber: doc.refNumber, payable, settled, returned };
 }
 
-/**
- * v12: what is still unpaid of each of these documents, in its own currency, by the rule of the document list (`documentAmounts`):
- * lines, VAT, service charge and later corrections of its prices, less the money put on it and its final returns.
- */
-export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]): Promise<Map<number, FinancialDecimal>> {
-  const remaining = new Map<number, FinancialDecimal>();
-  if (documentIds.length === 0) return remaining;
-  const docs = await db.select({ id: documents.id, type: documents.type, vatAmount: documents.vatAmount, serviceChargeAmount: documents.serviceChargeAmount })
+/** The payable of each of these documents in its own currency: lines, VAT, service charge and later corrections of its prices */
+export async function payableOfDocuments(db: DbExecutor, documentIds: number[]): Promise<Map<number, FinancialDecimal>> {
+  if (documentIds.length === 0) return new Map();
+  const docs = await db.select({ id: documents.id, vatAmount: documents.vatAmount, serviceChargeAmount: documents.serviceChargeAmount })
     .from(documents).where(inArray(documents.id, documentIds));
   const nets = await db.select({
     documentId: documentItems.documentId,
@@ -59,14 +55,27 @@ export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]
     .where(and(inArray(documentItems.documentId, documentIds), eq(documentItems.isDeleted, 0)))
     .groupBy(documentItems.documentId);
   const netOf = new Map(nets.map(n => [n.documentId, n.net]));
+  const corrected = await fetchPriceCorrections(documentIds, db);
+  return new Map(docs.map(doc => [
+    doc.id, fin(netOf.get(doc.id) ?? 0).add(doc.vatAmount ?? 0).add(doc.serviceChargeAmount ?? 0).add(corrected.get(doc.id) ?? 0),
+  ]));
+}
+
+/**
+ * v12: what is still unpaid of each of these documents, in its own currency, by the rule of the document list (`documentAmounts`):
+ * its payable, less the money put on it and its final returns.
+ */
+export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]): Promise<Map<number, FinancialDecimal>> {
+  const remaining = new Map<number, FinancialDecimal>();
+  if (documentIds.length === 0) return remaining;
+  const docs = await db.select({ id: documents.id, type: documents.type }).from(documents).where(inArray(documents.id, documentIds));
+  const payable = await payableOfDocuments(db, documentIds);
   const settlements = groupRowsBy(await fetchSettlementRows(documentIds), t => t.documentId);
   const allocated = allocatedAmounts(await fetchLiveAllocations(db, documentIds));
   const returned = await fetchReturnCredits(documentIds, db);
-  const corrected = await fetchPriceCorrections(documentIds, db);
   for (const doc of docs) {
     const paid = settledAmount(settlements.get(doc.id) ?? [], PURCHASE_SETTLED_TYPES.includes(doc.type)).add(allocated.get(doc.id) ?? 0);
-    remaining.set(doc.id, fin(netOf.get(doc.id) ?? 0).add(doc.vatAmount ?? 0).add(doc.serviceChargeAmount ?? 0).add(corrected.get(doc.id) ?? 0)
-      .subtract(paid.isNegative() ? 0 : paid).subtract(returned.get(doc.id) ?? 0));
+    remaining.set(doc.id, fin(payable.get(doc.id) ?? 0).subtract(paid.isNegative() ? 0 : paid).subtract(returned.get(doc.id) ?? 0));
   }
   return remaining;
 }

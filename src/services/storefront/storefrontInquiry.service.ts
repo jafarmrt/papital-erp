@@ -1,5 +1,6 @@
 import { orm, type DbTransaction } from '../../db/drizzle.js';
 import { crmActivities, crmLeads } from '../../db/schema.js';
+import { probabilityOfStage } from '../../lib/crm/leadStageProbability.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
@@ -88,7 +89,7 @@ export async function openSiteLead(tx: DbTransaction, input: SiteLeadInput): Pro
   const [lead] = await tx.insert(crmLeads).values({
     title: input.title, customerId: null, customerName: input.contactName, phone: input.phone,
     company: input.company, contacts: [], source: SITE_LEAD_SOURCE, stage: 'lead', estimatedValue: money(input.estimatedValue), currency: 'IRR',
-    probability: 50, assignedTo: '', assignedPersonnelId: null, expectedCloseDate: input.expectedCloseDate, notes: input.notes, status: 'active',
+    probability: probabilityOfStage('lead'), assignedTo: '', assignedPersonnelId: null, expectedCloseDate: input.expectedCloseDate, notes: input.notes, status: 'active',
     createdAt: nowIso, updatedAt: nowIso, createdBy: STOREFRONT_BOT_USER, isDeleted: 0,
   }).returning({ id: crmLeads.id });
   await recordLeadStageChange(tx, { leadId: lead.id, fromStage: null, toStage: 'lead', assignedPersonnelId: null, lostReason: '', actor: { name: STOREFRONT_BOT_USER } });

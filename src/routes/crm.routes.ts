@@ -1,13 +1,11 @@
 import { Router } from 'express';
-import { eq, desc, and, sql, gte, lte, or } from 'drizzle-orm';
+import { eq, desc, and, sql } from 'drizzle-orm';
 import { orm } from '../db/drizzle.js';
-import { crmLeads, crmActivities, customers, users, personnel } from '../db/schema.js';
-import { createNotifications } from '../services/notifications/notificationCreator.js';
+import { crmLeads, crmActivities, customers } from '../db/schema.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, can } from '../middleware/authorize.js';
 import { extractClientIp, logActivity } from '../lib/auditLogger.js';
 import { parsePagination } from '../lib/pagination.js';
-import { isoToJalaliDate, toPersianDigits } from '../utils.js';
 import { requireStorageDate, optionalStorageDate, crmTodayActivityDates } from '../lib/storageDate.js';
 import { businessTodayIsoDate, systemNowUtcIso } from '../lib/businessClock.js';
 import { z } from 'zod';
@@ -18,7 +16,7 @@ import { logger } from '../middleware/logger.js';
 import { money } from '../lib/money.js';
 import { linkCustomerForLead, notesWithPartyDifferences } from '../services/crm/crmCustomerLink.js';
 import { getCrmStats } from '../services/crm/crmStats.js';
-import { countDueFollowups, listFollowups, liveLeadActivityCondition, nextFollowupDatesByLead, type FollowupStatus } from '../services/crm/crmFollowups.js';
+import { countDueFollowups, listFollowups, liveLeadActivityCondition, type FollowupStatus } from '../services/crm/crmFollowups.js';
 import { deleteLead } from '../services/crm/crmLeadDelete.js';
 import { leadAuditDetails } from '../services/crm/crmLeadAudit.js';
 import { setFollowupCompleted } from '../services/crm/crmFollowupStatus.js';
@@ -28,9 +26,13 @@ import { CRM_BOARD_LEAD_CAP, CRM_LEAD_CURRENCIES, CRM_LEAD_STAGES, CRM_LEAD_STAT
 import { recordLeadStageChange } from '../services/crm/crmLeadStageHistory.js';
 import { crmFunnelReport } from '../services/crm/crmFunnelReport.js';
 import { resolveLeadLostReason } from '../services/crm/crmLeadLostReason.js';
-import { activityPartyCondition, leadCustomerCondition } from '../services/crm/crmLeadCustomerFilter.js';
+import { activityPartyCondition } from '../services/crm/crmLeadCustomerFilter.js';
+import { leadFilterConditions } from '../services/crm/crmLeadFilter.js';
+import { leadsShown } from '../services/crm/crmLeadView.js';
+import { firstFollowupOf, recordFirstFollowup } from '../services/crm/crmLeadFirstFollowup.js';
+import { notifyFollowupAssignee } from '../services/crm/crmFollowupNotice.js';
+import { leadProbability, probabilityAfterMove } from '../lib/crm/leadStageProbability.js';
 import { CrmAttachmentService } from '../services/crm/crmAttachments.service.js';
-import { leadCustomerHasTagCondition } from '../services/customers/customerTags.service.js';
 import { canSeePartyBankInfo, withoutBankInfo } from '../services/customers/partyBankInfoAccess.js';
 import { permissionHolderUserIdsWith } from '../services/notifications/notificationRecipients.js';
 import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStageStatus } from '../services/crm/crmLeadOutcome.js';
@@ -93,6 +95,9 @@ const createCrmLeadSchema = z.object({
     assignedPersonnelId: z.union([z.number(), z.string(), z.null()]).optional(),
     expectedCloseDate: z.string().optional(),
     notes: z.string().optional(),
+    // v12 evaluation: the next follow-up, asked with the new file (`recordFirstFollowup`)
+    nextFollowUpDate: z.string().optional(),
+    nextFollowUpTask: z.string().max(2000).optional(),
     partyDecision: leadPartyDecisionInput,
     ...leadLostReasonFields,
   })
@@ -177,7 +182,7 @@ function formatLead(l: (Partial<typeof crmLeads.$inferSelect> & Record<string, u
     estimated_value: Number(l.estimatedValue || 0),
     estimatedValue: Number(l.estimatedValue || 0),
     currency: l.currency || 'IRR',
-    probability: l.probability ?? 50,
+    probability: leadProbability(l),
     assigned_to: l.assignedTo || '',
     assignedTo: l.assignedTo || '',
     assigned_personnel_id: l.assignedPersonnelId ?? null,
@@ -197,10 +202,10 @@ function formatLead(l: (Partial<typeof crmLeads.$inferSelect> & Record<string, u
   };
 }
 
-/** v10.1.24 (N-02 بخش ۳): پرونده‌های فهرست با نزدیک‌ترین سررسید پیگیری باز هر یک (`nextFollowUpDate`، کارت قیف) */
-async function withNextFollowups(leads: Array<typeof crmLeads.$inferSelect>) {
-  const next = await nextFollowupDatesByLead(leads.map((l) => l.id));
-  return leads.map((l) => ({ ...formatLead(l), nextFollowUpDate: next.get(l.id) ?? null }));
+/** پرونده‌ها با آنچه صفحه کنار ردیفشان نشان می‌دهد (`LeadShown`): پیگیری بعدی، شماره‌های تماس و مبلغ فروش */
+async function shownLeads(leads: Array<typeof crmLeads.$inferSelect>, user: AuthUserPayload | undefined) {
+  const shown = await leadsShown(orm, leads, { seesDocuments: await can(user, ...READ_PERMISSIONS.documentRecord) });
+  return leads.map((l) => ({ ...formatLead(l), ...shown(l) }));
 }
 
 function formatActivity(act: (Partial<typeof crmActivities.$inferSelect> & Record<string, unknown>) | null | undefined) {
@@ -252,64 +257,19 @@ function formatActivity(act: (Partial<typeof crmActivities.$inferSelect> & Recor
 // GET /api/crm/stats - CRM KPI summary and stage totals
 // v9.0.11 (TD-422): ارزش پرونده‌ها به تفکیک ارز (`getCrmStats`)
 router.get('/crm/stats', authorizePermission('crm.view', 'customers.view', 'customers.manage'), asyncHandler(async (req, res) => {
-  res.json(await getCrmStats({ userId: Number(req.user?.id) || -1, seesEveryone: await can(req.user, 'crm.manage') }));
+  res.json(await getCrmStats({
+    userId: Number(req.user?.id) || -1,
+    seesEveryone: await can(req.user, 'crm.manage'),
+    seesDocuments: await can(req.user, ...READ_PERMISSIONS.documentRecord),
+  }, req.query));
 }));
 
 // GET /api/crm/leads - Get list of leads
 router.get('/crm/leads', authorizePermission('crm.view', 'customers.view', 'customers.manage'), asyncHandler(async (req, res) => {
-  const { stage, status, assignedTo, assignedPersonnelId, source, search, customerId, customerName, fromDate, toDate, tagId } = req.query;
   const page = req.query.page ? parseInt(req.query.page as string, 10) : undefined;
   const isPaginated = req.query.paginate === 'true' || page !== undefined;
 
-  const conditions = [eq(crmLeads.isDeleted, 0)];
-
-  // v9.0.15 (TD-429): مشتری با شناسه طرف حساب؛ پرونده قدیمی بی شناسه با نام برابر (`leadCustomerCondition`)
-  if (customerId && !isNaN(Number(customerId)) && Number(customerId) > 0) {
-    conditions.push(await leadCustomerCondition(Number(customerId)));
-  } else if (customerName && typeof customerName === 'string' && customerName.trim() !== '') {
-    conditions.push(eq(crmLeads.customerName, customerName.trim()));
-  }
-
-  // v10.1.23 (N-02 بخش ۳): پرونده‌هایی که طرف حسابشان این برچسب را دارد
-  if (tagId !== undefined && tagId !== '' && tagId !== 'all') {
-    const tag = Number(tagId);
-    if (!Number.isInteger(tag) || tag <= 0) throw new BadRequestError('برچسب انتخاب‌شده نامعتبر است.');
-    conditions.push(leadCustomerHasTagCondition(crmLeads.customerId, tag));
-  }
-
-  if (stage && typeof stage === 'string' && stage.trim() !== '' && stage !== 'all') {
-    conditions.push(eq(crmLeads.stage, stage.trim()));
-  }
-
-  if (status && typeof status === 'string' && status.trim() !== '' && status !== 'all') {
-    conditions.push(eq(crmLeads.status, status.trim()));
-  }
-
-  if (source && typeof source === 'string' && source.trim() !== '' && source !== 'all') {
-    conditions.push(eq(crmLeads.source, source.trim()));
-  }
-
-  // V10-4.1: فیلتر فروشنده روی id پرسنل (سازگار با snapshot متنی قدیمی)
-  if (assignedPersonnelId && !isNaN(Number(assignedPersonnelId))) {
-    conditions.push(eq(crmLeads.assignedPersonnelId, Number(assignedPersonnelId)));
-  } else if (assignedTo && typeof assignedTo === 'string' && assignedTo.trim() !== '' && assignedTo !== 'all') {
-    conditions.push(eq(crmLeads.assignedTo, assignedTo.trim()));
-  }
-
-  if (fromDate && typeof fromDate === 'string' && fromDate.trim() !== '') {
-    conditions.push(gte(crmLeads.createdAt, fromDate.trim()));
-  }
-
-  if (toDate && typeof toDate === 'string' && toDate.trim() !== '') {
-    const endCondition = toDate.trim().length <= 10 ? toDate.trim() + 'T23:59:59.999Z' : toDate.trim();
-    conditions.push(lte(crmLeads.createdAt, endCondition));
-  }
-
-  // v11 phase 6.3p (U8): one search rule (`foldedContains`)
-  const searchedLeads = foldedContains([crmLeads.title, crmLeads.customerName, crmLeads.company, crmLeads.phone, crmLeads.notes], search);
-  if (searchedLeads) conditions.push(searchedLeads);
-
-  const whereClause = and(...conditions);
+  const { where: whereClause } = await leadFilterConditions(req.query);
 
   if (isPaginated) {
     // V9-1.3: صفحه‌بندی NaN-safe با سقف
@@ -330,7 +290,7 @@ router.get('/crm/leads', authorizePermission('crm.view', 'customers.view', 'cust
       .offset(offset);
 
     return res.json({
-      data: await withNextFollowups(leads),
+      data: await shownLeads(leads, req.user),
       total,
       page: currentPage,
       limit: pageLimit,
@@ -347,7 +307,7 @@ router.get('/crm/leads', authorizePermission('crm.view', 'customers.view', 'cust
     .orderBy(openLeadsFirst, desc(crmLeads.updatedAt), desc(crmLeads.id))
     .limit(safeLimit);
 
-  res.json(await withNextFollowups(leads));
+  res.json(await shownLeads(leads, req.user));
 }));
 
 // GET /api/crm/leads/:id - Single lead detail with activities
@@ -358,6 +318,7 @@ router.get('/crm/leads/:id', authorizePermission('crm.view', 'customers.view', '
   if (!lead) {
     throw new NotFoundError('فرصت فروش یافت نشد');
   }
+  const [shownLead] = await shownLeads([lead], req.user);
 
   const activities = await orm.select()
     .from(crmActivities)
@@ -369,13 +330,13 @@ router.get('/crm/leads/:id', authorizePermission('crm.view', 'customers.view', '
 
   // v10.2 package 7: the attachments of the file and of each activity, for `crm.view` holders only (the key of the files)
   if (!(await can(req.user, 'crm.view'))) {
-    res.json({ ...formatLead(lead), document, activities: activities.map(formatActivity) });
+    res.json({ ...shownLead, document, activities: activities.map(formatActivity) });
     return;
   }
   const leadFiles = await CrmAttachmentService.listByOwners('lead', [id], orm);
   const activityFiles = await CrmAttachmentService.listByOwners('activity', activities.map((a) => a.id), orm);
   res.json({
-    ...formatLead(lead),
+    ...shownLead,
     document,
     attachments: leadFiles.get(id) ?? [],
     activities: activities.map((a) => ({ ...formatActivity(a), attachments: activityFiles.get(a.id) ?? [], attachmentCount: activityFiles.get(a.id)?.length ?? 0 })),
@@ -425,6 +386,7 @@ router.post('/crm/leads', authorizePermission('crm.manage'), validate(createCrmL
   const initialStage: string = stage || 'lead';
   // v10.1.18 (N-02 بخش ۲، ت۶): پرونده‌ای که «از دست رفته» ساخته می‌شود دلیل می‌خواهد (۴۲۲ پیش از هر نوشتن)
   const lost = resolveLeadLostReason({ targetStage: initialStage, existingStage: null, reason: lostReason, note: lostReasonNote });
+  const followup = firstFollowupOf({ nextFollowUpDate: req.body.nextFollowUpDate, nextFollowUpTask: req.body.nextFollowUpTask, stage: initialStage });
 
   // v10.1.18 (N-02 بخش ۲): ساخت پرونده، یادداشت آغاز، ردیف تاریخچه مرحله و ممیزی در یک تراکنش
   const newLead = await orm.transaction(async (tx) => {
@@ -448,7 +410,8 @@ router.post('/crm/leads', authorizePermission('crm.manage'), validate(createCrmL
     ...lost,
     estimatedValue: money(estimatedValue || 0),
     currency: currency || 'IRR',
-    probability: probability !== undefined ? Number(probability) : 50,
+    // the stage's own unless the seller typed one; a file made closed is certain
+    probability: leadProbability({ stage: initialStage, probability: probability !== undefined ? Number(probability) : null }),
     assignedTo: assignee.name || authorName,
     assignedPersonnelId: assignee.id,
     expectedCloseDate: requireStorageDate(expectedCloseDate, 'تاریخ پیش‌بینی بستن فرصت فروش'),
@@ -477,6 +440,8 @@ router.post('/crm/leads', authorizePermission('crm.manage'), validate(createCrmL
     createdAt: nowIso,
     isDeleted: 0
   });
+
+  if (followup) await recordFirstFollowup(tx, newLead, followup, { id: currentUser?.id, name: authorName }, nowIso);
 
   await logActivity({
     userId: currentUser?.id,
@@ -591,7 +556,10 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
     ...lost,
     estimatedValue: estimatedValue !== undefined ? money(estimatedValue) : existing.estimatedValue,
     currency: currency !== undefined ? currency : existing.currency,
-    probability: probability !== undefined ? Number(probability) : existing.probability,
+    probability: leadProbability({
+      stage: targetStage,
+      probability: probability !== undefined ? Number(probability) : targetStage === existing.stage ? existing.probability : probabilityAfterMove(existing.stage, targetStage, existing.probability),
+    }),
     assignedTo: targetAssignee ? (targetAssignee.name || authorName) : existing.assignedTo,
     assignedPersonnelId: targetAssignee ? targetAssignee.id : existing.assignedPersonnelId,
     expectedCloseDate: optionalStorageDate(expectedCloseDate, 'تاریخ پیش‌بینی بستن فرصت فروش') ?? existing.expectedCloseDate,
@@ -1007,35 +975,7 @@ router.post('/crm/activities', authorizePermission('crm.manage'), validate(creat
 
     await notifyActivityMentions(tx, { id: act.id, title: act.title, mentions: mentionIds }, { id: currentUser?.id, name: authorName });
 
-    // Notification for the follow-up assignee (linked personnel user first, then the exact name)
-    if (nextFollowUpTask || nextFollowUpDate) {
-      let targetUserId: number | null | undefined = null;
-      if (act.assignedPersonnelId) {
-        const [pRow] = await tx.select({ userId: personnel.userId })
-          .from(personnel)
-          .where(eq(personnel.id, Number(act.assignedPersonnelId)));
-        targetUserId = pRow?.userId ?? null;
-      }
-      if (!targetUserId && taskAssignee.name) {
-        const [assignedUser] = await tx.select({ id: users.id }).from(users).where(
-          and(eq(users.isDeleted, 0), or(eq(users.fullName, taskAssignee.name), eq(users.username, taskAssignee.name)))
-        );
-        targetUserId = assignedUser?.id ?? null;
-      }
-      const notifUserId = targetUserId || currentUser?.id;
-      if (notifUserId) {
-        await createNotifications(tx, [{
-          userId: notifUserId,
-          category: 'crm_followup',
-          senderId: currentUser?.id,
-          senderName: authorName,
-          type: 'task',
-          title: 'پیگیری تازه ارتباط با مشتری',
-          message: `${authorName} پیگیری تازه‌ای برای شما ثبت کرد: "${nextFollowUpTask || title}" (تاریخ سررسید: ${toPersianDigits(isoToJalaliDate(nextFollowIso || actDateIso))})`,
-          link: `/crm?activityId=${act.id}`,
-        }]);
-      }
-    }
+    if (nextFollowUpTask || nextFollowUpDate) await notifyFollowupAssignee(tx, act, { id: currentUser?.id, name: authorName });
 
     if (parents.leadId) {
       await tx.update(crmLeads)

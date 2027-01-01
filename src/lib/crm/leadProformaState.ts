@@ -3,6 +3,8 @@
  * خریدار فقط نشانی مشتری است؛ پیش‌تر اگر مشتری نشانی نداشت یادداشت پرونده فروش در نشانی خریدار پیش‌فاکتور چاپ می‌شد.
  */
 
+import type { InvoiceDocItem } from '../invoices/invoiceForm';
+
 export interface LeadForProforma {
   id: number;
   title: string;
@@ -28,6 +30,8 @@ export interface LeadProformaState {
   buyerAddress: string;
   status: 'proforma';
   currency: string;
+  /** v12 evaluation: the goods picked in the stock tab of the file */
+  lines?: InvoiceDocItem[];
 }
 
 /** What the notes of a proforma opened from a sales file began with before this */
@@ -45,7 +49,7 @@ export function hidesNotesLine(notes: string | null | undefined): boolean {
   return (notes ?? '').split(/\r?\n/).some(line => LEAD_ORIGIN.test(line));
 }
 
-export function leadProformaState(lead: LeadForProforma, customer: CustomerForProforma | null | undefined): LeadProformaState {
+export function leadProformaState(lead: LeadForProforma, customer: CustomerForProforma | null | undefined, lines: InvoiceDocItem[] = []): LeadProformaState {
   return {
     crmLeadId: lead.id,
     // v9.0.336 (TD-778): پیش‌فاکتور به همان مشتری با شناسه وصل می‌شود
@@ -55,5 +59,6 @@ export function leadProformaState(lead: LeadForProforma, customer: CustomerForPr
     buyerAddress: customer?.address || '',
     status: 'proforma',
     currency: lead.currency || 'IRR',
+    ...(lines.length > 0 ? { lines } : {}),
   };
 }

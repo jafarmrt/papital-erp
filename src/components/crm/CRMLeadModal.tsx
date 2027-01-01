@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Briefcase, Trash2, Users, Plus } from 'lucide-react';
+import { Briefcase, Trash2 } from 'lucide-react';
 import { CRMLead } from '../../types';
 import { SearchableSelect } from '../SearchableSelect';
 import { STAGES, SOURCES } from '../../hooks/useCRMData';
@@ -10,6 +10,10 @@ import { DecimalInput } from '../common/DecimalInput';
 import { LostReasonFields } from './LostReasonFields';
 import { useLostLeadProforma } from '../../hooks/crm/useLostLeadProforma';
 import { LostLeadProformaChoice } from './LostLeadProformaChoice';
+import { LeadContactsFields } from './LeadContactsFields';
+import { LeadFirstFollowupFields } from './LeadFirstFollowupFields';
+import { withLeadStage } from '../../lib/crm/leadForm';
+import { isClosedLead } from '../../lib/crm/leadProformaRule';
 import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { usePersonnelPickName } from '../../hooks/usePersonnelPickName';
@@ -112,7 +116,7 @@ export function CRMLeadModal({
                 id={`${fieldId}-title`}
                 type="text"
                 required
-                placeholder="مثلاً: فروش کاشی‌های ۵۰×۵۰ پروژه برج آسمان"
+                placeholder="مثلاً: سفارش گردنبند و گوشوارهٔ فیروزه برای هدیه"
                 value={leadForm.title}
                 onChange={(e) => setLeadForm({ ...leadForm, title: e.target.value })}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white transition-all"
@@ -172,102 +176,14 @@ export function CRMLeadModal({
               <input
                 id={`${fieldId}-company`}
                 type="text"
-                placeholder="مثلاً: شرکت ساختمانی پارس"
+                placeholder="مثلاً: فروشگاه صنایع دستی ترنج"
                 value={leadForm.company}
                 onChange={(e) => setLeadForm({ ...leadForm, company: e.target.value })}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white transition-all"
               />
             </div>
 
-            {/* Multiple Contact Persons Section */}
-            <div className="md:col-span-2 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80 space-y-2.5">
-              <div className="flex items-center justify-between border-b border-slate-200/60 pb-2">
-                <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
-                  <Users size={15} className="text-blue-600" />
-                  افراد مرتبط و مخاطبین این فرصت (نام، سمت و شماره تلفن)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const currentContacts = Array.isArray(leadForm.contacts) ? leadForm.contacts : [];
-                    setLeadForm({
-                      ...leadForm,
-                      contacts: [
-                        ...currentContacts,
-                        { id: Date.now().toString(), name: '', role: 'رابط اصلی', phone: '' }
-                      ]
-                    });
-                  }}
-                  className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus size={13} />
-                  افزودن فرد جدید
-                </button>
-              </div>
-
-              {(!Array.isArray(leadForm.contacts) || leadForm.contacts.length === 0) ? (
-                <p className="text-[11px] text-slate-500 italic text-center py-1">
-                  هنوز فرد رابط اضافه نشده است. با کلیک بر روی دکمه بالا می‌توانید چندین شخص را ثبت کنید.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pl-1">
-                  {leadForm.contacts.map((contact: any, idx: number) => (
-                    <div key={contact.id || idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-slate-200">
-                      <div className="sm:col-span-4">
-                        <input
-                          type="text"
-                          placeholder="نام و نام خانوادگی فرد"
-                          value={contact.name || ''}
-                          onChange={(e) => {
-                            const updated = leadForm.contacts.map((c: any) => c.id === contact.id ? { ...c, name: e.target.value } : c);
-                            setLeadForm({ ...leadForm, contacts: updated });
-                          }}
-                          className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:border-blue-500 font-medium"
-                        />
-                      </div>
-                      <div className="sm:col-span-3">
-                        <input
-                          type="text"
-                          placeholder="سمت (مثلا: مدیر خرید)"
-                          value={contact.role || ''}
-                          onChange={(e) => {
-                            const updated = leadForm.contacts.map((c: any) => c.id === contact.id ? { ...c, role: e.target.value } : c);
-                            setLeadForm({ ...leadForm, contacts: updated });
-                          }}
-                          className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:border-blue-500 font-medium"
-                        />
-                      </div>
-                      <div className="sm:col-span-4">
-                        <IranianPhoneInput
-                          placeholder="۰۹۱۲۳۴۵۶۷۸۹"
-                          label=""
-                          showFeedback={false}
-                          inputClassName="rounded-lg px-2.5 py-1.5 text-xs"
-                          value={contact.phone || ''}
-                          onChange={(val) => {
-                            const updated = leadForm.contacts.map((c: any) => c.id === contact.id ? { ...c, phone: val } : c);
-                            setLeadForm({ ...leadForm, contacts: updated });
-                          }}
-                        />
-                      </div>
-                      <div className="sm:col-span-1 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = leadForm.contacts.filter((c: any) => c.id !== contact.id);
-                            setLeadForm({ ...leadForm, contacts: updated });
-                          }}
-                          className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          title="حذف این مخاطب"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <LeadContactsFields contacts={leadForm.contacts} onChange={contacts => setLeadForm({ ...leadForm, contacts })} />
 
             <div>
               <label htmlFor={`${fieldId}-source`} className="block text-xs font-bold text-slate-700 mb-1">منبع آشنایی / جذب</label>
@@ -290,7 +206,7 @@ export function CRMLeadModal({
               <select
                 id={`${fieldId}-stage`}
                 value={leadForm.stage}
-                onChange={(e) => setLeadForm({ ...leadForm, stage: e.target.value })}
+                onChange={(e) => setLeadForm(withLeadStage(leadForm, e.target.value))}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 font-medium"
               >
                 {STAGES.map((s) => (
@@ -346,9 +262,12 @@ export function CRMLeadModal({
                 min="0"
                 max="100"
                 value={leadForm.probability}
+                disabled={isClosedLead({ stage: leadForm.stage })}
+                aria-describedby={`${fieldId}-probability-hint`}
                 onValueChange={(v) => setLeadForm({ ...leadForm, probability: v === '' ? 0 : Number(v) })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white transition-all"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white transition-all disabled:opacity-60"
               />
+              <p id={`${fieldId}-probability-hint`} className="text-[10px] text-slate-500 mt-1">با مرحلهٔ پرونده عوض می‌شود؛ عددی که خودتان بنویسید می‌ماند.</p>
             </div>
 
             <div>
@@ -382,6 +301,10 @@ export function CRMLeadModal({
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white transition-all text-right font-semibold text-slate-800"
               />
             </div>
+
+            {!editingLead && !isClosedLead({ stage: leadForm.stage }) && (
+              <LeadFirstFollowupFields date={leadForm.nextFollowUpDate} task={leadForm.nextFollowUpTask} onChange={followup => setLeadForm({ ...leadForm, ...followup })} />
+            )}
 
             <div className="md:col-span-2">
               <label htmlFor={`${fieldId}-notes`} className="block text-xs font-bold text-slate-700 mb-1">توضیحات و یادداشت اولیه</label>
