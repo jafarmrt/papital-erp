@@ -86,7 +86,7 @@ export function WorkflowDraftPanel({ definitionId, canPublish }: { definitionId:
           <span>{publish.isPending ? 'در حال انتشار...' : `انتشار نسخه ${toPersianDigits(draftVersion)}`}</span>
         </button>
       ) : (
-        <p className="text-gray-500 dark:text-gray-400">انتشار پیش‌نویس با دارنده مجوز «مدیریت ارشد و همگام‌سازی فرآیندها» است.</p>
+        <p className="text-gray-600 dark:text-gray-400">انتشار پیش‌نویس با دارنده مجوز «مدیریت ارشد و همگام‌سازی فرآیندها» است.</p>
       )}
     </div>
   );

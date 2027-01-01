@@ -165,8 +165,8 @@ export class VoucherSyncService {
 
     if (!customerAcc || !revenueAcc) {
       const missingAccounts = [
-        !customerAcc && 'حساب‌های دریافتنی (1201)',
-        !revenueAcc && 'درآمد فروش (5001)'
+        !customerAcc && 'حساب‌های دریافتنی (۱۲۰۱)',
+        !revenueAcc && 'درآمد فروش (۵۰۰۱)'
       ].filter(Boolean).join('، ');
       logger.warn({ message: `Standard customer or revenue accounts not found for invoice auto voucher: ${missingAccounts}` });
       if (isStrict) {
@@ -403,7 +403,7 @@ export class VoucherSyncService {
         eq(journalVouchers.isDeleted, 0)
       ));
 
-    // P1-02 (H-01): اسناد تاییدشده و قطعی هرگز نباید با بهای تمام‌شده روز بازنویسی شوند
+    // P1-02 (H-01): اسناد تأییدشده و قطعی هرگز نباید با بهای تمام‌شده روز بازنویسی شوند
     if (existingVoucher?.status === 'permanent' || existingVoucher?.status === 'approved') {
       return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
     }
@@ -685,7 +685,7 @@ export class VoucherSyncService {
           description: `بستانکاری تامین‌کننده بابت فاکتور خرید / رسید ورود کالا و مواد شماره ${doc.refNumber}`
         });
       } else if (supplierAmount.isPositive() && isStrict) {
-        throw new ValidationError('سرفصل حسابداری بستانکاران تجاری/تامین‌کنندگان (3001) برای صدور سند خرید یافت نشد.');
+        throw new ValidationError('سرفصل حسابداری بستانکاران تجاری/تامین‌کنندگان (۳۰۰۱) برای صدور سند خرید یافت نشد.');
       }
       // v8.0.17 (TD-268): کالای رایگان (اهدایی تأمین‌کننده) به WAC، بستانکار «درآمد کالای اهدایی»
       if (freeGoodsAmountNum.isPositive()) {
@@ -703,15 +703,15 @@ export class VoucherSyncService {
             description: `کالای اهدایی (بدون بها) به بهای میانگین موزون بابت رسید/فاکتور خرید شماره ${doc.refNumber}`
           });
         } else if (isStrict) {
-          throw new ValidationError('سرفصل حسابداری «درآمد کالای اهدایی» (5204) برای ثبت کالای رایگان رسید خرید یافت نشد.');
+          throw new ValidationError('سرفصل حسابداری «درآمد کالای اهدایی» (۵۲۰۴) برای ثبت کالای رایگان رسید خرید یافت نشد.');
         }
       }
     }
 
     if (isProductionDoc && !productionCreditAcc && isStrict) {
       throw new ValidationError(matchedProjectId
-        ? 'سرفصل حسابداری کالای در جریان ساخت (1402) برای صدور سند رسید تولید یافت نشد.'
-        : 'سرفصل حسابداری مصرف مواد بی پروژه (6003) برای صدور سند رسید تولید بی پروژه یافت نشد.');
+        ? 'سرفصل حسابداری کالای در جریان ساخت (۱۴۰۲) برای صدور سند رسید تولید یافت نشد.'
+        : 'سرفصل حسابداری مصرف مواد بی پروژه (۶۰۰۳) برای صدور سند رسید تولید بی پروژه یافت نشد.');
     }
 
     if (voucherItems.length === 0) {
@@ -734,7 +734,7 @@ export class VoucherSyncService {
         eq(journalVouchers.isDeleted, 0)
       ));
 
-    // P1-02 (H-01): اسناد تاییدشده و قطعی خرید هرگز نباید با سنک مجدد بازنویسی شوند
+    // P1-02 (H-01): اسناد تأییدشده و قطعی خرید هرگز نباید با سنک مجدد بازنویسی شوند
     if (existingVoucher?.status === 'permanent' || existingVoucher?.status === 'approved') {
       return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
     }
@@ -1190,7 +1190,7 @@ export class VoucherSyncService {
         eq(journalVouchers.isDeleted, 0)
       ));
 
-    // P1-02 (H-01): اسناد تاییدشده و قطعی حواله/مرجوعی هرگز نباید با سنک مجدد بازنویسی شوند
+    // P1-02 (H-01): اسناد تأییدشده و قطعی حواله/مرجوعی هرگز نباید با سنک مجدد بازنویسی شوند
     if (existingVoucher?.status === 'permanent' || existingVoucher?.status === 'approved') {
       return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
     }
@@ -1317,9 +1317,9 @@ export class VoucherSyncService {
 
     if (!wageExpenseAcc || !payableAcc || !fixedSalaryExpenseAcc) {
       const missingAccounts = [
-        !wageExpenseAcc && 'دستمزد مستقیم تولید (6002)',
-        !payableAcc && 'حقوق و دستمزد پرداختنی (3201)',
-        !fixedSalaryExpenseAcc && 'هزینه حقوق و دستمزد ثابت (6003)'
+        !wageExpenseAcc && 'دستمزد مستقیم تولید (۶۰۰۲)',
+        !payableAcc && 'حقوق و دستمزد پرداختنی (۳۲۰۱)',
+        !fixedSalaryExpenseAcc && 'هزینه حقوق و دستمزد ثابت (۶۰۰۳)'
       ].filter(Boolean).join('، ');
 
       logger.warn({ message: `Conceptual payroll accounts not found for payroll auto voucher: ${missingAccounts}` });
@@ -1478,7 +1478,7 @@ export class VoucherSyncService {
         });
         allocatedCredits = allocatedCredits.add(advanceDeduction);
       } else if (isStrict) {
-        throw new ValidationError(`حساب معین مساعده پرسنلی (1301) جهت کسر مساعده فیش ${pay.payrollNumber} یافت نشد.`);
+        throw new ValidationError(`حساب معین مساعده پرسنلی (۱۳۰۱) جهت کسر مساعده فیش ${pay.payrollNumber} یافت نشد.`);
       }
     }
 

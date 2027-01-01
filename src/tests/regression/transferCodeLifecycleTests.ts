@@ -36,7 +36,9 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
     const read = await request(app).get(`/api/transfers/${code}`).set('Cookie', admin.cookie);
     if (read.status !== 404) wrong.push(`GET of the deleted design answered ${read.status} (image ${read.body?.data?.image})`);
 
-    const again = await save({ code, title: 'td493 again', version: null, notes: 'td493 again' });
+    // v12 evaluation: the code typed in Persian digits is the same code
+    const typedInPersian = code.replace(/[0-9]/g, d => String.fromCharCode(0x06F0 + Number(d)));
+    const again = await save({ code: typedInPersian, title: 'td493 again', version: null, notes: 'td493 again' });
     if (again.status !== 200) wrong.push(`saving the deleted code again answered ${again.status}: ${JSON.stringify(again.body).slice(0, 200)}`);
     const rows = await orm.select().from(transfers).where(eq(transfers.code, code));
     const live = rows.filter(r => r.isDeleted === 0);

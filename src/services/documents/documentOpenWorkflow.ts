@@ -6,7 +6,7 @@ import { snapshotTransitionsOf } from '../workflow/workflowSnapshot.js';
 import { currentStepOf } from './documentReviewLock.js';
 
 /** The menu name of the approval inbox, where a document under approval is finalized */
-export const APPROVAL_INBOX_TITLE = 'کارتابل تاییدات و گردش کار';
+export const APPROVAL_INBOX_TITLE = 'کارتابل تأییدها و گردش کار';
 
 export const DOCUMENT_IN_WORKFLOW = 'DOCUMENT_IN_WORKFLOW';
 

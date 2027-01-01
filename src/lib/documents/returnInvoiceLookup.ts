@@ -4,8 +4,10 @@
  * سال‌ها می‌گیرد و فرم سال را می‌پرسد. پیام هر خطا همان است که رخ داده: پیش‌تر ۴۰۳ و قطع شبکه هم «فاکتوری با این شماره
  * یافت نشد» نشان می‌داد.
  *
- * این فایل به چیزی از سرور یا React وابسته نیست.
+ * این فایل به چیزی از سرور یا React وابسته نیست. شماره‌ای که با رقم فارسی نوشته شود همان شماره است.
  */
+
+import { toLatinDigits } from '../numericInput.js';
 
 /** یک فاکتور قطعی با همان شماره در یک سال مالی (از جزئیات پاسخ ۴۰۹ سرور) */
 export interface ReturnInvoiceCandidate {
@@ -20,7 +22,7 @@ export const RETURN_INVOICE_LOOKUP_FAILED = 'جست‌وجوی فاکتور مر
 
 export function returnInvoiceLookupUrl(ref: string, fiscalYear?: number | null): string {
   const year = fiscalYear ? `&fiscalYear=${fiscalYear}` : '';
-  return `/documents/by-ref/${encodeURIComponent(ref.trim())}?type=invoice${year}`;
+  return `/documents/by-ref/${encodeURIComponent(toLatinDigits(ref).trim())}?type=invoice${year}`;
 }
 
 interface LookupError {

@@ -90,7 +90,7 @@ export const MESSENGER_PREFERENCE_CATEGORIES: readonly NotificationCategory[] = 
  * Every category sends a fixed sentence, never its own title and text (security review of part 2): an automatic rule's
  * template may carry any event field, amounts included, and a follow-up, mention or lead title is typed by a user. v11
  * phase 6.4 (C11): the workflow categories too, whose text carries the step and workflow titles an admin types in the
- * designer («تایید فاکتور احمدی ۵۰ میلیون» would have reached Telegram or Bale with a name and an amount). They keep
+ * designer («تأیید فاکتور احمدی ۵۰ میلیون» would have reached Telegram or Bale with a name and an amount). They keep
  * their own link, which opens the record in the approval inbox and carries only its number.
  */
 const OWN_LINK_CATEGORIES: ReadonlySet<NotificationCategory> = new Set(['workflow_sla', 'workflow_task']);

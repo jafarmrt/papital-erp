@@ -112,7 +112,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       allocationsQuerySchema
     } = await import('../../routes/inventory.routes.js');
 
-    // Case 1: تایید انتقال معتبر بین دو انبار مجزا
+    // Case 1: تأیید انتقال معتبر بین دو انبار مجزا
     const validTransfer = await transferStockSchema.parseAsync({
       body: {
         itemId: '15',
@@ -8270,9 +8270,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         code: `REG_TD112_${suffix}`, title: 'ورکفلو آزمون TD-112', entityType, description: 'v1',
         states: [
           { stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial' },
-          { stateKey: 'done', title: 'تایید', stateType: 'terminal' },
+          { stateKey: 'done', title: 'تأیید', stateType: 'terminal' },
         ],
-        transitions: [{ fromStateKey: 'draft', toStateKey: 'done', actionKey: 'approve', title: 'تایید' }],
+        transitions: [{ fromStateKey: 'draft', toStateKey: 'done', actionKey: 'approve', title: 'تأیید' }],
       });
       defId = saved?.definition?.id;
       if (!defId) throw new Error('The definition was not saved');
@@ -8295,7 +8295,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
           { stateKey: 'rejected', title: 'رد', stateType: 'terminal' },
         ],
         transitions: [
-          { fromStateKey: 'draft', toStateKey: 'done', actionKey: 'approve', title: 'تایید' },
+          { fromStateKey: 'draft', toStateKey: 'done', actionKey: 'approve', title: 'تأیید' },
           { fromStateKey: 'draft', toStateKey: 'rejected', actionKey: 'reject', title: 'رد' },
         ],
       });
@@ -8416,11 +8416,11 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         states: [
           { stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', stepOrder: 1 },
           { stateKey: 'review', title: 'بررسی', stateType: 'normal', stepOrder: 2 },
-          { stateKey: 'done', title: 'تایید نهایی', stateType: 'terminal', stepOrder: 3 },
+          { stateKey: 'done', title: 'تأیید نهایی', stateType: 'terminal', stepOrder: 3 },
         ],
         transitions: [
           { fromStateKey: 'draft', toStateKey: 'review', actionKey: 'send', title: 'ارسال' },
-          { fromStateKey: 'review', toStateKey: 'done', actionKey: 'approve', title: 'تایید' },
+          { fromStateKey: 'review', toStateKey: 'done', actionKey: 'approve', title: 'تأیید' },
         ],
       });
       defId = saved?.definition?.id;
@@ -8439,7 +8439,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       if (body.instance?.id !== instance.id) violations.push(`instance.id=${body.instance?.id} (expected ${instance.id})`);
       if (body.definition?.id !== defId || body.definition?.code !== `REG_TD085_${suffix}`) violations.push('definition is incomplete');
       const titles = Array.isArray(body.allStates) ? body.allStates.map((s: { title: string }) => s.title) : [];
-      if (titles.join('|') !== 'پیش‌نویس|بررسی|تایید نهایی') violations.push(`allStates is not in step order: ${titles.join('|') || '-'}`);
+      if (titles.join('|') !== 'پیش‌نویس|بررسی|تأیید نهایی') violations.push(`allStates is not in step order: ${titles.join('|') || '-'}`);
       if (body.currentState?.title !== 'پیش‌نویس' || body.currentState?.id !== instance.currentStateId) violations.push(`currentState=${body.currentState?.title ?? '-'}`);
       const actions = Array.isArray(body.availableTransitions) ? body.availableTransitions : [];
       if (actions.length !== 1 || actions[0]?.title !== 'ارسال') violations.push(`availableTransitions=${actions.length}`);
@@ -8452,7 +8452,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         if (exec.status !== 200) violations.push(`executing the action: HTTP ${exec.status}`);
         const after = (await get()).body || {};
         if (after.currentState?.title !== 'بررسی') violations.push(`after the send action currentState=${after.currentState?.title ?? '-'}`);
-        if ((after.availableTransitions || [])[0]?.title !== 'تایید') violations.push('the action of the next step is not visible');
+        if ((after.availableTransitions || [])[0]?.title !== 'تأیید') violations.push('the action of the next step is not visible');
       }
       const none = await request(app).get(`/api/workflow/instance/${entityType}/999`).set('Cookie', session.cookie);
       if (none.status !== 200 || none.body?.instance !== null) violations.push(`without an instance: ${JSON.stringify(none.body).slice(0, 80)}`);
@@ -8516,13 +8516,13 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         code: `REG_TD085C_${suffix}`, title: 'ورکفلو آزمون شرط', entityType,
         states: [
           { stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', stepOrder: 1 },
-          { stateKey: 'done', title: 'تایید', stateType: 'terminal', stepOrder: 2 },
-          { stateKey: 'big', title: 'تایید کلان', stateType: 'terminal', stepOrder: 2 },
+          { stateKey: 'done', title: 'تأیید', stateType: 'terminal', stepOrder: 2 },
+          { stateKey: 'big', title: 'تأیید کلان', stateType: 'terminal', stepOrder: 2 },
         ],
         transitions: [
-          { fromStateKey: 'draft', toStateKey: 'done', actionKey: 'approve', title: 'تایید عادی',
+          { fromStateKey: 'draft', toStateKey: 'done', actionKey: 'approve', title: 'تأیید عادی',
             ruleConditionsJson: [{ field: 'entityId', operator: 'eq', value: '1' }] },
-          { fromStateKey: 'draft', toStateKey: 'big', actionKey: 'approve_big', title: 'تایید کلان',
+          { fromStateKey: 'draft', toStateKey: 'big', actionKey: 'approve_big', title: 'تأیید کلان',
             ruleConditionsJson: [{ field: 'entityId', operator: 'gt', value: 100 }] },
         ],
       });
@@ -8532,9 +8532,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       const st = await WorkflowTransitionExecutor.getInstanceByEntity(entityType, '1', undefined, 'admin', ['*']);
       const available = st?.availableTransitions || [];
       const blocked = st?.blockedTransitions || [];
-      if (available.length !== 1 || available[0].title !== 'تایید عادی') violations.push(`allowed actions: ${available.map((t) => t.title).join(', ') || '-'}`);
+      if (available.length !== 1 || available[0].title !== 'تأیید عادی') violations.push(`allowed actions: ${available.map((t) => t.title).join(', ') || '-'}`);
       if (available[0]?.conditions?.[0] !== 'entityId برابر ۱ باشد') violations.push(`condition text of the allowed action: ${available[0]?.conditions?.join(', ') ?? '-'}`);
-      if (blocked.length !== 1 || blocked[0].title !== 'تایید کلان') {
+      if (blocked.length !== 1 || blocked[0].title !== 'تأیید کلان') {
         violations.push(`blocked actions: ${blocked.length}`);
       } else if (blocked[0].unmetConditions[0] !== 'entityId بیشتر از ۱۰۰ باشد (مقدار فعلی: ۱)') {
         violations.push(`blocking reason: ${blocked[0].unmetConditions.join(', ')}`);
@@ -8666,7 +8666,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
     }
   }
 
-  // Test: v7.0.101 (TD-085 بند ۴): پس از گذشتن مهلت کار تاییدی، هر کاربر مسئول (نقش کار) یک اعلان می‌گیرد، بدون تکرار
+  // Test: v7.0.101 (TD-085 بند ۴): پس از گذشتن مهلت کار تأییدی، هر کاربر مسئول (نقش کار) یک اعلان می‌گیرد، بدون تکرار
   if (shouldRun('reg_workflow_sla_reminder_td_085', 'td085', 'workflow', 'sla', 'reminder')) {
     const tStart = Date.now();
     const testName = 'v7.0.101: one reminder of an approval task\'s deadline to its assignee (TD-085)';
@@ -8698,9 +8698,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         code: `REG_TD085S_${suffix}`, title: 'ورکفلو آزمون مهلت', entityType,
         states: [
           { stateKey: 'review', title: 'بررسی', stateType: 'initial', stepOrder: 1, slaHours: 1 },
-          { stateKey: 'done', title: 'تایید', stateType: 'terminal', stepOrder: 2 },
+          { stateKey: 'done', title: 'تأیید', stateType: 'terminal', stepOrder: 2 },
         ],
-        transitions: [{ fromStateKey: 'review', toStateKey: 'done', actionKey: 'approve', title: 'تایید مدیر', requiredRole: role }],
+        transitions: [{ fromStateKey: 'review', toStateKey: 'done', actionKey: 'approve', title: 'تأیید مدیر', requiredRole: role }],
       });
       defId = saved?.definition?.id;
       if (!defId) throw new Error('The definition was not saved');
@@ -8719,7 +8719,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         const mine = sent.filter((n) => n.userId === id);
         if (mine.length !== 1) violations.push(`responsible user ${i + 1}: ${mine.length} notifications (expected 1)`);
         // v11 phase 6.3p (U6): the reminder links to its record in the inbox
-        else if (mine[0].link !== approvalInboxInstanceLink(instance.id) || !mine[0].message.includes('تایید مدیر')) violations.push(`notification ${mine[0].link}: ${mine[0].message}`);
+        else if (mine[0].link !== approvalInboxInstanceLink(instance.id) || !mine[0].message.includes('تأیید مدیر')) violations.push(`notification ${mine[0].link}: ${mine[0].message}`);
       }
       if (sent.some((n) => n.userId === userIds[2])) violations.push('a user with another role got a notification');
       const tasks = await orm.select().from(workflowTasks).where(eq(workflowTasks.instanceId, instance.id));
@@ -8769,7 +8769,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
     }
   }
 
-  // Test: v7.0.101 (TD-085، تصمیم «بازگشایی با گزارش»): کار تاییدی با گذشتن مهلت منقضی نمی‌شود
+  // Test: v7.0.101 (TD-085، تصمیم «بازگشایی با گزارش»): کار تأییدی با گذشتن مهلت منقضی نمی‌شود
   // (بازگشایی کارهای منقضی داده قدیمی کار مهاجرت 0032 بود که در خط پایه v11 دیگر اجرا نمی‌شود)
   if (shouldRun('reg_workflow_task_reopen_td_085', 'td085', 'workflow', 'expired', 'reopen')) {
     const tStart = Date.now();
@@ -8799,11 +8799,11 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         states: [
           { stateKey: 'review', title: 'بررسی', stateType: 'initial', stepOrder: 1, slaHours: 1 },
           { stateKey: 'check', title: 'کنترل', stateType: 'normal', stepOrder: 2, slaHours: 1 },
-          { stateKey: 'done', title: 'تایید', stateType: 'terminal', stepOrder: 3 },
+          { stateKey: 'done', title: 'تأیید', stateType: 'terminal', stepOrder: 3 },
         ],
         transitions: [
           { fromStateKey: 'review', toStateKey: 'check', actionKey: 'pass', title: 'ارسال به کنترل', requiredRole: role },
-          { fromStateKey: 'check', toStateKey: 'done', actionKey: 'approve', title: 'تایید نهایی', requiredRole: role },
+          { fromStateKey: 'check', toStateKey: 'done', actionKey: 'approve', title: 'تأیید نهایی', requiredRole: role },
         ],
       });
       defId = saved?.definition?.id;
@@ -9981,7 +9981,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         }).returning({ id: workflowInstances.id });
         createdInstanceIds.push(inst.id);
         await orm.insert(workflowHistoryLogs).values({
-          instanceId: inst.id, toStateId: approvedState.id, performedByName: signer, actionKey: 'approve', actionTitle: 'تایید', createdAt,
+          instanceId: inst.id, toStateId: approvedState.id, performedByName: signer, actionKey: 'approve', actionTitle: 'تأیید', createdAt,
         });
         return inst.id;
       };

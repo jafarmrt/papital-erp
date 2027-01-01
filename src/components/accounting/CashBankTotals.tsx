@@ -16,7 +16,7 @@ export function CashBankTotals({ total, byCurrency }: { total?: number; byCurren
           ))}
         </ul>
       )}
-      <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">مجموع صندوق‌ها و حساب‌های بانکی ریالی؛ ارزها جدا</p>
+      <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">مجموع صندوق‌ها و حساب‌های بانکی ریالی؛ ارزها جدا</p>
     </>
   );
 }

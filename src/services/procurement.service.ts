@@ -602,10 +602,10 @@ export class ProcurementService {
     const { updatedReq, mappedStatus } = outcome;
 
     const statusTitleMap: Record<string, string> = {
-      pending: 'در انتظار بررسی و تایید',
-      under_review: 'در انتظار بررسی و تایید',
-      manager_approval: 'در انتظار بررسی و تایید',
-      ordered: 'تایید شده (در حال خرید)',
+      pending: 'در انتظار بررسی و تأیید',
+      under_review: 'در انتظار بررسی و تأیید',
+      manager_approval: 'در انتظار بررسی و تأیید',
+      ordered: 'تأیید شده (در حال خرید)',
       received: 'خرید و تحویل انبار شد',
       rejected: 'رد شده'
     };

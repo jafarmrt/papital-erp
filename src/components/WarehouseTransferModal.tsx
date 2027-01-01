@@ -311,7 +311,7 @@ export default function WarehouseTransferModal({
               ) : (
                 <>
                   <ArrowLeftRight size={14} />
-                  <span>تایید و صدور حواله انتقال</span>
+                  <span>تأیید و صدور حواله انتقال</span>
                 </>
               )}
             </button>

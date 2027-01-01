@@ -35,6 +35,8 @@ import { ITEM_WAC_COLUMN, priceExportCells } from '../lib/items/excelPriceColumn
 import { priceMarginPercent } from '../lib/items/priceMargin';
 import { PRICING_PAGE_SIZE, pricingPageUrl, type PricingPage, type PricingPageQuery, type PricingPagePrice } from '../lib/items/pricingPage';
 import { DECIMAL_INPUT_MAX_SCALE, DECIMAL_INPUT_MAX_WHOLE_DIGITS } from '../lib/numericInput';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON, HEADER_SWITCH, headerSwitchButton } from '../components/common/pageHeaderStyles';
 
 /** the saved price of a list among the prices of one item */
 const savedPriceOf = (itemPrices: PricingPagePrice[] | undefined, title: string) =>
@@ -469,56 +471,19 @@ export default function PricingPage() {
   const totalLocalEditsCount = Object.values(localEdits).reduce<number>((sum, map) => sum + Object.keys(map).length, 0);
 
   return (
-    <div className="flex flex-col h-full bg-slate-50/50 space-y-6 p-4 md:p-6 max-w-[1700px] mx-auto text-right font-farsi">
+    <div className="space-y-4 text-right font-farsi">
       <ReadNotice read={pageRead} title="کالاها و فهرست‌های قیمت از سرور خوانده نشد" />
-      {/* Top Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 shadow-lg relative overflow-hidden shrink-0">
-        <div className="absolute top-0 left-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-indigo-600/30 border border-indigo-400/30 rounded-2xl flex items-center justify-center text-amber-400 shadow-inner shrink-0">
-              <Tag size={26} />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-xl font-black text-white flex items-center gap-2">
-                مدیریت و تعیین قیمت کالاها
-              </h1>
-              <p className="text-xs text-slate-300 mt-1 wrap-anywhere">
-                تعیین سطوح و سیاست‌های قیمتی ({strategies.join('، ')})، ورود/خروج اکسل و ثبت چند ارزی
-              </p>
-            </div>
-          </div>
-          
-          <div className="flex flex-wrap gap-2.5 items-center">
-            {/* Tab Switcher */}
-            <div className="flex bg-slate-800/80 backdrop-blur-xs p-1 rounded-xl border border-slate-700/80">
-              <button 
-                onClick={() => setTab('product')} 
-                className={cn("px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer", tab === 'product' ? "bg-blue-600 text-white shadow-md shadow-blue-600/30" : "text-slate-300 hover:text-white")}
-              >
-                محصولات نهایی
-              </button>
-              <button 
-                onClick={() => setTab('raw_material')} 
-                className={cn("px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer", tab === 'raw_material' ? "bg-blue-600 text-white shadow-md shadow-blue-600/30" : "text-slate-300 hover:text-white")}
-              >
-                مواد اولیه
-              </button>
-            </div>
-
-            {/* Fast Excel Export & Import */}
-            <button
-              onClick={handleExportExcel}
-              className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold px-3 py-2.5 rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-              title="خروجی سریع اکسل قیمت‌های فعلی"
-            >
-              <Download size={15} className="text-emerald-400" />
+      <PageHeader icon={Tag} title="قیمت‌گذاری اقلام"
+        description={`تعیین قیمت هر کالا در هر فهرست قیمت${strategies.length > 0 ? ` (${strategies.join('، ')})` : ''}، ورود و خروج اکسل و قیمت ارزی`}
+        actions={(
+          <>
+            <button type="button" onClick={handleExportExcel} className={HEADER_BUTTON} title="خروجی سریع اکسل قیمت‌های فعلی">
+              <Download size={15} className="text-emerald-600" />
               خروجی اکسل قیمت‌ها
             </button>
-
             {canEditPrices && (
-              <label title="ستون اختیاری «از تاریخ» روز شروع قیمت‌های هر ردیف است؛ خالی یعنی از امروز" className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold px-3 py-2.5 rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer">
-                <Upload size={15} className="text-blue-400" />
+              <label title="ستون اختیاری «از تاریخ» روز شروع قیمت‌های هر ردیف است؛ خالی یعنی از امروز" className={HEADER_BUTTON}>
+                <Upload size={15} className="text-blue-600" />
                 ورود سریع اکسل قیمت
                 <input
                   ref={excelInputRef}
@@ -529,53 +494,35 @@ export default function PricingPage() {
                 />
               </label>
             )}
-
-            {/* Unified Excel Button */}
-            <button
-              onClick={() => setShowExcelModal(true)}
-              className="text-xs bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 cursor-pointer"
-              title="مدیریت پیشرفته اکسل، ورود و خروجی قیمت‌ها و محصولات"
-            >
-              <FileSpreadsheet size={16} />
+            <button type="button" onClick={() => setShowExcelModal(true)} className={HEADER_BUTTON} title="مدیریت پیشرفته اکسل، ورود و خروجی قیمت‌ها و محصولات">
+              <FileSpreadsheet size={16} className="text-emerald-600" />
               مدیریت جامع اکسل
             </button>
+          </>
+        )}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
+          <div className={HEADER_SWITCH}>
+            <button type="button" onClick={() => setTab('product')} aria-pressed={tab === 'product'} className={headerSwitchButton(tab === 'product')}>محصولات نهایی</button>
+            <button type="button" onClick={() => setTab('raw_material')} aria-pressed={tab === 'raw_material'} className={headerSwitchButton(tab === 'raw_material')}>مواد اولیه</button>
           </div>
-        </div>
-
-        {/* Stats Summary row in Hero */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-5 pt-5 border-t border-slate-800/80">
-          <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 flex items-center gap-3">
-            <span className="text-xs text-slate-400 font-medium">کل اقلام فهرست:</span>
-            <strong className="text-sm font-black text-white font-mono">{knownCount(pageRead, totalItems)} مورد</strong>
-          </div>
-
-          <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 flex items-center gap-3">
-            <span className="text-xs text-slate-400 font-medium">سیاست‌های قیمتی فعال:</span>
-            {/* a price list name may be one long word: it breaks inside the card, on a phone too */}
-            <strong className="min-w-0 wrap-anywhere text-sm font-black text-indigo-300">{knownCount(pageRead, strategies.length)} سطح{strategies.length > 0 && ` (${strategies.join('، ')})`}</strong>
-          </div>
-
+          <span>کل اقلام فهرست: <strong className="text-slate-900">{knownCount(pageRead, totalItems)} مورد</strong></span>
+          <span>فهرست‌های قیمت: <strong className="text-slate-900">{knownCount(pageRead, strategies.length)} سطح</strong></span>
           {totalLocalEditsCount > 0 ? (
-            <div className="bg-amber-500/20 border border-amber-500/40 rounded-xl p-3 flex items-center gap-2">
-              <AlertCircle size={16} className="text-amber-400 shrink-0" />
-              <span className="text-xs text-amber-200 font-bold">
-                {formatPersianNumber(totalLocalEditsCount)} تغییر ذخیره‌نشده در فرم
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 font-bold text-amber-800">
+              <AlertCircle size={14} className="shrink-0" aria-hidden="true" />
+              {formatPersianNumber(totalLocalEditsCount)} تغییر ذخیره‌نشده در فرم
+            </span>
           ) : (
-            <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 flex items-center gap-2">
-              <Check size={16} className="text-emerald-400 shrink-0" />
-              <span className="text-xs text-slate-300">همه قیمت‌ها با پایگاه داده همگام هستند</span>
-            </div>
+            <span className="inline-flex items-center gap-1.5"><Check size={14} className="text-emerald-600 shrink-0" aria-hidden="true" />همه قیمت‌ها با پایگاه داده همگام هستند</span>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       {/* Search & Filter Toolbar */}
       <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-center gap-3 shrink-0">
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+        <div className="grid grid-cols-2 md:flex md:flex-wrap items-center gap-2 w-full md:w-auto">
           {/* Search Box */}
-          <div className="relative w-full sm:w-64">
+          <div className="relative col-span-2 md:w-64">
             <Search className="absolute right-3 top-2.5 text-slate-400" size={15} />
             <input 
               type="text" 
@@ -587,10 +534,10 @@ export default function PricingPage() {
           </div>
           
           {/* Category Select */}
-          <select
+          <select aria-label="دسته‌بندی"
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="w-40 py-1.5 px-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 bg-slate-50 hover:bg-white"
+            className="w-full md:w-40 py-1.5 px-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 bg-slate-50 hover:bg-white"
           >
             <option value="">همه دسته‌بندی‌ها</option>
             {categories.filter(c => c.type === tab).map((c, idx) => (
@@ -599,10 +546,10 @@ export default function PricingPage() {
           </select>
 
           {/* Missing Price Filter */}
-          <select
+          <select aria-label="وضعیت قیمت"
             value={priceFilter}
             onChange={(e) => setPriceFilter(e.target.value as any)}
-            className="w-44 py-1.5 px-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 bg-slate-50 hover:bg-white font-bold text-slate-700"
+            className="w-full md:w-44 py-1.5 px-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 bg-slate-50 hover:bg-white font-bold text-slate-700"
           >
             <option value="all">همه اقلام</option>
             <option value="missing_price">اقلام فاقد قیمت کامل ⚠️</option>
@@ -643,7 +590,7 @@ export default function PricingPage() {
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-auto pb-16">
+      <div>
         {viewMode === 'grid' ? (
           <PricingGridView
             items={items}

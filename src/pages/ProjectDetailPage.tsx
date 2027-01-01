@@ -233,7 +233,7 @@ function ProjectWorkspacePage() {
   const inactiveNote = projectInactiveNote(latest.status);
 
   return (
-    <div className="p-3 sm:p-5 space-y-4 font-farsi" dir="rtl">
+    <div className="space-y-4 font-farsi" dir="rtl">
       {phoneLayout ? (
         <ProjectPhoneHeader
           project={latest}

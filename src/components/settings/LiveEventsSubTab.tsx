@@ -50,7 +50,7 @@ export function LiveEventsSubTab({ canManage }: { canManage: boolean }) {
         </div>
         <div className={KPI_CARD_CLASS}>
           <div className="text-xs text-slate-500 dark:text-slate-400">گردش موجودی و انبار</div>
-          <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+          <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">
             {countOf(!!stats, (stats?.eventCounts?.['StockReceived'] || 0) + (stats?.eventCounts?.['StockIssued'] || 0))}
           </div>
           <div className={KPI_NOTE_CLASS}>ورود و خروج فیزیکی کالا</div>
@@ -73,7 +73,7 @@ export function LiveEventsSubTab({ canManage }: { canManage: boolean }) {
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <div className="flex items-center gap-1.5">
             <Filter className="w-4 h-4 text-slate-400" />
-            <select value={selectedFilter} onChange={(e) => setSelectedFilter(e.target.value)} className={FILTER_SELECT_CLASS}>
+            <select aria-label="نوع رویداد" value={selectedFilter} onChange={(e) => setSelectedFilter(e.target.value)} className={FILTER_SELECT_CLASS}>
               <option value="ALL">همه انواع رویدادها</option>
               <option value="WorkflowTransitioned">تغییر وضعیت گردش کار</option>
               <option value="StockReceived">ورود کالا به انبار</option>
@@ -115,7 +115,7 @@ export function LiveEventsSubTab({ canManage }: { canManage: boolean }) {
           <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
             فهرست آخرین رویدادهای زنده سامانه ({eventsRead.data ? formatPersianNumber(filteredEvents.length) : '—'} مورد)
           </span>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-slate-500">
             گذرگاه زنده فقط {formatPersianNumber(LIVE_EVENT_BUFFER_SIZE)} رویداد آخر را نگه می‌دارد؛ همه رویدادهای ثبت‌شده در «صف ارسال رویداد» صفحه‌به‌صفحه دیده می‌شوند.
           </span>
           <span className="text-[11px] text-slate-400 flex items-center gap-1">
@@ -156,7 +156,7 @@ export function LiveEventsSubTab({ canManage }: { canManage: boolean }) {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <span className="text-[11px] text-slate-400 font-farsi">
+                      <span className="text-[11px] text-slate-500 font-farsi">
                         {evt.occurredAt ? formatPersianDate(evt.occurredAt) : 'هم‌اکنون'}
                       </span>
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}

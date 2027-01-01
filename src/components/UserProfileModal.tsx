@@ -375,7 +375,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400">{PROFILE_IMAGE_HINT}</p>
+                <p className="text-[11px] text-slate-500">{PROFILE_IMAGE_HINT}</p>
               </div>
 
               {/* Form Inputs */}

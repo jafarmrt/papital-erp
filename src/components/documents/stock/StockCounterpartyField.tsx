@@ -57,7 +57,7 @@ export function StockCounterpartyField({ form, personnelList, personnelRead, sup
       </label>
       {actionType === 'out' ? (
         personnelList.length > 0 && !keepsTypedName ? (
-          <SearchableSelect
+          <SearchableSelect ariaLabel="تحویل‌گیرنده"
             value={selectedPersonnelObj ? String(selectedPersonnelObj.id) : ''}
             onChange={(val) => {
               // v10.0.215 (OBS-R1-99): انتخاب با شناسه پرسنل؛ نام او در سند ثبت می‌شود
@@ -99,7 +99,7 @@ export function StockCounterpartyField({ form, personnelList, personnelRead, sup
         )
       ) : actionType === 'in' ? (
         <div className="space-y-1.5">
-          <SearchableSelect
+          <SearchableSelect ariaLabel="تأمین‌کننده یا طرف حساب"
             value={buyerName}
             onChange={(val, raw?: Customer) => {
               setBuyerName(val);

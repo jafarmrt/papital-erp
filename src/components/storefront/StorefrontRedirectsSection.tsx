@@ -126,13 +126,13 @@ export function StorefrontRedirectsSection({ canManage }: { canManage: boolean }
                   به {REDIRECT_TARGET_KIND_TITLES[row.targetKind]}: <span className="font-bold">{targetText(row)}</span>
                   {row.targetKind === 'product' && !row.targetSlug && <span className="ms-2 text-amber-700">منتشرنشده، منتظر</span>}
                 </p>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500">
                   {REDIRECT_SOURCE_TITLES[row.source]}
                   {row.note && <span>، {row.note}</span>}
                 </p>
               </div>
               <div className="flex items-center gap-1">
-                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${row.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${row.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                   {row.isActive ? 'روشن' : 'خاموش'}
                 </span>
                 {canManage && (

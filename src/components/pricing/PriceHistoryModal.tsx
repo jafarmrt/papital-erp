@@ -117,12 +117,12 @@ export function PriceHistoryModal({
         {/* History List */}
         <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
           {loadingHistory ? (
-            <div className="text-center py-10 text-xs text-slate-400 flex flex-col items-center gap-2">
+            <div className="text-center py-10 text-xs text-slate-500 flex flex-col items-center gap-2">
               <RefreshCw size={20} className="animate-spin text-blue-500" />
               در حال دریافت سوابق قیمت کالا...
             </div>
           ) : filteredHistory.length === 0 ? (
-            <div className="text-center py-10 text-xs text-slate-400">
+            <div className="text-center py-10 text-xs text-slate-500">
               هیچ سابقه قیمتی برای این کالا ثبت نشده است.
             </div>
           ) : (

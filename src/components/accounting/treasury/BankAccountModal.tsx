@@ -311,7 +311,7 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
                 {showAllAccounts ? 'فیلتر حساب‌های مرتبط خزانه' : 'نمایش همه سرفصل‌ها'}
               </button>
             </div>
-            <AccountSearchSelect
+            <AccountSearchSelect ariaLabel="حساب معین دفتر"
               accounts={safeAccounts}
               value={formData.accountId || ''}
               onChange={(val) => {

@@ -258,10 +258,10 @@ export function ChartOfAccountsTab({
 
           <div className="flex items-center gap-3">
             <div className="text-left font-mono text-xs">
-              <span className={`font-bold ${(node.balance || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+              <span className={`font-bold ${(node.balance || 0) >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                 {formatPersianPrice(Math.abs(node.balance || 0))}
               </span>
-              <span className="text-[10px] text-slate-400 mr-1">
+              <span className="text-[10px] text-slate-500 mr-1">
                 {(node.balance || 0) >= 0 ? (node.nature === 'credit' ? 'بس' : 'بد') : (node.nature === 'credit' ? 'بد' : 'بس')}
               </span>
             </div>
@@ -308,7 +308,7 @@ export function ChartOfAccountsTab({
 
   const closeForm = useAskBeforeClose(() => setIsModalOpen(false), formData, { open: isModalOpen });
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header & Action Controls */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
         <div>
@@ -359,7 +359,7 @@ export function ChartOfAccountsTab({
           </div>
 
           {/* Level Filter */}
-          <select
+          <select aria-label="نمایش بر پایهٔ سطح حساب"
             value={selectedLevel}
             onChange={e => setSelectedLevel(e.target.value)}
             className="px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-100"
@@ -372,7 +372,7 @@ export function ChartOfAccountsTab({
           </select>
 
           {/* Type Filter */}
-          <select
+          <select aria-label="نمایش بر پایهٔ ماهیت حساب"
             value={selectedType}
             onChange={e => setSelectedType(e.target.value)}
             className="px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-100"
@@ -431,7 +431,7 @@ export function ChartOfAccountsTab({
       {viewMode === 'tree' && !searchQuery.trim() && selectedLevel === 'all' && selectedType === 'all' ? (
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-5 shadow-sm space-y-2">
           {safeTreeAccounts.length === 0 ? (
-            <ListState read={reads.tree} failedTitle="سرفصل حساب‌ها از سرور خوانده نشد" empty={<div className="text-center py-12 text-slate-400">حسابی یافت نشد</div>} />
+            <ListState read={reads.tree} failedTitle="سرفصل حساب‌ها از سرور خوانده نشد" empty={<div className="text-center py-12 text-slate-500">حسابی یافت نشد</div>} />
           ) : (
             safeTreeAccounts.map(rootNode => renderTreeNode(rootNode))
           )}
@@ -476,7 +476,7 @@ export function ChartOfAccountsTab({
                       </td>
                       <td className="py-3 px-4">
                         <span className={`text-[10px] font-bold ${
-                          acc.nature === 'debit' ? 'text-blue-600' : acc.nature === 'credit' ? 'text-amber-600' : 'text-slate-500'
+                          acc.nature === 'debit' ? 'text-blue-600' : acc.nature === 'credit' ? 'text-amber-700' : 'text-slate-500'
                         }`}>
                           {acc.nature === 'debit' ? 'بدهکار' : acc.nature === 'credit' ? 'بستانکار' : 'دوگانه'}
                         </span>
@@ -489,7 +489,7 @@ export function ChartOfAccountsTab({
                       </td>
                       <td className="py-3 px-4 text-left font-mono font-bold text-slate-900 dark:text-white">
                         {formatPersianPrice(Math.abs(acc.balance || 0))}
-                        <span className="text-[10px] text-slate-400 mr-1 font-normal">
+                        <span className="text-[10px] text-slate-500 mr-1 font-normal">
                           {(acc.balance || 0) >= 0 ? (acc.nature === 'credit' ? 'بس' : 'بد') : (acc.nature === 'credit' ? 'بد' : 'بس')}
                         </span>
                       </td>
@@ -554,7 +554,7 @@ export function ChartOfAccountsTab({
                     readOnly={!!editingAccount}
                     title={editingAccount ? 'کد حساب پس از ساخت عوض نمی‌شود' : undefined}
                     onChange={e => setFormData({ ...formData, code: normalizeAccountCode(e.target.value) })}
-                    placeholder="مثال: 1001"
+                    placeholder="مثال: ۱۰۰۱"
                     className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none font-mono read-only:opacity-60"
                   />
                 </div>

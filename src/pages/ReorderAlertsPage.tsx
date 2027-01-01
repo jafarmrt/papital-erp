@@ -22,6 +22,8 @@ import {
   filterReorderItems, reorderCategories, sumDeficitValue, toPurchaseModalItem, toProjectProduct,
   type ReorderItem, type ReorderModalItem, type ReorderProjectProduct, type StockStatusFilter
 } from '../lib/reorderAlerts/reorderItems';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 export type { ReorderItem } from '../lib/reorderAlerts/reorderItems';
 
@@ -136,44 +138,21 @@ export default function ReorderAlertsPage(_props: { user: User }) {
   };
 
   return (
-    <div className="space-y-6 font-farsi">
-      {/* Top Header */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 shadow-lg relative overflow-hidden shrink-0 print:hidden">
-        <div className="absolute top-0 left-0 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-amber-500/20 border border-amber-400/30 rounded-2xl flex items-center justify-center text-amber-400 shadow-inner shrink-0">
-              <AlertTriangle size={26} />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-white flex items-center gap-2">
-                اقلام و کالاها در آستانه سفارش
-              </h1>
-              <p className="text-xs text-slate-300 mt-1">
-                تفکیک هوشمند مواد اولیه نیازمند سفارش خرید و محصولات کارگاهی نیازمند تعریف پروژه تولید
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              onClick={handlePrintList}
-              className="px-4 py-2.5 bg-slate-800/80 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 border border-slate-700/80 cursor-pointer"
-            >
-              <Printer size={16} />
-              چاپ لیست تامین
-            </button>
-
-            <button
-              onClick={reload}
-              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-md shadow-blue-600/30 active:scale-95 cursor-pointer"
-            >
+    <div className="space-y-4 font-farsi">
+      <PageHeader icon={AlertTriangle} title="هشدار نقطه سفارش"
+        description="مواد اولیه‌ای که باید خریده شوند و محصولاتی که باید ساخته شوند، جدا از هم"
+        actions={(
+          <>
+            <button type="button" onClick={reload} className={HEADER_BUTTON}>
               <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
               به‌روزرسانی
             </button>
-          </div>
-        </div>
-      </div>
+            <button type="button" onClick={handlePrintList} className={HEADER_BUTTON}>
+              <Printer size={16} />
+              چاپ فهرست تامین
+            </button>
+          </>
+        )} />
 
       {error && (
         <ErrorStateView

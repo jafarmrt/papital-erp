@@ -21,6 +21,8 @@ import { invalidateAfterProcurementChange, useProcurementListQuery, useProcureme
 import { useDebounce } from '../../hooks/useDebounce';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { DialogLayer } from '../common/DialogLayer';
+import { PageHeader } from '../common/PageHeader';
+import { HEADER_BUTTON, HEADER_PRIMARY_BUTTON } from '../common/pageHeaderStyles';
 
 /** شمار خلاصه، یا «—» وقتی خلاصه بارگذاری نشد */
 const countText = (n: number | undefined): string => (n === undefined ? '—' : formatPersianNumber(n));
@@ -166,56 +168,28 @@ export function ProcurementDesk({ initialStatus = 'all' }: { initialStatus?: Req
   };
 
   return (
-    <div className="space-y-6 font-farsi">
-      {/* Top Banner & Title */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-black">
-            <ShoppingBag className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-slate-900 flex items-center gap-2">
-              میز کار خرید و تدارکات
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              مدیریت و تفکیک درخواست‌های خرید پروژه‌ها، استعلام تامین‌کنندگان، تجمیع سفارش‌ها و گردش کار تاییدات
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          {access.canManage && selectedIds.length >= 2 && (
-            <button
-              type="button"
-              onClick={() => setIsConsolidateModalOpen(true)}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl flex items-center gap-2 shadow-xs transition-all cursor-pointer"
-            >
-              <Layers className="w-4 h-4" />
-              تجمیع ({formatPersianNumber(selectedIds.length)} درخواست انتخابی)
+    <div className="space-y-4 font-farsi">
+      <PageHeader icon={ShoppingBag} title="میز کار تدارکات و خرید"
+        description="درخواست‌های خرید پروژه‌ها، استعلام تأمین‌کنندگان، تجمیع سفارش‌ها و گردش کار تأییدها"
+        actions={(
+          <>
+            {access.canCreate && (
+              <button type="button" onClick={() => setIsCreateModalOpen(true)} className={HEADER_PRIMARY_BUTTON}>
+                <Plus className="w-4 h-4" />
+                ثبت درخواست خرید جدید
+              </button>
+            )}
+            {access.canManage && selectedIds.length >= 2 && (
+              <button type="button" onClick={() => setIsConsolidateModalOpen(true)} className={`${HEADER_BUTTON} border-purple-200 bg-purple-50 text-purple-800`}>
+                <Layers className="w-4 h-4" />
+                تجمیع ({formatPersianNumber(selectedIds.length)} درخواست انتخابی)
+              </button>
+            )}
+            <button type="button" onClick={() => void refreshDesk()} className={HEADER_BUTTON} title="تازه‌سازی" aria-label="تازه‌سازی">
+              <RefreshCw className={`w-4 h-4 ${requisitionList.isLoading || orderList.isLoading ? 'animate-spin' : ''}`} />
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void refreshDesk()}
-            className="p-2 text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer border border-slate-200"
-            title="تازه‌سازی"
-          >
-            <RefreshCw className={`w-4 h-4 ${requisitionList.isLoading || orderList.isLoading ? 'animate-spin' : ''}`} />
-          </button>
-
-          {access.canCreate && (
-            <button
-              type="button"
-              onClick={() => setIsCreateModalOpen(true)}
-              className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              ثبت درخواست خرید جدید
-            </button>
-          )}
-        </div>
-      </div>
+          </>
+        )} />
 
       {/* 3-Stage Life-Cycle Pipeline Cards */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
@@ -260,12 +234,12 @@ export function ProcurementDesk({ initialStatus = 'all' }: { initialStatus?: Req
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                اعلام نیاز پروژه‌ها و کارگاه، بررسی فنی، استعلام و گردش کار تاییدات
+                اعلام نیاز پروژه‌ها و کارگاه، بررسی فنی، استعلام و گردش کار تأییدها
               </p>
             </div>
             <div className="mt-4 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
               <span className="text-amber-800 font-bold">
-                {countText(summary ? summary.pendingCount + summary.underReviewCount + summary.managerApprovalCount : undefined)} در انتظار تایید
+                {countText(summary ? summary.pendingCount + summary.underReviewCount + summary.managerApprovalCount : undefined)} در انتظار تأیید
               </span>
               <span className="text-blue-700 font-bold flex items-center gap-1">
                 مرز ۱: تفکیک و صدور سفارش ← 
@@ -299,7 +273,7 @@ export function ProcurementDesk({ initialStatus = 'all' }: { initialStatus?: Req
             </div>
             <div className="mt-4 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
               <span className="text-sky-800 font-bold">
-                آماده تایید رسید انبار
+                آماده تأیید رسید انبار
               </span>
               <span className="text-emerald-700 font-bold flex items-center gap-1">
                 مرز ۲: تحویل به انبار ← 

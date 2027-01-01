@@ -128,9 +128,9 @@ export function CollectionProductsPanel({ name, canChange, startAdding = false, 
             <input className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" value={search} onChange={e => setSearch(e.target.value)}
               placeholder="خالی: تازه‌ترین محصولات" />
           </label>
-          {found.isLoading && <p className="text-xs text-slate-500">در حال جست‌وجو…</p>}
+          {found.isLoading && <p className="text-xs text-slate-600">در حال جست‌وجو…</p>}
           {found.isError && <p className="text-xs text-rose-700">{errorMessageOf(found.error)}</p>}
-          {found.data && candidates.length === 0 && <p className="text-xs text-slate-500">محصولی پیدا نشد (یا همه در این کالکشن‌اند).</p>}
+          {found.data && candidates.length === 0 && <p className="text-xs text-slate-600">محصولی پیدا نشد (یا همه در این کالکشن‌اند).</p>}
           {candidates.length > 0 && (
             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-3">
               {candidates.map((row) => {
@@ -143,7 +143,7 @@ export function CollectionProductsPanel({ name, canChange, startAdding = false, 
               })}
             </ul>
           )}
-          {found.data?.more && <p className="text-xs text-slate-500">محصولات بیشتری هست؛ جست‌وجو را دقیق‌تر کنید.</p>}
+          {found.data?.more && <p className="text-xs text-slate-600">محصولات بیشتری هست؛ جست‌وجو را دقیق‌تر کنید.</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={`${button} bg-violet-600 text-white`} disabled={joining.length === 0 || change.isPending}
               onClick={() => run({ add: joining, remove: [] })}>

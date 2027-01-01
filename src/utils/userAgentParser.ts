@@ -47,9 +47,9 @@ export function parseUserAgent(uaString?: string | null): ParsedUserAgent {
 
   // 2. Operating System
   let os = 'سایر / نامشخص';
-  if (/windows nt 10.0/i.test(ua)) os = 'ویندوز 10/11';
-  else if (/windows nt 6.3/i.test(ua)) os = 'ویندوز 8.1';
-  else if (/windows nt 6.1/i.test(ua)) os = 'ویندوز 7';
+  if (/windows nt 10.0/i.test(ua)) os = 'ویندوز ۱۰/۱۱';
+  else if (/windows nt 6.3/i.test(ua)) os = 'ویندوز ۸٫۱';
+  else if (/windows nt 6.1/i.test(ua)) os = 'ویندوز ۷';
   else if (/windows/i.test(ua)) os = 'ویندوز';
   else if (/android (\d+(\.\d+)?)/i.test(ua)) {
     const match = ua.match(/android (\d+(\.\d+)?)/i);

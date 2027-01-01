@@ -102,10 +102,10 @@ export function TaskExecuteModal({
         <div className="space-y-4 overflow-y-auto pr-1 pl-1 flex-1">
           <div className="text-xs bg-indigo-50/70 dark:bg-indigo-950/40 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/50 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="text-gray-500 dark:text-gray-400">شناسه وظیفه: </span>
+              <span className="text-gray-600 dark:text-gray-400">شناسه وظیفه: </span>
               <span className="font-mono font-bold text-gray-800 dark:text-gray-200">#{formatPersianCode(selectedTask.id)}</span>
               <span className="mx-2 text-gray-300 dark:text-gray-600">|</span>
-              <span className="text-gray-500 dark:text-gray-400">موضوع: </span>
+              <span className="text-gray-600 dark:text-gray-400">موضوع: </span>
               <span className="font-bold text-indigo-700 dark:text-indigo-300">
                 {getEntityLabel()} #{formatPersianCode(entityId)}
               </span>

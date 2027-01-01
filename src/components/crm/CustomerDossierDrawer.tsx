@@ -134,7 +134,7 @@ export function CustomerDossierDrawer({
                 <span className="px-2 py-0.5 bg-blue-100 text-blue-800 text-[10px] font-black rounded-md">
                   پرونده جامع مشتری
                 </span>
-                <span className="text-xs text-slate-400 font-mono">کد #{formatPersianCode(customer.id)}</span>
+                <span className="text-xs text-slate-500 font-mono">کد #{formatPersianCode(customer.id)}</span>
               </div>
               <h2 className="text-lg font-black text-slate-900 mt-0.5">{customer.name}</h2>
             </div>
@@ -412,7 +412,7 @@ export function CustomerDossierDrawer({
                       </div>
                       <span className="flex items-center gap-1.5">
                         <ActivityRowActions activity={act} />
-                        <span className="text-[10px] text-slate-400 font-mono">{formatPersianDate(act.activityDate || act.createdAt)}</span>
+                        <span className="text-[10px] text-slate-500 font-mono">{formatPersianDate(act.activityDate || act.createdAt)}</span>
                       </span>
                     </div>
 
@@ -450,7 +450,7 @@ export function CustomerDossierDrawer({
             </h3>
 
             {loadingDocs ? (
-              <div className="p-8 text-center text-slate-400 text-xs animate-pulse">در حال دریافت فاکتورهای مشتری...</div>
+              <div className="p-8 text-center text-slate-500 text-xs animate-pulse">در حال دریافت فاکتورهای مشتری...</div>
             ) : documents.length === 0 ? (
               <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-xs text-slate-500">
                 هیچ پیش‌فاکتور یا فاکتوری برای این خریدار صادر نشده است.
@@ -504,7 +504,7 @@ export function CustomerDossierDrawer({
             </div>
 
             {loadingFinancials ? (
-              <div className="p-8 text-center text-slate-400 text-xs animate-pulse">در حال فراخوانی دفتر تفصیلی حسابداری...</div>
+              <div className="p-8 text-center text-slate-500 text-xs animate-pulse">در حال فراخوانی دفتر تفصیلی حسابداری...</div>
             ) : !financialReport ? (
               <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-xs text-slate-500">
                 اطلاعات گردش حسابداری برای این حساب یافت نشد.
@@ -583,14 +583,14 @@ export function CustomerDossierDrawer({
                       <tbody className="divide-y divide-slate-100 font-bold text-slate-700">
                         {ledgerItems.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="p-6 text-center text-slate-400 font-normal">
+                            <td colSpan={7} className="p-6 text-center text-slate-500 font-normal">
                               ردیف سندی برای این حساب تفصیلی ثبت نشده است.
                             </td>
                           </tr>
                         ) : (
                           ledgerItems.map((entry: any, idx: number) => (
                             <tr key={entry.id || idx} className="hover:bg-slate-50/80 transition-colors">
-                              <td className="p-2.5 text-slate-400 font-mono text-[11px]">{formatPersianNumber(entry.rowNumber ?? idx + 1)}</td>
+                              <td className="p-2.5 text-slate-500 font-mono text-[11px]">{formatPersianNumber(entry.rowNumber ?? idx + 1)}</td>
                               <td className="p-2.5 font-mono text-blue-700 font-black">
                                 #{formatPersianCode(entry.voucherNumber) || formatPersianCode(entry.voucherId)}
                               </td>
@@ -603,12 +603,12 @@ export function CustomerDossierDrawer({
                               <td className="p-2.5 text-center font-mono text-rose-600">
                                 {entry.debit > 0 ? ledgerNumber(entry.debit) : '-'}
                               </td>
-                              <td className="p-2.5 text-center font-mono text-emerald-600">
+                              <td className="p-2.5 text-center font-mono text-emerald-700">
                                 {entry.credit > 0 ? ledgerNumber(entry.credit) : '-'}
                               </td>
                               <td className="p-2.5 text-center font-mono text-slate-900 font-black">
                                 {ledgerNumber(Math.abs(entry.runningBalance || 0))}
-                                <span className="text-[10px] text-slate-400 font-normal mr-1">
+                                <span className="text-[10px] text-slate-500 font-normal mr-1">
                                   {entry.runningBalance > 0 ? '(بد)' : entry.runningBalance < 0 ? '(بس)' : '(تس)'}
                                 </span>
                               </td>
@@ -637,13 +637,13 @@ export function CustomerDossierDrawer({
               <h4 className="font-black text-xs text-slate-800 border-b border-slate-200 pb-2">اطلاعات جغرافیایی و آدرس</h4>
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
-                  <span className="text-slate-400 block text-[10px]">کشور / استان / شهر:</span>
+                  <span className="text-slate-500 block text-[10px]">کشور / استان / شهر:</span>
                   <span className="font-bold text-slate-800">
                     {[customer.country, customer.province, customer.city].filter(Boolean).join(' - ') || '-'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px]">شماره تماس اصلی:</span>
+                  <span className="text-slate-500 block text-[10px]">شماره تماس اصلی:</span>
                   <span className="font-bold font-mono text-slate-800" dir="ltr">
                     {customer.phone ? formatPersianPhone(customer.phone) : '-'}
                   </span>
@@ -651,17 +651,17 @@ export function CustomerDossierDrawer({
                 </div>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px]">وب‌سایت، ایمیل و اینستاگرام:</span>
+                <span className="text-slate-500 block text-[10px]">وب‌سایت، ایمیل و اینستاگرام:</span>
                 <CustomerChannelLinks website={customer.website} email={customer.email} instagram={customer.instagram} />
                 {!customer.website && !customer.email && !customer.instagram && <span className="text-slate-700">-</span>}
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px]">آدرس کامل:</span>
+                <span className="text-slate-500 block text-[10px]">آدرس کامل:</span>
                 <span className="text-slate-700">{customer.address || '-'}</span>
               </div>
               {customer.notes && (
                 <div>
-                  <span className="text-slate-400 block text-[10px]">یادداشت‌های حساب:</span>
+                  <span className="text-slate-500 block text-[10px]">یادداشت‌های حساب:</span>
                   <p className="text-slate-600 bg-white p-2.5 rounded-xl border border-slate-200 text-[11px]">{customer.notes}</p>
                 </div>
               )}

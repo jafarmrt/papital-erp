@@ -162,7 +162,7 @@ export function PersonnelExcelModal({
         'سایر مهارت‌ها': 'ICDL، زبان انگلیسی',
         'معرف': 'آقای کاظمی',
         'آدرس': 'تهران، خیابان جمهوری، پلاک ۱۲',
-        'توضیحات': 'نیروی باسابقه و تایید شده'
+        'توضیحات': 'نیروی باسابقه و تأیید شده'
       },
       {
         'کد پرسنلی': 'EMP-102',
@@ -286,7 +286,7 @@ export function PersonnelExcelModal({
 
           const isDuplicateInDb = !!personnelCode && existingCodes.has(personnelCode);
           if (isDuplicateInDb) {
-            issues.push(`کد پرسنلی «${codeInText(personnelCode)}» در سیستم موجود است (در صورت تایید، به‌روزرسانی می‌شود).`);
+            issues.push(`کد پرسنلی «${codeInText(personnelCode)}» در سیستم موجود است (در صورت تأیید، به‌روزرسانی می‌شود).`);
           }
 
           parsed.push({
@@ -555,7 +555,7 @@ export function PersonnelExcelModal({
                   <li>ستون‌های «نام» یا «نام و نام خانوادگی» برای هر پرسنل الزامی است.</li>
                   <li>ستون «کد پرسنلی» شناسه یکتا است؛ در صورت تکرار، رکورد قبلی به‌روزرسانی می‌شود.</li>
                   <li>وضعیت همکاری می‌تواند «فعال»، «مرخصی»، «تعلیق» یا «قطع همکاری» باشد.</li>
-                  <li>پیش از ثبت نهایی، پیش‌نمایش جدول اطلاعات برای تایید و بررسی شما نمایش داده می‌شود.</li>
+                  <li>پیش از ثبت نهایی، پیش‌نمایش جدول اطلاعات برای تأیید و بررسی شما نمایش داده می‌شود.</li>
                   <li>ستون‌های حقوق، بیمه، مالیات حقوق، عیدی و پایان همکاری فایل خروجی در ورود خوانده نمی‌شوند؛ این موارد را در پرونده هر نفر ویرایش کنید.</li>
                 </ul>
               </div>
@@ -671,18 +671,18 @@ export function PersonnelExcelModal({
                   <tbody className="divide-y divide-slate-100 bg-white">
                     {filteredPreviewRows.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="p-8 text-center text-slate-400 font-bold">
+                        <td colSpan={8} className="p-8 text-center text-slate-500 font-bold">
                           هیچ موردی با فیلترهای انتخابی یافت نشد.
                         </td>
                       </tr>
                     ) : (
                       filteredPreviewRows.map((row) => (
                         <tr key={row.index} className="hover:bg-slate-50 transition-colors">
-                          <td className="p-3 font-bold text-slate-400">{formatPersianNumber(row.index + 1)}</td>
+                          <td className="p-3 font-bold text-slate-500">{formatPersianNumber(row.index + 1)}</td>
                           <td className="p-3 font-mono font-bold text-blue-700">
-                            <CodeText value={row.personnelCode} fallback={<span className="text-slate-300 font-normal">خودکار</span>} />
+                            <CodeText value={row.personnelCode} fallback={<span className="text-slate-500 font-normal">خودکار</span>} />
                           </td>
-                          <td className="p-3 font-black text-slate-900">{row.fullName || <span className="text-slate-300 font-normal">بی نام</span>}</td>
+                          <td className="p-3 font-black text-slate-900">{row.fullName || <span className="text-slate-500 font-normal">بی نام</span>}</td>
                           <td className="p-3 text-slate-600">{row.jobTitle || '---'}</td>
                           <td className="p-3 font-mono text-slate-600">{row.phone ? formatPersianPhone(row.phone) : '---'}</td>
                           <td className="p-3 font-mono text-slate-600">{row.nationalId ? formatPersianNationalId(row.nationalId) : '---'}</td>
@@ -701,7 +701,7 @@ export function PersonnelExcelModal({
                           </td>
                           <td className="p-3">
                             {row.issues.length === 0 ? (
-                              <span className="flex items-center gap-1 text-emerald-600 font-bold text-[11px]">
+                              <span className="flex items-center gap-1 text-emerald-700 font-bold text-[11px]">
                                 <CheckCircle2 size={14} />
                                 بدون خطا
                               </span>
@@ -848,7 +848,7 @@ export function PersonnelExcelModal({
                   className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isImporting ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-                  <span>{isImporting ? 'در حال ثبت پرسنل...' : `تایید و ثبت نهایی (${formatPersianNumber(importableRows.length)} پرسنل)`}</span>
+                  <span>{isImporting ? 'در حال ثبت پرسنل...' : `تأیید و ثبت نهایی (${formatPersianNumber(importableRows.length)} پرسنل)`}</span>
                 </button>
               </div>
             </>

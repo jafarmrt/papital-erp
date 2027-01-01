@@ -6,7 +6,7 @@ import { adminApi, businessToday, closeDb, createSupplier, dataOf, db, signIn, u
  * sale price, over as many pages as it needs (before, only the first page of a document printed from a window came out).
  */
 const TEXT = {
-  tab: 'حواله‌های انتقال', returnAll: 'برگشت همهٔ مانده', source: /انبار مبدا/, submit: /تایید و صدور/, print: 'چاپ حواله', list: 'قیمت فروش از فهرست',
+  tab: 'حواله‌های انتقال', returnAll: 'برگشت همهٔ مانده', source: /انبار مبدا/, submit: /تأیید و صدور/, print: 'چاپ حواله', list: 'قیمت فروش از فهرست',
 } as const;
 const GOODS = 40;
 

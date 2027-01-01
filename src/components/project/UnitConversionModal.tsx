@@ -158,7 +158,7 @@ export function UnitConversionModal({
               type="submit"
               className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl shadow-xs"
             >
-              تایید و اعمال تبدیل واحد
+              تأیید و اعمال تبدیل واحد
             </button>
           </div>
         </form>

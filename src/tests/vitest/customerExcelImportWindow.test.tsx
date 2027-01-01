@@ -30,7 +30,7 @@ beforeEach(() => { posted.length = 0; });
 afterEach(cleanup);
 
 const ASK_NOTE = /ردیفی که تصمیمی ندارد ثبت نمی‌شود/;
-const CONFIRM = /تایید و اعمال نهایی/;
+const CONFIRM = /تأیید و اعمال نهایی/;
 const LEFT_OUT = /۱ ردیف فایل ثبت نشد.*ردیف ۲/;
 const FROM_TO = /شهر: از «رم» به «میلان»/;
 const decisionOf = (row: number) => within(screen.getByTestId(`party-row-${row}`)).getByRole('combobox') as HTMLSelectElement;

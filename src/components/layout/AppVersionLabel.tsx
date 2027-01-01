@@ -4,5 +4,5 @@ import { useAppVersionLabel } from '../../hooks/useAppVersionLabel';
 export function AppVersionLabel({ compact }: { compact?: boolean }) {
   const label = useAppVersionLabel();
   if (!label || compact) return null;
-  return <p className="px-2 text-[10px] text-slate-500" data-testid="app-version-label">{label}</p>;
+  return <p className="px-2 text-[10px] text-slate-400" data-testid="app-version-label">{label}</p>;
 }

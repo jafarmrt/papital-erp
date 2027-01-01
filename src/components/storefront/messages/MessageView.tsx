@@ -22,7 +22,7 @@ const action = 'inline-flex min-h-10 items-center gap-1.5 rounded-xl border bord
 
 /** An answer as the screen shows it: a day in the Jalali calendar, a number or a phone in Persian digits, anything else as written */
 function AnswerValue({ answer }: { answer: MessageAnswer }) {
-  if (answer.value === '') return <span className="text-slate-400">نوشته نشده</span>;
+  if (answer.value === '') return <span className="text-slate-500">نوشته نشده</span>;
   if (answer.kind === 'date') return <span>{formatPersianDate(answer.value)}</span>;
   if (answer.kind === 'mobile' || answer.kind === 'number') return <span dir="ltr">{formatPersianCode(answer.value)}</span>;
   if (answer.kind === 'email') return <span dir="ltr">{answer.value}</span>;

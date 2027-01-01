@@ -125,7 +125,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
             {this.state.error && (
               <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
                 <details className="text-right">
-                  <summary className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer select-none">
+                  <summary className="text-[11px] text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer select-none">
                     مشاهده جزئیات فنی خطا (ویژه پشتیبانی)
                   </summary>
                   <div className="mt-2 p-3 bg-slate-900 text-slate-200 rounded-xl text-[10px] font-mono text-left max-h-40 overflow-y-auto leading-relaxed" dir="ltr">

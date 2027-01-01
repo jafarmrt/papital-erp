@@ -39,6 +39,8 @@ import { ListStateRow } from '../components/common/ListState';
 import { PAYMENT_DAYS_ERROR, readPaymentDays } from '../lib/customers/paymentDays';
 import { DISCOUNT_PERCENT_ERROR, readDiscountPercent } from '../lib/transactions/discountPercent';
 import { readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON, HEADER_PRIMARY_BUTTON } from '../components/common/pageHeaderStyles';
 
 export default function CustomersPage({ user }: { user: User }) {
   const rial = useRialDisplay();
@@ -371,530 +373,492 @@ export default function CustomersPage({ user }: { user: User }) {
   };
 
   return (
-    <div className="flex flex-col h-full bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden min-h-[460px]">
-      {/* Header with Title and Unified Create Button */}
-      <div className="p-5 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/70 shrink-0">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center font-bold">
-              <UsersRoundIcon size={20} />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-800">طرفین حساب</h2>
-              <p className="text-xs text-slate-500 mt-0.5">مدیریت متمرکز خریداران، تامین‌کنندگان زنجیره متریال و اشخاص رابط</p>
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setShowExcelModal(true)}
-            className="bg-white hover:bg-emerald-50/70 text-emerald-700 border border-emerald-200 hover:border-emerald-300 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:shadow-xs"
-          >
-            <FileSpreadsheet size={16} className="text-emerald-600" />
-            <span>ورود و خروجی اکسل</span>
-          </button>
+    <div className="space-y-4">
+      <PageHeader icon={Users} title="طرفین حساب"
+        description="مدیریت متمرکز خریداران، تأمین‌کنندگان و اشخاص رابط"
+        actions={(
+          <>
+            {canManageCustomers && (
+              <button type="button" onClick={() => { setEditingId(null); resetForm(); setShowModal(true); }} className={HEADER_PRIMARY_BUTTON}>
+                <Plus size={16} /> ثبت طرف حساب جدید
+              </button>
+            )}
+            <button type="button" onClick={() => setShowExcelModal(true)} className={HEADER_BUTTON}>
+              <FileSpreadsheet size={16} className="text-emerald-600" />
+              <span>ورود و خروجی اکسل</span>
+            </button>
+            {canManageCustomers && (
+              <button type="button" onClick={() => setShowTagsWindow(true)} className={HEADER_BUTTON}>
+                <Tag size={16} className="text-blue-600" />
+                <span>برچسب‌ها</span>
+              </button>
+            )}
+          </>
+        )} />
+      <div className="flex flex-col bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden min-h-[460px]">
 
-          {canManageCustomers && (
+        {/* Filter Tabs & Search Bar */}
+        <div className="p-3.5 bg-slate-50/50 border-b border-slate-200 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shrink-0">
+          {/* Segmented Tabs */}
+          <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl w-fit">
             <button
-              type="button"
-              onClick={() => setShowTagsWindow(true)}
-              className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold shadow-2xs transition-all cursor-pointer"
+              onClick={() => setActiveTab('all')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'all'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <Tag size={16} className="text-blue-600" />
-              <span>برچسب‌ها</span>
+              <Users size={14} className={activeTab === 'all' ? 'text-blue-600' : 'text-slate-500'} />
+              <span>همه اشخاص و طرف‌ها</span>
             </button>
-          )}
 
-          {canManageCustomers && (
-            <button 
-              type="button"
-              onClick={() => {
-                setEditingId(null);
-                resetForm();
-                setShowModal(true);
-              }} 
-              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold shadow-sm transition-all cursor-pointer hover:shadow-md"
+            <button
+              onClick={() => setActiveTab('customer')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'customer'
+                  ? 'bg-white text-blue-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <Plus size={16} /> ثبت طرف حساب جدید
+              <Building2 size={14} className={activeTab === 'customer' ? 'text-blue-600' : 'text-slate-500'} />
+              <span>مشتریان و خریداران</span>
             </button>
-          )}
-        </div>
-      </div>
 
-      {/* Filter Tabs & Search Bar */}
-      <div className="p-3.5 bg-slate-50/50 border-b border-slate-200 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shrink-0">
-        {/* Segmented Tabs */}
-        <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl w-fit">
-          <button
-            onClick={() => setActiveTab('all')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'all'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Users size={14} className={activeTab === 'all' ? 'text-blue-600' : 'text-slate-500'} />
-            <span>همه اشخاص و طرف‌ها</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('customer')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'customer'
-                ? 'bg-white text-blue-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Building2 size={14} className={activeTab === 'customer' ? 'text-blue-600' : 'text-slate-500'} />
-            <span>مشتریان و خریداران</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('supplier')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'supplier'
-                ? 'bg-white text-emerald-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Truck size={14} className={activeTab === 'supplier' ? 'text-emerald-600' : 'text-slate-500'} />
-            <span>تامین‌کنندگان متریال</span>
-          </button>
-        </div>
-
-        <CustomerTagFilter tags={tagOptions} value={tagFilter} onChange={setTagFilter} />
-
-        {/* Search Field */}
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute right-3 top-2.5 text-slate-500" size={16} />
-          <input 
-            type="text" 
-            placeholder="جست‌وجو نام حساب، رسته تامین، رابط، تلفن..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-3 pr-10 py-1.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white text-slate-800"
-          />
-        </div>
-      </div>
-
-      {/* Main Table */}
-      <div className="flex-1 overflow-auto relative min-h-[300px]">
-        {loading && (
-          <div className="absolute inset-0 bg-white/50 backdrop-blur-sm z-10 flex items-center justify-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            <button
+              onClick={() => setActiveTab('supplier')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'supplier'
+                  ? 'bg-white text-emerald-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Truck size={14} className={activeTab === 'supplier' ? 'text-emerald-600' : 'text-slate-500'} />
+              <span>تامین‌کنندگان متریال</span>
+            </button>
           </div>
-        )}
-        <table className="phone-cards w-full text-xs text-right">
-          <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0 text-center z-0">
-            <tr>
-              <th className="p-3 w-12 text-slate-500 font-medium">ردیف</th>
-              <th className="p-3 font-bold text-right text-slate-700">نام طرف حساب / شرکت</th>
-              <th className="p-3 font-bold text-center text-slate-700 w-28">نقش و رسته</th>
-              <th className="p-3 font-bold text-right text-slate-700">اشخاص رابط و سمت‌ها</th>
-              <th className="p-3 font-bold text-right text-slate-700">شماره‌های تماس متصل</th>
-              <th className="p-3 font-bold text-center text-slate-700">موقعیت مکانی</th>
-              <th className="p-3 font-bold text-right text-slate-700">آدرس / یادداشت</th>
-              <th className="p-3 font-bold text-center text-slate-700 w-36">عملیات و سوابق</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {customers.map((c, idx) => {
-              const contactsList = Array.isArray(c.contacts) ? c.contacts : [];
-              const hasContacts = contactsList.length > 0;
-              const pType = c.partyType || c.party_type || 'customer';
-              const sCat = c.supplierCategory || c.supplier_category;
 
-              return (
-                <tr key={c.id} className="hover:bg-blue-50/20 transition-colors">
-                  <td className="p-3 text-slate-500 text-center font-mono" data-phone="hide">{formatPersianNumber(((page - 1) * 50) + idx + 1)}</td>
-                  
-                  {/* Name and Quick Details */}
-                  <td className="p-3 font-bold text-slate-800 text-right" data-phone="title">
-                    <div className="flex items-center gap-2">
-                      {pType === 'supplier' ? (
-                        <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-                          <Truck size={14} />
+          <CustomerTagFilter tags={tagOptions} value={tagFilter} onChange={setTagFilter} />
+
+          {/* Search Field */}
+          <div className="relative w-full max-w-sm">
+            <Search className="absolute right-3 top-2.5 text-slate-500" size={16} />
+            <input 
+              type="text" 
+              placeholder="جست‌وجو نام حساب، رسته تامین، رابط، تلفن..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-3 pr-10 py-1.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white text-slate-800"
+            />
+          </div>
+        </div>
+
+        {/* Main Table */}
+        <div className="flex-1 overflow-auto relative min-h-[300px]">
+          {loading && (
+            <div className="absolute inset-0 bg-white/50 backdrop-blur-sm z-10 flex items-center justify-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            </div>
+          )}
+          <table className="phone-cards w-full text-xs text-right">
+            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0 text-center z-0">
+              <tr>
+                <th className="p-3 w-12 text-slate-500 font-medium">ردیف</th>
+                <th className="p-3 font-bold text-right text-slate-700">نام طرف حساب / شرکت</th>
+                <th className="p-3 font-bold text-center text-slate-700 w-28">نقش و رسته</th>
+                <th className="p-3 font-bold text-right text-slate-700">اشخاص رابط و سمت‌ها</th>
+                <th className="p-3 font-bold text-right text-slate-700">شماره‌های تماس متصل</th>
+                <th className="p-3 font-bold text-center text-slate-700">موقعیت مکانی</th>
+                <th className="p-3 font-bold text-right text-slate-700">آدرس / یادداشت</th>
+                <th className="p-3 font-bold text-center text-slate-700 w-36">عملیات و سوابق</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {customers.map((c, idx) => {
+                const contactsList = Array.isArray(c.contacts) ? c.contacts : [];
+                const hasContacts = contactsList.length > 0;
+                const pType = c.partyType || c.party_type || 'customer';
+                const sCat = c.supplierCategory || c.supplier_category;
+
+                return (
+                  <tr key={c.id} className="hover:bg-blue-50/20 transition-colors">
+                    <td className="p-3 text-slate-500 text-center font-mono" data-phone="hide">{formatPersianNumber(((page - 1) * 50) + idx + 1)}</td>
+                    
+                    {/* Name and Quick Details */}
+                    <td className="p-3 font-bold text-slate-800 text-right" data-phone="title">
+                      <div className="flex items-center gap-2">
+                        {pType === 'supplier' ? (
+                          <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                            <Truck size={14} />
+                          </div>
+                        ) : pType === 'both' ? (
+                          <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                            <Users size={14} />
+                          </div>
+                        ) : (
+                          <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center shrink-0">
+                            <Building2 size={14} />
+                          </div>
+                        )}
+                        
+                        <div className="flex flex-col">
+                          <button
+                            onClick={() => {
+                              if (pType === 'customer' || pType === 'both') {
+                                setSelectedDossierCustomer(c);
+                              } else {
+                                handleOpenLedger(c);
+                              }
+                            }}
+                            className="font-bold text-slate-900 hover:text-blue-700 hover:underline cursor-pointer text-right transition-colors"
+                          >
+                            {c.name}
+                          </button>
+                          {sCat && (
+                            <span className="text-[11px] text-slate-500 font-normal truncate max-w-[200px]" title={sCat}>
+                              {sCat}
+                            </span>
+                          )}
+                          <CustomerChannelLinks website={c.website} email={c.email} instagram={c.instagram} />
+                          <CustomerTagChips tags={c.tags} />
                         </div>
+                      </div>
+                    </td>
+
+                    {/* Party Role Badge */}
+                    <td className="p-3 text-center" data-label="نقش">
+                      {pType === 'supplier' ? (
+                        <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-2 py-0.5 rounded-md text-[11px] font-bold">
+                          <Truck size={11} /> تامین‌کننده
+                        </span>
                       ) : pType === 'both' ? (
-                        <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
-                          <Users size={14} />
+                        <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200/80 px-2 py-0.5 rounded-md text-[11px] font-bold">
+                          مشتری و تامین‌کننده
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 border border-blue-200/80 px-2 py-0.5 rounded-md text-[11px] font-bold">
+                          <Building2 size={11} /> مشتری
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Contacts */}
+                    <td className="p-3 text-slate-700 text-right" data-label="اشخاص رابط">
+                      {hasContacts ? (
+                        <div className="flex flex-col gap-1">
+                          {contactsList.slice(0, 2).map((contact, i) => (
+                            <div key={i} className="flex items-center gap-1.5">
+                              <span className="font-medium text-slate-800">{contact.name || 'بدون نام'}</span>
+                              {contact.role && (
+                                <span className="bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded text-[11px] shrink-0 font-normal">
+                                  {contact.role}
+                                </span>
+                              )}
+                              {contact.isPrimary && (
+                                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-1 py-0.2 rounded text-[11px] shrink-0">
+                                  اصلی
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                          {contactsList.length > 2 && (
+                            <span className="text-[11px] text-slate-500 font-mono">
+                              + {formatPersianNumber(contactsList.length - 2)} رابط دیگر
+                            </span>
+                          )}
                         </div>
                       ) : (
-                        <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center shrink-0">
-                          <Building2 size={14} />
+                        <span className="text-slate-600">{c.contactName || '-'}</span>
+                      )}
+                    </td>
+
+                    {/* Phone numbers */}
+                    <td className="p-3 text-slate-700 text-right" data-label="تماس">
+                      {hasContacts ? (
+                        <div className="flex flex-col gap-1 font-mono">
+                          {contactsList.slice(0, 2).map((contact, i) => (
+                            <div key={i} className="flex flex-wrap items-center gap-1 text-[11px]">
+                              <Phone size={11} className="text-slate-500 shrink-0" />
+                              <span dir="ltr" className="text-slate-800 font-semibold">{contact.phone ? formatPersianPhone(contact.phone) : '-'}</span>
+                              <PhoneLinks phone={contact.phone} />
+                            </div>
+                          ))}
                         </div>
+                      ) : (
+                        <span dir="ltr" className="font-mono text-slate-800 text-[11px]">
+                          {c.phone ? c.phone.split(',').map((p, i) => <span key={i} className="flex flex-wrap items-center gap-1">{formatPersianPhone(p.trim())} <PhoneLinks phone={p} /></span>) : '-'}
+                        </span>
                       )}
-                      
-                      <div className="flex flex-col">
+                    </td>
+
+                    {/* Location */}
+                    <td className="p-3 text-slate-600 text-center" data-phone="hide">
+                      {c.country === 'ایران' ? [c.province, c.city].filter(Boolean).join(' - ') || '-' : c.country || '-'}
+                    </td>
+
+                    {/* Address & Notes */}
+                    <td className="p-3 text-slate-600 text-right max-w-xs" data-phone="hide">
+                      <p className="truncate text-slate-700" title={c.address}>{c.address || '-'}</p>
+                      {c.notes && <p className="text-[11px] text-slate-500 truncate mt-0.5" title={c.notes}>{c.notes}</p>}
+                    </td>
+
+                    {/* Operations */}
+                    <td className="p-3 text-center" data-phone="actions">
+                      <div className="flex items-center justify-center gap-1">
+                        {/* Financial Card Button */}
                         <button
-                          onClick={() => {
-                            if (pType === 'customer' || pType === 'both') {
-                              setSelectedDossierCustomer(c);
-                            } else {
-                              handleOpenLedger(c);
-                            }
-                          }}
-                          className="font-bold text-slate-900 hover:text-blue-700 hover:underline cursor-pointer text-right transition-colors"
+                          onClick={() => handleOpenLedger(c)}
+                          className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+                          title="مشاهده کارت حساب و تراز مالی تفصیلی این شخص در دفاتر حسابداری"
                         >
-                          {c.name}
+                          <FileText size={12} />
+                          تراز مالی
                         </button>
-                        {sCat && (
-                          <span className="text-[11px] text-slate-500 font-normal truncate max-w-[200px]" title={sCat}>
-                            {sCat}
-                          </span>
+
+                        {/* CRM Dossier Button (for customers) */}
+                        {(pType === 'customer' || pType === 'both') && (
+                          <button 
+                            onClick={() => setSelectedDossierCustomer(c)} 
+                            className="p-1.5 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-bold cursor-pointer" 
+                            title="مشاهده پرونده جامع و فرصت‌های فروش"
+                          >
+                            <Briefcase size={12} />
+                            پرونده
+                          </button>
                         )}
-                        <CustomerChannelLinks website={c.website} email={c.email} instagram={c.instagram} />
-                        <CustomerTagChips tags={c.tags} />
-                      </div>
-                    </div>
-                  </td>
 
-                  {/* Party Role Badge */}
-                  <td className="p-3 text-center" data-label="نقش">
-                    {pType === 'supplier' ? (
-                      <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-2 py-0.5 rounded-md text-[11px] font-bold">
-                        <Truck size={11} /> تامین‌کننده
-                      </span>
-                    ) : pType === 'both' ? (
-                      <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200/80 px-2 py-0.5 rounded-md text-[11px] font-bold">
-                        مشتری و تامین‌کننده
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 border border-blue-200/80 px-2 py-0.5 rounded-md text-[11px] font-bold">
-                        <Building2 size={11} /> مشتری
-                      </span>
-                    )}
-                  </td>
-
-                  {/* Contacts */}
-                  <td className="p-3 text-slate-700 text-right" data-label="اشخاص رابط">
-                    {hasContacts ? (
-                      <div className="flex flex-col gap-1">
-                        {contactsList.slice(0, 2).map((contact, i) => (
-                          <div key={i} className="flex items-center gap-1.5">
-                            <span className="font-medium text-slate-800">{contact.name || 'بدون نام'}</span>
-                            {contact.role && (
-                              <span className="bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded text-[11px] shrink-0 font-normal">
-                                {contact.role}
-                              </span>
-                            )}
-                            {contact.isPrimary && (
-                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-1 py-0.2 rounded text-[11px] shrink-0">
-                                اصلی
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                        {contactsList.length > 2 && (
-                          <span className="text-[11px] text-slate-500 font-mono">
-                            + {formatPersianNumber(contactsList.length - 2)} رابط دیگر
-                          </span>
+                        {canManageCustomers && (
+                          <button onClick={() => handleEdit(c)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer" title="ویرایش">
+                            <Edit2 size={14} />
+                          </button>
+                        )}
+                        {canDeleteCustomers && (
+                          <button onClick={() => handleDelete(c.id)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer" title="حذف">
+                            <Trash2 size={14} />
+                          </button>
                         )}
                       </div>
-                    ) : (
-                      <span className="text-slate-600">{c.contactName || '-'}</span>
-                    )}
-                  </td>
-
-                  {/* Phone numbers */}
-                  <td className="p-3 text-slate-700 text-right" data-label="تماس">
-                    {hasContacts ? (
-                      <div className="flex flex-col gap-1 font-mono">
-                        {contactsList.slice(0, 2).map((contact, i) => (
-                          <div key={i} className="flex flex-wrap items-center gap-1 text-[11px]">
-                            <Phone size={11} className="text-slate-500 shrink-0" />
-                            <span dir="ltr" className="text-slate-800 font-semibold">{contact.phone ? formatPersianPhone(contact.phone) : '-'}</span>
-                            <PhoneLinks phone={contact.phone} />
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <span dir="ltr" className="font-mono text-slate-800 text-[11px]">
-                        {c.phone ? c.phone.split(',').map((p, i) => <span key={i} className="flex flex-wrap items-center gap-1">{formatPersianPhone(p.trim())} <PhoneLinks phone={p} /></span>) : '-'}
-                      </span>
-                    )}
-                  </td>
-
-                  {/* Location */}
-                  <td className="p-3 text-slate-600 text-center" data-phone="hide">
-                    {c.country === 'ایران' ? [c.province, c.city].filter(Boolean).join(' - ') || '-' : c.country || '-'}
-                  </td>
-
-                  {/* Address & Notes */}
-                  <td className="p-3 text-slate-600 text-right max-w-xs" data-phone="hide">
-                    <p className="truncate text-slate-700" title={c.address}>{c.address || '-'}</p>
-                    {c.notes && <p className="text-[11px] text-slate-500 truncate mt-0.5" title={c.notes}>{c.notes}</p>}
-                  </td>
-
-                  {/* Operations */}
-                  <td className="p-3 text-center" data-phone="actions">
-                    <div className="flex items-center justify-center gap-1">
-                      {/* Financial Card Button */}
-                      <button
-                        onClick={() => handleOpenLedger(c)}
-                        className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-bold cursor-pointer"
-                        title="مشاهده کارت حساب و تراز مالی تفصیلی این شخص در دفاتر حسابداری"
-                      >
-                        <FileText size={12} />
-                        تراز مالی
-                      </button>
-
-                      {/* CRM Dossier Button (for customers) */}
-                      {(pType === 'customer' || pType === 'both') && (
-                        <button 
-                          onClick={() => setSelectedDossierCustomer(c)} 
-                          className="p-1.5 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-bold cursor-pointer" 
-                          title="مشاهده پرونده جامع و فرصت‌های فروش"
-                        >
-                          <Briefcase size={12} />
-                          پرونده
-                        </button>
-                      )}
-
-                      {canManageCustomers && (
-                        <button onClick={() => handleEdit(c)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer" title="ویرایش">
-                          <Edit2 size={14} />
-                        </button>
-                      )}
-                      {canDeleteCustomers && (
-                        <button onClick={() => handleDelete(c.id)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer" title="حذف">
-                          <Trash2 size={14} />
-                        </button>
-                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {!loading && customers.length === 0 && (
+                <ListStateRow colSpan={8} read={customersRead} failedTitle="فهرست طرف حساب‌ها از سرور خوانده نشد" empty={(
+                  <div className="p-12 text-center text-slate-500">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <Users size={32} className="text-slate-300" />
+                      <p className="font-bold text-sm text-slate-600">هیچ طرف حسابی در این دسته‌بندی یافت نشد.</p>
+                      <p className="text-xs text-slate-500">می‌توانید با استفاده از دکمه «ثبت طرف حساب جدید» شخص مورد نظر را اضافه کنید.</p>
                     </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {!loading && customers.length === 0 && (
-              <ListStateRow colSpan={8} read={customersRead} failedTitle="فهرست طرف حساب‌ها از سرور خوانده نشد" empty={(
-                <div className="p-12 text-center text-slate-500">
-                  <div className="flex flex-col items-center justify-center gap-2">
-                    <Users size={32} className="text-slate-300" />
-                    <p className="font-bold text-sm text-slate-600">هیچ طرف حسابی در این دسته‌بندی یافت نشد.</p>
-                    <p className="text-xs text-slate-500">می‌توانید با استفاده از دکمه «ثبت طرف حساب جدید» شخص مورد نظر را اضافه کنید.</p>
+                  </div>
+                )} />
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination Footer */}
+        <div className="p-3.5 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between mt-auto shrink-0">
+          <span className="text-xs text-slate-500 font-medium">
+            نمایش {formatPersianNumber(customers.length)} مورد {totalItems > 0 ? `از کل ${formatPersianNumber(totalItems)} طرف حساب` : ''}
+          </span>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button aria-label="صفحه قبل" 
+                disabled={page === 1}
+                onClick={() => setPage(p => p - 1)}
+                className="p-1.5 border border-slate-200 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer"
+              >
+                <ChevronRight size={15} />
+              </button>
+              <span className="text-xs font-bold px-2 text-slate-700">
+                صفحه {formatPersianNumber(page)} از {formatPersianNumber(totalPages)}
+              </span>
+              <button aria-label="صفحه بعد" 
+                disabled={page === totalPages}
+                onClick={() => setPage(p => p + 1)}
+                className="p-1.5 border border-slate-200 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer"
+              >
+                <ChevronLeft size={15} />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* V9 Phase 5.2: مودال یکپارچه ثبت/ویرایش طرف حساب — استخراج‌شده */}
+        <CustomerFormModal
+          isOpen={showModal}
+          onClose={() => setShowModal(false)}
+          editingId={editingId}
+          form={form}
+          setForm={setForm as any}
+          contacts={contacts}
+          addContactPerson={addContactPerson}
+          removeContactPerson={removeContactPerson}
+          updateContactPerson={updateContactPerson}
+          setPrimaryContact={setPrimaryContact}
+          onSubmit={handleSubmit}
+          isSaving={isSaving}
+          tagOptions={tagOptions}
+        />
+
+        {showTagsWindow && <CustomerTagsWindow onClose={() => setShowTagsWindow(false)} />}
+
+        {/* Ledger / Account Card Modal */}
+        {selectedLedgerCustomer && (
+          <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-[85] p-4">
+            <DialogLayer onClose={() => setSelectedLedgerCustomer(null)} />
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl flex flex-col max-h-[90vh] overflow-hidden border border-slate-200">
+              <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center shrink-0 bg-slate-50/80">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-600/10 text-emerald-600 flex items-center justify-center font-bold">
+                    <FileText size={18} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base text-slate-800">
+                      کارت حساب و تراز تفصیلی: {selectedLedgerCustomer.name}
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      سوابق اسناد حسابداری خرید، فاکتورها و پرداخت‌های تسویه ثبت شده
+                    </p>
                   </div>
                 </div>
-              )} />
-            )}
-          </tbody>
-        </table>
-      </div>
+                <button aria-label="بستن" 
+                  type="button" 
+                  onClick={() => setSelectedLedgerCustomer(null)} 
+                  className="text-slate-500 hover:text-slate-600 rounded-lg p-1.5 hover:bg-slate-100 transition-colors"
+                >
+                  <X size={18} />
+                </button>
+              </div>
 
-      {/* Pagination Footer */}
-      <div className="p-3.5 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between mt-auto shrink-0">
-        <span className="text-xs text-slate-500 font-medium">
-          نمایش {formatPersianNumber(customers.length)} مورد {totalItems > 0 ? `از کل ${formatPersianNumber(totalItems)} طرف حساب` : ''}
-        </span>
-        {totalPages > 1 && (
-          <div className="flex items-center gap-1.5">
-            <button aria-label="صفحه قبل" 
-              disabled={page === 1}
-              onClick={() => setPage(p => p - 1)}
-              className="p-1.5 border border-slate-200 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer"
-            >
-              <ChevronRight size={15} />
-            </button>
-            <span className="text-xs font-bold px-2 text-slate-700">
-              صفحه {formatPersianNumber(page)} از {formatPersianNumber(totalPages)}
-            </span>
-            <button aria-label="صفحه بعد" 
-              disabled={page === totalPages}
-              onClick={() => setPage(p => p + 1)}
-              className="p-1.5 border border-slate-200 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer"
-            >
-              <ChevronLeft size={15} />
-            </button>
+              <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4 text-xs">
+                {loadingLedger ? (
+                  <div className="p-12 flex flex-col items-center justify-center gap-2 text-slate-500">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
+                    <span>در حال محاسبه تراز و بارگذاری اسناد حسابداری...</span>
+                  </div>
+                ) : ledgerData && ((ledgerData.items?.length ?? 0) > 0 || (ledgerData.total ?? 0) > 0 || partyTemporaryRowsOf(ledgerData).length > 0 || partyDraftRowsOf(ledgerData).length > 0) ? (
+                  <>
+                    {/* Balance Summary Header Cards */}
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl">
+                        <span className="text-[11px] font-bold text-blue-800">مجموع بدهکار (فروش به شخص و پرداخت به او)</span>
+                        <p className="text-sm font-bold font-mono text-blue-900 mt-1">
+                          {rial.amount(ledgerData.totalDebit || 0)}
+                        </p>
+                      </div>
+
+                      <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl">
+                        <span className="text-[11px] font-bold text-amber-800">مجموع بستانکار (دریافت از شخص و خرید از او)</span>
+                        <p className="text-sm font-bold font-mono text-amber-900 mt-1">
+                          {rial.amount(ledgerData.totalCredit || 0)}
+                        </p>
+                      </div>
+
+                      <div className={`p-3.5 rounded-xl border ${
+                        (ledgerData.finalBalance || 0) < 0
+                          ? 'bg-rose-50 border-rose-200 text-rose-900'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      }`}>
+                        <span className="text-[11px] font-bold">
+                          {(ledgerData.finalBalance || 0) < 0 ? 'مانده بستانکار (طلب شخص از ما)' : (ledgerData.finalBalance || 0) > 0 ? 'مانده بدهکار (بدهی شخص به ما)' : 'تراز حساب (تسویه کامل)'}
+                        </span>
+                        <p className="text-sm font-bold font-mono mt-1">
+                          {rial.amount(Math.abs(ledgerData.finalBalance || 0))}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* v11 phase 6.1t (U1): the draft vouchers apart, with the balance they would make */}
+                    <PartyDraftRowsPanel rows={ledgerData.draftRows} formatAmount={rial.number} />
+
+                    {/* Transactions Table */}
+                    {(ledgerData.items?.length ?? 0) === 0 ? (
+                      <p className="p-4 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">هنوز سند تأییدشده‌ای برای این شخص نیست؛ اسناد پیش‌نویس او در بخش بالا آمده‌اند.</p>
+                    ) : (
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <table className="w-full text-xs text-right">
+                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-center font-bold">
+                          <tr>
+                            <th className="p-2.5 w-10">ردیف</th>
+                            <th className="p-2.5 w-24">تاریخ</th>
+                            <th className="p-2.5 w-20">سند حسابداری</th>
+                            <th className="p-2.5 text-right">شرح سند</th>
+                            <th className="p-2.5 text-left w-28">{`بدهکار (${curLbl})`}</th>
+                            <th className="p-2.5 text-left w-28">{`بستانکار (${curLbl})`}</th>
+                            <th className="p-2.5 text-left w-32">{`مانده تجمعی (${curLbl})`}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 font-mono">
+                          {ledgerData.items.map((row: any, i: number) => (
+                            <tr key={i} className="hover:bg-slate-50">
+                              <td className="p-2.5 text-center text-slate-500">{formatPersianNumber(row.rowNumber ?? i + 1)}</td>
+                              <td className="p-2.5 text-center text-slate-700">{formatPersianDate(row.date)}</td>
+                              <td className="p-2.5 text-center font-bold text-blue-700">#{formatPersianCode(row.voucherNumber)}</td>
+                              <td className="p-2.5 text-right font-sans text-slate-800">{row.itemDescription || row.description}</td>
+                              <td className="p-2.5 text-left text-blue-700 font-bold">{row.debit > 0 ? rial.number(row.debit) : '—'}</td>
+                              <td className="p-2.5 text-left text-amber-700 font-bold">{row.credit > 0 ? rial.number(row.credit) : '—'}</td>
+                              <td className={`p-2.5 text-left font-bold ${row.runningBalance < 0 ? 'text-rose-600' : row.runningBalance > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                {rial.number(Math.abs(row.runningBalance))} {row.runningBalance < 0 ? '(بس)' : row.runningBalance > 0 ? '(بد)' : ''}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    )}
+                    <ListPager page={ledgerData.page || 1} totalPages={accountCardPageCount(ledgerData)} total={ledgerData.total ?? 0}
+                      limit={ledgerData.limit || 1} onPage={(p) => setLedgerPage({ partyId: ledgerPartyId, page: p })} />
+                    <PartyTemporaryRowsPanel rows={ledgerData.temporaryRows} formatAmount={rial.number} />
+                  </>
+                ) : (
+                  <div className="p-10 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                    <p className="font-bold text-sm text-slate-600">هنوز هیچ تراکنش یا سند حسابداری برای این شخص ثبت نشده است.</p>
+                    <p className="text-xs text-slate-500 mt-1">با ثبت رسید خرید کالا یا فاکتور فروش، اسناد حسابداری به صورت خودکار در این کارت نمایش می‌یابند.</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4 border-t border-slate-200 flex justify-end bg-slate-50/80 shrink-0">
+                <button 
+                  type="button" 
+                  onClick={() => setSelectedLedgerCustomer(null)} 
+                  className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs cursor-pointer"
+                >
+                  بستن
+                </button>
+              </div>
+            </div>
           </div>
         )}
+
+        {/* Customer Dossier Drawer */}
+        <CrmCustomerDossierHost
+          crm={crm}
+          customer={selectedDossierCustomer}
+          onClose={() => setSelectedDossierCustomer(null)}
+          onOpenLeadDrawer={(lead) => void navigate(`/crm?leadId=${lead.id}`)}
+          onEditCustomer={(cust) => {
+            setSelectedDossierCustomer(null);
+            handleEdit(cust);
+          }}
+        />
+
+        {/* Modal: Activity / Interaction Log */}
+        <CrmInteractionModalHost crm={crm} currentUser={user} />
+        <CrmLeadModalHost crm={crm} />
+
+        {/* Counterparties Excel Import, Update & Export Modal */}
+        <CustomerExcelModal
+          isOpen={showExcelModal}
+          onClose={() => setShowExcelModal(false)}
+          onSuccess={() => {
+            void invalidatePreset(queryClient, 'customerChange');
+          }}
+          activeTabFilter={activeTab}
+        />
       </div>
-
-      {/* V9 Phase 5.2: مودال یکپارچه ثبت/ویرایش طرف حساب — استخراج‌شده */}
-      <CustomerFormModal
-        isOpen={showModal}
-        onClose={() => setShowModal(false)}
-        editingId={editingId}
-        form={form}
-        setForm={setForm as any}
-        contacts={contacts}
-        addContactPerson={addContactPerson}
-        removeContactPerson={removeContactPerson}
-        updateContactPerson={updateContactPerson}
-        setPrimaryContact={setPrimaryContact}
-        onSubmit={handleSubmit}
-        isSaving={isSaving}
-        tagOptions={tagOptions}
-      />
-
-      {showTagsWindow && <CustomerTagsWindow onClose={() => setShowTagsWindow(false)} />}
-
-      {/* Ledger / Account Card Modal */}
-      {selectedLedgerCustomer && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-[85] p-4">
-          <DialogLayer onClose={() => setSelectedLedgerCustomer(null)} />
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl flex flex-col max-h-[90vh] overflow-hidden border border-slate-200">
-            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center shrink-0 bg-slate-50/80">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-600/10 text-emerald-600 flex items-center justify-center font-bold">
-                  <FileText size={18} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm sm:text-base text-slate-800">
-                    کارت حساب و تراز تفصیلی: {selectedLedgerCustomer.name}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    سوابق اسناد حسابداری خرید، فاکتورها و پرداخت‌های تسویه ثبت شده
-                  </p>
-                </div>
-              </div>
-              <button aria-label="بستن" 
-                type="button" 
-                onClick={() => setSelectedLedgerCustomer(null)} 
-                className="text-slate-500 hover:text-slate-600 rounded-lg p-1.5 hover:bg-slate-100 transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4 text-xs">
-              {loadingLedger ? (
-                <div className="p-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
-                  <span>در حال محاسبه تراز و بارگذاری اسناد حسابداری...</span>
-                </div>
-              ) : ledgerData && ((ledgerData.items?.length ?? 0) > 0 || (ledgerData.total ?? 0) > 0 || partyTemporaryRowsOf(ledgerData).length > 0 || partyDraftRowsOf(ledgerData).length > 0) ? (
-                <>
-                  {/* Balance Summary Header Cards */}
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl">
-                      <span className="text-[11px] font-bold text-blue-800">مجموع بدهکار (فروش به شخص و پرداخت به او)</span>
-                      <p className="text-sm font-bold font-mono text-blue-900 mt-1">
-                        {rial.amount(ledgerData.totalDebit || 0)}
-                      </p>
-                    </div>
-
-                    <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl">
-                      <span className="text-[11px] font-bold text-amber-800">مجموع بستانکار (دریافت از شخص و خرید از او)</span>
-                      <p className="text-sm font-bold font-mono text-amber-900 mt-1">
-                        {rial.amount(ledgerData.totalCredit || 0)}
-                      </p>
-                    </div>
-
-                    <div className={`p-3.5 rounded-xl border ${
-                      (ledgerData.finalBalance || 0) < 0
-                        ? 'bg-rose-50 border-rose-200 text-rose-900'
-                        : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    }`}>
-                      <span className="text-[11px] font-bold">
-                        {(ledgerData.finalBalance || 0) < 0 ? 'مانده بستانکار (طلب شخص از ما)' : (ledgerData.finalBalance || 0) > 0 ? 'مانده بدهکار (بدهی شخص به ما)' : 'تراز حساب (تسویه کامل)'}
-                      </span>
-                      <p className="text-sm font-bold font-mono mt-1">
-                        {rial.amount(Math.abs(ledgerData.finalBalance || 0))}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* v11 phase 6.1t (U1): the draft vouchers apart, with the balance they would make */}
-                  <PartyDraftRowsPanel rows={ledgerData.draftRows} formatAmount={rial.number} />
-
-                  {/* Transactions Table */}
-                  {(ledgerData.items?.length ?? 0) === 0 ? (
-                    <p className="p-4 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">هنوز سند تأییدشده‌ای برای این شخص نیست؛ اسناد پیش‌نویس او در بخش بالا آمده‌اند.</p>
-                  ) : (
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
-                    <table className="w-full text-xs text-right">
-                      <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-center font-bold">
-                        <tr>
-                          <th className="p-2.5 w-10">ردیف</th>
-                          <th className="p-2.5 w-24">تاریخ</th>
-                          <th className="p-2.5 w-20">سند حسابداری</th>
-                          <th className="p-2.5 text-right">شرح سند</th>
-                          <th className="p-2.5 text-left w-28">{`بدهکار (${curLbl})`}</th>
-                          <th className="p-2.5 text-left w-28">{`بستانکار (${curLbl})`}</th>
-                          <th className="p-2.5 text-left w-32">{`مانده تجمعی (${curLbl})`}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 font-mono">
-                        {ledgerData.items.map((row: any, i: number) => (
-                          <tr key={i} className="hover:bg-slate-50">
-                            <td className="p-2.5 text-center text-slate-500">{formatPersianNumber(row.rowNumber ?? i + 1)}</td>
-                            <td className="p-2.5 text-center text-slate-700">{formatPersianDate(row.date)}</td>
-                            <td className="p-2.5 text-center font-bold text-blue-700">#{formatPersianCode(row.voucherNumber)}</td>
-                            <td className="p-2.5 text-right font-sans text-slate-800">{row.itemDescription || row.description}</td>
-                            <td className="p-2.5 text-left text-blue-700 font-bold">{row.debit > 0 ? rial.number(row.debit) : '—'}</td>
-                            <td className="p-2.5 text-left text-amber-700 font-bold">{row.credit > 0 ? rial.number(row.credit) : '—'}</td>
-                            <td className={`p-2.5 text-left font-bold ${row.runningBalance < 0 ? 'text-rose-600' : row.runningBalance > 0 ? 'text-emerald-600' : 'text-slate-500'}`}>
-                              {rial.number(Math.abs(row.runningBalance))} {row.runningBalance < 0 ? '(بس)' : row.runningBalance > 0 ? '(بد)' : ''}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  )}
-                  <ListPager page={ledgerData.page || 1} totalPages={accountCardPageCount(ledgerData)} total={ledgerData.total ?? 0}
-                    limit={ledgerData.limit || 1} onPage={(p) => setLedgerPage({ partyId: ledgerPartyId, page: p })} />
-                  <PartyTemporaryRowsPanel rows={ledgerData.temporaryRows} formatAmount={rial.number} />
-                </>
-              ) : (
-                <div className="p-10 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                  <p className="font-bold text-sm text-slate-600">هنوز هیچ تراکنش یا سند حسابداری برای این شخص ثبت نشده است.</p>
-                  <p className="text-xs text-slate-500 mt-1">با ثبت رسید خرید کالا یا فاکتور فروش، اسناد حسابداری به صورت خودکار در این کارت نمایش می‌یابند.</p>
-                </div>
-              )}
-            </div>
-
-            <div className="p-4 border-t border-slate-200 flex justify-end bg-slate-50/80 shrink-0">
-              <button 
-                type="button" 
-                onClick={() => setSelectedLedgerCustomer(null)} 
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs cursor-pointer"
-              >
-                بستن
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Customer Dossier Drawer */}
-      <CrmCustomerDossierHost
-        crm={crm}
-        customer={selectedDossierCustomer}
-        onClose={() => setSelectedDossierCustomer(null)}
-        onOpenLeadDrawer={(lead) => void navigate(`/crm?leadId=${lead.id}`)}
-        onEditCustomer={(cust) => {
-          setSelectedDossierCustomer(null);
-          handleEdit(cust);
-        }}
-      />
-
-      {/* Modal: Activity / Interaction Log */}
-      <CrmInteractionModalHost crm={crm} currentUser={user} />
-      <CrmLeadModalHost crm={crm} />
-
-      {/* Counterparties Excel Import, Update & Export Modal */}
-      <CustomerExcelModal
-        isOpen={showExcelModal}
-        onClose={() => setShowExcelModal(false)}
-        onSuccess={() => {
-          void invalidatePreset(queryClient, 'customerChange');
-        }}
-        activeTabFilter={activeTab}
-      />
     </div>
   );
 }
-
-function UsersRoundIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 21a8 8 0 0 0-16 0" />
-      <circle cx="10" cy="8" r="5" />
-      <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />
-    </svg>
-  );
-}
-
-

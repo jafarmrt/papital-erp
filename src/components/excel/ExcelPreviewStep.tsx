@@ -101,7 +101,7 @@ export const ExcelPreviewStep: React.FC<ExcelPreviewStepProps> = ({
                       placeholder="کد کالا..."
                     />
                   </td>
-                  <td className="p-2.5 font-medium text-slate-700">{r.category || <span className="text-slate-400 italic">در فایل نیست</span>}</td>
+                  <td className="p-2.5 font-medium text-slate-700">{r.category || <span className="text-slate-500 italic">در فایل نیست</span>}</td>
                   <td className="p-2.5">
                     <ItemImportRowOutcome server={server} problems={problems} blocked={isBlockedRow(r)} asking={!summary.preview && !summary.previewError} />
                   </td>

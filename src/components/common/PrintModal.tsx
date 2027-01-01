@@ -90,7 +90,7 @@ export function PrintModal({
           {subtitle && (
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{subtitle}</p>
           )}
-          <p className="text-[10px] text-slate-400 mt-1">
+          <p className="text-[10px] text-slate-500 mt-1">
             تاریخ چاپ: {formatPersianDate(new Date())}
           </p>
         </div>
@@ -134,7 +134,7 @@ export function PrintModal({
               <div className="border-b border-dashed border-slate-400 dark:border-slate-600"></div>
             </div>
             <div className="flex flex-col justify-between h-16 sm:h-20">
-              <span className="text-slate-600 dark:text-slate-400">تایید نهایی مدیریت</span>
+              <span className="text-slate-600 dark:text-slate-400">تأیید نهایی مدیریت</span>
               <div className="border-b border-dashed border-slate-400 dark:border-slate-600"></div>
             </div>
           </div>

@@ -86,7 +86,7 @@ export function ReorderItemsSection({
         <div className="p-8 text-center text-slate-400 space-y-2">
           <CheckCircle2 className="mx-auto text-emerald-500" size={32} />
           <p className="text-sm font-bold text-slate-700">{theme.emptyTitle}</p>
-          <p className="text-xs text-slate-400">{theme.emptyText}</p>
+          <p className="text-xs text-slate-500">{theme.emptyText}</p>
         </div>
       ) : (
         <div className="overflow-x-auto">

@@ -327,9 +327,9 @@ export class WorkflowDefinitionService {
       if (await missing('DOC_APPROVAL_WORKFLOW')) {
         await this.saveWorkflowDefinition({
           code: 'DOC_APPROVAL_WORKFLOW',
-          title: 'چرخه تایید سه‌مرحله‌ای اسناد و فاکتورها (فروش ← انبار ← مالی)',
+          title: 'چرخه تأیید سه‌مرحله‌ای اسناد و فاکتورها (فروش ← انبار ← مالی)',
           entityType: 'document',
-          description: 'گردش کار تایید سه‌مرحله‌ای اسناد فروش و پیش‌فاکتورها شامل بررسی پیش‌نویس، تایید تحویل انبار و تاییدیه مالی',
+          description: 'گردش کار تأیید سه‌مرحله‌ای اسناد فروش و پیش‌فاکتورها شامل بررسی پیش‌نویس، تأیید تحویل انبار و تأییدیه مالی',
           version: 1,
           isActive: 1,
           states: [
@@ -345,7 +345,7 @@ export class WorkflowDefinitionService {
             },
             {
               stateKey: 'warehouse_review',
-              title: 'بررسی و تایید انبار',
+              title: 'بررسی و تأیید انبار',
               stateType: 'normal',
               color: 'amber',
               stepOrder: 2,
@@ -365,7 +365,7 @@ export class WorkflowDefinitionService {
             },
             {
               stateKey: 'approved',
-              title: 'تایید نهایی و قطعی',
+              title: 'تأیید نهایی و قطعی',
               stateType: 'terminal',
               color: 'emerald',
               stepOrder: 4,
@@ -418,7 +418,7 @@ export class WorkflowDefinitionService {
         logger.info('[WorkflowDefinitionService] PURCHASE_REQUISITION_WORKFLOW step permissions upgraded (OBS-R2-36).');
       }
 
-      // Seed JOURNAL_VOUCHER_WORKFLOW (گردش‌کار تایید و ثبت اسناد حسابداری کارگاه)
+      // Seed JOURNAL_VOUCHER_WORKFLOW (گردش‌کار تأیید و ثبت اسناد حسابداری کارگاه)
       if (await missing('JOURNAL_VOUCHER_WORKFLOW')) {
         await this.saveWorkflowDefinition({
           code: JOURNAL_VOUCHER_WORKFLOW_TEMPLATE.code,

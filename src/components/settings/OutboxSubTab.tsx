@@ -133,7 +133,7 @@ export function OutboxSubTab({ canManage, onNotice }: { canManage: boolean; onNo
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <div className="flex items-center gap-1.5">
             <Filter className="w-4 h-4 text-slate-400" />
-            <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className={FILTER_SELECT_CLASS}>
+            <select aria-label="وضعیت ارسال" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className={FILTER_SELECT_CLASS}>
               <option value="ALL">همه وضعیت‌ها</option>
               <option value="pending">در صف انتظار پردازش</option>
               <option value="processing">در حال ارسال و پردازش</option>
@@ -252,7 +252,7 @@ export function OutboxSubTab({ canManage, onNotice }: { canManage: boolean; onNo
                       <div className="text-left dir-ltr text-[11px] text-slate-400">
                         <div>ثبت: {evt.occurredAt ? formatPersianDate(evt.occurredAt) : '-'}</div>
                         {evt.processedAt && (
-                          <div className="text-emerald-600 dark:text-emerald-400">پردازش: {formatPersianDate(evt.processedAt)}</div>
+                          <div className="text-emerald-700 dark:text-emerald-400">پردازش: {formatPersianDate(evt.processedAt)}</div>
                         )}
                       </div>
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}

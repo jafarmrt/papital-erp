@@ -99,7 +99,7 @@ export function DailyLogsList({
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl p-10 text-center text-slate-400 text-xs font-farsi">
+      <div className="bg-white rounded-2xl p-10 text-center text-slate-500 text-xs font-farsi">
         در حال دریافت گزارش‌های کار...
       </div>
     );
@@ -113,7 +113,7 @@ export function DailyLogsList({
           <p className="font-bold text-slate-700 text-sm">هیچ گزارش کاری در این بخش یافت نشد</p>
           {onOpenCreateModal && (
             <>
-              <p className="text-slate-400">می‌توانید نخستین گزارش کار روزانه خود را ثبت کنید</p>
+              <p className="text-slate-500">می‌توانید نخستین گزارش کار روزانه خود را ثبت کنید</p>
               <button
                 onClick={onOpenCreateModal}
                 className="mt-1 px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-sm hover:bg-blue-700 transition-colors cursor-pointer"
@@ -155,7 +155,7 @@ export function DailyLogsList({
                     {getWorkModeBadge(log.work_mode || log.workMode)}
                     {getVisibilityBadge(log.visibility)}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
+                  <p className="text-[10px] text-slate-500 mt-0.5">
                     کد کاربری: #{formatPersianCode(log.userId || log.user_id)}
                   </p>
                 </div>
@@ -249,7 +249,7 @@ export function DailyLogsList({
 
             {/* Actions Footer */}
             <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 print:hidden">
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] text-slate-500">
                 ثبت شده: {formatPersianDateTime(log.created_at || log.createdAt)}
               </span>
 

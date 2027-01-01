@@ -240,7 +240,7 @@ export function VoucherCorrectionModal({
                   اصلاح سند شماره #{formatPersianNumber(voucher.voucherNumber)}
                 </span>
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 صدور خودکار سند برگشتی برای سند فعلی و ثبت نسخه جدید با حفظ پیوستگی زنجیره اسناد حسابداری
               </p>
             </div>
@@ -375,10 +375,10 @@ export function VoucherCorrectionModal({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {items.map((item, idx) => (
                     <tr key={rowKeyOf(item, idx)} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                      <td className="py-2 px-2 text-center text-slate-400 font-mono">{formatPersianNumber(idx + 1)}</td>
+                      <td className="py-2 px-2 text-center text-slate-500 font-mono">{formatPersianNumber(idx + 1)}</td>
                       <td className="py-2 px-2">
                         <div className="space-y-1.5">
-                          <AccountSearchSelect
+                          <AccountSearchSelect ariaLabel={`حساب ردیف ${formatPersianNumber(idx + 1)}`}
                             accounts={selectableAccounts}
                             value={item.accountId}
                             onChange={(accId) => handleItemChange(idx, 'accountId', accId)}

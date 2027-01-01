@@ -14,6 +14,7 @@ import {
 import { WORKSHOP_ERRORS } from '../lib/workshop/workshopSchedule';
 import { getErrorMessage } from '../utils/formatters';
 import { formatPersianNumber } from '../utils/persianNumber';
+import { PageHeader } from '../components/common/PageHeader';
 
 /**
  * v10.1.40 (N-01 part 3, mobile workshop plan §4.3): the workshop cartable, on a phone and on a computer alike. A worker
@@ -33,53 +34,46 @@ export default function WorkshopPage(): React.ReactElement {
   const mayOpenPersonnel = useHasPermission('personnel.manage');
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 pb-24 md:pb-12 font-farsi text-right">
-      <header className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-          <Hammer className="w-6 h-6" aria-hidden="true" />
-        </div>
-        <div>
-          <h1 className="text-lg font-bold text-gray-900 dark:text-white">کارتابل کارگاه</h1>
-          {tasks.data?.personnel && <p className="text-sm text-gray-500">{tasks.data.personnel.fullName}</p>}
-        </div>
-      </header>
+    <div className="space-y-4 pb-20 md:pb-0 font-farsi text-right">
+      <PageHeader icon={Hammer} title={tab === 'review' ? 'بررسی گزارش‌های کار' : 'کارتابل کارگاه'} description={tasks.data?.personnel?.fullName} />
+      <div className="mx-auto max-w-3xl space-y-4">
+        {tabs.length > 1 && (
+          <div role="tablist" aria-label="بخش‌های کارتابل" className="flex gap-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-1">
+            {tabs.map((t: WorkshopTab) => (
+              <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => navigate(workshopTabPath(t))}
+                className={`${PHONE_TAP_TARGET} flex-1 rounded-lg px-3 py-2 text-sm font-bold ${
+                  t === tab ? 'bg-white dark:bg-gray-700 text-blue-700 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}>
+                {WORKSHOP_TAB_LABELS[t]}
+                {t === 'review' && reviewCount > 0 && <span className="mr-1 text-xs">({formatPersianNumber(reviewCount)})</span>}
+              </button>
+            ))}
+          </div>
+        )}
 
-      {tabs.length > 1 && (
-        <div role="tablist" aria-label="بخش‌های کارتابل" className="flex gap-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-1">
-          {tabs.map((t: WorkshopTab) => (
-            <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => navigate(workshopTabPath(t))}
-              className={`${PHONE_TAP_TARGET} flex-1 rounded-lg px-3 py-2 text-sm font-bold ${
-                t === tab ? 'bg-white dark:bg-gray-700 text-blue-700 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}>
-              {WORKSHOP_TAB_LABELS[t]}
-              {t === 'review' && reviewCount > 0 && <span className="mr-1 text-xs">({formatPersianNumber(reviewCount)})</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === 'tasks' && (
-        isPersonnelNotLinked(tasks.error) ? (
-          <NotLinkedNotice mayOpenPersonnel={mayOpenPersonnel} reviewPath={tabs.includes('review') ? workshopTabPath('review') : null} />
-        ) : (
-          <QueryState loading={tasks.isLoading} error={tasks.error}>
-            {tasks.data && <WorkshopTaskList data={tasks.data} highlighted={highlightedRowKey(search)} onlyToReport={showsOnlyToReport(search)} />}
+        {tab === 'tasks' && (
+          isPersonnelNotLinked(tasks.error) ? (
+            <NotLinkedNotice mayOpenPersonnel={mayOpenPersonnel} reviewPath={tabs.includes('review') ? workshopTabPath('review') : null} />
+          ) : (
+            <QueryState loading={tasks.isLoading} error={tasks.error}>
+              {tasks.data && <WorkshopTaskList data={tasks.data} highlighted={highlightedRowKey(search)} onlyToReport={showsOnlyToReport(search)} />}
+            </QueryState>
+          )
+        )}
+        {tab === 'deliveries' && (
+          isPersonnelNotLinked(deliveries.error) ? (
+            <NotLinkedNotice mayOpenPersonnel={mayOpenPersonnel} reviewPath={tabs.includes('review') ? workshopTabPath('review') : null} />
+          ) : (
+            <QueryState loading={deliveries.isLoading} error={deliveries.error}>
+              {deliveries.data && <WorkshopDeliveryList data={deliveries.data} />}
+            </QueryState>
+          )
+        )}
+        {tab === 'review' && (
+          <QueryState loading={review.isLoading} error={review.error}>
+            <WorkshopReviewList items={review.data ?? []} />
           </QueryState>
-        )
-      )}
-      {tab === 'deliveries' && (
-        isPersonnelNotLinked(deliveries.error) ? (
-          <NotLinkedNotice mayOpenPersonnel={mayOpenPersonnel} reviewPath={tabs.includes('review') ? workshopTabPath('review') : null} />
-        ) : (
-          <QueryState loading={deliveries.isLoading} error={deliveries.error}>
-            {deliveries.data && <WorkshopDeliveryList data={deliveries.data} />}
-          </QueryState>
-        )
-      )}
-      {tab === 'review' && (
-        <QueryState loading={review.isLoading} error={review.error}>
-          <WorkshopReviewList items={review.data ?? []} />
-        </QueryState>
-      )}
+        )}
+      </div>
     </div>
   );
 }

@@ -214,7 +214,7 @@ export function AutoActionsSubTab() {
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">قوانین فعال / کل قوانین</span>
             <div className="text-xl font-bold text-slate-800 dark:text-white mt-1">
               <span className="text-indigo-600 dark:text-indigo-400">{(stats?.activeRules ?? 0).toLocaleString('fa-IR')}</span>
-              <span className="text-xs text-slate-400 font-normal mr-1">از {(stats?.totalRules ?? 0).toLocaleString('fa-IR')}</span>
+              <span className="text-xs text-slate-500 font-normal mr-1">از {(stats?.totalRules ?? 0).toLocaleString('fa-IR')}</span>
             </div>
           </div>
           <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-xl">
@@ -227,7 +227,7 @@ export function AutoActionsSubTab() {
           <div>
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">مجموع اجراهای خودکار</span>
             <div className="text-xl font-bold text-slate-800 dark:text-white mt-1">
-              {(stats?.logsTotal ?? 0).toLocaleString('fa-IR')} <span className="text-xs text-slate-400 font-normal">مرتبه</span>
+              {(stats?.logsTotal ?? 0).toLocaleString('fa-IR')} <span className="text-xs text-slate-500 font-normal">مرتبه</span>
             </div>
           </div>
           <div className="p-2.5 bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 rounded-xl">
@@ -239,7 +239,7 @@ export function AutoActionsSubTab() {
         <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">نرخ موفقیت عملیات</span>
-            <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+            <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">
               {(stats?.successRate ?? 100).toLocaleString('fa-IR')}٪
             </div>
           </div>
@@ -253,7 +253,7 @@ export function AutoActionsSubTab() {
           <div>
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">میانگین تأخیر پاسخ</span>
             <div className="text-xl font-bold text-purple-600 dark:text-purple-400 mt-1">
-              {(stats?.avgLatencyMs ?? 0).toLocaleString('fa-IR')} <span className="text-xs text-slate-400 font-normal">میلی‌ثانیه</span>
+              {(stats?.avgLatencyMs ?? 0).toLocaleString('fa-IR')} <span className="text-xs text-slate-500 font-normal">میلی‌ثانیه</span>
             </div>
           </div>
           <div className="p-2.5 bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 rounded-xl">
@@ -340,7 +340,7 @@ export function AutoActionsSubTab() {
               </div>
 
               <div className="flex items-center gap-2">
-                <select
+                <select aria-label="وضعیت قانون"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as any)}
                   className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
@@ -350,7 +350,7 @@ export function AutoActionsSubTab() {
                   <option value="INACTIVE">فقط غیرفعال</option>
                 </select>
 
-                <select
+                <select aria-label="نوع اقدام"
                   value={actionTypeFilter}
                   onChange={(e) => setActionTypeFilter(e.target.value)}
                   className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
@@ -368,7 +368,7 @@ export function AutoActionsSubTab() {
             {/* Rules Table / Cards */}
             {filteredRules.length === 0 ? (
               <ListState read={rulesRead} failedTitle="قانون‌ها از سرور خوانده نشد" empty={(
-                <div className="p-12 text-center text-slate-400 text-xs">
+                <div className="p-12 text-center text-slate-500 text-xs">
                   {isLoading ? 'در حال بارگذاری قوانین...' : 'هیچ قانونی با شرایط انتخابی یافت نشد.'}
                 </div>
               )} />
@@ -485,7 +485,7 @@ export function AutoActionsSubTab() {
           <div className="divide-y divide-slate-100 dark:divide-slate-700/60">
             {logs.length === 0 ? (
               <ListState read={logsRead} failedTitle="گزارش‌های اجرا از سرور خوانده نشد" empty={(
-                <div className="p-12 text-center text-slate-400 text-xs">
+                <div className="p-12 text-center text-slate-500 text-xs">
                   هنوز هیچ گزارش اجرایی برای اقدام‌های خودکار ثبت نشده است.
                 </div>
               )} />
@@ -536,7 +536,7 @@ export function AutoActionsSubTab() {
                       </div>
 
                       <div className="flex items-center gap-3">
-                        <span className="text-[11px] text-slate-400 font-farsi">
+                        <span className="text-[11px] text-slate-500 font-farsi">
                           {log.executedAt ? formatPersianDate(log.executedAt) : 'هم‌اکنون'}
                         </span>
                         {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}

@@ -51,7 +51,7 @@ export function PieceworkProjectCostsTab({
                   </div>
                   <div>
                     <h4 className="text-xs font-black text-slate-900">{item.title}</h4>
-                    <span className="text-[10px] text-slate-400 font-normal">
+                    <span className="text-[10px] text-slate-500 font-normal">
                       {item.projectId ? `شناسه پروژه: ${formatPersianCode(item.projectId)}` : 'هزینه‌های جاری کارگاه'}
                     </span>
                   </div>

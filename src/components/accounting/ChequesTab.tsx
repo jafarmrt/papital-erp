@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
 import { confirmAction } from '../ConfirmDialogHost';
-import { CreditCard, Plus, Search, ArrowDownLeft, ArrowUpRight, Trash2, X, History, Download, ShieldCheck, Copy, Edit3, FileCheck2, Undo2, Unlink } from 'lucide-react';
+import { Plus, Search, ArrowDownLeft, ArrowUpRight, Trash2, X, History, Download, ShieldCheck, Copy, Edit3, FileCheck2, Undo2, Unlink } from 'lucide-react';
 import { downloadSheet } from '../../lib/excel/downloadSheet';
 import { formatPersianPrice, formatPersianNumber, getTodayJalaliDate, getTodayIsoDate, formatPersianDate, errorMessageOf, toStorageDate, isoToJalaliDate, toPersianDigits } from '../../utils';
 import { CodeText } from '../common/CodeText';
@@ -41,6 +41,8 @@ import { ReleaseBankMatchModal, type MatchedRow } from './treasury/ReleaseBankMa
 import { canAllocateCheque } from '../../lib/treasury/settlementAllocation';
 import { chequeMatchesStatusFilter, EMPTY_CHEQUE_FILTERS, UNSETTLED_CHEQUES_FILTER, UNSETTLED_CHEQUES_LABEL, type ChequeListFilters } from '../../lib/treasury/chequeList';
 import { searchMatches } from '../../lib/search/searchText';
+import { PageActions } from '../common/PageHeader';
+import { HEADER_BUTTON, HEADER_PRIMARY_BUTTON } from '../common/pageHeaderStyles';
 
 interface ChequesTabProps {
   cheques: Cheque[];
@@ -413,34 +415,13 @@ export function ChequesTab({
   const closeNewCheque = useAskBeforeClose(() => setIsNewModalOpen(false), newFormData, { open: isNewModalOpen });
   const closeStatus = useAskBeforeClose(() => setStatusModalCheque(null), { targetStatus, statusDescription, statusActionDate, targetBankAccountId, transfereePartyId }, { open: statusModalCheque !== null });
   return (
-    <div className="space-y-6">
-      {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            <h3 className="font-bold text-slate-900 dark:text-white text-lg">دفتر چک صیادی (دریافتی و پرداختی)</h3>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            پیگیری سررسید، گردش وضعیت صیادی، خواباندن به حساب و وصول با صدور سند خودکار
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* V1.6.0: آشتی‌سنجی دفتر چک با دفاتر دوبل */}
-          <button
-            onClick={() => void handleLoadChequeReconciliation()}
-            disabled={isLoadingChqRecon}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 text-xs font-bold rounded-xl transition border border-teal-200 dark:border-teal-800 disabled:opacity-50 cursor-pointer"
-          >
-            <ShieldCheck size={16} />
-            <span>{isLoadingChqRecon ? '...' : 'آشتی‌سنجی دفتر چک'}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setNewFormData({
-                type: 'received',
+    <div className="space-y-4">
+      <PageActions>
+        <button
+          type="button"
+          onClick={() => {
+            setNewFormData({
+              type: 'received',
               chequeNumber: '',
               sayadNumber: '',
               bankName: '',
@@ -462,13 +443,17 @@ export function ChequesTab({
             });
             setIsNewModalOpen(true);
           }}
-          className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-md shadow-indigo-900/20"
+          className={HEADER_PRIMARY_BUTTON}
         >
           <Plus className="w-4 h-4" />
           <span>ثبت چک صیادی جدید</span>
         </button>
-        </div>
-      </div>
+        {/* V1.6.0: آشتی‌سنجی دفتر چک با دفاتر دوبل */}
+        <button type="button" onClick={() => void handleLoadChequeReconciliation()} disabled={isLoadingChqRecon} className={HEADER_BUTTON}>
+          <ShieldCheck size={16} className="text-teal-600" />
+          <span>{isLoadingChqRecon ? 'در حال بررسی…' : 'آشتی‌سنجی دفتر چک'}</span>
+        </button>
+      </PageActions>
 
       {/* V1.6.0: Cheque Ledger Reconciliation Panel */}
       {chqReconRows.length > 0 && (
@@ -520,7 +505,7 @@ export function ChequesTab({
             />
           </div>
 
-          <select
+          <select aria-label="نوع چک"
             value={selectedTypeFilter}
             onChange={e => setSelectedTypeFilter(e.target.value)}
             className="px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white"
@@ -530,7 +515,7 @@ export function ChequesTab({
             <option value="paid">چک‌های پرداختی</option>
           </select>
 
-          <select
+          <select aria-label="وضعیت چک"
             value={selectedStatusFilter}
             onChange={e => setSelectedStatusFilter(e.target.value)}
             className="px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white"
@@ -545,7 +530,7 @@ export function ChequesTab({
 
           {/* V1.5.0: بازه سررسید + اکسل */}
           <div className="flex items-center gap-1">
-            <JalaliDateInput
+            <JalaliDateInput ariaLabel="سررسید از"
               value={dueFromFilter}
               onChange={setDueFromFilter}
               calendarPosition="bottom-right"
@@ -553,8 +538,8 @@ export function ChequesTab({
               className="px-2 py-1.5 text-[11px] bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-center w-24"
               containerClassName="inline-block"
             />
-            <span className="text-slate-400 text-[10px]">تا</span>
-            <JalaliDateInput
+            <span className="text-slate-500 text-[10px]">تا</span>
+            <JalaliDateInput ariaLabel="سررسید تا"
               value={dueToFilter}
               onChange={setDueToFilter}
               calendarPosition="bottom-left"
@@ -606,7 +591,7 @@ export function ChequesTab({
 
                   return (
                     <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition">
-                      <td className="py-3 px-3 text-center text-slate-400 font-bold">{formatPersianNumber(idx + 1)}</td>
+                      <td className="py-3 px-3 text-center text-slate-500 font-bold">{formatPersianNumber(idx + 1)}</td>
 
                       <td className="py-3 px-3 text-center">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -637,7 +622,7 @@ export function ChequesTab({
                           )}
                         </div>
                         {c.sayadNumber && (
-                          <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                          <div className="text-[10px] font-mono text-slate-500 mt-0.5">
                             صیاد: {toPersianDigits(c.sayadNumber)}
                           </div>
                         )}
@@ -645,7 +630,7 @@ export function ChequesTab({
 
                       <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
                         <div className="font-semibold">{c.bankName}</div>
-                        {c.branch && <div className="text-[10px] text-slate-400">شعبه: {c.branch}</div>}
+                        {c.branch && <div className="text-[10px] text-slate-500">شعبه: {c.branch}</div>}
                       </td>
 
                       <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">
@@ -841,7 +826,7 @@ export function ChequesTab({
                       id={`${fieldId}-cheque-number`}
                       type="text"
                       required
-                      placeholder="مثال: 123456"
+                      placeholder="مثال: ۱۲۳۴۵۶"
                       value={newFormData.chequeNumber}
                       onChange={e => setNewFormData({ ...newFormData, chequeNumber: e.target.value })}
                       className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl font-mono"
@@ -948,7 +933,7 @@ export function ChequesTab({
                       نام طرف حساب *
                     </label>
                     {newFormData.partyType === 'customer' ? (
-                      <SearchableSelect
+                      <SearchableSelect ariaLabel="نام طرف حساب"
                         value={String(newFormData.partyId || '')}
                         onChange={(val, raw?: Customer) => {
                           const c = customerList.find(x => x.id === Number(val)) || safeCustomers.find(x => x.id === Number(val))
@@ -963,7 +948,7 @@ export function ChequesTab({
                         valueLabel={newFormData.partyName || undefined}
                       />
                     ) : newFormData.partyType === 'supplier' ? (
-                      <SearchableSelect
+                      <SearchableSelect ariaLabel="نام طرف حساب"
                         value={String(newFormData.partyId || '')}
                         onChange={(val, raw?: Customer) => {
                           const s = supplierList.find(x => x.id === Number(val)) || safeCustomers.find(x => x.id === Number(val))
@@ -977,7 +962,7 @@ export function ChequesTab({
                         valueLabel={newFormData.partyName || undefined}
                       />
                     ) : newFormData.partyType === 'personnel' ? (
-                      <SearchableSelect
+                      <SearchableSelect ariaLabel="نام طرف حساب"
                         value={String(newFormData.partyId || '')}
                         onChange={(val, raw?: Personnel) => {
                           const p = safePersonnelList.find(x => x.id === Number(val)) ?? (raw && String(raw.id) === val ? raw : undefined);
@@ -1107,7 +1092,7 @@ export function ChequesTab({
                     این چک در وضعیت پایانی «{chequeStatusLabel(statusModalCheque.status)}» است و تغییر وضعیت بیشتری ندارد.
                   </div>
                 ) : (
-                  <select
+                  <select aria-label="وضعیت تازه چک"
                     value={targetStatus}
                     onChange={e => setTargetStatus(e.target.value as ChequeStatus)}
                     className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl font-bold"
@@ -1247,7 +1232,7 @@ export function ChequesTab({
                       <span className="font-bold text-indigo-600 dark:text-indigo-400">
                         {chequeStepLabel(h)}
                       </span>
-                      <span className="text-slate-400 font-mono text-[10px]">{formatPersianDate(h.date)}</span>
+                      <span className="text-slate-500 font-mono text-[10px]">{formatPersianDate(h.date)}</span>
                     </div>
                     {/* v9.0.105 (TD-513): سرور یادداشت را در notes می‌نویسد؛ description فقط برای تاریخچه‌های قدیمی */}
                     {(h.notes || h.description) && <p className="text-slate-600 dark:text-slate-300">{h.notes || h.description}</p>}

@@ -7,8 +7,6 @@ export default function ProcurementPage() {
   const [searchParams] = useSearchParams();
   const initialStatus = requisitionStatusFromAddress(searchParams);
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
-      <ProcurementDesk key={initialStatus} initialStatus={initialStatus} />
-    </div>
+    <ProcurementDesk key={initialStatus} initialStatus={initialStatus} />
   );
 }

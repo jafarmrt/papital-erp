@@ -169,7 +169,8 @@ describe('printing the financial reports', () => {
   });
 
   it('the heading and the buttons of the accounting page are not printed', () => {
-    const page = readFileSync('src/pages/AccountingPage.tsx', 'utf8');
-    expect(page).toMatch(/\/\* Page Header;[^\n]*\*\/\}\n\s*<div className="no-print /);
+    expect(readFileSync('src/pages/AccountingPage.tsx', 'utf8')).toContain('<PageHeader');
+    const header = readFileSync('src/components/common/PageHeader.tsx', 'utf8');
+    expect(header).toMatch(/<header className="no-print print:hidden /);
   });
 });

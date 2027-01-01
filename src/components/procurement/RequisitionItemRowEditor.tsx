@@ -47,9 +47,9 @@ export function RequisitionItemRowEditor({ row, index, errors, onSelectItem, onC
   const errorId = (field: string) => `req-row-${row.id}-${field}-error`;
   return (
     <tr className="hover:bg-slate-50/50 align-top">
-      <td className="p-2.5 text-center text-slate-400">{formatPersianNumber(index + 1)}</td>
+      <td className="p-2.5 text-center text-slate-500">{formatPersianNumber(index + 1)}</td>
       <td className="p-2.5">
-        <SearchableSelect
+        <SearchableSelect ariaLabel={`کالای ردیف ${formatPersianNumber(index + 1)}`}
           value={row.itemId ?? ''}
           onChange={(_value, raw) => onSelectItem(row.id, raw as Item | undefined)}
           fetchUrl={PICK_LIST_URLS.items}

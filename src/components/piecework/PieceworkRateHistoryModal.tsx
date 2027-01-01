@@ -146,7 +146,7 @@ export const PieceworkRateHistoryModal: React.FC<PieceworkRateHistoryModalProps>
                 {selectedTask ? (
                   <>
                     <span>تاریخچه تغییرات و نرخ‌های عنوان کاری:</span>
-                    <span className="text-amber-600 dark:text-amber-400 font-extrabold">
+                    <span className="text-amber-700 dark:text-amber-400 font-extrabold">
                       «{selectedTask.title}»
                     </span>
                     <span className="text-xs px-2 py-0.5 bg-gray-200/70 dark:bg-gray-700 rounded text-gray-600 dark:text-gray-300 font-mono">
@@ -197,7 +197,7 @@ export const PieceworkRateHistoryModal: React.FC<PieceworkRateHistoryModalProps>
 
           <div className="flex items-center gap-2">
             <Filter className="w-4 h-4 text-gray-400" />
-            <select
+            <select aria-label="نوع رویداد"
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
               className="py-2 px-3 text-xs bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500 text-gray-700 dark:text-gray-200"
@@ -287,7 +287,7 @@ export const PieceworkRateHistoryModal: React.FC<PieceworkRateHistoryModalProps>
                           </div>
                         ) : hasRateDiff ? (
                           <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <span className="text-gray-400 line-through text-xs font-mono">
+                            <span className="text-gray-500 line-through text-xs font-mono">
                               {formatPersianPrice(oldRate)}
                             </span>
                             <span className="text-gray-400">←</span>
@@ -325,7 +325,7 @@ export const PieceworkRateHistoryModal: React.FC<PieceworkRateHistoryModalProps>
                       {/* Reason / Notes */}
                       {item.reason && (
                         <p className="text-xs text-gray-600 dark:text-gray-300 mt-1 flex items-start gap-1.5">
-                          <span className="text-gray-400 font-medium">توضیح:</span>
+                          <span className="text-gray-500 font-medium">توضیح:</span>
                           <span>{item.reason}</span>
                         </p>
                       )}

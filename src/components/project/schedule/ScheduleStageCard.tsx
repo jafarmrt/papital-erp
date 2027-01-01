@@ -73,7 +73,7 @@ export function ScheduleStageCard({ stage: stg, plan, logging, pieceworkTasksLis
         {plan.products.map((p) => {
           if (assembly && p.needs_assembly === false) {
             return (
-              <div key={p.id} className="pt-2 text-slate-400 italic text-[11px] flex items-center gap-2">
+              <div key={p.id} className="pt-2 text-slate-500 italic text-[11px] flex items-center gap-2">
                 <Tag className="w-3.5 h-3.5 text-slate-300" />
                 محصول <strong>{p.item_name}</strong> (کد: <CodeText value={p.customer_code || p.item_code} />) نیاز به مرحله مونتاژ ندارد (رد شده).
               </div>
@@ -102,7 +102,7 @@ export function ScheduleStageCard({ stage: stg, plan, logging, pieceworkTasksLis
                   <div className="flex items-center gap-1 text-[11px] text-slate-600">
                     <Calendar className="w-3.5 h-3.5 text-blue-600" />
                     <span>از:</span>
-                    <JalaliDateInput
+                    <JalaliDateInput ariaLabel={`تاریخ شروع ${p.item_name}`}
                       value={toStorageDate(sched.startDate || '') || ''}
                       onChange={iso => plan.updateProductSchedule(stg.id, p.id, prev => ({ ...prev, startDate: iso }))}
                       disabled={!canEdit}
@@ -114,7 +114,7 @@ export function ScheduleStageCard({ stage: stg, plan, logging, pieceworkTasksLis
 
                   <div className="flex items-center gap-1 text-[11px] text-slate-600">
                     <span>تا:</span>
-                    <JalaliDateInput
+                    <JalaliDateInput ariaLabel={`تاریخ پایان ${p.item_name}`}
                       value={toStorageDate(sched.endDate || '') || ''}
                       onChange={iso => plan.updateProductSchedule(stg.id, p.id, prev => ({ ...prev, endDate: iso }))}
                       disabled={!canEdit}
@@ -164,7 +164,7 @@ export function ScheduleStageCard({ stage: stg, plan, logging, pieceworkTasksLis
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-400 italic py-1">
+                  <p className="text-[11px] text-slate-500 italic py-1">
                     هنوز کارمزدی برای این محصول در این مرحله تعریف نشده است. جهت بارگذاری سریع می‌توانید از دکمه «بارگذاری الگوی عناوین کاری» استفاده کنید.
                   </p>
                 )}

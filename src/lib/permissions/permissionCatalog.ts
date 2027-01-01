@@ -104,11 +104,11 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
     ]
   },
   {
-    category: 'گردش کار و کارتابل تأییدات',
+    category: 'گردش کار و کارتابل تأییدها',
     permissions: [
-      { key: 'workflow.view', title: 'مشاهده فرآیندها و کارتابل تاییدات', description: 'دسترسی به کارتابل وظایف، مشاهده وضعیت فرآیندها و سوابق امضاها' },
+      { key: 'workflow.view', title: 'مشاهده فرآیندها و کارتابل تأییدها', description: 'دسترسی به کارتابل وظایف، مشاهده وضعیت فرآیندها و سوابق امضاها' },
       { key: 'workflow.execute', title: 'شروع و اجرای فرآیندها', description: 'امکان شروع نمونه فرآیند کاری جدید بر روی اسناد و موجودیت‌ها', requires: ['workflow.view'] },
-      { key: 'workflow.approve', title: 'تایید و رد درخواست‌ها در کارتابل', description: 'امکان امضا، تایید یا رد درخواست‌ها در کارتابل و فرآیندهای مجاز', requires: ['workflow.view'] },
+      { key: 'workflow.approve', title: 'تأیید و رد درخواست‌ها در کارتابل', description: 'امکان امضا، تأیید یا رد درخواست‌ها در کارتابل و فرآیندهای مجاز', requires: ['workflow.view'] },
       { key: 'workflow.manage', title: 'مدیریت و طراحی جریان‌های کاری', description: 'طراحی گرافیکی فرآیندها، نسخه‌بندی طرح، قاعده‌های شرطی و تحلیل مهلت انجام', requires: ['workflow.view'] },
       { key: 'workflow.admin', title: 'مدیریت ارشد و همگام‌سازی فرآیندها', description: 'همگام‌سازی الگوهای پیش‌فرض و مدیریت تنظیمات ساختاری فرآیندها', requires: ['workflow.view'] },
     ]
@@ -176,11 +176,11 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
     ]
   },
   {
-    category: 'مواد اولیه در انتظار تایید',
+    category: 'مواد اولیه در انتظار تأیید',
     permissions: [
       { key: 'pending_materials.view', title: 'مشاهده درخواست‌های مواد اولیه', description: 'مشاهده پیشنهادها و ثبت مواد اولیه توسط کاربران' },
       { key: 'pending_materials.create', title: 'ثبت درخواست ماده اولیه', description: 'فرستادن ماده سفارشی کنترل پروژه به صف بررسی انبار (کالا فقط با تأیید ساخته می‌شود)', requires: ['pending_materials.view'] },
-      { key: 'pending_materials.approve', title: 'تایید و تبدیل به کالا/انبار', description: 'تایید درخواست‌های مواد اولیه و انتقال به انبار اصلی یا رد درخواست', requires: ['pending_materials.view'] },
+      { key: 'pending_materials.approve', title: 'تأیید و تبدیل به کالا/انبار', description: 'تأیید درخواست‌های مواد اولیه و انتقال به انبار اصلی یا رد درخواست', requires: ['pending_materials.view'] },
       { key: 'pending_materials.delete', title: 'حذف درخواست مواد اولیه', description: 'حذف درخواست‌های مواد اولیه ثبت‌شده', requires: ['pending_materials.view'] },
     ]
   },
@@ -190,8 +190,8 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       { key: 'procurement.view', title: 'مشاهده درخواست‌های خرید و کارتابل تدارکات', description: 'مشاهده لیست درخواست‌های خرید، نیازمندی‌های پروژه‌ها و وضعیت تامین' },
       { key: 'procurement.create', title: 'ثبت درخواست خرید جدید', description: 'ثبت درخواست خرید دستی یا کسری کالا مستقل از پروژه‌ها', requires: ['procurement.view'] },
       { key: 'procurement.manage', title: 'مدیریت و استعلام تدارکات', description: 'بررسی درخواست‌ها، ثبت برآورد قیمت، تفکیک اقلام و تخصیص تامین‌کننده', requires: ['procurement.view'] },
-      { key: 'procurement.order', title: 'صدور سفارش خرید قطعی و فاکتور خرید', description: 'تبدیل درخواست‌های خرید تاییدشده به اسناد و فاکتورهای خرید رسمی انبار', requires: ['procurement.view'] },
-      { key: 'procurement.approve', title: 'تایید کارتابلی درخواست‌های خرید', description: 'تایید مراحل گردش کار درخواست‌های خرید جهت صدور سفارش قطعی', requires: ['procurement.view'] },
+      { key: 'procurement.order', title: 'صدور سفارش خرید قطعی و فاکتور خرید', description: 'تبدیل درخواست‌های خرید تأییدشده به اسناد و فاکتورهای خرید رسمی انبار', requires: ['procurement.view'] },
+      { key: 'procurement.approve', title: 'تأیید کارتابلی درخواست‌های خرید', description: 'تأیید مراحل گردش کار درخواست‌های خرید جهت صدور سفارش قطعی', requires: ['procurement.view'] },
     ]
   },
   {

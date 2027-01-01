@@ -23,7 +23,7 @@ import { useInventoryAuditSave } from './useInventoryAuditSave';
 const STALE_BOOK_STOCK_CODE = 'AUDIT_BOOK_STOCK_CHANGED';
 
 /**
- * برگه شمارش انبارگردانی: مقادیر شمارش‌شده، خلاصه تایید و ثبت نهایی.
+ * برگه شمارش انبارگردانی: مقادیر شمارش‌شده، خلاصه تأیید و ثبت نهایی.
  * اقلام از کش React Query می‌آیند و مقدار شمارش‌شده هر کالا روی آن‌ها سوار می‌شود؛ تایپ در برگه دیگر درخواستی به سرور نمی‌فرستد.
  *
  * v12: the count is blind and has two steps. While counting, the sheet shows a page of items without their book stock. «پایان
@@ -49,7 +49,7 @@ export function useAuditSheet({ source, selectedLocation, locationLabel, nextRef
   const [review, setReview] = useState<AuditItemRow[] | null>(null);
   const [reviewPage, setReviewPage] = useState(1);
   const [finishing, setFinishing] = useState(false);
-  // V10-3.4: خلاصه شمارش برای مودال تایید پیش از ثبت نهایی انبارگردانی
+  // V10-3.4: خلاصه شمارش برای مودال تأیید پیش از ثبت نهایی انبارگردانی
   const [pendingAuditSummary, setPendingAuditSummary] = useState<AuditSummary | null>(null);
   // v9.0.56 (TD-484): انبار تازه‌ای که کاربر انتخاب کرده و منتظر تأیید پاک شدن شمارش‌های برگه است
   const [pendingLocation, setPendingLocation] = useState<string | null>(null);
@@ -193,11 +193,11 @@ export function useAuditSheet({ source, selectedLocation, locationLabel, nextRef
       return;
     }
     setErrorMsg(null);
-    // V10-3.4: نمایش مودال تایید — ثبت واقعی فقط پس از تایید کاربر
+    // V10-3.4: نمایش مودال تأیید — ثبت واقعی فقط پس از تأیید کاربر
     setPendingAuditSummary(summarizeAudit(list));
   };
 
-  /** V10-3.4: اجرای ثبت نهایی پس از تایید در مودال خلاصه */
+  /** V10-3.4: اجرای ثبت نهایی پس از تأیید در مودال خلاصه */
   const confirmSubmitAudit = () => {
     if (!pendingAuditSummary || pendingAuditSummary.list.length === 0) return;
     setErrorMsg(null);

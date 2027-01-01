@@ -80,7 +80,7 @@ export function PersonnelDetailModal({
           {/* Quick Contact & IDs */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-              <span className="text-[10px] text-slate-400 block">شماره تماس</span>
+              <span className="text-[10px] text-slate-500 block">شماره تماس</span>
               <span className="font-bold font-mono text-slate-800 mt-0.5 flex items-center gap-1">
                 <Phone size={12} className="text-blue-500" />
                 {personnel.phone ? formatPersianPhone(personnel.phone) : '---'}
@@ -88,14 +88,14 @@ export function PersonnelDetailModal({
             </div>
 
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-              <span className="text-[10px] text-slate-400 block">کد ملی</span>
+              <span className="text-[10px] text-slate-500 block">کد ملی</span>
               <span className="font-bold font-mono text-slate-800 mt-0.5 block">
                 {personnel.nationalId ? formatPersianNationalId(personnel.nationalId) : '---'}
               </span>
             </div>
 
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-              <span className="text-[10px] text-slate-400 block">تاریخ تولد</span>
+              <span className="text-[10px] text-slate-500 block">تاریخ تولد</span>
               <span className="font-bold font-mono text-slate-800 mt-0.5 flex items-center gap-1">
                 <Calendar size={12} className="text-amber-500" />
                 {personnel.birthDate ? formatPersianDate(personnel.birthDate) : '---'}
@@ -103,7 +103,7 @@ export function PersonnelDetailModal({
             </div>
 
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-              <span className="text-[10px] text-slate-400 block">ملیت / جنسیت</span>
+              <span className="text-[10px] text-slate-500 block">ملیت / جنسیت</span>
               <span className="font-bold text-slate-800 mt-0.5 block">
                 {personnel.nationality || 'ایرانی'} ({personnel.gender || '---'})
               </span>
@@ -118,21 +118,21 @@ export function PersonnelDetailModal({
             </h4>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3 pt-1">
               <div>
-                <span className="text-[10px] text-slate-500 block">مدرک تحصیلی:</span>
+                <span className="text-[10px] text-slate-600 block">مدرک تحصیلی:</span>
                 <span className="font-bold text-slate-800">{personnel.education || '---'}</span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-500 block">نحوه آشنایی با پاپیتال:</span>
+                <span className="text-[10px] text-slate-600 block">نحوه آشنایی با پاپیتال:</span>
                 <span className="font-bold text-slate-800">{personnel.referralSource || '---'}</span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-500 block">تاریخ آغاز همکاری:</span>
+                <span className="text-[10px] text-slate-600 block">تاریخ آغاز همکاری:</span>
                 <span className="font-bold font-mono text-slate-800">
                   {personnel.startDate ? formatPersianDate(personnel.startDate) : '---'}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-500 block">تاریخ پایان همکاری:</span>
+                <span className="text-[10px] text-slate-600 block">تاریخ پایان همکاری:</span>
                 <span className="font-bold font-mono text-slate-800">
                   {personnel.endDate ? formatPersianDate(personnel.endDate) : '---'}
                 </span>
@@ -154,11 +154,11 @@ export function PersonnelDetailModal({
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
-                <span className="text-[10px] text-slate-500 block">مهارت‌های تخصصی:</span>
+                <span className="text-[10px] text-slate-600 block">مهارت‌های تخصصی:</span>
                 <p className="font-bold text-slate-800 mt-0.5">{personnel.specializedSkills || 'ثبت نشده'}</p>
               </div>
               <div>
-                <span className="text-[10px] text-slate-500 block">سایر مهارت‌ها:</span>
+                <span className="text-[10px] text-slate-600 block">سایر مهارت‌ها:</span>
                 <p className="font-bold text-slate-800 mt-0.5">{personnel.otherSkills || 'ثبت نشده'}</p>
               </div>
             </div>
@@ -179,26 +179,26 @@ export function PersonnelDetailModal({
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
-                <span className="text-[10px] text-slate-500 block">نام بانک / کارت:</span>
+                <span className="text-[10px] text-slate-600 block">نام بانک / کارت:</span>
                 <span className="font-bold font-mono text-slate-800 mt-0.5 block">
                   {personnel.bankName || 'بانک'} - {personnel.cardNumber ? formatPersianCode(personnel.cardNumber) : '---'}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-500 block">شماره حساب:</span>
+                <span className="text-[10px] text-slate-600 block">شماره حساب:</span>
                 <span className="font-bold font-mono text-slate-800 mt-0.5 block">
                   {personnel.accountNumber ? formatPersianCode(personnel.accountNumber) : '---'}
                 </span>
               </div>
               <div className="sm:col-span-2">
-                <span className="text-[10px] text-slate-500 block">شماره شبا:</span>
+                <span className="text-[10px] text-slate-600 block">شماره شبا:</span>
                 <span className="font-bold font-mono text-slate-800 mt-0.5 block text-left" dir="ltr">
                   {personnel.shebaNumber || '---'}
                 </span>
               </div>
               {personnel.nobitexUsername && (
                 <div>
-                  <span className="text-[10px] text-slate-500 block">نام کاربری نوبیتکس:</span>
+                  <span className="text-[10px] text-slate-600 block">نام کاربری نوبیتکس:</span>
                   <span className="font-bold font-mono text-slate-800 mt-0.5 block">
                     {personnel.nobitexUsername}
                   </span>
@@ -211,14 +211,14 @@ export function PersonnelDetailModal({
           {/* Address & Notes */}
           {personnel.address && (
             <div>
-              <span className="text-[10px] text-slate-400 block">آدرس سکونت:</span>
+              <span className="text-[10px] text-slate-500 block">آدرس سکونت:</span>
               <p className="font-bold text-slate-800 mt-0.5">{personnel.address}</p>
             </div>
           )}
 
           {personnel.notes && (
             <div>
-              <span className="text-[10px] text-slate-400 block">یادداشت‌ها:</span>
+              <span className="text-[10px] text-slate-500 block">یادداشت‌ها:</span>
               <p className="text-slate-700 mt-0.5">{personnel.notes}</p>
             </div>
           )}

@@ -148,7 +148,7 @@ describe('procurement desk sections and buttons (TD-702)', () => {
     const { unmount } = render(<RequisitionDetailModal isOpen requisition={pending} onClose={() => undefined} onOpenSplitOrder={() => undefined} />, { wrapper: QueryWrapper });
     await waitFor(() => expect(fetchJson).toHaveBeenCalled());
     expect(screen.queryByText('رد درخواست خرید')).toBeNull();
-    expect(screen.queryByText(/تایید و صدور دستور خرید/)).toBeNull();
+    expect(screen.queryByText(/تأیید و صدور دستور خرید/)).toBeNull();
     unmount();
     granted.add('procurement.approve');
     render(<RequisitionDetailModal isOpen requisition={pending} onClose={() => undefined} onOpenSplitOrder={() => undefined} />, { wrapper: QueryWrapper });
@@ -162,9 +162,9 @@ describe('procurement desk sections and buttons (TD-702)', () => {
  * receipt document, so the delivery buttons show only when the user holds it besides the procurement key.
  */
 describe('delivery buttons need the stock-in permission (TD-904)', () => {
-  const ROW_DELIVER = 'تایید تحویل به انبار';
+  const ROW_DELIVER = 'تأیید تحویل به انبار';
   const BULK_DELIVER = /تحویل کلیه اقلام به انبار/;
-  const LIST_DELIVER = 'تایید و تحویل به انبار';
+  const LIST_DELIVER = 'تأیید و تحویل به انبار';
 
   it('the receive permission is the one a final receipt asks', () => {
     expect(PROCUREMENT_RECEIVE_PERMISSION).toBe(documentTypeRecordPermission('receipt', 'final'));

@@ -75,7 +75,7 @@ export function getMenuGroups(
       groupIcon: Compass,
       items: [
         { name: 'پیشخوان', path: '/', icon: LayoutDashboard, visible: open('/') },
-        { name: 'کارتابل تاییدات و گردش کار', path: '/approval-inbox', icon: CheckSquare, visible: open('/approval-inbox') },
+        { name: 'کارتابل تأییدها و گردش کار', path: '/approval-inbox', icon: CheckSquare, visible: open('/approval-inbox') },
       ]
     },
     {

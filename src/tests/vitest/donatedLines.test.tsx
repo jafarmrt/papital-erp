@@ -111,7 +111,7 @@ describe('donated goods at the delivery of an older order', () => {
     { id: 41, refNumber: 'R-41', items: [line(1, 'فیروزه', 0), line(1, 'فیروزه', 0), line(2, 'عقیق', 500)] },
     { id: 42, refNumber: 'R-42', items: [line(1, 'فیروزه', 0), line(3, 'مروارید', 0, true)] },
   ];
-  const confirmButton = () => screen.getByText<HTMLElement>('تایید و صدور رسید قطعی انبار').closest('button')!;
+  const confirmButton = () => screen.getByText<HTMLElement>('تأیید و صدور رسید قطعی انبار').closest('button')!;
 
   it('one order: the delivery waits for the tick and names the item', () => {
     const onConfirm = vi.fn();

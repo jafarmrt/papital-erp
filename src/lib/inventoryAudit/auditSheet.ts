@@ -98,7 +98,7 @@ export function countedStock(item: Pick<AuditSheetItem, 'physical_stock' | 'ente
   return mainQuantityOf(item, parseCleanNumber(item.physical_stock, 0), item.enteredUnit, item.system_stock_computed, 'count');
 }
 
-/** خلاصه شمارش برای مودال تایید پیش از ثبت نهایی (V10-3.4) */
+/** خلاصه شمارش برای مودال تأیید پیش از ثبت نهایی (V10-3.4) */
 export function summarizeAudit(list: AuditSheetItem[]): AuditSummary {
   let matched = 0;
   let surplus = 0;

@@ -113,14 +113,14 @@ export function JournalBookView({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
               {journalLoading ? (
                 <tr>
-                  <td colSpan={9} className="text-center py-12 text-slate-400">در حال بارگذاری دفتر روزنامه...</td>
+                  <td colSpan={9} className="text-center py-12 text-slate-500">در حال بارگذاری دفتر روزنامه...</td>
                 </tr>
               ) : !journalBookData?.items || journalBookData.items.length === 0 ? (
                 <ListStateRow colSpan={9} read={read} failedTitle="دفتر روزنامه از سرور خوانده نشد" empty="سندی در این بازه ثبت نشده است" />
               ) : (
                 journalBookData.items.map((item) => (
                   <tr key={`${item.voucherId}-${item.rowNumber}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-750">
-                    <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono text-slate-400">
+                    <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono text-slate-500">
                       {formatPersianNumber(item.rowNumber)}
                     </td>
                     <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono">
@@ -141,7 +141,7 @@ export function JournalBookView({
                     <td className="py-2 px-4 border-l border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
                       {item.description}
                     </td>
-                    <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-emerald-600">
+                    <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-emerald-700">
                       {item.debit ? amount(item.debit) : '-'}
                       <OriginalAmount amount={item.originalDebit} currency={item.currency} rate={item.exchangeRate} />
                     </td>

@@ -331,7 +331,7 @@ export async function runWorkflowLifecycleTests(shouldRun: ShouldRun): Promise<T
       );
       await WorkflowSlaReminderService.sendDueReminders();
       const got = async (userId: number) => Number((await h.q(
-        `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND title = 'مهلت کار تاییدی گذشت'`, [userId],
+        `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND title = 'مهلت کار تأییدی گذشت'`, [userId],
       ))[0]?.n ?? 0);
       if (await got(approver.userId) !== 1) wrong.push(`The holder of workflow.approve got ${await got(approver.userId)} reminders, not 1`);
       if (await got(executor.userId) !== 1) wrong.push(`The holder of workflow.execute got ${await got(executor.userId)} reminders, not 1`);

@@ -10,6 +10,7 @@ import { PAGE_SLUG_MAX, PAGE_TITLE_MAX } from '../lib/storefront/storefrontPageR
 import { NewsEditor } from '../components/storefront/news/NewsEditor';
 import { errorMessageOf, formatPersianDate } from '../utils';
 import { formatPersianNumber } from '../utils/persianNumber';
+import { PageHeader } from '../components/common/PageHeader';
 
 /**
  * v12 phase 10d (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2): «خبرهای سایت» of the sidebar's «فروشگاه سایت»: the news
@@ -102,68 +103,65 @@ export default function StorefrontNewsPage() {
   const open = (id: number | null) => setParams(id === null ? {} : { item: String(id) }, { replace: false });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-6">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-black text-slate-800">
-          <Newspaper className="h-5 w-5 text-violet-600" />
-          خبرهای سایت
-        </h1>
-        <p className="text-xs leading-6 text-slate-500">
+    <div className="space-y-4">
+      <PageHeader icon={Newspaper} title="خبرهای سایت" description={(
+        <>
           هر خبر عنوان، خلاصه، تصویر شاخص، تاریخ و متن دارد. ذخیرهٔ پیش‌نویس سایت را عوض نمی‌کند؛ خبر با «انتشار» و رسیدن روزش روی سایت می‌آید، اگر کلید «خبرها روی سایت بیایند» روشن باشد.
           {!canManage && ' شما فقط می‌توانید ببینید.'}
-        </p>
-      </header>
-
-      {openId === null ? (
-        <>
-          {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-          {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
-          {list.data && <NewsOnSite enabled={list.data.siteEnabled === true} canManage={canManage} />}
-          {list.data && total === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز خبری ساخته نشده است.</p>}
-          {rows.length > 0 && (
-            <ul aria-label="خبرها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-              {rows.map(row => (
-                <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
-                    <p className="truncate text-xs text-slate-500">
-                      <span dir="ltr">{`/news/${row.slug}`}</span>
-                      {(row.publishedDate || row.newsDate) && <span className="ms-2">{formatPersianDate(row.publishedDate || row.newsDate)}</span>}
-                    </p>
-                  </div>
-                  {row.scheduled && <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800">در نوبت انتشار</span>}
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.status === 'published' ? 'bg-emerald-50 text-emerald-800' : row.status === 'changed' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
-                    {PAGE_STATUS_TITLES[row.status]}
-                  </span>
-                  <button type="button" onClick={() => open(row.id)} aria-label={`${canManage ? 'ویرایش' : 'دیدن'} ${row.title}`}
-                    className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700">
-                    {canManage ? 'ویرایش' : 'دیدن'}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {pages > 1 && (
-            <nav aria-label="صفحه‌های فهرست خبرها" className="flex items-center justify-center gap-2 text-xs text-slate-600">
-              <button type="button" className={pager} disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
-              <span>{`صفحهٔ ${formatPersianNumber(Math.min(page, pages))} از ${formatPersianNumber(pages)}`}</span>
-              <button type="button" className={pager} disabled={page >= pages} onClick={() => setPage(page + 1)}>بعدی</button>
-            </nav>
-          )}
-          {canManage && <NewNewsForm onCreated={open} />}
         </>
-      ) : (
-        <>
-          {detail.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-          {detail.isError && (
-            <div className="space-y-2">
-              <p className="text-xs text-rose-700">{errorMessageOf(detail.error)}</p>
-              <button type="button" onClick={() => open(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ خبرها</button>
-            </div>
-          )}
-          {detail.data && <NewsEditor key={detail.data.id} detail={detail.data} canManage={canManage} onBack={() => open(null)} onDeleted={() => open(null)} />}
-        </>
-      )}
+      )} />
+      <div className="mx-auto max-w-5xl space-y-4">
+        {openId === null ? (
+          <>
+            {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+            {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
+            {list.data && <NewsOnSite enabled={list.data.siteEnabled === true} canManage={canManage} />}
+            {list.data && total === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز خبری ساخته نشده است.</p>}
+            {rows.length > 0 && (
+              <ul aria-label="خبرها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+                {rows.map(row => (
+                  <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        <span dir="ltr">{`/news/${row.slug}`}</span>
+                        {(row.publishedDate || row.newsDate) && <span className="ms-2">{formatPersianDate(row.publishedDate || row.newsDate)}</span>}
+                      </p>
+                    </div>
+                    {row.scheduled && <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800">در نوبت انتشار</span>}
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.status === 'published' ? 'bg-emerald-50 text-emerald-800' : row.status === 'changed' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
+                      {PAGE_STATUS_TITLES[row.status]}
+                    </span>
+                    <button type="button" onClick={() => open(row.id)} aria-label={`${canManage ? 'ویرایش' : 'دیدن'} ${row.title}`}
+                      className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700">
+                      {canManage ? 'ویرایش' : 'دیدن'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pages > 1 && (
+              <nav aria-label="صفحه‌های فهرست خبرها" className="flex items-center justify-center gap-2 text-xs text-slate-600">
+                <button type="button" className={pager} disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
+                <span>{`صفحهٔ ${formatPersianNumber(Math.min(page, pages))} از ${formatPersianNumber(pages)}`}</span>
+                <button type="button" className={pager} disabled={page >= pages} onClick={() => setPage(page + 1)}>بعدی</button>
+              </nav>
+            )}
+            {canManage && <NewNewsForm onCreated={open} />}
+          </>
+        ) : (
+          <>
+            {detail.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+            {detail.isError && (
+              <div className="space-y-2">
+                <p className="text-xs text-rose-700">{errorMessageOf(detail.error)}</p>
+                <button type="button" onClick={() => open(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ خبرها</button>
+              </div>
+            )}
+            {detail.data && <NewsEditor key={detail.data.id} detail={detail.data} canManage={canManage} onBack={() => open(null)} onDeleted={() => open(null)} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }

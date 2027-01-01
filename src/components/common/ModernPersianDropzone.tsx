@@ -265,7 +265,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
 
         {!readOnly && (
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-slate-500">
               {formatPersianNumber(attachments.length)} از {formatPersianNumber(maxFiles)} فایل
             </span>
           </div>
@@ -321,7 +321,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
                 <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
                   <span>پشتیبانی از تصویر، PDF و اکسل</span>
                   <span>•</span>
-                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                  <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
                     <ClipboardPaste size={12} />
                     امکان چسباندن مستقیم با Ctrl+V
                   </span>
@@ -395,7 +395,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
                     <span>•</span>
                     <span dir="ltr">{formatFileSize(att.size)}</span>
                     {isImage && (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-medium shrink-0 flex items-center gap-0.5">
+                      <span className="text-emerald-700 dark:text-emerald-400 font-medium shrink-0 flex items-center gap-0.5">
                         <CheckCircle2 size={10} /> بهینه‌شده
                       </span>
                     )}
@@ -432,7 +432,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
       ) : (
         readOnly && (
           <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center">
-            <p className="text-xs text-slate-400">هیچ پیوستی برای این سند بارگذاری نشده است.</p>
+            <p className="text-xs text-slate-500">هیچ پیوستی برای این سند بارگذاری نشده است.</p>
           </div>
         )
       )}

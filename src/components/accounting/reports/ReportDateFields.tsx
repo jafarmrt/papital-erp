@@ -27,7 +27,7 @@ export function AsOfDateField({ value, onChange }: { value: string; onChange: (i
     <div className="flex items-center gap-1.5 text-xs text-slate-500">
       <Calendar className="w-3.5 h-3.5 text-slate-400" />
       <span>تا تاریخ:</span>
-      <JalaliDateInput value={value} onChange={onChange} placeholder="امروز" className={INPUT_CLASS} containerClassName="inline-block" />
+      <JalaliDateInput ariaLabel="تا تاریخ" value={value} onChange={onChange} placeholder="امروز" className={INPUT_CLASS} containerClassName="inline-block" />
       {value && (
         <button type="button" onClick={() => onChange('')} className="text-rose-500 hover:text-rose-700 px-1 cursor-pointer">
           امروز
@@ -48,9 +48,9 @@ export function PeriodFields({ startDate, endDate, onChange }: PeriodFieldsProps
     <div className="flex items-center gap-1.5 text-xs text-slate-500 flex-wrap">
       <Calendar className="w-3.5 h-3.5 text-slate-400" />
       <span>از:</span>
-      <JalaliDateInput value={startDate} onChange={iso => onChange({ startDate: iso, endDate })} placeholder="آغاز دفاتر" className={INPUT_CLASS} containerClassName="inline-block" />
+      <JalaliDateInput ariaLabel="از تاریخ" value={startDate} onChange={iso => onChange({ startDate: iso, endDate })} placeholder="آغاز دفاتر" className={INPUT_CLASS} containerClassName="inline-block" />
       <span>تا:</span>
-      <JalaliDateInput value={endDate} onChange={iso => onChange({ startDate, endDate: iso })} placeholder="امروز" className={INPUT_CLASS} containerClassName="inline-block" />
+      <JalaliDateInput ariaLabel="تا تاریخ" value={endDate} onChange={iso => onChange({ startDate, endDate: iso })} placeholder="امروز" className={INPUT_CLASS} containerClassName="inline-block" />
       {(startDate || endDate) && (
         <button type="button" onClick={() => onChange({ startDate: '', endDate: '' })} className="text-rose-500 hover:text-rose-700 px-1 cursor-pointer">
           پاک‌کردن

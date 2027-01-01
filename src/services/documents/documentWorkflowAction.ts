@@ -27,7 +27,7 @@ export async function finalizeApprovedDocument(tx: DbExecutor, event: WorkflowTr
   const documentId = Number(event.entityId);
   // شناسه غیرعددی، نمونه‌ای بی سند واقعی است (مانند پیش)
   if (!Number.isInteger(documentId) || documentId <= 0) return;
-  const user = event.performedByName || 'تایید خودکار گردش‌کار';
+  const user = event.performedByName || 'تأیید خودکار گردش‌کار';
   const change = await DocumentLifecycleService.finalizeDocument(documentId, user, tx, { allowBackdate: event.allowBackdate });
   // v10.0.41 (TD-929، P5-S-05): ردیف ممیزی نهایی‌سازی با سند پیش و پس، با همین تراکنش، همان ردیف `PUT /documents/:id/finalize`
   // (TD-785)؛ پیش‌تر سندی که گردش کار قطعی می‌کرد در خط زمانی ممیزی دیده نمی‌شد. سند از پیش قطعی ردیفی نمی‌گیرد.

@@ -111,27 +111,27 @@ export const AuditPrintModal: React.FC<AuditPrintModalProps> = ({ logs, total, o
           {filterSummary && (
             <div data-testid="audit-print-filters" className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-2xs grid grid-cols-2 sm:grid-cols-3 gap-2 text-slate-700">
               <div>
-                <span className="text-slate-400 block mb-0.5">دسته‌بندی موضوعی:</span>
+                <span className="text-slate-500 block mb-0.5">دسته‌بندی موضوعی:</span>
                 <span className="font-bold text-slate-900">{filterSummary.categoryLabel || 'همه موضوعات'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">فیلتر کاربر:</span>
+                <span className="text-slate-500 block mb-0.5">فیلتر کاربر:</span>
                 <span className="font-bold text-slate-900">{filterSummary.userFilter || 'همه کاربران'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">نوع اقدام:</span>
+                <span className="text-slate-500 block mb-0.5">نوع اقدام:</span>
                 <span className="font-bold text-slate-900">{filterSummary.actionFilter || 'همه اقدامات'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">بخش:</span>
+                <span className="text-slate-500 block mb-0.5">بخش:</span>
                 <span className="font-bold text-slate-900">{filterSummary.entityFilter ? auditEntityTitle(filterSummary.entityFilter) : 'همه بخش‌ها'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">متن جست‌وجو:</span>
+                <span className="text-slate-500 block mb-0.5">متن جست‌وجو:</span>
                 <span className="font-bold text-slate-900">{filterSummary.searchText ? `«${filterSummary.searchText}»` : 'بدون جست‌وجو'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">بازه تاریخی:</span>
+                <span className="text-slate-500 block mb-0.5">بازه تاریخی:</span>
                 <span className="font-bold text-slate-900">
                   {filterSummary.startDate || filterSummary.endDate
                     ? `${filterSummary.startDate ? formatPersianDate(filterSummary.startDate) : 'ابتدا'} تا ${filterSummary.endDate ? formatPersianDate(filterSummary.endDate) : 'اکنون'}`
@@ -169,7 +169,7 @@ export const AuditPrintModal: React.FC<AuditPrintModalProps> = ({ logs, total, o
                       </td>
                       <td className="py-2 px-3 border-l border-slate-200 font-bold text-slate-900">
                         {log.userFullName || log.username}
-                        <span className="block text-3xs font-mono text-slate-400 font-normal">@{log.username}</span>
+                        <span className="block text-3xs font-mono text-slate-500 font-normal">@{log.username}</span>
                       </td>
                       <td className="py-2 px-3 border-l border-slate-200 text-center font-bold">
                         <span className={`px-1.5 py-0.5 rounded text-3xs inline-block ${
@@ -195,7 +195,7 @@ export const AuditPrintModal: React.FC<AuditPrintModalProps> = ({ logs, total, o
                       </td>
                       <td className="py-2 px-3 text-center text-3xs text-slate-600 leading-tight">
                         <span className="font-semibold text-slate-800 block">{ua.deviceLabel.split(' ')[0]}</span>
-                        <span className="text-slate-400">{ua.browser}</span>
+                        <span className="text-slate-500">{ua.browser}</span>
                       </td>
                     </tr>
                   );
@@ -214,7 +214,7 @@ export const AuditPrintModal: React.FC<AuditPrintModalProps> = ({ logs, total, o
             <div className="space-y-12">
               <p className="font-bold">مدیر فناوری اطلاعات و امنیت</p>
               <div className="border-b border-dashed border-slate-400 w-36 mx-auto"></div>
-              <p className="text-2xs text-slate-500">امضا و تایید سیستمی</p>
+              <p className="text-2xs text-slate-500">امضا و تأیید سیستمی</p>
             </div>
             <div className="space-y-12">
               <p className="font-bold">مدیریت ممیزی و حسابرسی داخلی</p>

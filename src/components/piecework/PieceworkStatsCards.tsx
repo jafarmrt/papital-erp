@@ -35,7 +35,7 @@ export function PieceworkStatsCards({
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
         <div>
           <span className="text-xs text-slate-500 font-bold block">در انتظار تسویه (همهٔ ماه‌ها)</span>
-          <span className="text-lg font-black text-amber-600 mt-1 block font-mono">
+          <span className="text-lg font-black text-amber-700 mt-1 block font-mono">
             {pendingLoggedAmount === null ? UNKNOWN_NUMBER : rial.amount(pendingLoggedAmount)}
           </span>
         </div>
@@ -47,7 +47,7 @@ export function PieceworkStatsCards({
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
         <div>
           <span className="text-xs text-slate-500 font-bold block">فیش‌های صادرشده</span>
-          <span className="text-lg font-black text-emerald-600 mt-1 block font-mono">
+          <span className="text-lg font-black text-emerald-700 mt-1 block font-mono">
             {payrollsCount === null ? UNKNOWN_NUMBER : formatPersianNumber(payrollsCount)} فیش
           </span>
         </div>

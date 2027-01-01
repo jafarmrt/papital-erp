@@ -14,6 +14,8 @@ import { inventoryStatusShortcutsFor, type InventoryStatusShortcutIcon } from '.
 import { canSeeInventoryStatusAlarms, inventoryStatusAlarmsOf } from '../lib/reorderAlerts/inventoryStatusAlarms';
 import { useReorderAlertsQuery } from '../hooks/reorderAlerts/useReorderAlertsQueries';
 import { ReorderAlarmBanner, ReorderAlarmCard } from '../components/inventory/InventoryStatusReorderAlarms';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 /** TD-1157: icon and colour of each quick link */
 const SHORTCUT_ICONS: Record<InventoryStatusShortcutIcon, { Icon: typeof Package; className: string }> = {
@@ -71,41 +73,21 @@ export default function InventoryStatusPage() {
   };
 
   return (
-    <div className="space-y-6 pb-8">
-      {/* Top Banner Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 border border-slate-200/80 rounded-3xl shadow-xs gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold shadow-2xs">
-              <Warehouse size={20} />
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold text-slate-800">پیشخوان دیده‌بان و هوش تجاری انبار</h1>
-              <p className="text-slate-500 text-xs mt-0.5">نمایی خلاصه از موجودی، جابجایی بار، ارزش مالی و هشدارهای انبار پاپیتال</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 w-full lg:w-auto">
-          <button
-            onClick={() => navigate('/')}
-            className="p-2.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-xl text-slate-700 transition-colors flex items-center justify-center gap-2 text-xs font-bold shrink-0"
-            title="بازگشت به پیشخوان شخصی"
-          >
-            <LayoutDashboard size={15} />
-            <span>پیشخوان من</span>
-          </button>
-
-          <button 
-            onClick={loadData}
-            className="p-2.5 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors flex items-center justify-center gap-2 text-xs font-semibold shrink-0"
-            title="به‌روزرسانی داده‌ها"
-          >
-            <RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} />
-            <span className="hidden sm:inline">به‌روزرسانی گزارش‌ها</span>
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader icon={Warehouse} title="وضعیت انبار"
+        description="نمایی خلاصه از موجودی، جابه‌جایی کالا، ارزش مالی و هشدارهای انبار"
+        actions={(
+          <>
+            <button type="button" onClick={() => navigate('/')} className={HEADER_BUTTON} title="بازگشت به پیشخوان شخصی">
+              <LayoutDashboard size={15} />
+              <span>پیشخوان من</span>
+            </button>
+            <button type="button" onClick={loadData} className={HEADER_BUTTON} title="به‌روزرسانی داده‌ها">
+              <RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} />
+              <span>به‌روزرسانی گزارش‌ها</span>
+            </button>
+          </>
+        )} />
 
       {/* Quick Access Toolbar */}
       {shortcuts.length > 0 && (
@@ -231,7 +213,7 @@ export default function InventoryStatusPage() {
                   <Warehouse className="text-blue-500" size={18} />
                   تفکیک فیزیکی انبارها
                 </h3>
-                <p className="text-slate-400 text-xs mb-4 border-b pb-2">شمار اقلام دارای موجودی در هر انبار</p>
+                <p className="text-slate-500 text-xs mb-4 border-b pb-2">شمار اقلام دارای موجودی در هر انبار</p>
 
                 {biStats ? (
                   <div className="space-y-4">
@@ -261,7 +243,7 @@ export default function InventoryStatusPage() {
                     })}
                   </div>
                 ) : (
-                  <div className="text-slate-400 text-xs text-center py-10">در حال محاسبه تفکیک انبار...</div>
+                  <div className="text-slate-500 text-xs text-center py-10">در حال محاسبه تفکیک انبار...</div>
                 )}
               </div>
 

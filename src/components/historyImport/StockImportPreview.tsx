@@ -55,7 +55,7 @@ export function StockImportPreview({ resolved, result, accepted, warehouseTitle,
     if (r.status === 'skipped') return <span className="text-slate-500">کنار گذاشته شد: {r.reason}</span>;
     if (r.status === 'unresolved') return <span className="text-rose-600 font-bold">{r.reason}</span>;
     const o = outcomeOf.get(rowKey(r.parsed));
-    if (!o) return <span className="text-slate-400">پیش‌نمایش نشده</span>;
+    if (!o) return <span className="text-slate-500">پیش‌نمایش نشده</span>;
     if (o.status === 'error') {
       return (
         <span role="alert" className="text-rose-600 font-bold">

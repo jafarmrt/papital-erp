@@ -205,7 +205,7 @@ export function PieceworkLogsTab({
             <tbody className="divide-y divide-slate-100 font-bold">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td colSpan={9} className="p-8 text-center text-slate-500">
                     در حال بارگذاری کارکردها...
                   </td>
                 </tr>
@@ -235,7 +235,7 @@ export function PieceworkLogsTab({
                             <span>{log.projectTitle}</span>
                           </span>
                         ) : (
-                          <span className="text-slate-400 font-normal text-[11px]">بدون پروژه</span>
+                          <span className="text-slate-500 font-normal text-[11px]">بدون پروژه</span>
                         )}
                       </td>
                       <td className="p-3 text-center font-mono text-slate-900 font-black">

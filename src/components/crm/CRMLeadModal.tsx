@@ -288,7 +288,7 @@ export function CRMLeadModal({
                 mapResultToOption={personnelSellerOption}
               />
               {currentPersonnelId && String(leadForm.assignedPersonnelId || '') !== '' && !editingLead && (
-                <p className="text-[10px] text-emerald-600 mt-1">پیش‌فرض: پرسنل متصل به حساب کاربری شما</p>
+                <p className="text-[10px] text-emerald-700 mt-1">پیش‌فرض: پرسنل متصل به حساب کاربری شما</p>
               )}
             </div>
 

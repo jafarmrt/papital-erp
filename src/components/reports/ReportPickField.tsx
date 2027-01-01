@@ -39,7 +39,7 @@ export function ReportPickField({ label, url, value, valueLabel, mapRow, onPick 
     <div className={REPORT_LABEL_CLASS}>
       <span>{label}</span>
       <div className="flex items-center gap-1">
-        <SearchableSelect
+        <SearchableSelect ariaLabel={label}
           value={value ?? ''}
           valueLabel={valueLabel && shownLabel(valueLabel)}
           onChange={(v, raw: ReportPickRow | undefined) => onPick(v ? Number(v) : null, raw ? mapRow(raw).label : undefined)}

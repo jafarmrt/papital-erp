@@ -273,14 +273,14 @@ export function ManualPurchaseList({
                     {item.id.startsWith('manual_') ? (
                       <>
                         <div className="flex items-center justify-center gap-1 print:hidden">
-                          <DecimalInput
+                          <DecimalInput aria-label={`مقدار ${item.itemName}`}
                             min="0.0001"
                             step="any"
                             value={item.totalRequiredQty}
                             onValueChange={(v) => handleUpdateManualPurchaseItem(item.id, 'totalRequiredQty', Number(v))}
                             className="w-16 px-2 py-1 bg-amber-50/70 border border-amber-300 rounded-lg text-center font-mono font-bold text-xs text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none"
                           />
-                          <select
+                          <select aria-label={`واحد ${item.itemName}`}
                             value={item.unit}
                             onChange={(e) => handleUpdateManualPurchaseItem(item.id, 'unit', e.target.value)}
                             className="px-1.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 focus:outline-none cursor-pointer"
@@ -300,7 +300,7 @@ export function ManualPurchaseList({
                     {item.id.startsWith('manual_') ? `۰ ${item.unit}` : `${formatPersianNumber(item.warehouseStockQty, MATERIAL_QTY_PLACES)} ${item.warehouseUnit || item.unit}`}
                     {/* v10.2.3 (TD-1290): without the server's figures the column is the total stock */}
                     {!item.id.startsWith('manual_') && (item.issuedQty === undefined ? (
-                      <span className="block text-[10px] font-normal text-slate-400">موجودی کل</span>
+                      <span className="block text-[10px] font-normal text-slate-500">موجودی کل</span>
                     ) : item.issuedQty > 0 && (
                       <span className="block text-[10px] font-normal text-slate-500">داده‌شده به پروژه: {formatPersianNumber(item.issuedQty, MATERIAL_QTY_PLACES)} {item.warehouseUnit || item.unit}</span>
                     ))}
@@ -318,7 +318,7 @@ export function ManualPurchaseList({
                         )}
                       </div>
                     ) : (
-                      <span className="text-slate-400 font-normal text-[11px]">— همان واحد اولیه —</span>
+                      <span className="text-slate-500 font-normal text-[11px]">— همان واحد اولیه —</span>
                     )}
                   </td>
                   <td className="p-3 text-center font-mono font-bold">
@@ -333,7 +333,7 @@ export function ManualPurchaseList({
                     )}
                   </td>
                   <td className="p-3">
-                    <select
+                    <select aria-label={`وضعیت خرید ${item.itemName}`}
                       value={item.procurementStatus || 'pending'}
                       onChange={(e) => handleUpdateProcurementStatus(item.id, e.target.value as any)}
                       className={`px-2 py-1 rounded-xl font-bold text-xs border cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-500 transition-colors print:hidden ${
@@ -404,8 +404,8 @@ export function ManualPurchaseList({
 
       {/* Footer Print Signatures */}
       <div className="hidden print:flex justify-between items-end pt-12 text-xs font-bold text-slate-800">
-        <div>امضاء و تایید مسئول انبار: ....................</div>
-        <div>امضاء و تایید سرپرست تولید: ....................</div>
+        <div>امضاء و تأیید مسئول انبار: ....................</div>
+        <div>امضاء و تأیید سرپرست تولید: ....................</div>
         <div>تاريخ: ....................</div>
       </div>
 

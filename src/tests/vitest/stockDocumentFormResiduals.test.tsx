@@ -103,7 +103,7 @@ describe('stock document form residuals (TD-234)', () => {
     renderPage();
     await screen.findByDisplayValue('RC-1001');
     fireEvent.change(screen.getByDisplayValue('رسید خرید مواد اولیه / کالا (فاکتور خرید)'), { target: { value: 'return' } });
-    fireEvent.change(screen.getByPlaceholderText('مثال: 1005'), { target: { value: RETURN_REF } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: ۱۰۰۵'), { target: { value: RETURN_REF } });
     fireEvent.click(screen.getByText('جست‌وجو'));
     expect(await screen.findByText('گردنبند نقره')).toBeTruthy();
 

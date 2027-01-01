@@ -13,17 +13,17 @@ afterEach(() => {
 
 const versions = [
   {
-    id: 12, definitionId: 7, version: 2, title: 'تایید فاکتور', description: 'ذخیره تغییرات طرح فرآیند', createdAt: '2026-10-02T10:00:00Z',
+    id: 12, definitionId: 7, version: 2, title: 'تأیید فاکتور', description: 'ذخیره تغییرات طرح فرآیند', createdAt: '2026-10-02T10:00:00Z',
     dslJson: {
-      states: [{ id: 21, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial' }, { id: 22, stateKey: 'ok', title: 'تایید شده', stateType: 'terminal' }, { id: 23, stateKey: 'no', title: 'رد شده', stateType: 'terminal' }],
-      transitions: [{ id: 31, fromStateId: 21, toStateId: 22, title: 'تایید' }, { id: 32, fromStateId: 21, toStateId: 23, title: 'رد', requiredRole: 'manager' }],
+      states: [{ id: 21, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial' }, { id: 22, stateKey: 'ok', title: 'تأیید شده', stateType: 'terminal' }, { id: 23, stateKey: 'no', title: 'رد شده', stateType: 'terminal' }],
+      transitions: [{ id: 31, fromStateId: 21, toStateId: 22, title: 'تأیید' }, { id: 32, fromStateId: 21, toStateId: 23, title: 'رد', requiredRole: 'manager' }],
     },
   },
   {
-    id: 11, definitionId: 7, version: 1, title: 'تایید فاکتور', description: 'ایجاد فرآیند', createdAt: '2026-10-01T10:00:00Z',
+    id: 11, definitionId: 7, version: 1, title: 'تأیید فاکتور', description: 'ایجاد فرآیند', createdAt: '2026-10-01T10:00:00Z',
     dslJson: {
-      states: [{ id: 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial' }, { id: 2, stateKey: 'ok', title: 'تایید شده', stateType: 'terminal' }],
-      transitions: [{ id: 3, fromStateId: 1, toStateId: 2, title: 'تایید' }],
+      states: [{ id: 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial' }, { id: 2, stateKey: 'ok', title: 'تأیید شده', stateType: 'terminal' }],
+      transitions: [{ id: 3, fromStateId: 1, toStateId: 2, title: 'تأیید' }],
     },
   },
 ];
@@ -32,7 +32,7 @@ function renderModal() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <WorkflowVersionHistoryModal definitionId={7} title="تایید فاکتور" onClose={() => {}} />
+      <WorkflowVersionHistoryModal definitionId={7} title="تأیید فاکتور" onClose={() => {}} />
     </QueryClientProvider>,
   );
 }

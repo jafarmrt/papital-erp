@@ -74,7 +74,7 @@ export function RequisitionListPanel({
 
           <div className="flex items-center gap-2">
             <span className="text-slate-500 font-bold">اولویت:</span>
-            <select
+            <select aria-label="اولویت"
               value={filters.priority}
               onChange={e => onFiltersChange({ priority: e.target.value, page: 1 })}
               className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-bold focus:bg-white focus:outline-none cursor-pointer"
@@ -128,7 +128,7 @@ export function RequisitionListPanel({
             </button>
           </div>
         ) : rows.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-xs">
+          <div className="p-12 text-center text-slate-500 text-xs">
             هیچ درخواست خریدی با فیلترهای انتخابی یافت نشد.
           </div>
         ) : (

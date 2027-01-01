@@ -69,7 +69,7 @@ export const FinancialAttachmentBadge: React.FC<Props> = ({ attachments, compact
               <button 
                 type="button"
                 onClick={() => setShowPicker(false)}
-                className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                className="text-xs text-slate-500 hover:text-slate-600 font-bold"
               >
                 بستن
               </button>
@@ -94,7 +94,7 @@ export const FinancialAttachmentBadge: React.FC<Props> = ({ attachments, compact
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="font-bold text-xs text-slate-800 truncate">{att.title || att.name}</div>
-                    <div className="text-[10px] text-slate-400 truncate">{att.name}</div>
+                    <div className="text-[10px] text-slate-500 truncate">{att.name}</div>
                   </div>
                 </div>
               ))}

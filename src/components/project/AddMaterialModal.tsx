@@ -148,7 +148,7 @@ export function AddMaterialModal({
                   <button
                     type="button"
                     onClick={() => setMaterialModalTab('custom')}
-                    className="text-amber-600 font-bold hover:underline text-xs cursor-pointer"
+                    className="text-amber-700 font-bold hover:underline text-xs cursor-pointer"
                   >
                     می‌توانید کالا را به عنوان ماده اولیه جدید ثبت کنید
                   </button>
@@ -175,7 +175,7 @@ export function AddMaterialModal({
                         <div className="text-left font-mono">
                           <span className="font-bold text-slate-800 text-xs">{formatPersianNumber(item.current_stock)}</span>
                           <span className="text-[11px] text-slate-500 mr-1">{item.unit || 'عدد'}</span>
-                          <div className="text-[10px] text-emerald-600 font-bold">موجودی انبار</div>
+                          <div className="text-[10px] text-emerald-700 font-bold">موجودی انبار</div>
                         </div>
                         <span className="px-3 py-1.5 bg-amber-500 text-slate-950 font-bold rounded-lg text-xs group-hover:bg-amber-600 transition-colors flex items-center gap-1">
                           انتخاب

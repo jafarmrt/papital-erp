@@ -23,7 +23,7 @@ export async function issueApprovedItemOpening(tx: DbExecutor, event: WorkflowTr
   if (event.toStateKey !== 'approved') return;
   await ItemOpeningService.issueItemOpeningVoucher(itemId, {
     userId: event.performedBy || undefined,
-    username: event.performedByName || 'تایید خودکار گردش‌کار',
+    username: event.performedByName || 'تأیید خودکار گردش‌کار',
     tx,
   });
 }

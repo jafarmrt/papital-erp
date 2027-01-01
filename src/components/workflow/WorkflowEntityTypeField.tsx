@@ -31,7 +31,7 @@ export const WorkflowEntityTypeField: React.FC<Props> = ({ value, onChange, isAc
       >
         {options.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
       </select>
-      {refusal && <span className="text-[11px] text-amber-600 dark:text-amber-400">{refusal}</span>}
+      {refusal && <span className="text-[11px] text-amber-700 dark:text-amber-400">{refusal}</span>}
     </label>
   );
 };

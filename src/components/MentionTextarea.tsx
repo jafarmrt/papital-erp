@@ -251,7 +251,7 @@ export function MentionTextarea({
                       {u.username && u.username !== displayName && (
                         <span
                           className={`block text-[10px] ${
-                            isHighlighted ? 'text-blue-100' : 'text-slate-400'
+                            isHighlighted ? 'text-blue-100' : 'text-slate-500'
                           }`}
                         >
                           @{u.username}

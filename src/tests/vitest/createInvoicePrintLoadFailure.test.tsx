@@ -66,7 +66,7 @@ describe('CreateInvoicePage — a failed print copy after a saved document (TD-7
     fireEvent.click(screen.getByRole('button', { name: 'ثبت و صدور فاکتور' }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(printCopyFailed, { duration: 6000 }));
-    expect(toast.success).toHaveBeenCalledWith('پیش‌فاکتور با موفقیت ثبت شد و وارد چرخه تاییدات گردید!');
+    expect(toast.success).toHaveBeenCalledWith('پیش‌فاکتور با موفقیت ثبت شد و وارد چرخه تأییدها گردید!');
     // خطای بارگذاری چاپ خطای ثبت نیست
     expect(toast.error).not.toHaveBeenCalledWith(NETWORK_FAILURE, { duration: 5000 });
     await waitFor(() => expect(screen.queryByText('گردنبند نقره')).toBeNull());

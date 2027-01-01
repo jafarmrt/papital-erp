@@ -45,11 +45,11 @@ export function DataExportCard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <span className="block text-xs text-slate-600 mb-1">از تاریخ</span>
-            <JalaliDateInput value={from} onChange={setFrom} />
+            <JalaliDateInput ariaLabel="از تاریخ" value={from} onChange={setFrom} />
           </div>
           <div>
             <span className="block text-xs text-slate-600 mb-1">تا تاریخ</span>
-            <JalaliDateInput value={to} onChange={setTo} />
+            <JalaliDateInput ariaLabel="تا تاریخ" value={to} onChange={setTo} />
           </div>
           {rangeError && <p className="sm:col-span-2 text-xs text-rose-700" role="alert">{rangeError}</p>}
         </div>

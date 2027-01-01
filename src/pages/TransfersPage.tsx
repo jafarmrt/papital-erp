@@ -9,6 +9,7 @@ import {
   Download
 } from 'lucide-react';
 import { formatPersianNumber, formatPersianCode, codeInText } from '../utils';
+import { toLatinDigits } from '../lib/numericInput';
 import { CodeText } from '../components/common/CodeText';
 import { compressTo300KB } from '../utils/imageCompression';
 import { DocPrintModal } from '../components/print/DocPrintModal';
@@ -20,6 +21,8 @@ import { DialogLayer } from '../components/common/DialogLayer';
 import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { ListState } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON, HEADER_PRIMARY_BUTTON } from '../components/common/pageHeaderStyles';
 
 export default function TransfersPage({ user }: { user?: User }) {
   const fieldId = useId();
@@ -147,9 +150,9 @@ export default function TransfersPage({ user }: { user?: User }) {
 
   const handleSaveTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
-    const codeToSave = (selectedTransfer ? selectedTransfer.code : editCode).trim();
+    const codeToSave = selectedTransfer ? selectedTransfer.code.trim() : toLatinDigits(editCode).trim();
     if (!codeToSave) {
-      toast.error('لطفاً کد ترنسفر را وارد کنید (مثال: 001 یا 002)');
+      toast.error('لطفاً کد ترنسفر را وارد کنید (مثال: ۰۰۱ یا ۰۰۲)');
       return;
     }
 
@@ -200,45 +203,23 @@ export default function TransfersPage({ user }: { user?: User }) {
 
   const closeEditForm = useAskBeforeClose(() => setIsEditModalOpen(false), [editCode, editTitle, editNotes, editImage], { open: isEditModalOpen });
   return (
-    <div className="space-y-6 pb-12">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 shadow-lg relative overflow-hidden shrink-0">
-        <div className="absolute top-0 left-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-indigo-600/30 border border-indigo-400/30 rounded-2xl flex items-center justify-center text-indigo-300 shadow-inner shrink-0">
-              <Layers size={26} />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-white flex items-center gap-2">
-                مدیریت و آلبوم کدهای ترنسفر
-              </h1>
-              <p className="text-xs text-slate-300 mt-1">
-                شناسایی خودکار کدهای ترنسفر از روی کد محصولات (مانند کد <code className="bg-slate-800 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold">003</code> در <code className="bg-slate-800 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold">1403-B-003-01</code>)، بارگذاری تصویر و نمایش محصولات مرتبط
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
+    <div className="space-y-4">
+      <PageHeader icon={Layers} title="کدهای ترنسفر"
+        description={<>شناسایی خودکار کدهای ترنسفر از روی کد محصولات (مانند کد <CodeText value="003" /> در <CodeText value="1403-B-003-01" />)، بارگذاری تصویر و نمایش محصولات مرتبط</>}
+        actions={(
+          <>
             {designAccess.canSave && (
-            <button
-              onClick={openCreateModal}
-              className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-md shadow-emerald-600/30 active:scale-95 cursor-pointer"
-            >
-              <Plus size={16} />
-              ثبت طرح ترنسفر جدید
-            </button>
+              <button type="button" onClick={openCreateModal} className={HEADER_PRIMARY_BUTTON}>
+                <Plus size={16} />
+                ثبت طرح ترنسفر جدید
+              </button>
             )}
-            <button
-              onClick={loadTransfers}
-              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-md shadow-blue-600/30 active:scale-95 cursor-pointer"
-            >
+            <button type="button" onClick={loadTransfers} className={HEADER_BUTTON}>
               <RefreshCw size={16} className={loading || isFetching ? "animate-spin" : ""} />
               به‌روزرسانی داده‌ها
             </button>
-          </div>
-        </div>
-      </div>
+          </>
+        )} />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -257,7 +238,7 @@ export default function TransfersPage({ user }: { user?: User }) {
         <div className="bg-white p-5 border rounded-2xl shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs text-slate-500 font-bold">طرح‌های دارای تصویر ثبت‌شده</p>
-            <h3 className="text-2xl font-black text-emerald-600 mt-1 font-mono">
+            <h3 className="text-2xl font-black text-emerald-700 mt-1 font-mono">
               {knownCount(transfersRead, summary.withImage)} <span className="text-xs font-sans font-normal text-slate-500">طرح مصور</span>
             </h3>
           </div>
@@ -295,7 +276,7 @@ export default function TransfersPage({ user }: { user?: User }) {
 
         {/* Filter buttons */}
         <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
-          <span className="text-xs font-bold text-slate-400 shrink-0 flex items-center gap-1">
+          <span className="text-xs font-bold text-slate-500 shrink-0 flex items-center gap-1">
             <Filter size={14} /> فیلتر:
           </span>
           <button
@@ -347,7 +328,7 @@ export default function TransfersPage({ user }: { user?: User }) {
           <div className="bg-white p-12 border rounded-2xl text-center space-y-4">
             <AlertCircle size={40} className="mx-auto text-slate-300" />
             <h3 className="font-bold text-slate-700">هیچ کد ترنسفری مطابق با جست‌وجوی شما یافت نشد.</h3>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
               می‌توانید مستقیماً یک طرح ترنسفر جدید ایجاد کنید یا از کدگذاری خودکار محصولات استفاده کنید.
             </p>
             <div className="flex items-center justify-center gap-2 pt-2">
@@ -454,7 +435,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                   <div className="space-y-2.5">
                     <div className="flex justify-between items-center text-[11px] font-bold text-slate-500 pb-1.5 border-b border-slate-100">
                       <span>محصولات متصل به کد <CodeText value={item.code} />:</span>
-                      <span className="text-slate-400 font-mono">{formatPersianNumber(item.products.length)} کالا</span>
+                      <span className="text-slate-500 font-mono">{formatPersianNumber(item.products.length)} کالا</span>
                     </div>
 
                     {item.products.length > 0 ? (
@@ -500,7 +481,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                                       <CodeText value={prod.code} />
                                     </span>
                                     {prod.category && (
-                                      <span className="text-[10px] text-slate-400 truncate max-w-[120px]">
+                                      <span className="text-[10px] text-slate-500 truncate max-w-[120px]">
                                         {prod.category}
                                       </span>
                                     )}
@@ -518,13 +499,13 @@ export default function TransfersPage({ user }: { user?: User }) {
                         })}
 
                         {item.products.length > 3 && (
-                          <p className="text-[10px] text-slate-400 text-center pt-0.5 font-medium">
+                          <p className="text-[10px] text-slate-500 text-center pt-0.5 font-medium">
                             و {formatPersianNumber(item.products.length - 3)} کالای دیگر متصل به این کد...
                           </p>
                         )}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-slate-400 italic text-center py-2">
+                      <p className="text-[11px] text-slate-500 italic text-center py-2">
                         هیچ محصول فعال با کد ترنسفر <CodeText value={item.code} /> ثبت نشده است.
                       </p>
                     )}
@@ -557,7 +538,7 @@ export default function TransfersPage({ user }: { user?: User }) {
 
               <div className="flex items-center gap-1.5 mr-auto sm:mr-0">
                 <span className="text-[11px] text-slate-500 font-medium">تعداد در صفحه:</span>
-                <select
+                <select aria-label="تعداد در صفحه"
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
@@ -717,7 +698,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                             <Upload size={16} />
                           </div>
                           <p className="text-[11px] font-bold text-slate-700">کلیک یا کشیدن تصویر</p>
-                          <p className="text-[9px] text-slate-400">JPG, PNG, WEBP (حداکثر ۲ مگابایت)</p>
+                          <p className="text-[9px] text-slate-500">JPG, PNG, WEBP (حداکثر ۲ مگابایت)</p>
                         </div>
                       )}
 
@@ -744,12 +725,12 @@ export default function TransfersPage({ user }: { user?: User }) {
                         disabled={!!selectedTransfer}
                         value={editCode}
                         onChange={(e) => setEditCode(e.target.value)}
-                        placeholder="مثال: 001 یا 002"
+                        placeholder="مثال: ۰۰۱ یا ۰۰۲"
                         className="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-mono text-left bg-white disabled:bg-slate-100 disabled:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                         dir="ltr"
                       />
                       {!selectedTransfer && (
-                        <p className="text-[10px] text-slate-400 mt-1">کد ۳ یا ۴ رقمی طرح ترنسفر (مانند 003 برای استخراج از کد محصول)</p>
+                        <p className="text-[10px] text-slate-500 mt-1">کد ۳ یا ۴ رقمی طرح ترنسفر (مانند ۰۰۳ برای استخراج از کد محصول)</p>
                       )}
                     </div>
 
@@ -832,7 +813,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                                     <CodeText value={prod.code} />
                                   </span>
                                   {prod.category && (
-                                    <span className="text-[10px] text-slate-400 truncate">
+                                    <span className="text-[10px] text-slate-500 truncate">
                                       {prod.category}
                                     </span>
                                   )}
@@ -998,7 +979,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                 </tbody>
               </table>
             ) : (
-              <p className="text-xs text-slate-400">هیچ محصولی به این کد ترنسفر متصل نشده است.</p>
+              <p className="text-xs text-slate-500">هیچ محصولی به این کد ترنسفر متصل نشده است.</p>
             )}
           </div>
         )}

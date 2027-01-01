@@ -124,7 +124,7 @@ export async function checkDelegateActsForDelegatorRole(): Promise<string[]> {
   await pool.query(`UPDATE workflow_tasks SET due_at = $2 WHERE id = $1`, [secondTask.id, hourIso(-1)]);
   await WorkflowSlaReminderService.sendDueReminders();
   const notified = await pool.query<{ user_id: number }>(
-    `SELECT user_id FROM notifications WHERE user_id = ANY($1::int[]) AND title = 'مهلت کار تاییدی گذشت'`, [[deputy.id, other.id, revokedDeputy.id]]);
+    `SELECT user_id FROM notifications WHERE user_id = ANY($1::int[]) AND title = 'مهلت کار تأییدی گذشت'`, [[deputy.id, other.id, revokedDeputy.id]]);
   const ids = notified.rows.map(r => r.user_id);
   if (!ids.includes(deputy.id)) problems.push('The deadline reminder did not reach the active deputy of the role');
   if (ids.includes(other.id) || ids.includes(revokedDeputy.id)) problems.push('The deadline reminder reached a deputy of another scope or a revoked deputy');

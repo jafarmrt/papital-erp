@@ -44,8 +44,8 @@ export const ALL_SHORTCUTS: ShortcutItemDef[] = [
   },
   {
     id: 'approval_inbox',
-    title: 'کارتابل تاییدات (گردش کار)',
-    description: 'بررسی اسناد و تاییدات معوقه',
+    title: 'کارتابل تأییدها (گردش کار)',
+    description: 'بررسی اسناد و تأییدهای معوق',
     path: '/approval-inbox',
     icon: CheckSquare,
     color: 'text-purple-600',

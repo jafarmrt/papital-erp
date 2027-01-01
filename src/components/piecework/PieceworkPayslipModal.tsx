@@ -218,7 +218,7 @@ export function PieceworkPayslipModal({
                 {/* ردیف‌های حقوق ثابت، یکی برای هر ماه شمسی (v9.0.328، TD-815) */}
                 {fixedRows.map((row, idx) => (
                   <tr key={`fixed-${idx}`} className="bg-indigo-50/60">
-                    <td className="p-2 border-l border-slate-200 text-slate-500">{formatPersianNumber((viewingPayroll.items?.length || 0) + idx + 1)}</td>
+                    <td className="p-2 border-l border-slate-200 text-slate-600">{formatPersianNumber((viewingPayroll.items?.length || 0) + idx + 1)}</td>
                     <td className="p-2 border-l border-slate-200 font-bold">
                       {row.month || `${formatPersianDate(viewingPayroll.startDate)} تا ${formatPersianDate(viewingPayroll.endDate)}`}
                     </td>
@@ -232,7 +232,7 @@ export function PieceworkPayslipModal({
                 ))}
                 {(!viewingPayroll.items || viewingPayroll.items.length === 0) && (Number(viewingPayroll.totalFixedAmount) || 0) <= 0 && (
                   <tr>
-                    <td colSpan={6} className="p-4 text-center text-slate-400 font-sans">در این دوره ردیف کارکرد کارمزدی ثبت نشده است.</td>
+                    <td colSpan={6} className="p-4 text-center text-slate-500 font-sans">در این دوره ردیف کارکرد کارمزدی ثبت نشده است.</td>
                   </tr>
                 )}
               </tbody>
@@ -299,7 +299,7 @@ export function PieceworkPayslipModal({
                 <div className="border-b border-dashed border-slate-400"></div>
               </div>
               <div className="flex flex-col justify-between h-28 pr-2">
-                <span>امضاء و تایید پرسنل</span>
+                <span>امضاء و تأیید پرسنل</span>
                 <div className="border-b border-dashed border-slate-400"></div>
               </div>
             </div>

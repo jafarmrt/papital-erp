@@ -614,11 +614,11 @@ export function NewVoucherModal({
                 <span className="block text-[10px] text-slate-600 dark:text-slate-300 font-sans">ذخیره پیش‌نویس سند</span>
               </div>
               <div className="bg-white/80 dark:bg-slate-800/80 p-1.5 rounded-lg border border-amber-200 dark:border-amber-800">
-                <span className="font-bold text-amber-600 dark:text-amber-400">Alt + B</span>
+                <span className="font-bold text-amber-700 dark:text-amber-400">Alt + B</span>
                 <span className="block text-[10px] text-slate-600 dark:text-slate-300 font-sans">تراز خودکار سطر</span>
               </div>
               <div className="bg-white/80 dark:bg-slate-800/80 p-1.5 rounded-lg border border-amber-200 dark:border-amber-800">
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">Alt + N / Insert</span>
+                <span className="font-bold text-emerald-700 dark:text-emerald-400">Alt + N / Insert</span>
                 <span className="block text-[10px] text-slate-600 dark:text-slate-300 font-sans">افزودن سطر جدید</span>
               </div>
               <div className="bg-white/80 dark:bg-slate-800/80 p-1.5 rounded-lg border border-amber-200 dark:border-amber-800">

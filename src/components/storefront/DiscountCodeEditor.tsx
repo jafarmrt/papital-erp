@@ -53,7 +53,7 @@ export function DiscountCodeEditor({ code, groups, onClose }: { code: DiscountCo
         <div>
           <label htmlFor={`${id}-code`} className={label}>کد</label>
           <input id={`${id}-code`} dir="ltr" className={field} value={form.code} onChange={e => set('code', e.target.value.toUpperCase())} placeholder="YALDA1405" aria-describedby={`${id}-code-hint`} />
-          <p id={`${id}-code-hint`} className="mt-1 text-xs leading-5 text-slate-500">{DISCOUNT_CODE_HINT}</p>
+          <p id={`${id}-code-hint`} className="mt-1 text-xs leading-5 text-slate-600">{DISCOUNT_CODE_HINT}</p>
         </div>
         <div>
           <label htmlFor={`${id}-title`} className={label}>عنوانی که خریدار می‌بیند</label>

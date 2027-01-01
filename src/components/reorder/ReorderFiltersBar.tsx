@@ -52,7 +52,7 @@ export function ReorderFiltersBar({
 
         {/* Category filter */}
         <div>
-          <select
+          <select aria-label="دسته‌بندی"
             value={selectedCategory}
             onChange={(e) => onCategoryChange(e.target.value)}
             className="w-full p-2 border rounded-xl text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"

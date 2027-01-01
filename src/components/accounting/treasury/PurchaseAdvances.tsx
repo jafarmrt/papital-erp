@@ -8,6 +8,7 @@ import type { PurchaseAdvance } from '../../../lib/treasury/purchaseAdvance';
 import { formatPersianCode, formatPersianDate, formatPersianNumber } from '../../../utils';
 import { ListStateRow } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
+import { HEADER_BUTTON } from '../../common/pageHeaderStyles';
 
 interface Props {
   appCurrency: string;
@@ -34,8 +35,8 @@ export function PurchaseAdvances({ appCurrency, onAllocate }: Props) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-xl border border-amber-200 dark:border-amber-800/60 transition cursor-pointer">
-        <PackageSearch size={14} />
+        className={HEADER_BUTTON}>
+        <PackageSearch size={14} className="text-amber-600" />
         پیش‌پرداخت‌های منتظر رسید{advances.length > 0 && ` (${formatPersianNumber(advances.length)})`}
       </button>
       <Modal isOpen={open} onClose={() => setOpen(false)} size="3xl" title="پیش‌پرداخت‌های منتظر رسید"

@@ -2,7 +2,7 @@ import { formatPersianNumber } from '../../utils';
 import type { AuditSummary } from '../../lib/inventoryAudit/auditSheet';
 import { DialogLayer } from '../common/DialogLayer';
 
-/** V10-3.4: مودال خلاصه تایید پیش از ثبت نهایی انبارگردانی */
+/** V10-3.4: مودال خلاصه تأیید پیش از ثبت نهایی انبارگردانی */
 
 interface AuditConfirmSummaryModalProps {
   summary: AuditSummary;
@@ -20,7 +20,7 @@ export function AuditConfirmSummaryModal({ summary, nextRef, selectedLocation, n
       <DialogLayer onClose={onCancel} disabled={submitting} />
       <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 space-y-4 p-6 animate-in zoom-in-95 duration-150 max-h-[85vh] overflow-y-auto" dir="rtl">
         <div>
-          <h3 className="text-base font-bold text-slate-900">تایید و ثبت نهایی انبارگردانی</h3>
+          <h3 className="text-base font-bold text-slate-900">تأیید و ثبت نهایی انبارگردانی</h3>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             پیش از صدور سند «{nextRef}» در موقعیت «{selectedLocation}»، خلاصه شمارش را بازبینی کنید. پس از ثبت، موجودی انبار بر اساس شمارش به‌روزرسانی خواهد شد.
           </p>

@@ -18,6 +18,8 @@ import { QUERY_KEYS } from '../lib/queryKeys';
 import { invalidateProjectChange, useProjectPickQuery } from '../hooks/queries/useProjectQueries';
 import { useProjectItemOptions, useWorkspaceProject } from '../hooks/queries/useProjectWorkspaceQueries';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 /**
  * «برنامه‌ریزی کنترل موجودی» of one project on a page of its own, with a project picker.
@@ -57,35 +59,11 @@ export default function ProjectInventoryPage(_props: { user?: User }) {
   }));
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-4">
       {/* Header & Navigation Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs">
-              <ShoppingCart size={22} />
-            </div>
-            <div>
-              <h1 className="text-base font-black text-slate-900 flex items-center gap-2">
-                برنامه‌ریزی کنترل موجودی، فهرست مواد و خرید پروژه
-                <span className="bg-amber-100 text-amber-900 text-[10px] px-2 py-0.5 rounded-full font-bold">صفحه اختصاصی</span>
-              </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                مدیریت کامل و یکپارچه نیازمندی‌های مواد اولیه، لیست خرید تجميعی، تبدیل واحدهای انبارداری و رزرو کالا بدون محدودیت پنجره
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              to="/projects"
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors flex items-center gap-1.5"
-            >
-              <ArrowRight size={16} />
-              بازگشت به لیست پروژه‌ها
-            </Link>
-          </div>
-        </div>
+      <PageHeader icon={ShoppingCart} title="برنامه‌ریزی مواد و خرید پروژه"
+        description="نیازمندی‌های مواد اولیه پروژه، فهرست خرید تجمیعی، تبدیل واحدهای انبارداری و رزرو کالا"
+        actions={<Link to="/projects" className={HEADER_BUTTON}><ArrowRight size={16} />بازگشت به فهرست پروژه‌ها</Link>}>
 
         {/* Project Switcher */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
@@ -98,10 +76,10 @@ export default function ProjectInventoryPage(_props: { user?: User }) {
             {loadingProjects ? (
               <div className="flex items-center gap-2 text-xs text-slate-500 py-1">
                 <RefreshCw className="w-4 h-4 animate-spin text-amber-600" />
-                در حال بارگذاری لیست پروژه‌ها...
+                در حال بارگذاری فهرست پروژه‌ها...
               </div>
             ) : (
-              <SearchableSelect
+              <SearchableSelect ariaLabel="پروژه"
                 className="flex-1"
                 value={selectedProjectId || ''}
                 onChange={value => { if (value) handleSelectProject(Number(value)); }}
@@ -111,7 +89,7 @@ export default function ProjectInventoryPage(_props: { user?: User }) {
             )}
           </div>
         </div>
-      </div>
+      </PageHeader>
 
       {/* Main Content Area */}
       {selectedProjectId === null

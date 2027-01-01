@@ -704,7 +704,7 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
               </button>
             </div>
           ) : (
-            <div className="p-8 text-center text-gray-400 dark:text-gray-500 text-xs">
+            <div className="p-8 text-center text-gray-500 dark:text-gray-500 text-xs">
               روی یکی از گام‌ها یا اقدام‌های بوم کلیک کنید تا ویژگی‌هایش را ویرایش کنید.
             </div>
           )}

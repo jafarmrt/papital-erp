@@ -94,7 +94,7 @@ export function PieceworkBatchLogRows({ fieldId, rows, setRows, tasksList, proje
           className="min-h-11 sm:min-h-0 flex items-center gap-1 text-blue-600 hover:text-blue-700 text-xs font-bold cursor-pointer">
           <Plus className="w-4 h-4" />
           <span>{BATCH_LOG_TEXT.addRow}</span>
-          <span className="hidden sm:inline text-[10px] font-bold text-slate-400" dir="ltr">(Alt+N)</span>
+          <span className="hidden sm:inline text-[10px] font-bold text-slate-500" dir="ltr">(Alt+N)</span>
         </button>
       </div>
 
@@ -118,9 +118,9 @@ export function PieceworkBatchLogRows({ fieldId, rows, setRows, tasksList, proje
               </div>
               <div>
                 <label htmlFor={`piecework-row-quantity-${idx}`} className="block text-[10px] font-bold text-slate-500 mb-1">
-                  {isHour ? 'کارکرد (28:23 یا اعشار)' : `تعداد / مقدار (${taskObj?.unit || 'عدد'})`}
+                  {isHour ? 'کارکرد (۲۸:۲۳ یا اعشار)' : `تعداد / مقدار (${taskObj?.unit || 'عدد'})`}
                 </label>
-                <input id={`piecework-row-quantity-${idx}`} type="text" inputMode={isHour ? 'text' : 'decimal'} placeholder={isHour ? '28:23 یا 28.5' : '1'}
+                <input id={`piecework-row-quantity-${idx}`} type="text" inputMode={isHour ? 'text' : 'decimal'} placeholder={isHour ? '۲۸:۲۳ یا ۲۸٫۵' : '1'}
                   value={row.quantity} onChange={(e) => setRow(idx, { quantity: e.target.value })}
                   className={`w-full ${PHONE_TAP_TARGET} sm:min-h-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-base sm:text-xs font-bold text-slate-800 text-center font-mono`} />
                 {isHour && row.quantity && (
@@ -150,7 +150,7 @@ export function PieceworkBatchLogRows({ fieldId, rows, setRows, tasksList, proje
 
       <div role="status" aria-label={BATCH_LOG_TEXT.total} className="px-3 py-2.5 bg-blue-50/70 border-t border-blue-100 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
         <span>{BATCH_LOG_TEXT.total}: {formatPersianNumber(totals.count)} ردیف
-          {totals.quantities.map(q => <span key={q.unit} className="mr-2 text-slate-500">{q.unit === 'ساعت' ? formatQuantityOrTime(q.quantity, 'ساعت') : `${formatPersianNumber(q.quantity, 4)} ${q.unit}`}</span>)}
+          {totals.quantities.map(q => <span key={q.unit} className="mr-2 text-slate-600">{q.unit === 'ساعت' ? formatQuantityOrTime(q.quantity, 'ساعت') : `${formatPersianNumber(q.quantity, 4)} ${q.unit}`}</span>)}
         </span>
         <span className="font-mono text-blue-800 text-sm">{rial.amount(totals.amount)}</span>
       </div>

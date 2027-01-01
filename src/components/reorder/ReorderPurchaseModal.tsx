@@ -248,8 +248,8 @@ export function ReorderPurchaseModal({
                   <FileText className={`w-4 h-4 ${target === 'requisition' ? 'text-amber-600' : 'text-slate-400'}`} />
                   <span className="text-xs font-bold text-slate-900">{REORDER_REQUISITION_CHOICE}</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1 mr-6">
-                  به کارتابل تدارکات می‌رود: استعلام قیمت، تایید، سفارش خرید به تامین‌کننده و سپس رسید انبار
+                <p className="text-[11px] text-slate-600 mt-1 mr-6">
+                  به کارتابل تدارکات می‌رود: استعلام قیمت، تأیید، سفارش خرید به تامین‌کننده و سپس رسید انبار
                 </p>
               </button>
 
@@ -267,8 +267,8 @@ export function ReorderPurchaseModal({
                   <Building2 className={`w-4 h-4 ${target === 'direct_document' ? 'text-amber-600' : 'text-slate-400'}`} />
                   <span className="text-xs font-bold text-slate-900">{REORDER_DIRECT_RECEIPT_CHOICE}</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1 mr-6">
-                  رسید قطعی ورود به انبار برای کالایی که همین حالا رسیده، به نام تامین‌کننده؛ بی درخواست و تایید تدارکات
+                <p className="text-[11px] text-slate-600 mt-1 mr-6">
+                  رسید قطعی ورود به انبار برای کالایی که همین حالا رسیده، به نام تامین‌کننده؛ بی درخواست و تأیید تدارکات
                 </p>
               </button>
             </div>
@@ -328,7 +328,7 @@ export function ReorderPurchaseModal({
                 <tbody className="divide-y divide-slate-100">
                   {items.map((it, idx) => (
                     <tr key={it.id} className="hover:bg-slate-50/60">
-                      <td className="p-2.5 text-center font-mono text-slate-400">{formatPersianNumber(idx + 1)}</td>
+                      <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
                       <td className="p-2.5">
                         <span className="font-bold text-slate-900 block">{it.name}</span>
                         <span className="text-[11px] font-mono text-slate-500"><CodeText value={it.code} /></span>
@@ -343,7 +343,7 @@ export function ReorderPurchaseModal({
                         {formatPersianNumber(it.deficit)}
                       </td>
                       <td className="p-2.5 text-center">
-                        <DecimalInput
+                        <DecimalInput aria-label={`مقدار سفارش ${it.name}`}
                           min={1}
                           value={it.orderQty}
                           onValueChange={(v) => handleUpdateItemField(it.id, 'orderQty', Number(v))}

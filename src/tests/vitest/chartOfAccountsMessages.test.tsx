@@ -45,7 +45,7 @@ const renderTab = () => {
 };
 const createAccount = () => {
   fireEvent.click(screen.getByText('تعریف حساب جدید'));
-  fireEvent.change(screen.getByPlaceholderText('مثال: 1001'), { target: { value: '1105' } });
+  fireEvent.change(screen.getByPlaceholderText('مثال: ۱۰۰۱'), { target: { value: '1105' } });
   fireEvent.change(screen.getByPlaceholderText('مثال: صندوق مرکزی کارگاه'), { target: { value: 'صندوق فروشگاه' } });
   fireEvent.click(screen.getByText('ایجاد حساب'));
 };

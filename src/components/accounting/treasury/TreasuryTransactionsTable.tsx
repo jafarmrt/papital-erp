@@ -147,7 +147,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
           </div>
 
           {/* Type filter */}
-          <select
+          <select aria-label="نوع تراکنش"
             value={selectedTypeFilter}
             onChange={e => { setSelectedTypeFilter(e.target.value); setTxPage(1); }}
             className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-600 rounded-xl outline-none"
@@ -158,7 +158,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
           </select>
 
           {/* Method filter */}
-          <select
+          <select aria-label="روش پرداخت"
             value={selectedMethodFilter}
             onChange={e => { setSelectedMethodFilter(e.target.value); setTxPage(1); }}
             className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-600 rounded-xl outline-none"
@@ -168,7 +168,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
           </select>
 
           {/* Account filter */}
-          <select
+          <select aria-label="حساب یا صندوق"
             value={txAccountFilter}
             onChange={e => { setTxAccountFilter(e.target.value); setTxPage(1); }}
             className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-600 rounded-xl outline-none"
@@ -184,7 +184,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
           {/* Jalali Date Range */}
           <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-600 rounded-xl px-2 py-1">
             <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <JalaliDateInput
+            <JalaliDateInput ariaLabel="از تاریخ"
               value={dateFromFilter}
               onChange={iso => { setDateFromFilter(iso); setTxPage(1); }}
               calendarPosition="bottom-right"
@@ -193,7 +193,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
               containerClassName="w-full"
             />
             <span className="text-slate-500 text-xs">تا</span>
-            <JalaliDateInput
+            <JalaliDateInput ariaLabel="تا تاریخ"
               value={dateToFilter}
               onChange={iso => { setDateToFilter(iso); setTxPage(1); }}
               calendarPosition="bottom-right"
@@ -357,7 +357,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
 
                     {/* Amount */}
                     <td className="py-3 px-3 text-left font-mono font-bold" data-label="مبلغ">
-                      <span className={isReceipt ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
+                      <span className={isReceipt ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
                         {isReceipt ? '+' : '-'}{isRialCurrency(tx.currency) ? rial.number(tx.amount) : formatPersianPrice(tx.amount, String(tx.currency).trim())}
                       </span>
                       {settlesForeignBalance(tx) && (

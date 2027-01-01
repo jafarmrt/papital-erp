@@ -161,7 +161,7 @@ export function PieceworkTasksTab({
           {/* Category Filters Bar */}
           {categoriesList.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-              <span className="text-[11px] font-bold text-slate-400 dark:text-gray-500 shrink-0 ml-1">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-gray-500 shrink-0 ml-1">
                 دسته:
               </span>
               <button

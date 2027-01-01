@@ -99,7 +99,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
             />
           </div>
 
-          <select
+          <select aria-label="نقش"
             value={userRoleFilter}
             onChange={(e) => setUserRoleFilter(e.target.value)}
             className="text-xs border rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"

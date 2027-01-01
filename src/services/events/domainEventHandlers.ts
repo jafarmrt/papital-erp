@@ -127,10 +127,10 @@ export function registerDomainEventHandlers(): void {
       let description = `رویداد دامنه‌ای [${event.eventType}] بر روی ${event.aggregateType} شناسه ${event.aggregateId}`;
       if (event.eventType === DomainEventType.INVOICE_APPROVED) {
         const payload = event.payload as InvoiceEventPayload;
-        description = `تایید نهایی فاکتور فروش شماره ${payload.refNumber} به مبلغ ${payload.totalAmount?.toLocaleString('fa-IR')} ${payload.currency}`;
+        description = `تأیید نهایی فاکتور فروش شماره ${payload.refNumber} به مبلغ ${payload.totalAmount?.toLocaleString('fa-IR')} ${payload.currency}`;
       } else if (event.eventType === DomainEventType.PURCHASE_APPROVED) {
         const payload = event.payload as PurchaseEventPayload;
-        description = `تایید فاکتور خرید / ورودی انبار شماره ${payload.refNumber}`;
+        description = `تأیید فاکتور خرید / ورودی انبار شماره ${payload.refNumber}`;
       } else if (event.eventType === DomainEventType.STOCK_RECEIVED) {
         const payload = event.payload as StockMovementEventPayload;
         description = `ورود کالا [${payload.itemCode} - ${payload.itemName}] به انبار ${payload.warehouseLocation} به مقدار ${payload.quantity} (موجودی جدید: ${payload.newStock})`;
@@ -142,7 +142,7 @@ export function registerDomainEventHandlers(): void {
         description = `تغییر وضعیت فرآیند (${payload.workflowCode}) بر روی ${payload.entityType} شماره ${payload.entityId}: ${payload.fromStateKey} ➔ ${payload.toStateKey} [${payload.actionTitle}]`;
       } else if (event.eventType === DomainEventType.TREASURY_TRANSACTION_APPROVED) {
         const payload = event.payload as TreasuryEventPayload;
-        description = `تراکنش خزانه‌داری (${payload.type}) ثبت و تایید شد`;
+        description = `تراکنش خزانه‌داری (${payload.type}) ثبت و تأیید شد`;
       }
 
       await logActivity({

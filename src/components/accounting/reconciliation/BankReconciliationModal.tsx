@@ -195,7 +195,7 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
             <div role="group" aria-label="کدام ردیف‌ها" className="flex flex-wrap gap-1 bg-slate-100 dark:bg-slate-750 p-1 rounded-xl font-bold">
               {segments.map(([key, label, count]) => (
                 <button key={key} type="button" aria-pressed={segment === key} onClick={() => setSegment(key)}
-                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${segment === key ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
+                  className={`px-3 py-1.5 rounded-lg cursor-pointer ${segment === key ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 hover:text-slate-800 dark:hover:text-slate-200'}`}>
                   {label} ({formatPersianNumber(count)})
                 </button>
               ))}

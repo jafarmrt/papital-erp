@@ -361,7 +361,7 @@ export function RuleEditorModal({ isOpen, onClose, onSave, initialRule }: RuleEd
 
                     {/* Operator */}
                     <div className="w-36">
-                      <select
+                      <select aria-label="نوع مقایسه"
                         value={cond.operator}
                         onChange={(e) => handleConditionChange(idx, 'operator', e.target.value as any)}
                         className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-white"

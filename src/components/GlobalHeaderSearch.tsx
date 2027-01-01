@@ -119,7 +119,7 @@ export default function GlobalHeaderSearch() {
               <X size={15} />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-slate-200/70 border border-slate-300 rounded shadow-2xs">
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-600 bg-slate-200/70 border border-slate-300 rounded shadow-2xs">
               Ctrl+K
             </kbd>
           )}
@@ -142,7 +142,7 @@ export default function GlobalHeaderSearch() {
 
           <div className="p-2 bg-slate-100 border-t text-[11px] text-slate-500 flex justify-between items-center px-4">
             <span>کلیک روی هر مورد برای انتقال مستقیم</span>
-            <span className="font-mono text-[10px] text-slate-400">ESC برای بستن</span>
+            <span className="font-mono text-[10px] text-slate-600">ESC برای بستن</span>
           </div>
         </div>
       )}

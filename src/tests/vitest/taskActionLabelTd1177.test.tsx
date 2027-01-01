@@ -5,8 +5,8 @@ import { TaskExecuteModal } from '../../components/approval/TaskExecuteModal';
 // v10.0.150 (TD-1177): the task window names the task's own action; the keeper's receive task was offered the manager's
 // «approve the purchase» labels, and it says that rows without a warehouse item are received without a stock document
 const RECEIVE_TITLE = 'تحویل و ورود به انبار';
-const MANAGER_APPROVE_LABEL = 'تایید درخواست جهت خرید اقلام';
-const MANAGER_SUBMIT_LABEL = 'تایید نهایی و صدور مجوز خرید';
+const MANAGER_APPROVE_LABEL = 'تأیید درخواست جهت خرید اقلام';
+const MANAGER_SUBMIT_LABEL = 'تأیید نهایی و صدور مجوز خرید';
 const FREE_TEXT_HINT = /بدون کالای انبار/;
 
 afterEach(cleanup);

@@ -95,7 +95,7 @@ export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList 
 
           {/* Seller / Assignee filter — V10-4.1: منبع پرسنل */}
           {canSeeAll && (
-            <SearchableSelect
+            <SearchableSelect ariaLabel="مسئول پیگیری"
               value={seller}
               onChange={(value) => {
                 setSeller(value || 'mine');

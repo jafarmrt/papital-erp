@@ -14,7 +14,7 @@ import {
 const SHOWN = {
   loadingTitles: 'در حال بارگذاری اطلاعات...',
   newTitle: 'افزودن عنوان کاری جدید',
-  titlePlaceholder: 'مثلا: ساخت کاشی 20*20',
+  titlePlaceholder: 'مثلا: ساخت کاشی ۲۰×۲۰',
   saveTitle: 'ثبت عنوان کاری',
   editTitle: 'ویرایش',
   deleteTitle: 'حذف',

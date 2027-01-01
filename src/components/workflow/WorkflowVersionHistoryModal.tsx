@@ -53,13 +53,13 @@ function VersionDetail({ version }: { version: WorkflowDefinitionVersion }) {
       <div>
         <h4 className="font-bold text-gray-800 dark:text-gray-200 mb-1">انتقال‌ها ({toPersianDigits(transitions.length)})</h4>
         {transitions.length === 0 ? (
-          <p className="text-gray-400">بدون انتقال</p>
+          <p className="text-gray-500">بدون انتقال</p>
         ) : (
           <ul className="space-y-1">
             {transitions.map((t) => (
               <li key={t.id} className="text-gray-600 dark:text-gray-300">
                 {titleOf(t.fromStateId)} ← {titleOf(t.toStateId)}: <span className="font-medium">{t.title}</span>
-                {t.requiredRole ? <span className="text-gray-400"> — نقش {t.requiredRole}</span> : null}
+                {t.requiredRole ? <span className="text-gray-500"> — نقش {t.requiredRole}</span> : null}
               </li>
             ))}
           </ul>

@@ -60,10 +60,10 @@ describe('notifications are written only through createNotifications (messenger 
 describe('messenger text of a notification', () => {
   it('a workflow category greets the recipient by name and sends its fixed sentence in Persian digits, never the step or workflow title (v11 6.4, C11)', () => {
     const sla = messengerNotificationText({
-      recipientName: 'زهرا احمدی', category: 'workflow_sla', title: 'مهلت کار تاییدی گذشت', message: 'مهلت «تایید فاکتور احمدی 50 میلیون» در فرایند «فروش» برای 12 به پایان رسید.',
+      recipientName: 'زهرا احمدی', category: 'workflow_sla', title: 'مهلت کار تأییدی گذشت', message: 'مهلت «تأیید فاکتور احمدی 50 میلیون» در فرایند «فروش» برای 12 به پایان رسید.',
     });
     expect(sla.split('\n')).toEqual(['زهرا احمدی،', WORKFLOW_SLA_SENTENCE]);
-    const task = messengerNotificationText({ recipientName: 'x', category: 'workflow_task', title: 'کار تازه در کارتابل', message: 'کار «تایید فاکتور احمدی 50 میلیون» برای سند 123 در کارتابل شما منتظر است.' });
+    const task = messengerNotificationText({ recipientName: 'x', category: 'workflow_task', title: 'کار تازه در کارتابل', message: 'کار «تأیید فاکتور احمدی 50 میلیون» برای سند 123 در کارتابل شما منتظر است.' });
     expect(task.split('\n')).toEqual(['x،', WORKFLOW_TASK_SENTENCE]);
     for (const text of [sla, task]) expect(text).not.toMatch(/احمدی 50|۵۰|میلیون|123|۱۲۳|«/);
   });

@@ -133,7 +133,7 @@ function ResultSection<S extends GlobalSearchSection>({ section, records, rial, 
   const rows = records as Array<GlobalSearchSections[S][number]>;
   return (
     <div className="border-t first:border-t-0 pt-2 first:pt-0">
-      <div className="px-2 py-1 text-[11px] font-bold text-slate-400 flex items-center gap-1">
+      <div className="px-2 py-1 text-[11px] font-bold text-slate-500 flex items-center gap-1">
         <Icon size={13} className={tone.icon} />
         {GLOBAL_SEARCH_SECTION_LABELS[section]} ({formatPersianNumber(rows.length)})
       </div>
@@ -153,7 +153,7 @@ function ResultSection<S extends GlobalSearchSection>({ section, records, rial, 
                 <div className="min-w-0 flex-1 flex flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
                   <div className="min-w-0 max-w-full">
                     <p className={`text-xs font-bold text-slate-800 truncate ${tone.title}`}>{title}</p>
-                    <p className="text-[10px] text-slate-400 truncate">{detail}</p>
+                    <p className="text-[10px] text-slate-500 truncate">{detail}</p>
                   </div>
                   {badge && <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600 shrink-0">{badge}</span>}
                 </div>

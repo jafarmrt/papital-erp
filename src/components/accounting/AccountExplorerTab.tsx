@@ -21,6 +21,7 @@ import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../../lib/permissions/pickListCap';
 import { ListStateRow, ReadNotice, REFRESH_FAILED_TITLE } from '../common/ListState';
 import { knownCount, UNKNOWN_NUMBER } from '../../lib/readState';
+import { HEADER_SWITCH, headerSwitchButton } from '../common/pageHeaderStyles';
 
 interface AccountExplorerTabProps {
   accounts: Account[];
@@ -268,48 +269,17 @@ export function AccountExplorerTab({
       />
       {/* Top Header & View Modes Switcher */}
       <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm space-y-4 no-print">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Layers className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              <span>مرور حساب‌ها و کاوشگر اسناد حسابداری</span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              کاوش سلسله‌مراتبی از گروه و کل تا معین، تفصیلی و ریز ردیف‌های اسناد حسابداری
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                setActiveMode('hierarchy');
-                setSelectedDetailedEntityId('');
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                activeMode === 'hierarchy'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-              }`}
-            >
-              <Layers size={16} />
-              <span>مرور درختی و سطحی حساب‌ها</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveMode('detailed_entity');
-                handleResetBreadcrumbs();
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                activeMode === 'detailed_entity'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-              }`}
-            >
-              <Users size={16} />
-              <span>کارت حساب تفصیلی شناور (اشخاص / بانک)</span>
-            </button>
-          </div>
+        <div className={HEADER_SWITCH}>
+          <button type="button" aria-pressed={activeMode === 'hierarchy'} onClick={() => { setActiveMode('hierarchy'); setSelectedDetailedEntityId(''); }}
+            className={headerSwitchButton(activeMode === 'hierarchy')}>
+            <Layers size={16} />
+            <span>مرور درختی و سطحی حساب‌ها</span>
+          </button>
+          <button type="button" aria-pressed={activeMode === 'detailed_entity'} onClick={() => { setActiveMode('detailed_entity'); handleResetBreadcrumbs(); }}
+            className={headerSwitchButton(activeMode === 'detailed_entity')}>
+            <Users size={16} />
+            <span>کارت حساب تفصیلی شناور (اشخاص / بانک)</span>
+          </button>
         </div>
 
         {/* Filters Toolbar */}
@@ -317,7 +287,7 @@ export function AccountExplorerTab({
           {/* Detailed Entity Selectors (Only shown in detailed_entity mode) */}
           {activeMode === 'detailed_entity' ? (
             <div className="flex flex-wrap items-center gap-2.5 flex-1">
-              <select
+              <select aria-label="نوع تفصیلی"
                 value={detailedType}
                 onChange={(e) => {
                   setDetailedType(e.target.value as typeof detailedType);
@@ -331,7 +301,7 @@ export function AccountExplorerTab({
 
               {/* Specific Entity Select */}
               {detailedType === 'customer' && (
-                <SearchableSelect
+                <SearchableSelect ariaLabel="مشتری"
                   value={selectedDetailedEntityId}
                   onChange={pickEntity}
                   className="w-64"
@@ -344,7 +314,7 @@ export function AccountExplorerTab({
               )}
 
               {detailedType === 'supplier' && (
-                <SearchableSelect
+                <SearchableSelect ariaLabel="تأمین‌کننده"
                   value={selectedDetailedEntityId}
                   onChange={pickEntity}
                   className="w-64"
@@ -357,7 +327,7 @@ export function AccountExplorerTab({
               )}
 
               {detailedType === 'personnel' && (
-                <SearchableSelect
+                <SearchableSelect ariaLabel="پرسنل"
                   value={selectedDetailedEntityId}
                   onChange={pickEntity}
                   className="w-64"
@@ -370,7 +340,7 @@ export function AccountExplorerTab({
               )}
 
               {detailedType === 'bank_account' && (
-                <SearchableSelect
+                <SearchableSelect ariaLabel="حساب بانکی"
                   value={selectedDetailedEntityId}
                   onChange={pickEntity}
                   className="w-64"
@@ -383,7 +353,7 @@ export function AccountExplorerTab({
               )}
 
               {/* Optional Account Filter */}
-              <select
+              <select aria-label="سرفصل حساب"
                 value={selectedFilterAccountId}
                 onChange={(e) => setSelectedFilterAccountId(e.target.value)}
                 className="px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl text-slate-900 dark:text-white font-medium max-w-[200px] truncate"
@@ -426,15 +396,15 @@ export function AccountExplorerTab({
           {/* Date Range Pickers & Export Actions */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <JalaliDateInput
+              <JalaliDateInput ariaLabel="از تاریخ"
                 value={startDate}
                 onChange={setStartDate}
                 placeholder="از تاریخ..."
                 className="w-28 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl text-center text-slate-800 dark:text-white outline-none"
                 containerClassName="inline-block"
               />
-              <span className="text-slate-400 text-xs">تا</span>
-              <JalaliDateInput
+              <span className="text-slate-500 text-xs">تا</span>
+              <JalaliDateInput ariaLabel="تا تاریخ"
                 value={endDate}
                 onChange={setEndDate}
                 placeholder="تا تاریخ..."
@@ -460,6 +430,7 @@ export function AccountExplorerTab({
 
             <button
               onClick={() => { void handlePrint(); }}
+              aria-label="چاپ"
               // while another selection is read, the rows of the earlier one are still on screen
               disabled={ledgerPrint.loading || isLoadingTransactions}
               className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition flex items-center gap-1.5 cursor-pointer"
@@ -470,6 +441,7 @@ export function AccountExplorerTab({
 
             <button
               onClick={() => { void handleExportCSV(); }}
+              aria-label="خروجی اکسل"
               disabled={exportingCsv}
               className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60"
             >
@@ -558,7 +530,7 @@ export function AccountExplorerTab({
                   : `حساب‌های معین در کل «${selectedGeneralObj?.name}» (سطح ۳)`}
               </span>
             </h3>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-500">
               برای مشاهده زیرمجموعه‌ها یا تراکنش‌ها روی سرفصل کلیک کنید
             </span>
           </div>
@@ -618,7 +590,7 @@ export function AccountExplorerTab({
                 className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/20 transition cursor-pointer group space-y-2"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md">
+                  <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md">
                     کد معین <CodeText value={sub.code} />
                   </span>
                   <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition-transform group-hover:-translate-x-1" />
@@ -628,7 +600,7 @@ export function AccountExplorerTab({
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-700/60">
                   <span>سطح: معین</span>
-                  <span className="text-emerald-600 font-bold">مشاهده کاردکس گردش ← </span>
+                  <span className="text-emerald-700 font-bold">مشاهده کاردکس گردش ← </span>
                 </div>
               </div>
             ))}
@@ -673,7 +645,7 @@ export function AccountExplorerTab({
           </div>
           <div className={`text-lg font-black font-mono ${
             summaryStats.finalBalance > 0
-              ? 'text-emerald-600 dark:text-emerald-400'
+              ? 'text-emerald-700 dark:text-emerald-400'
               : summaryStats.finalBalance < 0
               ? 'text-rose-600 dark:text-rose-400'
               : 'text-slate-900 dark:text-white'
@@ -732,7 +704,7 @@ export function AccountExplorerTab({
               ) : (
                 transactions.map((item, idx) => (
                   <tr key={idx} className={`hover:bg-slate-50/80 dark:hover:bg-slate-700/40 transition ${item.isOpening ? 'bg-indigo-50/40 dark:bg-indigo-900/20 font-bold' : ''}`}>
-                    <td className="py-3 px-3 text-center font-mono text-slate-400">{item.isOpening ? '—' : formatPersianNumber(item.rowNumber ?? idx + 1 - openingRows)}</td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-500">{item.isOpening ? '—' : formatPersianNumber(item.rowNumber ?? idx + 1 - openingRows)}</td>
                     <td className="py-3 px-3 text-center font-mono font-bold text-indigo-600 dark:text-indigo-400">
                       {item.isOpening ? '—' : formatPersianNumber(item.voucherNumber)}
                     </td>
@@ -756,17 +728,17 @@ export function AccountExplorerTab({
                     <td className="py-3 px-3 text-slate-600 dark:text-slate-300 max-w-xs truncate" title={item.description ?? undefined}>
                       {item.description || '-'}
                     </td>
-                    <td className="py-3 px-3 text-left font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                    <td className="py-3 px-3 text-left font-mono font-bold text-emerald-700 dark:text-emerald-400">
                       {item.debit ? rial.number(item.debit) : '-'}
                     </td>
                     <td className="py-3 px-3 text-left font-mono font-bold text-rose-600 dark:text-rose-400">
                       {item.credit ? rial.number(item.credit) : '-'}
                     </td>
                     <td className={`py-3 px-3 text-left font-mono font-bold ${
-                      item.runningBalance > 0 ? 'text-emerald-600 dark:text-emerald-400' : item.runningBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600'
+                      item.runningBalance > 0 ? 'text-emerald-700 dark:text-emerald-400' : item.runningBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600'
                     }`}>
                       {rial.number(Math.abs(item.runningBalance))}
-                      <span className="text-[10px] text-slate-400 mr-1 font-farsi font-normal">
+                      <span className="text-[10px] text-slate-500 mr-1 font-farsi font-normal">
                         {item.runningBalance > 0 ? 'بد' : item.runningBalance < 0 ? 'بس' : 'تسویه'}
                       </span>
                     </td>
@@ -839,14 +811,14 @@ export function AccountExplorerTab({
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-700 text-slate-800 dark:text-slate-200">
                     {selectedVoucherModal.items?.map((it, idx) => (
                       <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-700/40">
-                        <td className="p-2.5 text-center font-mono text-slate-400">{formatPersianNumber(idx + 1)}</td>
+                        <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
                         <td className="p-2.5 font-medium">
                           <span className="font-mono text-[11px] text-indigo-600 ml-1">[<CodeText value={it.accountCode} />]</span>
                           <span>{it.accountName}</span>
                         </td>
                         <td className="p-2.5">{it.detailedName || '-'}</td>
                         <td className="p-2.5 text-slate-600 dark:text-slate-300">{it.description || '-'}</td>
-                        <td className="p-2.5 text-left font-mono font-bold text-emerald-600">
+                        <td className="p-2.5 text-left font-mono font-bold text-emerald-700">
                           {it.debit ? rial.number(it.debit) : '-'}
                         </td>
                         <td className="p-2.5 text-left font-mono font-bold text-rose-600">

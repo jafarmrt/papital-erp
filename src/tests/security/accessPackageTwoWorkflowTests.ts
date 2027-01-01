@@ -108,7 +108,7 @@ export async function runAccessPackageTwoWorkflowTests(shouldRun: ShouldRun): Pr
         WHERE instance_id = ANY($1::int[]) AND status = 'pending'`, [[permissionStep.instanceId, roleStep.instanceId]]);
       await WorkflowSlaReminderService.sendDueReminders();
       const reminders = async (userId: number) => Number((await h.q(
-        `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND title = 'مهلت کار تاییدی گذشت'`, [userId],
+        `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND title = 'مهلت کار تأییدی گذشت'`, [userId],
       ))[0]?.n ?? 0);
       const held = await reminders(holder.userId);
       if (held !== 1) wrong.push(`the accounting.vouchers holder got ${held} reminders, not 1`);

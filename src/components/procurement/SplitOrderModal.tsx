@@ -519,7 +519,7 @@ export function SplitOrderModal({
 
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/70">
-                        <td className="p-2.5 text-center font-mono text-slate-400">{formatPersianNumber(idx + 1)}</td>
+                        <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
                         <td className="p-2.5">
                           <span className="font-bold text-slate-900 block">{item.itemName}</span>
                           <span className="text-[11px] text-slate-400 font-mono"><CodeText value={item.itemCode} fallback="فاقد کد" /></span>
@@ -655,7 +655,7 @@ export function SplitOrderModal({
                         </span>
                       </div>
                       <p className="text-[10px] text-slate-500 mt-1">
-                        پس از تحویل اقلام، توسط انباردار تایید و قطعی می‌گردد.
+                        پس از تحویل اقلام، توسط انباردار تأیید و قطعی می‌گردد.
                       </p>
                     </div>
 
@@ -710,7 +710,7 @@ export function SplitOrderModal({
                         </button>
 
                         {/* Dropdown to add single item */}
-                        <select
+                        <select aria-label="افزودن قلم به این بسته"
                           onChange={e => {
                             const found = requisitionItems.find(it => it.id === e.target.value);
                             if (found) handleAddItemToPackage(pkg.id, found);
@@ -738,7 +738,7 @@ export function SplitOrderModal({
 
                     {/* Table of items in this package */}
                     {pkg.items.length === 0 ? (
-                      <div className="p-6 text-center border-2 border-dashed border-slate-200 rounded-xl text-slate-400 text-xs">
+                      <div className="p-6 text-center border-2 border-dashed border-slate-200 rounded-xl text-slate-500 text-xs">
                         هیچ قلم کالایی به این بسته تخصیص نیافته است. از دکمه‌ها یا منوی بالا اقلام را اضافه کنید.
                       </div>
                     ) : (
@@ -758,7 +758,7 @@ export function SplitOrderModal({
                           <tbody className="divide-y divide-slate-100">
                             {pkg.items.map((it, itIdx) => (
                               <tr key={it.reqItemId} className="hover:bg-slate-50">
-                                <td className="p-2 text-center font-mono text-slate-400">{formatPersianNumber(itIdx + 1)}</td>
+                                <td className="p-2 text-center font-mono text-slate-500">{formatPersianNumber(itIdx + 1)}</td>
                                 <td className="p-2">
                                   <span className="font-bold text-slate-900 block">{it.itemName}</span>
                                   <span className="text-[11px] text-slate-400 font-mono"><CodeText value={it.itemCode} /></span>

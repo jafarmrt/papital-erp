@@ -293,11 +293,11 @@ export function PartyLedgerReportView({
                       </span>
                       <span className="font-bold text-slate-900 dark:text-white truncate">{selectedParty.name}</span>
                       {selectedParty.phone && (
-                        <span className="text-[11px] text-slate-400 font-mono">({formatPersianCode(selectedParty.phone)})</span>
+                        <span className="text-[11px] text-slate-500 font-mono">({formatPersianCode(selectedParty.phone)})</span>
                       )}
                     </>
                   ) : (
-                    <span className="text-slate-400">جست‌وجو و انتخاب طرف‌حساب...</span>
+                    <span className="text-slate-500">جست‌وجو و انتخاب طرف‌حساب...</span>
                   )}
                 </div>
                 <div className="flex items-center gap-1">
@@ -327,7 +327,7 @@ export function PartyLedgerReportView({
                       type="button"
                       onClick={() => setPartyTypeFilter('all')}
                       className={`flex-1 py-1 rounded-md font-bold transition ${
-                        partyTypeFilter === 'all' ? 'bg-white dark:bg-slate-600 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                        partyTypeFilter === 'all' ? 'bg-white dark:bg-slate-600 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       همه
@@ -336,7 +336,7 @@ export function PartyLedgerReportView({
                       type="button"
                       onClick={() => setPartyTypeFilter('customer')}
                       className={`flex-1 py-1 rounded-md font-bold transition ${
-                        partyTypeFilter === 'customer' ? 'bg-white dark:bg-slate-600 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                        partyTypeFilter === 'customer' ? 'bg-white dark:bg-slate-600 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       مشتریان
@@ -345,7 +345,7 @@ export function PartyLedgerReportView({
                       type="button"
                       onClick={() => setPartyTypeFilter('supplier')}
                       className={`flex-1 py-1 rounded-md font-bold transition ${
-                        partyTypeFilter === 'supplier' ? 'bg-white dark:bg-slate-600 text-amber-600 dark:text-amber-400 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                        partyTypeFilter === 'supplier' ? 'bg-white dark:bg-slate-600 text-amber-700 dark:text-amber-400 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       تامین‌کنندگان
@@ -354,7 +354,7 @@ export function PartyLedgerReportView({
                       type="button"
                       onClick={() => setPartyTypeFilter('personnel')}
                       className={`flex-1 py-1 rounded-md font-bold transition ${
-                        partyTypeFilter === 'personnel' ? 'bg-white dark:bg-slate-600 text-purple-600 dark:text-purple-400 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                        partyTypeFilter === 'personnel' ? 'bg-white dark:bg-slate-600 text-purple-600 dark:text-purple-400 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       پرسنل
@@ -379,7 +379,7 @@ export function PartyLedgerReportView({
                   <div className="divide-y divide-slate-100 dark:divide-slate-700/60 max-h-52 overflow-y-auto">
                     {filteredParties.length === 0 ? (
                       <ListState read={readStateOf(partiesQuery)} failedTitle="فهرست طرف‌های حساب از سرور خوانده نشد" empty={(
-                        <div className="py-6 text-center text-xs text-slate-400">
+                        <div className="py-6 text-center text-xs text-slate-500">
                           موردی با این مشخصات یافت نشد
                         </div>
                       )} />
@@ -470,15 +470,15 @@ export function PartyLedgerReportView({
             </div>
 
             <div className="flex items-center gap-2">
-              <JalaliDateInput
+              <JalaliDateInput ariaLabel="از تاریخ"
                 placeholder="از تاریخ"
                 value={startDate}
                 onChange={iso => { setStartDate(iso); setActiveDatePreset('all'); }}
                 containerClassName="w-1/2"
                 className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl text-slate-900 dark:text-white"
               />
-              <span className="text-slate-400 text-xs">تا</span>
-              <JalaliDateInput
+              <span className="text-slate-500 text-xs">تا</span>
+              <JalaliDateInput ariaLabel="تا تاریخ"
                 placeholder="تا تاریخ"
                 value={endDate}
                 onChange={iso => { setEndDate(iso); setActiveDatePreset('all'); }}
@@ -516,7 +516,7 @@ export function PartyLedgerReportView({
           <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200">
             هیچ طرف‌حسابی انتخاب نشده است
           </h4>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
             از کادر بالا نام مشتری، تامین‌کننده یا پرسنل مورد نظر را انتخاب کنید تا صورت‌حساب مالی، گردش و مانده لحظه‌ای وی نمایش داده شود.
           </p>
         </div>
@@ -555,23 +555,23 @@ export function PartyLedgerReportView({
             {/* Party Profile Banner */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-slate-50 dark:bg-slate-750/50 rounded-xl border border-slate-100 dark:border-slate-700">
               <div>
-                <span className="text-[11px] text-slate-400 block">نام و نام‌خانوادگی:</span>
+                <span className="text-[11px] text-slate-500 block">نام و نام‌خانوادگی:</span>
                 <span className="text-sm font-black text-slate-900 dark:text-white mt-0.5 block">{currentPartyName}</span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 block">نوع طرف‌حساب:</span>
+                <span className="text-[11px] text-slate-500 block">نوع طرف‌حساب:</span>
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5 block">
                   {reportData.party?.partyType === 'supplier' ? 'تامین‌کننده کالا و خدمات' : reportData.party?.partyType === 'personnel' ? 'پرسنل و همکار' : 'مشتری'}
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 block">شماره تماس:</span>
+                <span className="text-[11px] text-slate-500 block">شماره تماس:</span>
                 <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300 mt-0.5 block">
                   {reportData.party?.phone ? formatPersianCode(reportData.party.phone) : '—'}
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 block">شناسه / شهر:</span>
+                <span className="text-[11px] text-slate-500 block">شناسه / شهر:</span>
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5 block">
                   <CodeText value={reportData.party?.code} fallback={reportData.party?.city || '—'} />
                 </span>
@@ -636,7 +636,7 @@ export function PartyLedgerReportView({
 
               <div className="p-3 bg-slate-50 dark:bg-slate-750/50 rounded-xl border border-slate-200/60 dark:border-slate-700">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-1">جمع گردش بدهکار</span>
-                <span className="text-sm font-black text-amber-600 dark:text-amber-400 font-mono">
+                <span className="text-sm font-black text-amber-700 dark:text-amber-400 font-mono">
                   {amount(reportData.totalDebit)}
                 </span>
               </div>
@@ -686,7 +686,7 @@ export function PartyLedgerReportView({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
                   {reportData.items.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="text-center py-10 text-slate-400">
+                      <td colSpan={9} className="text-center py-10 text-slate-500">
                         گردش حسابی در این بازه زمانی برای این طرف‌حساب ثبت نشده است
                       </td>
                     </tr>
@@ -700,7 +700,7 @@ export function PartyLedgerReportView({
                             isOpening ? 'bg-indigo-50/50 dark:bg-indigo-950/20 font-bold' : ''
                           }`}
                         >
-                          <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-slate-400 font-mono">
+                          <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-slate-500 font-mono">
                             {isOpening ? '—' : formatPersianNumber(it.rowNumber)}
                           </td>
                           <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono">
@@ -711,7 +711,7 @@ export function PartyLedgerReportView({
                               <span className="font-bold">
                                 {formatPersianCode(it.voucherNumber)}
                                 {it.manualVoucherNumber && (
-                                  <span className="text-[10px] text-slate-400 block font-normal">({formatPersianCode(it.manualVoucherNumber)})</span>
+                                  <span className="text-[10px] text-slate-500 block font-normal">({formatPersianCode(it.manualVoucherNumber)})</span>
                                 )}
                               </span>
                             )}

@@ -67,7 +67,7 @@ function submitButton(label: string): HTMLButtonElement {
 describe('DocumentsPage — stock receipt / remittance form (TD-080 part 3 characterization)', () => {
   it('renders the receipt (in) form with its labels, next reference and global reservation count', async () => {
     renderPage();
-    expect(screen.getByText('ورود و خروج به انبار (رسید و حواله)')).toBeTruthy();
+    expect(screen.getByText('ورود و خروج انبار')).toBeTruthy();
     expect(screen.getByText('ثبت ورود کالا (رسید انبار)')).toBeTruthy();
     expect(screen.getByText('مشخصات سند رسید ورود و انبارداری')).toBeTruthy();
     expect(screen.getByText('تامین‌کننده / فروشنده کالا')).toBeTruthy();

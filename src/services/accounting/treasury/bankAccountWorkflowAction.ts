@@ -14,7 +14,7 @@ export async function issueApprovedTreasuryOpening(tx: DbExecutor, event: Workfl
   if (!Number.isInteger(bankId) || bankId <= 0) return;
   await BankAccountService.issueTreasuryOpeningVoucher(bankId, {
     userId: event.performedBy || undefined,
-    username: event.performedByName || 'تایید خودکار گردش‌کار',
+    username: event.performedByName || 'تأیید خودکار گردش‌کار',
     tx,
   });
 }

@@ -96,7 +96,7 @@ export function WcCatalogPanel({ canManage, stockPushRunning }: { canManage: boo
       {catalog.isError ? (
         <p role="alert" className="text-xs text-rose-700">وضعیت پیوندها خوانده نشد: {getErrorMessage(catalog.error)}</p>
       ) : !report ? (
-        <p className="text-xs text-slate-500">در حال خواندن…</p>
+        <p className="text-xs text-slate-600">در حال خواندن…</p>
       ) : (
         <>
           <div className="grid sm:grid-cols-3 gap-3">

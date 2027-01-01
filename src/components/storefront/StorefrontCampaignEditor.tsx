@@ -95,7 +95,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
               {t.title}
             </button>
           ))}
-          <span className="text-xs text-slate-500">متن الگو موقت است؛ پیش از روشن کردن، آن را بازنویسی کنید.</span>
+          <span className="text-xs text-slate-600">متن الگو موقت است؛ پیش از روشن کردن، آن را بازنویسی کنید.</span>
         </div>
       )}
       <fieldset disabled={save.isPending} className="grid gap-3 md:grid-cols-2">
@@ -115,7 +115,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
         <div className="md:col-span-2">
           <label htmlFor={`${id}-body`} className={label}>{`متن صفحه (${formatPersianNumber(form.body.length)} از ${formatPersianNumber(CAMPAIGN_BODY_MAX)})`}</label>
           <textarea id={`${id}-body`} rows={8} className={field} value={form.body} onChange={e => set('body', e.target.value)} aria-describedby={`${id}-body-hint`} />
-          <p id={`${id}-body-hint`} className="mt-1 text-xs text-slate-500">یک خط خالی، بند تازه‌ای می‌سازد.</p>
+          <p id={`${id}-body-hint`} className="mt-1 text-xs text-slate-600">یک خط خالی، بند تازه‌ای می‌سازد.</p>
         </div>
         <div className="md:col-span-2">
           <StorefrontCampaignHeroPicker value={form.heroAssetId} title={heroTitle} onChange={(assetId, title) => { set('heroAssetId', assetId); setHeroTitle(title); }} />
@@ -131,7 +131,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
             ))}
           </div>
           {form.source === 'sale' ? (
-            <p className="text-xs leading-5 text-slate-500">محصولات حراجِ انتخاب‌شده در پایین که روی سایت‌اند نشان داده می‌شوند: کالاهای انتخابی حراج به ترتیب خودش، وگرنه به ترتیب فروشگاه.</p>
+            <p className="text-xs leading-5 text-slate-600">محصولات حراجِ انتخاب‌شده در پایین که روی سایت‌اند نشان داده می‌شوند: کالاهای انتخابی حراج به ترتیب خودش، وگرنه به ترتیب فروشگاه.</p>
           ) : form.source === 'collection' ? (
             <div>
               <label htmlFor={`${id}-collection`} className={label}>کالکشن</label>
@@ -139,7 +139,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
                 <option value="">انتخاب کنید</option>
                 {[...new Set([form.collection, ...collections].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-              <p className="mt-1 text-xs text-slate-500">محصولات این کالکشن که روی سایت‌اند، به ترتیب فروشگاه نشان داده می‌شوند.</p>
+              <p className="mt-1 text-xs text-slate-600">محصولات این کالکشن که روی سایت‌اند، به ترتیب فروشگاه نشان داده می‌شوند.</p>
             </div>
           ) : (
             <StorefrontCampaignProducts chosen={chosen} onChange={setChosen} />
@@ -155,7 +155,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
               <option key={s.id} value={s.id}>{`${s.title}، ${formatPersianNumber(s.percent)}٪ تا ${isoToJalaliDate(s.endsOn)} (${SALE_STATUS_TITLES[s.status]})`}</option>
             ))}
           </select>
-          <p id={`${id}-sale-hint`} className="mt-1 text-xs leading-5 text-slate-500">
+          <p id={`${id}-sale-hint`} className="mt-1 text-xs leading-5 text-slate-600">
             {saleHint}
           </p>
         </div>
@@ -163,7 +163,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
         <div>
           <label htmlFor={`${id}-code`} className={label}>کد تخفیفی که روی صفحه دیده می‌شود (اختیاری)</label>
           <input id={`${id}-code`} dir="ltr" className={field} value={form.discountCode} onChange={e => set('discountCode', e.target.value.toUpperCase())} placeholder="YALDA1405" aria-describedby={`${id}-code-hint`} />
-          <p id={`${id}-code-hint`} className="mt-1 text-xs leading-5 text-slate-500">کد باید در «کدهای تخفیف» ساخته شده باشد. سایت آن را فقط وقتی نشان می‌دهد که کد فعال و برای خریداران تکی باز است. کد روی کالاهای حراجی کار نمی‌کند.</p>
+          <p id={`${id}-code-hint`} className="mt-1 text-xs leading-5 text-slate-600">کد باید در «کدهای تخفیف» ساخته شده باشد. سایت آن را فقط وقتی نشان می‌دهد که کد فعال و برای خریداران تکی باز است. کد روی کالاهای حراجی کار نمی‌کند.</p>
         </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2 md:col-span-2">
@@ -181,7 +181,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
           <label className={check}><input type="checkbox" checked={form.isActive} onChange={e => set('isActive', e.target.checked)} />صفحه روشن است</label>
           {/* site design piece 10 */}
           <label className={check}><input type="checkbox" checked={form.countdown} onChange={e => set('countdown', e.target.checked)} aria-describedby={`${id}-countdown-hint`} />شمارش معکوس تا پایان</label>
-          <p id={`${id}-countdown-hint`} className="w-full text-xs leading-5 text-slate-500">
+          <p id={`${id}-countdown-hint`} className="w-full text-xs leading-5 text-slate-600">
             روز، ساعت و دقیقه‌ای که مانده، بالای صفحه و روی بنر صفحهٔ اصلی. تا پایان «تا پایان روز» صفحه می‌شمارد، یا تا پایان حراجِ همراه وقتی آن حراج در جریان است؛ یکی از این دو لازم است.
           </p>
           {/* a countdown to a sale that will not be on, on a page with no last day of its own, never shows */}

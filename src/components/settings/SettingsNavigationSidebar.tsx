@@ -90,7 +90,7 @@ export function SettingsNavigationSidebar({
               <span>{g.title}</span>
               <span className={cn(
                 'text-[10px] px-1.5 py-0.2 rounded-full',
-                selectedGroupFilter === g.id ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-500'
+                selectedGroupFilter === g.id ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
               )}>
                 {formatPersianNumber(g.tabs.length)}
               </span>
@@ -130,7 +130,7 @@ export function SettingsNavigationSidebar({
                       {group.title}
                     </span>
                   </div>
-                  <span className="text-[10px] text-slate-400 font-mono">
+                  <span className="text-[10px] text-slate-500 font-mono">
                     {formatPersianNumber(group.tabs.length)}
                   </span>
                 </div>
@@ -177,7 +177,7 @@ export function SettingsNavigationSidebar({
                             </div>
                             <p className={cn(
                               'text-[11px] truncate mt-0.5',
-                              isActive ? 'text-blue-700/80' : 'text-slate-400 group-hover:text-slate-500'
+                              isActive ? 'text-blue-700' : 'text-slate-500 group-hover:text-slate-500'
                             )}>
                               {tab.shortDesc}
                             </p>

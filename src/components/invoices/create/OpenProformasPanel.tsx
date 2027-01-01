@@ -80,9 +80,9 @@ export function OpenProformasPanel({ read, proformas, total, page, onPageChange,
                           type="button"
                           onClick={() => setWorkflowModalDoc(p)}
                           className="text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer border border-purple-200 shadow-xs"
-                          title="مشاهده وضعیت تاییدات و پیگیری در کارتابل گردش‌کار"
+                          title="مشاهده وضعیت تأییدها و پیگیری در کارتابل گردش‌کار"
                         >
-                          <GitBranch size={13} /> گردش‌کار و تاییدات
+                          <GitBranch size={13} /> گردش‌کار و تأییدها
                         </button>
                         <button type="button" onClick={() => onPrint(p)} className="text-blue-600 hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border border-blue-200">نمایش / چاپ</button>
                         <button type="button" onClick={() => onEdit(p)} className="text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 border border-amber-200">
@@ -118,7 +118,7 @@ export function OpenProformasPanel({ read, proformas, total, page, onPageChange,
               <div className="flex items-center gap-2">
                 <GitBranch className="w-5 h-5 text-purple-400 shrink-0" />
                 <h3 className="font-bold text-xs sm:text-sm">
-                  چرخه تاییدات و گردش‌کار پیش‌فاکتور {formatPersianCode(workflowModalDoc.ref_number)}
+                  چرخه تأییدها و گردش‌کار پیش‌فاکتور {formatPersianCode(workflowModalDoc.ref_number)}
                 </h3>
               </div>
               <button aria-label="بستن"
@@ -132,7 +132,7 @@ export function OpenProformasPanel({ read, proformas, total, page, onPageChange,
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
               <div className="bg-purple-50/70 border border-purple-200 rounded-2xl p-4 text-purple-900 leading-relaxed">
                 <p className="font-medium">
-                  از طریق گام‌های زیر می‌توانید پیش‌فاکتور را بررسی کرده و با دکمه <strong className="text-purple-950 font-black">«ارسال به انبار»</strong>، وضعیت گردش‌کار را جهت تایید موجودی و آماده‌سازی به کارتابل انباردار ارسال کنید.
+                  از طریق گام‌های زیر می‌توانید پیش‌فاکتور را بررسی کرده و با دکمه <strong className="text-purple-950 font-black">«ارسال به انبار»</strong>، وضعیت گردش‌کار را جهت تأیید موجودی و آماده‌سازی به کارتابل انباردار ارسال کنید.
                 </p>
               </div>
 

@@ -11,8 +11,8 @@ describe('ReopenedTasksReportCard (TD-085)', () => {
       reopenedCount: 1,
       keptExpiredCount: 1,
       rows: [
-        { taskId: 1, instanceId: 12, taskTitle: 'تایید مدیر مالی', dueAt: null, action: 'reopened', reason: 'کار مرحله جاری فرایند در جریان' },
-        { taskId: 2, instanceId: 13, taskTitle: 'تایید انبار', dueAt: null, action: 'kept_expired', reason: 'فرایند پایان یافته است' },
+        { taskId: 1, instanceId: 12, taskTitle: 'تأیید مدیر مالی', dueAt: null, action: 'reopened', reason: 'کار مرحله جاری فرایند در جریان' },
+        { taskId: 2, instanceId: 13, taskTitle: 'تأیید انبار', dueAt: null, action: 'kept_expired', reason: 'فرایند پایان یافته است' },
       ],
     }} />);
     expect(screen.getByText('۱ کار دوباره در کارتابل باز شد و ۱ کار منقضی ماند.')).toBeTruthy();

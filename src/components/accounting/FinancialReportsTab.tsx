@@ -1,14 +1,13 @@
 import { useState, useMemo, useEffect, useEffectEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { 
-  BarChart3, 
-  FileSpreadsheet, 
-  TrendingUp, 
-  Scale, 
-  Printer, 
-  FileText, 
-  Activity, 
-  ShieldCheck, 
+import {
+  FileSpreadsheet,
+  TrendingUp,
+  Scale,
+  Printer,
+  FileText,
+  Activity,
+  ShieldCheck,
   BookOpen,
   Users
 } from 'lucide-react';
@@ -45,6 +44,8 @@ import { accountCardPageCount } from '../../lib/accounting/accountCard';
 import { usePrintSnapshot } from '../../hooks/usePrintSnapshot';
 import type { ReadState } from '../../lib/readState';
 import type { useAccountingReports } from '../../hooks/useAccountingReports';
+import { PageActions } from '../common/PageHeader';
+import { HEADER_BUTTON } from '../common/pageHeaderStyles';
 
 interface FinancialReportsTabProps {
   accounts: Account[];
@@ -275,37 +276,18 @@ export function FinancialReportsTab({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header & Sub-Tab Navigation */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm no-print">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-indigo-50 dark:bg-indigo-950/50 rounded-xl text-indigo-600 dark:text-indigo-400">
-              <BarChart3 className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-900 dark:text-white text-lg">مرکز گزارشات و صورت‌های مالی استاندارد</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                تراز آزمایشی در ۴ سطح کدینگ (گروه، کل، معین، تفصیلی)، دفاتر روزنامه و کل، صورت سود و زیان، ترازنامه و شاخص‌های مالی
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {(showsClosingToggle || showsDraftsToggle) && <IncludeDraftsToggle checked={counted.includeDrafts} onChange={includeDrafts => handleCountedChange({ includeDrafts })} />}
-          {showsClosingToggle && <IncludeClosingToggle checked={counted.includeClosing} onChange={includeClosing => handleCountedChange({ includeClosing })} />}
-          <button
-            onClick={() => { void handlePrint(); }}
-            // the export of a card asks for the last account chosen, so it waits until that account is on screen
-            disabled={ledgerPrint.loading || (activeSubTab === 'ledger' && loading)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition"
-          >
-            <Printer className="w-4 h-4" />
-            <span>چاپ گزارش فعال</span>
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageActions>
+        {(showsClosingToggle || showsDraftsToggle) && <IncludeDraftsToggle checked={counted.includeDrafts} onChange={includeDrafts => handleCountedChange({ includeDrafts })} />}
+        {showsClosingToggle && <IncludeClosingToggle checked={counted.includeClosing} onChange={includeClosing => handleCountedChange({ includeClosing })} />}
+        <button type="button" onClick={() => { void handlePrint(); }}
+          // the export of a card asks for the last account chosen, so it waits until that account is on screen
+          disabled={ledgerPrint.loading || (activeSubTab === 'ledger' && loading)}
+          className={HEADER_BUTTON}>
+          <Printer className="w-4 h-4" />
+          <span>چاپ گزارش فعال</span>
+        </button>
+      </PageActions>
 
       {/* Report Sub-Tabs Nav */}
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-2 no-print overflow-x-auto">

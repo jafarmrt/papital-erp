@@ -285,7 +285,7 @@ router.post('/accounting/vouchers/batch-approve', authorizePermission('accountin
     action: 'UPDATE',
     entity: 'journal_voucher',
     entityId: ids.join(','),
-    description: `تایید حسابداری گروهی ${result.approvedCount} سند پیش‌نویس`,
+    description: `تأیید حسابداری گروهی ${result.approvedCount} سند پیش‌نویس`,
     // v10.0.21 (TD-965): سندهایی که ثبت‌کننده‌شان تأیید نمی‌کند جدا و با دلیل
     details: { ids, count: result.approvedCount, refused: result.refused },
     ipAddress: extractClientIp(req),

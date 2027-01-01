@@ -32,7 +32,7 @@ export function ScheduleRecordedLogs({ recordedLogs, loadingLogs, onReload, tota
               </span>
             </h4>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              مقایسه برآورد اولیه بودجه با کارکردهای واقعی تایید و ثبت‌شده در سامانه
+              مقایسه برآورد اولیه بودجه با کارکردهای واقعی تأیید و ثبت‌شده در سامانه
             </p>
           </div>
         </div>
@@ -114,7 +114,7 @@ export function ScheduleRecordedLogs({ recordedLogs, loadingLogs, onReload, tota
           </table>
         </div>
       ) : (
-        <div className="p-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs">
+        <div className="p-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-slate-500 text-xs">
           هنوز رکوردی در ماژول کارمزد برای این پروژه ثبت نشده است. می‌توانید از دکمه‌های «ثبت کارمزد» یا «ثبت گروهی کارکرد مرحله» برای ثبت فوری کارکردها استفاده کنید.
         </div>
       )}

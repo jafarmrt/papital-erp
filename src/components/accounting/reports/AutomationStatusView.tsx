@@ -44,7 +44,7 @@ export const AutomationStatusView: React.FC = () => {
           </div>
           <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80">
             <p className="text-xs text-slate-500 dark:text-slate-400">دارای سند حسابداری خودکار</p>
-            <p className="text-xl font-black text-emerald-600 mt-1 font-mono">{formatPersianNumber(summary.coveredDocs)}</p>
+            <p className="text-xl font-black text-emerald-700 mt-1 font-mono">{formatPersianNumber(summary.coveredDocs)}</p>
           </div>
           <div className={`p-4 rounded-2xl border ${summary.coveragePercent >= 90 ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800' : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'}`}>
             <p className="text-xs text-slate-600 dark:text-slate-300">درصد پوشش صدور خودکار</p>
@@ -80,7 +80,7 @@ export const AutomationStatusView: React.FC = () => {
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-bold">
             {loading ? (
-              <tr><td colSpan={6} className="p-8 text-center text-slate-400 animate-pulse">در حال محاسبه...</td></tr>
+              <tr><td colSpan={6} className="p-8 text-center text-slate-500 animate-pulse">در حال محاسبه...</td></tr>
             ) : report.length === 0 ? (
               <ListStateRow colSpan={6} read={readStateOf(automationQuery)} failedTitle="این گزارش از سرور خوانده نشد" empty="داده‌ای یافت نشد." />
             ) : (
@@ -89,13 +89,13 @@ export const AutomationStatusView: React.FC = () => {
                   <td className="p-3 text-slate-800 dark:text-slate-200">{r.label}</td>
                   <td className="p-3 text-center font-mono text-slate-700 dark:text-slate-300">{formatPersianNumber(r.totalDocs)}</td>
                   <td className="p-3 text-center font-mono text-slate-700 dark:text-slate-300">{formatPersianNumber(r.needVoucher)}</td>
-                  <td className="p-3 text-center font-mono text-emerald-600">{formatPersianNumber(r.withVoucher)}</td>
-                  <td className={`p-3 text-center font-mono ${r.missingVoucher > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                  <td className="p-3 text-center font-mono text-emerald-700">{formatPersianNumber(r.withVoucher)}</td>
+                  <td className={`p-3 text-center font-mono ${r.missingVoucher > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                     {formatPersianNumber(r.missingVoucher)}
                   </td>
                   <td className="p-3 text-center">
                     {r.voucherRule === 'none' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-900 text-slate-500 border border-slate-200 dark:border-slate-700 text-[10px]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-900 text-slate-600 border border-slate-200 dark:border-slate-700 text-[10px]">
                         <MinusCircle size={11} />
                         بی اثر مالی
                       </span>

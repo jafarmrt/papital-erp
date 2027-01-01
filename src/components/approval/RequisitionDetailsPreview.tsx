@@ -5,16 +5,16 @@ import { useShownRial } from '../../contexts/RialDisplayContext';
 import { PurchaseRequisition, PurchaseRequisitionItemRow } from '../../types';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../common/PillBadge';
 
-// v7.0.86 (TD-108): نشان اولویت و وضعیت ساده‌شده درخواست خرید در صندوق تایید
+// v7.0.86 (TD-108): نشان اولویت و وضعیت ساده‌شده درخواست خرید در صندوق تأیید
 const PREVIEW_PRIORITY_BADGES: PillBadgeVariants = {
-  urgent: { label: 'اولویت فوری', icon: AlertTriangle, iconClassName: 'w-3 h-3', className: 'px-2 py-0.5 bg-rose-500 text-white font-black rounded text-[10px] flex items-center gap-1 animate-pulse' },
+  urgent: { label: 'اولویت فوری', icon: AlertTriangle, iconClassName: 'w-3 h-3', className: 'px-2 py-0.5 bg-rose-600 text-white font-black rounded text-[10px] flex items-center gap-1 animate-pulse' },
   high: { label: 'اولویت زیاد', className: 'px-2 py-0.5 bg-amber-500 text-slate-950 font-bold rounded text-[10px]' },
   low: { label: 'اولویت کم', className: 'px-2 py-0.5 bg-slate-200 dark:bg-gray-700 text-slate-700 dark:text-gray-300 font-bold rounded text-[10px]' },
 };
 const PREVIEW_PRIORITY_FALLBACK: PillBadgeVariant = { label: 'اولویت عادی', className: 'px-2 py-0.5 bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300 font-bold rounded text-[10px]' };
 
 const PREVIEW_STATUS_BASE = 'px-2 py-0.5 font-bold rounded text-[10px]';
-const previewOrdered: PillBadgeVariant = { label: 'تایید شده (در حال خرید)', icon: ShoppingCart, iconClassName: 'w-3 h-3', className: `${PREVIEW_STATUS_BASE} bg-blue-100 text-blue-900 dark:bg-blue-950/40 dark:text-blue-300 flex items-center gap-1` };
+const previewOrdered: PillBadgeVariant = { label: 'تأیید شده (در حال خرید)', icon: ShoppingCart, iconClassName: 'w-3 h-3', className: `${PREVIEW_STATUS_BASE} bg-blue-100 text-blue-900 dark:bg-blue-950/40 dark:text-blue-300 flex items-center gap-1` };
 const previewReceived: PillBadgeVariant = { label: 'خرید و تحویل انبار شده', icon: CheckCircle2, iconClassName: 'w-3 h-3', className: `${PREVIEW_STATUS_BASE} bg-emerald-100 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300 flex items-center gap-1` };
 const previewRejected: PillBadgeVariant = { label: 'رد شده / لغو', className: `${PREVIEW_STATUS_BASE} bg-rose-100 text-rose-900 dark:bg-rose-950/40 dark:text-rose-300` };
 const PREVIEW_STATUS_BADGES: PillBadgeVariants = {
@@ -22,7 +22,7 @@ const PREVIEW_STATUS_BADGES: PillBadgeVariants = {
   received: previewReceived, completed: previewReceived,
   rejected: previewRejected, cancelled: previewRejected,
 };
-const PREVIEW_STATUS_PENDING: PillBadgeVariant = { label: 'در انتظار بررسی و تایید', icon: Clock, iconClassName: 'w-3 h-3', className: `${PREVIEW_STATUS_BASE} bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-300 flex items-center gap-1` };
+const PREVIEW_STATUS_PENDING: PillBadgeVariant = { label: 'در انتظار بررسی و تأیید', icon: Clock, iconClassName: 'w-3 h-3', className: `${PREVIEW_STATUS_BASE} bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-300 flex items-center gap-1` };
 
 interface RequisitionDetailsPreviewProps {
   requisition: PurchaseRequisition | null;
@@ -58,27 +58,27 @@ export function RequisitionDetailsPreview({ requisition, isLoading }: Requisitio
       {/* Overview Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-white dark:bg-gray-800 p-3 rounded-xl border border-slate-200 dark:border-gray-700 shadow-2xs">
         <div>
-          <div className="text-slate-400 dark:text-gray-400 text-[10px]">کد درخواست خرید:</div>
+          <div className="text-slate-500 dark:text-gray-400 text-[10px]">کد درخواست خرید:</div>
           <div className="font-mono font-bold text-slate-800 dark:text-gray-200 mt-0.5 flex items-center gap-1">
             <FileText className="w-3.5 h-3.5 text-amber-500" />
             <span><CodeText value={requisition.code} /></span>
           </div>
         </div>
         <div>
-          <div className="text-slate-400 dark:text-gray-400 text-[10px]">پروژه یا کارگاه:</div>
+          <div className="text-slate-500 dark:text-gray-400 text-[10px]">پروژه یا کارگاه:</div>
           <div className="font-bold text-slate-800 dark:text-gray-200 mt-0.5 truncate" title={requisition.projectName || 'عمومی'}>
             {requisition.projectName ? `${requisition.projectName} (${codeInText(requisition.projectCode) || ''})` : 'عمومی / کارگاهی'}
           </div>
         </div>
         <div>
-          <div className="text-slate-400 dark:text-gray-400 text-[10px]">درخواست‌کننده:</div>
+          <div className="text-slate-500 dark:text-gray-400 text-[10px]">درخواست‌کننده:</div>
           <div className="font-bold text-slate-800 dark:text-gray-200 mt-0.5 truncate">
             {requisition.requestedByName || 'نامشخص'}
           </div>
         </div>
         <div>
-          <div className="text-slate-400 dark:text-gray-400 text-[10px]">برآورد کل هزینه:</div>
-          <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+          <div className="text-slate-500 dark:text-gray-400 text-[10px]">برآورد کل هزینه:</div>
+          <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
             {totalAmount > 0 ? rial.amount(totalAmount) : 'تعیین نشده'}
           </div>
         </div>
@@ -113,7 +113,7 @@ export function RequisitionDetailsPreview({ requisition, isLoading }: Requisitio
           <tbody className="divide-y divide-slate-100 dark:divide-gray-700/60">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={6} className="p-4 text-center text-slate-400 dark:text-gray-500">
+                <td colSpan={6} className="p-4 text-center text-slate-500 dark:text-gray-500">
                   هیچ ردیف کالایی در این درخواست ثبت نشده است.
                 </td>
               </tr>
@@ -125,7 +125,7 @@ export function RequisitionDetailsPreview({ requisition, isLoading }: Requisitio
 
                 return (
                   <tr key={item.id || idx} className="hover:bg-slate-50/70 dark:hover:bg-gray-700/40 transition-colors">
-                    <td className="p-2.5 text-center font-mono font-bold text-slate-400 dark:text-gray-500">
+                    <td className="p-2.5 text-center font-mono font-bold text-slate-500 dark:text-gray-500">
                       {formatPersianNumber(idx + 1)}
                     </td>
                     <td className="p-2.5 font-bold text-slate-900 dark:text-gray-100">
@@ -156,7 +156,7 @@ export function RequisitionDetailsPreview({ requisition, isLoading }: Requisitio
                           {formatPersianNumber(item.currentStock)} {item.unit || 'عدد'}
                         </span>
                       ) : (
-                        <span className="text-slate-400 text-[11px]">نامشخص</span>
+                        <span className="text-slate-500 text-[11px]">نامشخص</span>
                       )}
                     </td>
                     <td className="p-2.5 text-left font-mono text-slate-700 dark:text-gray-300">

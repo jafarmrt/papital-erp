@@ -45,23 +45,23 @@ export function AllocationTraceDialog({ alloc, warehousesList, onClose }: { allo
             </div>
             <div className="grid grid-cols-2 gap-2 text-slate-600 pt-1">
               <div>
-                <span className="text-slate-400">شناسه تراکنش: </span>
+                <span className="text-slate-500">شناسه تراکنش: </span>
                 <span className="font-mono font-bold text-slate-800">
                   {alloc.sourceTransactionId ? toPersianDigits(alloc.sourceTransactionId) : '-'}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">انبار مبداء: </span>
+                <span className="text-slate-500">انبار مبداء: </span>
                 <span className="font-bold text-slate-800">{warehouseLabel(alloc.sourceLocation, warehousesList)}</span>
               </div>
               <div>
-                <span className="text-slate-400">تاریخ تخصیص: </span>
+                <span className="text-slate-500">تاریخ تخصیص: </span>
                 <span className="font-mono text-slate-800">
                   {alloc.allocatedAt ? formatPersianDate(alloc.allocatedAt) : '-'}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">تخصیص‌دهنده: </span>
+                <span className="text-slate-500">تخصیص‌دهنده: </span>
                 <span className="font-bold text-slate-800">{alloc.username || 'سامانه'}</span>
               </div>
             </div>

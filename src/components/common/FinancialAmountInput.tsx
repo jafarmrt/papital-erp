@@ -45,6 +45,8 @@ export interface FinancialAmountInputProps {
   containerClassName?: string;
   inputClassName?: string;
   id?: string;
+  /** the name of the field when no `<label htmlFor>` names it */
+  ariaLabel?: string;
   name?: string;
   /** حالت نمایش: استاندارد فرم، فشرده یا جدول سطری */
   variant?: 'standard' | 'compact' | 'table';
@@ -91,6 +93,7 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
   containerClassName = '',
   inputClassName = '',
   id,
+  ariaLabel,
   name,
   variant = 'standard',
   hideCurrencyAdornment,
@@ -280,6 +283,7 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
         <input
           ref={internalInputRef}
           id={inputId}
+          aria-label={ariaLabel}
           name={name}
           type="text"
           inputMode={scale > 0 ? 'decimal' : 'numeric'}
@@ -306,7 +310,7 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
           className={baseInputStyle}
         />
         {!shouldHideAdornment && (
-          <div className="px-2.5 py-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 rounded-l-lg select-none shrink-0">
+          <div className="px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 rounded-l-lg select-none shrink-0">
             {curLabel}
           </div>
         )}
@@ -322,7 +326,7 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
                 {wordsResult.words}
               </span>
               {isRial && showTomanEquivalent && wordsResult.tomanEquivalent && (
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium mt-0.5">
                   معادل: <strong className="text-emerald-700 dark:text-emerald-400">{wordsResult.tomanEquivalent}</strong>
                 </div>
               )}

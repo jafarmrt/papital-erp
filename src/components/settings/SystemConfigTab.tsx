@@ -75,7 +75,7 @@ export function SystemConfigTab() {
               }`}>
                 حالت اجرا: {NODE_ENV_LABELS[nodeEnv] ?? nodeEnv}
               </span>
-              <span className="text-[11px] text-slate-400 font-mono" dir="ltr">{envInfo?.nodeVersion}</span>
+              <span className="text-[11px] text-slate-500 font-mono" dir="ltr">{envInfo?.nodeVersion}</span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-3">
               {nodeEnvHelp}
@@ -99,13 +99,13 @@ export function SystemConfigTab() {
                 <div className="flex items-center gap-2">
                   <Lock size={13} className="text-slate-400" />
                   <span className="text-sm font-bold text-slate-700">{flag.label}</span>
-                  <span className="text-[10px] font-mono text-slate-400" dir="ltr">{flag.key}</span>
+                  <span className="text-[10px] font-mono text-slate-500" dir="ltr">{flag.key}</span>
                 </div>
                 {envInfo && (
                   <span className={`text-[10px] px-2 py-0.5 rounded-full border font-mono ${
                     envInfo.flags?.[flag.key] === 'set'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-slate-100 text-slate-500 border-slate-200'
+                      : 'bg-slate-100 text-slate-600 border-slate-200'
                   }`}>
                     {envInfo.flags?.[flag.key] === 'set' ? 'تنظیم‌شده' : 'تنظیم‌نشده'}
                   </span>

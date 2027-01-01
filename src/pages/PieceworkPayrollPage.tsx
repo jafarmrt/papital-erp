@@ -20,6 +20,7 @@ import { PieceworkRateHistoryModal } from '../components/piecework/PieceworkRate
 import { PayrollStatutoryFields } from '../components/piecework/PayrollStatutoryFields';
 import { toStorageDate } from '../utils';
 import { readsTogether } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
 
 export function PieceworkPayrollPage() {
   const {
@@ -179,21 +180,9 @@ export function PieceworkPayrollPage() {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto font-farsi text-slate-800 dir-rtl">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
-            <Calculator size={24} />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-slate-900">حقوق و دستمزد</h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              ثبت روزانه کارکرد، مدیریت عناوین و نرخ‌ها، تسهیم هزینه بر پروژه‌ها و صدور فیش رسمی حقوق
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-4 font-farsi text-slate-800 dir-rtl">
+      <PageHeader icon={Calculator} title="حقوق و دستمزد"
+        description="ثبت روزانه کارکرد، مدیریت عناوین و نرخ‌ها، تسهیم هزینه بر پروژه‌ها و صدور فیش رسمی حقوق" />
 
       {/* KPI Stats Cards */}
       <PieceworkStatsCards

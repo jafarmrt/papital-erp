@@ -133,7 +133,7 @@ export function ProjectOverviewTab({ project, writeBase, rememberVersion, person
                 <tbody className="divide-y divide-slate-100">
                   {products.map((p, idx) => (
                     <tr key={p.id || idx}>
-                      <td className="p-2.5 font-bold text-slate-400">{formatPersianNumber(idx + 1)}</td>
+                      <td className="p-2.5 font-bold text-slate-500">{formatPersianNumber(idx + 1)}</td>
                       <td className="p-2.5 font-bold text-slate-900">
                         {p.item_name} {p.item_code && <span className="text-slate-500 text-[11px]">[<CodeText value={p.item_code} />]</span>}
                       </td>

@@ -8,6 +8,7 @@ import { FORM_KEY_MAX, FORM_TITLE_MAX, checkedForm, type FormTemplate } from '..
 import { FormEditor } from '../components/storefront/forms/FormEditor';
 import { errorMessageOf } from '../utils';
 import { formatPersianNumber } from '../utils/persianNumber';
+import { PageHeader } from '../components/common/PageHeader';
 
 /**
  * v12 phase 10f (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): «فرم‌های سایت» of the sidebar's «فروشگاه سایت»: the
@@ -72,57 +73,54 @@ export default function StorefrontFormsPage() {
   const open = (id: number | null) => setParams(id === null ? {} : { form: String(id) }, { replace: false });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-6">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-black text-slate-800">
-          <ClipboardList className="h-5 w-5 text-violet-600" />
-          فرم‌های سایت
-        </h1>
-        <p className="text-xs leading-6 text-slate-500">
+    <div className="space-y-4">
+      <PageHeader icon={ClipboardList} title="فرم‌های سایت" description={(
+        <>
           هر فرم عنوان، متن بالا، چند فیلد، نوشتهٔ دکمه و پیام پس از فرستادن دارد. فرم تازه خاموش است و تا کلید «این فرم روی سایت باشد» را روشن نکنید روی سایت نمی‌آید.
           {!canManage && ' شما فقط می‌توانید ببینید.'}
-        </p>
-      </header>
-
-      {openId === null ? (
-        <>
-          {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-          {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
-          {list.data && rows.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز فرمی ساخته نشده است.</p>}
-          {rows.length > 0 && (
-            <ul aria-label="فرم‌ها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-              {rows.map(row => (
-                <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
-                    <p className="truncate text-xs text-slate-500">
-                      <span dir="ltr">{row.key}</span>
-                      <span className="ms-2">{`${formatPersianNumber(row.fieldCount)} فیلد`}</span>
-                    </p>
-                  </div>
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.enabled ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{row.enabled ? 'روی سایت' : 'خاموش'}</span>
-                  <button type="button" onClick={() => open(row.id)} aria-label={`${canManage ? 'ویرایش' : 'دیدن'} ${row.title}`}
-                    className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700">
-                    {canManage ? 'ویرایش' : 'دیدن'}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {canManage && list.data && <NewFormForm full={rows.length >= (list.data.max ?? 0)} onCreated={open} />}
         </>
-      ) : (
-        <>
-          {detail.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-          {detail.isError && (
-            <div className="space-y-2">
-              <p className="text-xs text-rose-700">{errorMessageOf(detail.error)}</p>
-              <button type="button" onClick={() => open(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ فرم‌ها</button>
-            </div>
-          )}
-          {detail.data && <FormEditor key={detail.data.id} detail={detail.data} canManage={canManage} onBack={() => open(null)} onDeleted={() => open(null)} />}
-        </>
-      )}
+      )} />
+      <div className="mx-auto max-w-5xl space-y-4">
+        {openId === null ? (
+          <>
+            {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+            {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
+            {list.data && rows.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز فرمی ساخته نشده است.</p>}
+            {rows.length > 0 && (
+              <ul aria-label="فرم‌ها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+                {rows.map(row => (
+                  <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        <span dir="ltr">{row.key}</span>
+                        <span className="ms-2">{`${formatPersianNumber(row.fieldCount)} فیلد`}</span>
+                      </p>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.enabled ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{row.enabled ? 'روی سایت' : 'خاموش'}</span>
+                    <button type="button" onClick={() => open(row.id)} aria-label={`${canManage ? 'ویرایش' : 'دیدن'} ${row.title}`}
+                      className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700">
+                      {canManage ? 'ویرایش' : 'دیدن'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canManage && list.data && <NewFormForm full={rows.length >= (list.data.max ?? 0)} onCreated={open} />}
+          </>
+        ) : (
+          <>
+            {detail.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+            {detail.isError && (
+              <div className="space-y-2">
+                <p className="text-xs text-rose-700">{errorMessageOf(detail.error)}</p>
+                <button type="button" onClick={() => open(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ فرم‌ها</button>
+              </div>
+            )}
+            {detail.data && <FormEditor key={detail.data.id} detail={detail.data} canManage={canManage} onBack={() => open(null)} onDeleted={() => open(null)} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }

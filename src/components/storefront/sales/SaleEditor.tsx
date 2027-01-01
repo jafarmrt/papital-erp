@@ -103,7 +103,7 @@ export function SaleEditor({ sale, view, onClose }: { sale: SaleRow | null; view
         )}
         <fieldset className="md:col-span-2">
           <legend className={label}>برای چه کسی</legend>
-          <p className="text-xs leading-6 text-slate-500">حراج همیشه برای خریداران تکی (با حساب یا بی حساب) است. اگر گروه خریداری را برگزینید، درصد حراج روی قیمت گروه آن‌ها هم کم می‌شود.</p>
+          <p className="text-xs leading-6 text-slate-600">حراج همیشه برای خریداران تکی (با حساب یا بی حساب) است. اگر گروه خریداری را برگزینید، درصد حراج روی قیمت گروه آن‌ها هم کم می‌شود.</p>
           {(view.groups.length > 0 || goneGroups.length > 0) && (
             <div className="flex flex-wrap gap-2 pt-1">
               {view.groups.map(g => (

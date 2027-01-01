@@ -141,14 +141,14 @@ export const ItemBasicForm: React.FC<ItemBasicFormProps> = ({
 
         {item ? (
           <>
-            <input
+            <input aria-label="کد کالا"
               disabled
               type="text"
               value={form.code}
               className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono text-left bg-slate-100 text-slate-600 outline-none"
               dir="ltr"
             />
-            <p className="text-[10px] text-slate-400 mt-1">کد کالای ثبت‌شده قابل تغییر نیست.</p>
+            <p className="text-[10px] text-slate-500 mt-1">کد کالای ثبت‌شده قابل تغییر نیست.</p>
           </>
         ) : form.type === 'product' ? (
           <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-300/80 space-y-2" dir="ltr">
@@ -253,7 +253,7 @@ export const ItemBasicForm: React.FC<ItemBasicFormProps> = ({
           </div>
         )}
         {!item && (
-          <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
+          <p className="text-[10px] text-slate-500 mt-1.5 leading-relaxed">
             پیشنهاد: پیش از ثبت، از دکمه «رزرو شماره سری بعدی» استفاده کنید تا مطمئن شوید کد مورد نظر توسط دیگری مصرف نشده است.
           </p>
         )}

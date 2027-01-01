@@ -103,7 +103,7 @@ export function DocItemsTable({
 
               return (
                 <tr key={i} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-3 text-center font-bold text-slate-400">{formatPersianNumber(i + 1)}</td>
+                  <td className="p-3 text-center font-bold text-slate-500">{formatPersianNumber(i + 1)}</td>
                   <td className="p-3 font-mono font-bold text-blue-900"><CodeText value={d.item.code} /></td>
                   <td className="p-3 font-bold text-slate-900">
                     <div className="flex items-center gap-2.5">
@@ -148,7 +148,7 @@ export function DocItemsTable({
                   </td>
                   <td className="p-3">
                     <div className="flex items-center justify-center gap-2">
-                      <DecimalInput 
+                      <DecimalInput aria-label={`مقدار ${d.item.name}`} 
                         min="0" 
                         step="any"
                         value={d.quantity} 
@@ -171,7 +171,7 @@ export function DocItemsTable({
                               {formatPersianPrice(d.unitPrice, currencyLabel, 4)}
                             </span>
                           ) : (
-                            <DecimalInput 
+                            <DecimalInput aria-label={`قیمت واحد ${d.item.name}`} 
                               min="0" 
                               step="any"
                               value={d.unitPrice} 

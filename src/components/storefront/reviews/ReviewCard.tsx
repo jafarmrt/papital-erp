@@ -54,7 +54,7 @@ export function ReviewCard({ review, canManage }: { review: ReviewAdminRow; canM
       </div>
       {review.text
         ? <p className="whitespace-pre-line break-words text-sm leading-7 text-slate-700">{review.text}</p>
-        : <p className="text-xs text-slate-400">بی متن؛ فقط امتیاز</p>}
+        : <p className="text-xs text-slate-500">بی متن؛ فقط امتیاز</p>}
       <p className="text-xs leading-6 text-slate-500">
         {`نام روی سایت: ${review.displayName} · حساب: ${review.accountName} · سفارش ${formatPersianCode(review.orderNumber)} · ${formatPersianDateTime(review.writtenAt)}`}
         {review.decidedBy && review.decidedAt ? ` · ${REVIEW_STATUS_TITLES[review.status]} به دست ${review.decidedBy}` : ''}

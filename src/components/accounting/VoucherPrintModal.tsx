@@ -101,7 +101,7 @@ export function VoucherPrintModal({
                   <td className="border border-slate-300 p-2 text-center font-mono">{formatPersianNumber(idx + 1)}</td>
                   <td className="border border-slate-300 p-2 font-mono text-[11px] text-slate-600">
                     <div><CodeText value={item.accountCode} fallback="---" /></div>
-                    {item.detailedName && <div className="text-[10px] text-slate-400">شناسه: {formatPersianCode(item.detailedId) || '---'}</div>}
+                    {item.detailedName && <div className="text-[10px] text-slate-500">شناسه: {formatPersianCode(item.detailedId) || '---'}</div>}
                   </td>
                   <td className="border border-slate-300 p-2">
                     <div className="font-bold text-slate-800">{item.accountName}</div>
@@ -150,19 +150,19 @@ export function VoucherPrintModal({
         <div className="grid grid-cols-4 gap-4 text-center text-xs pt-4 border-t border-slate-300">
           <div className="border border-slate-200 rounded p-3 h-24 flex flex-col justify-between">
             <span className="font-bold text-slate-600">تنظیم‌کننده</span>
-            <span className="text-[10px] text-slate-400">{voucherMakerName(voucher)}</span>
+            <span className="text-[10px] text-slate-500">{voucherMakerName(voucher)}</span>
           </div>
           <div className="border border-slate-200 rounded p-3 h-24 flex flex-col justify-between">
             <span className="font-bold text-slate-600">حسابدار</span>
-            <span className="text-[10px] text-slate-400">امضاء و تأیید</span>
+            <span className="text-[10px] text-slate-500">امضاء و تأیید</span>
           </div>
           <div className="border border-slate-200 rounded p-3 h-24 flex flex-col justify-between">
             <span className="font-bold text-slate-600">مدیر مالی</span>
-            <span className="text-[10px] text-slate-400">امضاء و تأیید</span>
+            <span className="text-[10px] text-slate-500">امضاء و تأیید</span>
           </div>
           <div className="border border-slate-200 rounded p-3 h-24 flex flex-col justify-between">
             <span className="font-bold text-slate-600">مدیریت عامل</span>
-            <span className="text-[10px] text-slate-400">تصویب نهایی</span>
+            <span className="text-[10px] text-slate-500">تصویب نهایی</span>
           </div>
         </div>
       </div>

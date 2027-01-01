@@ -25,7 +25,7 @@ function StatementSection({ title, rows, total }: { title: string; rows: Stateme
         <span className="font-mono">{formatPersianPrice(total)}</span>
       </div>
       {rows.length === 0 ? (
-        <div className="text-slate-400 py-1.5">اطلاعاتی ثبت نشده است</div>
+        <div className="text-slate-500 py-1.5">اطلاعاتی ثبت نشده است</div>
       ) : (
         rows.map((row, i) => (
           <div key={`${row.code}-${i}`} className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-750">
@@ -82,7 +82,7 @@ export function BalanceSheetView({
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
             <h5 className="font-bold text-slate-900 dark:text-white text-sm">دارایی‌ها</h5>
-            <span className="font-mono font-bold text-emerald-600">{formatPersianPrice(balanceSheet?.totalAssets || 0)}</span>
+            <span className="font-mono font-bold text-emerald-700">{formatPersianPrice(balanceSheet?.totalAssets || 0)}</span>
           </div>
 
           <div className="space-y-3 text-xs">

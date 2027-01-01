@@ -66,7 +66,7 @@ export async function projectProductionCreditRows(executor: DbExecutor, input: P
   const varianceAccount = await AccountMappingService.getProductionVarianceAccount(executor);
   if (!varianceAccount) {
     if (input.strict && cost.reason) {
-      throw new ValidationError('سرفصل حسابداری «اختلاف بهای تولید» (6005) برای صدور سند رسید تولید پروژه یافت نشد؛ آن را در کدینگ یا نگاشت حساب‌ها تعریف کنید.');
+      throw new ValidationError('سرفصل حسابداری «اختلاف بهای تولید» (۶۰۰۵) برای صدور سند رسید تولید پروژه یافت نشد؛ آن را در کدینگ یا نگاشت حساب‌ها تعریف کنید.');
     }
     return asBefore();
   }

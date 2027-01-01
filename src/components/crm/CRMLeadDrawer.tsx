@@ -119,7 +119,7 @@ export function CRMLeadDrawer({
         <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 mb-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             <div>
-              <span className="text-slate-400 block text-[10px]">خریدار / مخاطب:</span>
+              <span className="text-slate-500 block text-[10px]">خریدار / مخاطب:</span>
               {selectedLeadDrawer.customerName && onOpenCustomerDossier ? (
                 <button
                   onClick={() => onOpenCustomerDossier(selectedLeadDrawer)}
@@ -134,22 +134,22 @@ export function CRMLeadDrawer({
               )}
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">تلفن تماس:</span>
+              <span className="text-slate-500 block text-[10px]">تلفن تماس:</span>
               <span className="font-bold text-slate-800 block mt-0.5"><LeadPhones phones={selectedLeadDrawer.contactPhones ?? selectedLeadDrawer.phone} /></span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">{amount.isSale ? 'مبلغ فاکتور:' : 'ارزش تخمینی:'}</span>
-              <span className="font-black text-amber-600 block mt-0.5">{rial.money(amount.value, amount.currency)}</span>
+              <span className="text-slate-500 block text-[10px]">{amount.isSale ? 'مبلغ فاکتور:' : 'ارزش تخمینی:'}</span>
+              <span className="font-black text-amber-700 block mt-0.5">{rial.money(amount.value, amount.currency)}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">فروشنده مسئول:</span>
+              <span className="text-slate-500 block text-[10px]">فروشنده مسئول:</span>
               <span className="font-bold text-slate-800 block mt-0.5">{selectedLeadDrawer.assignedTo || '-'}</span>
             </div>
           </div>
 
           {selectedLeadDrawer.company && (
             <div className="text-xs text-slate-600">
-              <span className="text-slate-400 text-[10px]">شرکت / مجموعه: </span>
+              <span className="text-slate-500 text-[10px]">شرکت / مجموعه: </span>
               <span className="font-bold text-slate-700">{selectedLeadDrawer.company}</span>
             </div>
           )}
@@ -279,7 +279,7 @@ export function CRMLeadDrawer({
         {activeTab === 'activities' ? (
           <div className="space-y-3 flex-1 overflow-y-auto custom-scrollbar pl-1">
             {drawerActivities.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              <div className="p-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
                 هیچ تماسی هنوز برای این پرونده ثبت نشده است.
               </div>
             ) : (
@@ -294,7 +294,7 @@ export function CRMLeadDrawer({
                         {badge.label}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="text-[10px] text-slate-400">{formatPersianDate(act.activityDate || act.createdAt)}</span>
+                        <span className="text-[10px] text-slate-500">{formatPersianDate(act.activityDate || act.createdAt)}</span>
                         <ActivityRowActions activity={act} onEdit={onEditActivity} onDelete={onDeleteActivity} />
                       </span>
                     </div>

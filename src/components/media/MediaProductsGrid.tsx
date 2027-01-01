@@ -57,7 +57,7 @@ export function MediaProductsGrid({ query, onQuery }: Props) {
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
 
       {loading && !result ? (
-        <div className="py-16 text-center text-sm text-slate-400">در حال بارگذاری...</div>
+        <div className="py-16 text-center text-sm text-slate-500">در حال بارگذاری...</div>
       ) : rows.length === 0 && !error ? (
         <div className="py-16 text-center text-sm text-slate-500">محصولی با این شرط‌ها یافت نشد.</div>
       ) : (

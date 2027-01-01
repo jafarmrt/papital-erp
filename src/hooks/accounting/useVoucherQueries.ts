@@ -11,7 +11,7 @@ import { toVoucherPage, voucherListParams, type JournalVoucherPage, type Voucher
 import { batchApproveMessage, batchFinalizeMessage, type BatchApproveResult, type BatchFinalizeResult } from '../../lib/accounting/voucherBatch';
 
 /**
- * اسناد حسابداری: فهرست اسناد با useQuery و همه ذخیره‌ها (ثبت/ویرایش/حذف/معکوس/اصلاحی/تایید/قطعی) با useMutation —
+ * اسناد حسابداری: فهرست اسناد با useQuery و همه ذخیره‌ها (ثبت/ویرایش/حذف/معکوس/اصلاحی/تأیید/قطعی) با useMutation —
  * همان آدرس‌ها، بدنه‌ها و پیام‌های صفحه پیشین. هر ذخیره کلیدهای تغییر سند را باطل می‌کند
  * (فهرست اسناد، خلاصه، مانده حساب‌ها، گزارش‌ها، اسناد انبار/فروش و لیست‌های حقوق).
  */
@@ -160,7 +160,7 @@ export function useVoucherMutations() {
   const batchApproveVouchers = useMutation<(BatchApproveResult & { message?: string }) | null, unknown, number[]>({
     mutationFn: (ids) => fetchJson('/accounting/vouchers/batch-approve', { method: 'POST', body: JSON.stringify({ ids }) }),
     onSuccess: (res) => {
-      const message = res?.message || (res ? batchApproveMessage(res) : 'اسناد پیش‌نویس با موفقیت تایید حسابداری شدند');
+      const message = res?.message || (res ? batchApproveMessage(res) : 'اسناد پیش‌نویس با موفقیت تأیید حسابداری شدند');
       if (Array.isArray(res?.refused) && res.refused.length > 0) toast.error(message, { duration: 8000 });
       else toast.success(message);
       onSuccess();

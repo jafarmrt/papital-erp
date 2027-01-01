@@ -13,11 +13,11 @@ import { toPersianDigits } from '../../src/utils/persianNumber';
 
 const TEXT = {
   settleButton: 'تسویه سریع فاکتور',
-  settleSubmit: 'تایید و ثبت تسویه',
+  settleSubmit: 'تأیید و ثبت تسویه',
   settleToast: 'تسویه و دریافت وجه به مبلغ',
   settledBadge: 'تسویه کامل',
   newCheque: 'ثبت چک صیادی جدید',
-  chequeNumber: 'مثال: 123456',
+  chequeNumber: 'مثال: ۱۲۳۴۵۶',
   // v11 phase 6.3a (U21): numeric placeholders are in Persian digits
   sayad: toPersianDigits('1234567890123456'),
   bankName: 'مثال: بانک ملت',

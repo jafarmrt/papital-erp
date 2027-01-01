@@ -9,7 +9,7 @@ export function InvoiceRowNotesCell({ doc, actions }: { doc: InvoiceListDocument
     <td className="p-3" data-label="یادداشت">
       {editingNotesId === doc.id ? (
         <div className="flex items-center gap-2">
-          <textarea 
+          <textarea aria-label="یادداشت سند" 
             value={tempNotes} 
             onChange={e => setTempNotes(e.target.value)} 
             className="w-full border border-blue-400 rounded-lg p-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 bg-white"

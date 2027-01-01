@@ -105,7 +105,7 @@ export function CRMTasksWidget({
             <h2 className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
               <span>پیگیری‌های ارتباط با مشتری و فروش</span>
               {dueTotal > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white animate-pulse">
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white animate-pulse">
                   {toPersianDigits(dueTotal)} نیازمند اقدام
                 </span>
               )}
@@ -229,7 +229,7 @@ export function CRMTasksWidget({
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                   <h4 className="font-bold text-xs text-slate-800 truncate">{lead.title}</h4>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                <p className="text-[11px] text-slate-600 mt-0.5 truncate">
                   مشتری: {lead.customerName || lead.company || '—'}
                 </p>
               </div>
@@ -237,7 +237,7 @@ export function CRMTasksWidget({
                 <span className="text-xs font-black text-emerald-700">
                   {formatPersianPrice(leadAmount(lead).value, leadAmount(lead).currency ?? undefined)}
                 </span>
-                <span className="block text-[11px] text-slate-500 mt-0.5">مسئول: {lead.assignedTo || '—'}</span>
+                <span className="block text-[11px] text-slate-600 mt-0.5">مسئول: {lead.assignedTo || '—'}</span>
               </div>
             </div>
           ))

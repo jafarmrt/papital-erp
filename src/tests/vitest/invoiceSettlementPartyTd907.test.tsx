@@ -12,8 +12,8 @@ vi.mock('react-hot-toast', () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-const SALES_SUBMIT = 'تایید و ثبت تسویه';
-const PURCHASE_SUBMIT = 'تایید و ثبت پرداخت';
+const SALES_SUBMIT = 'تأیید و ثبت تسویه';
+const PURCHASE_SUBMIT = 'تأیید و ثبت پرداخت';
 const BUYER = 'مشتری کارت';
 const accounts = [{ id: 1, title: 'بانک ملت', type: 'bank', currency: 'IRR', code: '1101' }];
 const invoice = { id: 9, type: 'invoice', ref_number: 'INV-9', buyer_name: BUYER, partyId: 42, currency: 'IRR', payableAmount: 1_100_000, paidAmount: 0, remainingAmount: 1_100_000 };

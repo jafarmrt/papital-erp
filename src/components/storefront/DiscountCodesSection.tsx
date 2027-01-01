@@ -77,7 +77,7 @@ export function DiscountCodesSection({ canManage }: { canManage: boolean }) {
               <p className="text-sm font-bold text-slate-800">
                 <span dir="ltr" className="font-mono"><CodeText value={c.code} /></span>
                 {c.title && <span className="ms-2 font-normal text-slate-600">{c.title}</span>}
-                <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-bold ${c.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-bold ${c.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                   {c.isActive ? 'فعال' : 'خاموش'}
                 </span>
               </p>

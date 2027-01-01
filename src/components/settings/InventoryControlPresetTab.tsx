@@ -130,7 +130,7 @@ export function InventoryControlPresetTab({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <select
+                <select aria-label="شیوه کنترل این بخش"
                   value={sec.checkType}
                   onChange={(e) => handleUpdateSection(secIdx, 'checkType', e.target.value as any)}
                   className={`px-3 py-1.5 rounded-xl font-bold text-xs border focus:outline-none cursor-pointer ${

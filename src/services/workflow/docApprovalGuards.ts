@@ -22,13 +22,13 @@ interface StepGuard { from: string; to: string; actionKey: string; title: string
  * برای همه
  */
 const DOC_APPROVAL_GUARDS_V9035: ReadonlyArray<StepGuard> = [
-  { from: 'draft', to: 'warehouse_review', actionKey: 'submit_to_warehouse', title: 'ارسال به انبار جهت تایید اقلام', requiredRole: '', requiredPermission: '' },
-  { from: 'warehouse_review', to: 'accounting_review', actionKey: 'approve_warehouse', title: 'تایید انبارداری و تحویل کالا', requiredRole: '', requiredPermission: 'warehouse.out' },
-  { from: 'accounting_review', to: 'approved', actionKey: 'approve_accounting', title: 'تایید نهایی واحد مالی و صدور سند', requiredRole: '', requiredPermission: 'accounting.vouchers' },
+  { from: 'draft', to: 'warehouse_review', actionKey: 'submit_to_warehouse', title: 'ارسال به انبار جهت تأیید اقلام', requiredRole: '', requiredPermission: '' },
+  { from: 'warehouse_review', to: 'accounting_review', actionKey: 'approve_warehouse', title: 'تأیید انبارداری و تحویل کالا', requiredRole: '', requiredPermission: 'warehouse.out' },
+  { from: 'accounting_review', to: 'approved', actionKey: 'approve_accounting', title: 'تأیید نهایی واحد مالی و صدور سند', requiredRole: '', requiredPermission: 'accounting.vouchers' },
   { from: 'warehouse_review', to: 'rejected', actionKey: 'reject', title: 'رد پیش‌فاکتور توسط انبار', requiredRole: '', requiredPermission: 'warehouse.out' },
   { from: 'accounting_review', to: 'rejected', actionKey: 'reject', title: 'رد پیش‌فاکتور توسط مالی', requiredRole: '', requiredPermission: 'accounting.vouchers' },
   { from: 'rejected', to: 'draft', actionKey: 'reopen', title: 'بازگشایی مجدد جهت اصلاح', requiredRole: '', requiredPermission: '' },
-  { from: 'draft', to: 'approved', actionKey: 'direct_approve', title: 'تایید مستقیم مدیریتی', requiredRole: '', requiredPermission: 'workflow.admin' },
+  { from: 'draft', to: 'approved', actionKey: 'direct_approve', title: 'تأیید مستقیم مدیریتی', requiredRole: '', requiredPermission: 'workflow.admin' },
 ];
 
 /**

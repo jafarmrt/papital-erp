@@ -71,12 +71,12 @@ export function PayrollPaymentHistory({ payrollId, payments, loading, initiallyO
                   {p.bankAccountTitle || 'حساب نامشخص'}
                   {p.trackingNumber ? ` — کد: ${p.trackingNumber}` : ''}
                 </div>
-                <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                <div className="text-[10px] text-slate-500 font-mono mt-0.5">
                   {formatPersianDate(p.date)} • سند #{p.transactionNumber || formatPersianCode(p.id)}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className={`font-mono font-black ${p.status === 'voided' ? 'text-slate-400 line-through' : 'text-emerald-700'}`}>
+                <span className={`font-mono font-black ${p.status === 'voided' ? 'text-slate-500 line-through' : 'text-emerald-700'}`}>
                   {formatPersianPrice(p.amount)}
                 </span>
                 {p.status === 'voided' ? (

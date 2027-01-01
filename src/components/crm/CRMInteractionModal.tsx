@@ -148,7 +148,7 @@ export function CRMInteractionModal({
                     });
 
                     return (
-                      <select
+                      <select aria-label="پرونده فروش"
                         value=""
                         onChange={(e) => {
                           const leadId = Number(e.target.value);

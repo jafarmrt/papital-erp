@@ -140,9 +140,9 @@ export async function runClosingFindingsV11Tests(shouldRun: ShouldRun): Promise<
         code: `REG_72_ITEM_${tagOf()}`, title: 'تعریف کالا ۷.۲', entityType: 'item', description: 'v11 7.2 F3',
         states: [
           { stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial' },
-          { stateKey: 'approved', title: 'تایید', stateType: 'terminal' },
+          { stateKey: 'approved', title: 'تأیید', stateType: 'terminal' },
         ],
-        transitions: [{ fromStateKey: 'draft', toStateKey: 'approved', actionKey: 'approve', title: 'تایید' }],
+        transitions: [{ fromStateKey: 'draft', toStateKey: 'approved', actionKey: 'approve', title: 'تأیید' }],
       });
       const defId = Number(saved?.definition?.id);
       await orm.update(workflowDefinitions).set({ isActive: 0 }).where(eq(workflowDefinitions.entityType, 'item'));

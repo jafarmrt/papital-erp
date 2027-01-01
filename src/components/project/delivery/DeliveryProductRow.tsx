@@ -83,7 +83,7 @@ export function DeliveryProductRow({ product: p, index: idx, projectItemId, cata
         {/* Delivered Quantity */}
         <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
           <span className="text-slate-600 font-semibold text-[11px]">تعداد تحویلی:</span>
-          <DecimalInput
+          <DecimalInput aria-label={`تعداد تحویلی ${p.item_name}`}
             min="1"
             value={producedQuantities[p.id] ? producedQuantities[p.id] : ''}
             onValueChange={(v) => handleQtyChange(p.id, Number(v) || 0)}
@@ -104,7 +104,7 @@ export function DeliveryProductRow({ product: p, index: idx, projectItemId, cata
             onValueChange={(v) => handleCostChange(p.id, Number(v) || 0)}
             className="w-24 px-1.5 py-1 bg-white border border-slate-300 rounded-lg text-center font-mono font-bold text-xs focus:ring-2 focus:ring-amber-400 focus:outline-none placeholder:text-slate-400"
           />
-          <span className="text-slate-400 text-[10px]">ریال</span>
+          <span className="text-slate-500 text-[10px]">ریال</span>
           <RialEquivalent inline value={enteredCost !== undefined && enteredCost > 0 ? enteredCost : ''} className="text-[10px]" />
         </div>
 

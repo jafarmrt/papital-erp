@@ -170,7 +170,7 @@ export const READ_PERMISSIONS = {
 } as const satisfies Record<string, readonly string[]>;
 
 /**
- * v9.0.340 (TD-795): گارد ویجت گردش کار یک موجودیت (`GET /workflow/instance/:entityType/:entityId`)؛ دکمه «چرخه تأییدات و
+ * v9.0.340 (TD-795): گارد ویجت گردش کار یک موجودیت (`GET /workflow/instance/:entityType/:entityId`)؛ دکمه «چرخه تأییدها و
  * گردش کار» فهرست اسناد با همین کلیدها نمایش داده می‌شود.
  */
 export const WORKFLOW_WIDGET_PERMISSIONS = ['workflow.view', 'workflow.approve', 'workflow.execute', 'workflow.manage', 'workflow.admin'] as const;

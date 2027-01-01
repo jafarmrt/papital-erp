@@ -41,7 +41,7 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
     logo: publicSettings?.companyLogo || settingOf('company_logo'),
   };
 
-  // V10-6.2: تاییدکنندگان سند از تاریخچه ورکفلو (برای بخش امضای چاپ)؛ فقط آنچه همین بار باز شدن چاپ خوانده شد، و هیچ اگر
+  // V10-6.2: تأییدکنندگان سند از تاریخچه ورکفلو (برای بخش امضای چاپ)؛ فقط آنچه همین بار باز شدن چاپ خوانده شد، و هیچ اگر
   // خواندن نشد
   const docId = Number(printedDoc?.id || printedDoc?.docId) || null;
   const workflowSignatures = useOpeningRead(useDocSignaturesQuery(docId), docId).data ?? NO_SIGNATURES;
@@ -353,25 +353,25 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
         </tbody>
       </table>
 
-      {/* Signature Section — V10-6.2: با وجود امضاهای ورکفلو، گرید سه‌ستونه تاییدکنندگان رندر می‌شود */}
+      {/* Signature Section — V10-6.2: با وجود امضاهای ورکفلو، گرید سه‌ستونه تأییدکنندگان رندر می‌شود */}
       {workflowSignatures.length > 0 ? (
         <div className="mt-8 border border-slate-300 rounded-lg overflow-hidden break-inside-avoid print:text-[12px]">
           <div className="bg-gray-100 text-center font-bold py-1 text-xs border-b border-slate-300" style={{ backgroundColor: '#f3f4f6', printColorAdjust: 'exact' }}>
-            تاییدکنندگان سند (گردش کار)
+            تأییدکنندگان سند (گردش کار)
           </div>
           <div className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-300">
             {workflowSignatures.map((sig, idx) => (
               <div key={idx} className="p-3 text-center">
                 <div className="font-bold text-slate-800 text-xs">{sig.name}</div>
                 <div className="text-[10px] text-slate-500 mt-0.5">{sig.roleTitle}</div>
-                <div className="text-[10px] text-slate-400 mt-0.5">{formatPersianDate(sig.date)}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{formatPersianDate(sig.date)}</div>
                 <div className="mt-6 mx-4 border-b border-dashed border-slate-400"></div>
               </div>
             ))}
             {workflowSignatures.length < 3 && Array.from({ length: 3 - workflowSignatures.length }).map((_, idx) => (
               <div key={`empty-${idx}`} className="p-3 text-center">
                 <div className="font-bold text-slate-400 text-xs">—</div>
-                <div className="text-[10px] text-slate-400 mt-0.5">در انتظار تایید</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">در انتظار تأیید</div>
                 <div className="mt-6 mx-4 border-b border-dashed border-slate-400"></div>
               </div>
             ))}
@@ -380,7 +380,7 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
       ) : (
         <div className="mt-8 flex justify-between items-center text-center font-bold px-8 text-xs text-slate-700 break-inside-avoid">
           <div>
-            <p className="mb-8">{isReceipt ? 'امضاء و تایید تامین‌کننده / تحویل‌دهنده' : isSupplierReturn ? 'امضاء تأمین‌کننده / تحویل‌گیرنده' : isConversion ? 'امضاء مسئول تبدیل کالا' : 'مهر و امضاء خریدار'}</p>
+            <p className="mb-8">{isReceipt ? 'امضاء و تأیید تامین‌کننده / تحویل‌دهنده' : isSupplierReturn ? 'امضاء تأمین‌کننده / تحویل‌گیرنده' : isConversion ? 'امضاء مسئول تبدیل کالا' : 'مهر و امضاء خریدار'}</p>
             <div className="w-36 border-b border-dashed border-slate-400 mx-auto"></div>
           </div>
           <div>

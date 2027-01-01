@@ -32,7 +32,7 @@ function StatementSection({ title, hint, total, rows, totalClassName }: { title:
       <div className="p-3 space-y-1.5">
         {hint && <p className="text-slate-500 dark:text-slate-400">{hint}</p>}
         {safeRows.length === 0 ? (
-          <div className="text-slate-400 py-1">ثبتی یافت نشد</div>
+          <div className="text-slate-500 py-1">ثبتی یافت نشد</div>
         ) : (
           safeRows.map((r, i) => (
             <div key={i} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">

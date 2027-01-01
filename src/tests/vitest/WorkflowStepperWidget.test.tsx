@@ -19,15 +19,15 @@ afterEach(() => {
 // شکل پاسخ GET /workflow/instance/:entityType/:entityId از v7.0.88
 const instanceResponse = {
   instance: { id: 5, workflowDefinitionId: 2, definitionVersion: 3, entityType: 'document', entityId: '9', currentStateId: 11, status: 'IN_PROGRESS' },
-  definition: { id: 2, code: 'DOC', title: 'تایید سه‌مرحله‌ای', entityType: 'document', version: 3 },
-  currentState: { id: 11, stateKey: 'finance', title: 'تایید مالی', stateType: 'normal', color: 'amber', stepOrder: 2 },
+  definition: { id: 2, code: 'DOC', title: 'تأیید سه‌مرحله‌ای', entityType: 'document', version: 3 },
+  currentState: { id: 11, stateKey: 'finance', title: 'تأیید مالی', stateType: 'normal', color: 'amber', stepOrder: 2 },
   allStates: [
     { id: 10, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1 },
-    { id: 11, stateKey: 'finance', title: 'تایید مالی', stateType: 'normal', color: 'amber', stepOrder: 2 },
-    { id: 12, stateKey: 'done', title: 'تایید شده', stateType: 'terminal', color: 'emerald', stepOrder: 3 },
+    { id: 11, stateKey: 'finance', title: 'تأیید مالی', stateType: 'normal', color: 'amber', stepOrder: 2 },
+    { id: 12, stateKey: 'done', title: 'تأیید شده', stateType: 'terminal', color: 'emerald', stepOrder: 3 },
   ],
-  availableTransitions: [{ id: 21, fromStateId: 11, toStateId: 12, actionKey: 'approve', title: 'تایید مالی نهایی', approvalRuleType: 'AND_ALL', conditions: ['ارز برابر IRR باشد'], conditionsMatch: 'AND' }],
-  blockedTransitions: [{ id: 22, title: 'تایید کلان', actionKey: 'approve_big', conditions: ['مبلغ کل بیشتر از ۱۰۰ باشد'], conditionsMatch: 'AND', unmetConditions: ['مبلغ کل بیشتر از ۱۰۰ باشد (مقدار فعلی: ۵۰)'] }],
+  availableTransitions: [{ id: 21, fromStateId: 11, toStateId: 12, actionKey: 'approve', title: 'تأیید مالی نهایی', approvalRuleType: 'AND_ALL', conditions: ['ارز برابر IRR باشد'], conditionsMatch: 'AND' }],
+  blockedTransitions: [{ id: 22, title: 'تأیید کلان', actionKey: 'approve_big', conditions: ['مبلغ کل بیشتر از ۱۰۰ باشد'], conditionsMatch: 'AND', unmetConditions: ['مبلغ کل بیشتر از ۱۰۰ باشد (مقدار فعلی: ۵۰)'] }],
   history: [],
   approvalProgress: { 21: { approvalRuleType: 'AND_ALL', requiredCount: 3, signatures: [{ userId: 1, userName: 'مدیر مالی', signedAt: '2026-10-02T10:00:00Z' }], status: 'PENDING' } },
   entityContext: {},
@@ -54,7 +54,7 @@ describe('the note of a decision in a window (full review, package 9)', () => {
       </QueryClientProvider>,
     );
     const typeNote = async () => {
-      fireEvent.click(await screen.findByText('تایید مالی نهایی'));
+      fireEvent.click(await screen.findByText('تأیید مالی نهایی'));
       fireEvent.change(screen.getByRole('textbox'), { target: { value: 'مبلغ بررسی شد' } });
     };
     const escape = () => fireEvent.keyDown(window, { key: 'Escape' });
@@ -82,9 +82,9 @@ describe('WorkflowStepperWidget (TD-085)', () => {
   it('shows the running workflow with its steps and current action instead of the start button', async () => {
     fetchJson.mockResolvedValue(instanceResponse);
     renderWidget();
-    expect(await screen.findByText('تایید شده')).toBeTruthy();
+    expect(await screen.findByText('تأیید شده')).toBeTruthy();
     expect(screen.queryByText('آغاز گردش کار')).toBeNull();
-    expect(screen.getByText('تایید مالی نهایی')).toBeTruthy();
+    expect(screen.getByText('تأیید مالی نهایی')).toBeTruthy();
     expect(fetchJson).toHaveBeenCalledWith('/workflow/instance/document/9');
   });
 
@@ -99,8 +99,8 @@ describe('WorkflowStepperWidget (TD-085)', () => {
     fetchJson.mockResolvedValue(instanceResponse);
     renderWidget();
     expect(await screen.findByText('مبلغ کل بیشتر از ۱۰۰ باشد (مقدار فعلی: ۵۰)')).toBeTruthy();
-    expect(screen.getByText(/«تایید کلان» فعلاً ممکن نیست/)).toBeTruthy();
-    fireEvent.click(screen.getByText('تایید مالی نهایی'));
+    expect(screen.getByText(/«تأیید کلان» فعلاً ممکن نیست/)).toBeTruthy();
+    fireEvent.click(screen.getByText('تأیید مالی نهایی'));
     expect(screen.getByText('شرط‌های این اقدام برقرار است:')).toBeTruthy();
     expect(screen.getByText('ارز برابر IRR باشد')).toBeTruthy();
   });
@@ -124,7 +124,7 @@ describe('TD-466 the stepper shows the document amount in rials', () => {
       entityContext: { amount: 60_000_000, amountInCurrency: 100, exchangeRate: 600_000, currency: 'USD', refNumber: 'INV-9', buyerName: 'مشتری' },
     });
     renderWidget();
-    fireEvent.click(await screen.findByText('تایید مالی نهایی'));
+    fireEvent.click(await screen.findByText('تأیید مالی نهایی'));
     expect(screen.queryByText(formatPersianPrice(60_000_000, 'USD'))).toBeNull();
     expect(screen.getByText(formatPersianPrice(60_000_000, 'IRR'))).toBeTruthy();
     expect(screen.getByText(formatPersianPrice(100, 'USD'))).toBeTruthy();
@@ -136,7 +136,7 @@ describe('TD-466 the stepper shows the document amount in rials', () => {
       entityContext: { amount: 5_000_000, amountInCurrency: 5_000_000, exchangeRate: 1, currency: 'IRR', refNumber: 'INV-9', buyerName: 'مشتری' },
     });
     renderWidget();
-    fireEvent.click(await screen.findByText('تایید مالی نهایی'));
+    fireEvent.click(await screen.findByText('تأیید مالی نهایی'));
     expect(screen.getAllByText(formatPersianPrice(5_000_000, 'IRR'))).toHaveLength(1);
   });
 });

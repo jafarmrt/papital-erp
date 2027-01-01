@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchJson } from '../../api';
+import { fetchWorkflow } from '../../lib/workflow/fetchWorkflow';
 import { repeatPollHeaders } from './repeatPollHeaders';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { invalidatePreset } from '../../lib/queryInvalidation';
@@ -98,7 +98,7 @@ export function useWorkflowInstanceQuery(entityType: string, entityId: string | 
     queryKey: QUERY_KEYS.workflow.instance(entityType, entityId ?? ''),
     queryFn: async () => {
       if (!entityId) return { instance: null };
-      return fetchJson(`/workflow/instance/${entityType}/${entityId}`);
+      return fetchWorkflow(`/workflow/instance/${entityType}/${entityId}`);
     },
     enabled: Boolean(entityId),
   });
@@ -116,7 +116,7 @@ export function useExecuteTransitionMutation() {
       entityType?: string;
       entityId?: string | number;
     }) => {
-      return fetchJson('/workflow/transition', {
+      return fetchWorkflow('/workflow/transition', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
@@ -140,7 +140,7 @@ export function useWorkflowDefinitionsQuery() {
   return useQuery({
     queryKey: QUERY_KEYS.workflow.definitions(),
     queryFn: async () => {
-      return fetchJson('/workflow/definitions');
+      return fetchWorkflow('/workflow/definitions');
     }
   });
 }
@@ -150,7 +150,7 @@ export function useWorkflowDefinitionDetailQuery(id?: number) {
     queryKey: QUERY_KEYS.workflow.definition(id),
     queryFn: async () => {
       if (!id) return null;
-      return fetchJson(`/workflow/definitions/${id}`);
+      return fetchWorkflow(`/workflow/definitions/${id}`);
     },
     enabled: Boolean(id)
   });
@@ -191,7 +191,7 @@ export function useWorkflowDefinitionVersionsQuery(id?: number) {
   return useQuery({
     queryKey: QUERY_KEYS.workflow.definitionVersions(id),
     queryFn: async (): Promise<WorkflowDefinitionVersion[]> => {
-      const res = await fetchJson(`/workflow/definitions/${id}/versions`);
+      const res = await fetchWorkflow(`/workflow/definitions/${id}/versions`);
       return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
     },
     enabled: Boolean(id)
@@ -212,7 +212,7 @@ export function useSaveWorkflowDefinitionMutation(options: { notifySuccess?: boo
 
   return useMutation({
     mutationFn: async (payload: any) => {
-      return fetchJson('/workflow/definitions', {
+      return fetchWorkflow('/workflow/definitions', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
@@ -233,7 +233,7 @@ export function useSaveWorkflowDefinitionMutation(options: { notifySuccess?: boo
 export function useCreateWorkflowFromTemplateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (templateId: string) => fetchJson('/workflow/definitions/from-template', {
+    mutationFn: async (templateId: string) => fetchWorkflow('/workflow/definitions/from-template', {
       method: 'POST',
       body: JSON.stringify({ templateId }),
     }),
@@ -247,7 +247,7 @@ export function useUpdateCanvasPositionsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ definitionId, positions }: { definitionId: number; positions: Array<{ id: number; positionX: number; positionY: number }> }) => {
-      return fetchJson('/workflow/positions', {
+      return fetchWorkflow('/workflow/positions', {
         method: 'POST',
         body: JSON.stringify({ definitionId, positions })
       });
@@ -263,7 +263,7 @@ export function useWorkflowSlaAnalyticsQuery() {
   return useQuery({
     queryKey: ['workflow', 'analytics', 'sla'],
     queryFn: async (context) => {
-      return fetchJson('/workflow/analytics/sla', { headers: repeatPollHeaders(context) });
+      return fetchWorkflow('/workflow/analytics/sla', { headers: repeatPollHeaders(context) });
     },
     refetchInterval: 30000 // Refresh SLA metrics every 30s
   });
@@ -283,7 +283,7 @@ export function useMyTasksQuery(status = 'pending', page = 1, limit = 50, { enti
   return useQuery({
     queryKey: ['workflow', 'tasks', 'my-tasks', status, page, pageSize, ...(filters ? [filters] : [])],
     queryFn: async (context) => {
-      return fetchJson(`/workflow/tasks/my-tasks?status=${status}&page=${page}&limit=${pageSize}${filters && `&${filters}`}`, { headers: repeatPollHeaders(context) });
+      return fetchWorkflow(`/workflow/tasks/my-tasks?status=${status}&page=${page}&limit=${pageSize}${filters && `&${filters}`}`, { headers: repeatPollHeaders(context) });
     },
     refetchInterval: WORKFLOW_INBOX_POLL_MS,
     refetchIntervalInBackground: false
@@ -297,7 +297,7 @@ export function useMyTasksQuery(status = 'pending', page = 1, limit = 50, { enti
 export function useMyTaskOnInstanceQuery(instanceId: number) {
   return useQuery({
     queryKey: ['workflow', 'tasks', 'my-tasks', 'instance', instanceId],
-    queryFn: () => fetchJson(`/workflow/tasks/my-tasks?status=pending&page=1&limit=1&instanceId=${instanceId}`),
+    queryFn: () => fetchWorkflow(`/workflow/tasks/my-tasks?status=pending&page=1&limit=1&instanceId=${instanceId}`),
     enabled: instanceId > 0,
     staleTime: 0,
     gcTime: 0,
@@ -309,7 +309,7 @@ export function useTaskStatsQuery() {
   return useQuery({
     queryKey: ['workflow', 'tasks', 'stats'],
     queryFn: async (context) => {
-      return fetchJson('/workflow/tasks/stats', { headers: repeatPollHeaders(context) });
+      return fetchWorkflow('/workflow/tasks/stats', { headers: repeatPollHeaders(context) });
     },
     refetchInterval: WORKFLOW_INBOX_POLL_MS,
     refetchIntervalInBackground: false
@@ -324,7 +324,7 @@ export function useExecuteTaskMutation() {
 
   return useMutation({
     mutationFn: async (payload: { taskId: number; action?: 'approve' | 'reject'; transitionId?: number; comment?: string; snapshotData?: Record<string, unknown> }) => {
-      return fetchJson(`/workflow/tasks/${payload.taskId}/execute`, {
+      return fetchWorkflow(`/workflow/tasks/${payload.taskId}/execute`, {
         method: 'POST',
         body: JSON.stringify(payload)
       });
@@ -350,7 +350,7 @@ export function useDelegationsQuery() {
   return useQuery({
     queryKey: ['workflow', 'delegations'],
     queryFn: async () => {
-      const res = await fetchJson('/workflow/delegations');
+      const res = await fetchWorkflow('/workflow/delegations');
       return Array.isArray(res?.data) ? res.data : [];
     },
     staleTime: 30000
@@ -369,7 +369,7 @@ export function useCreateDelegationMutation() {
       endDate: string;
       reason?: string;
     }) => {
-      return fetchJson('/workflow/delegations', {
+      return fetchWorkflow('/workflow/delegations', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
@@ -390,7 +390,7 @@ export function useRevokeDelegationMutation() {
 
   return useMutation({
     mutationFn: async (id: number) => {
-      return fetchJson(`/workflow/delegations/${id}/revoke`, {
+      return fetchWorkflow(`/workflow/delegations/${id}/revoke`, {
         method: 'POST'
       });
     },

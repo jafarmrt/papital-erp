@@ -79,7 +79,7 @@ export function FreeStockCell({ state, status }: { state: MaterialRowState; stat
   if (state.kind === 'unknown' || state.kind === 'unmatched') {
     return (
       <td className="p-2.5 text-center whitespace-nowrap border-l border-slate-100 align-middle">
-        <span className="px-2 py-1 bg-slate-100 text-slate-500 rounded-lg border border-slate-200 text-xs">
+        <span className="px-2 py-1 bg-slate-100 text-slate-600 rounded-lg border border-slate-200 text-xs">
           {state.kind === 'unmatched' ? 'بی کالای انبار' : unknownText(status)}
         </span>
       </td>
@@ -88,7 +88,7 @@ export function FreeStockCell({ state, status }: { state: MaterialRowState; stat
   return (
     <td className="p-2.5 text-center font-mono font-bold whitespace-nowrap border-l border-slate-100 align-middle">
       <div className="flex flex-col items-center gap-1">
-        <span className={`px-2 py-1 rounded-lg border text-xs ${state.free > 0 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+        <span className={`px-2 py-1 rounded-lg border text-xs ${state.free > 0 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
           {formatPersianNumber(state.free)} {state.unit}
         </span>
         {state.issued > 0 && (

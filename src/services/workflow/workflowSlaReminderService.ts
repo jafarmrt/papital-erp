@@ -9,7 +9,7 @@ import { getEntityContext } from './workflowDslParser.js';
 import { workflowTaskRecipients } from './workflowTaskRecipients.js';
 
 /**
- * v7.0.101 (TD-085 بند ۴، تصمیم مالک محصول «یک بار به مسئول کار»): وقتی مهلت کار تاییدی (due_at از slaHours مرحله)
+ * v7.0.101 (TD-085 بند ۴، تصمیم مالک محصول «یک بار به مسئول کار»): وقتی مهلت کار تأییدی (due_at از slaHours مرحله)
  * می‌گذرد، مسئول همان کار یک اعلان درون‌برنامه‌ای می‌گیرد؛ بدون تکرار، بدون رونوشت به مدیر و بدون پیامک یا ایمیل.
  * مسئول کار همان کسی است که کار را در کارتابل می‌بیند: کاربر تعیین‌شده و کاربران نامزد (به‌علاوه جانشین فعال آن‌ها
  * در تفویض)، وگرنه کاربران نقش تعیین‌شده (نقش «همه» از v9.0.44 یعنی مدیر سیستم و دارندگان workflow.approve / execute). هر فرایند برای هر کاربر یک اعلان می‌گیرد،
@@ -65,14 +65,14 @@ export class WorkflowSlaReminderService {
           const context = await getEntityContext(instance.entityType, instance.entityId, tx);
           const ref = String(context.refNumber || context.code || instance.entityId);
           const step = tasks[0].title;
-          const message = `مهلت «${step}» در فرایند «${instance.workflowTitle}» برای ${ref} به پایان رسید؛ لطفاً از کارتابل تایید اقدام کنید.`;
+          const message = `مهلت «${step}» در فرایند «${instance.workflowTitle}» برای ${ref} به پایان رسید؛ لطفاً از کارتابل تأیید اقدام کنید.`;
           await createNotifications(tx, [...recipients].map((userId) => ({
             userId,
             category: 'workflow_sla' as const,
             senderId: null,
             senderName: 'گردش کار',
             type: 'system',
-            title: 'مهلت کار تاییدی گذشت',
+            title: 'مهلت کار تأییدی گذشت',
             message,
             // v11 phase 6.3p (U6): the record's own inbox link, so it closes with the step like the task notice
             link: approvalInboxInstanceLink(instanceId),

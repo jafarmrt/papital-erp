@@ -94,7 +94,7 @@ function rowOf(refText: string): HTMLElement {
 describe('InvoicesListPage — invoices list (TD-080 part 3 characterization)', () => {
   it('renders the KPI cards, the rows and the pagination summary from the documents list', async () => {
     renderPage();
-    expect(screen.getByText('فهرست اسناد، فاکتورها و رسیدهای انبار')).toBeTruthy();
+    expect(screen.getByText('فهرست اسناد و فاکتورها')).toBeTruthy();
     expect(await screen.findByText('INV-۱۰۰۱')).toBeTruthy();
     expect(fetchJson).toHaveBeenCalledWith('/documents?page=1&limit=50', { signal: expect.any(AbortSignal) });
     expect(fetchJson).toHaveBeenCalledWith('/documents/summary', { signal: expect.any(AbortSignal) });

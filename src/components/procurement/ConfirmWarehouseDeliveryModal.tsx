@@ -95,7 +95,7 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
             </div>
             <div>
               <h3 className="font-black text-sm">
-                {isBulk ? 'تایید و تحویل تجمیعی سفارش‌ها به انبار' : 'تایید تحویل سفارش خرید به انبار'}
+                {isBulk ? 'تأیید و تحویل تجمیعی سفارش‌ها به انبار' : 'تأیید تحویل سفارش خرید به انبار'}
               </h3>
               <p className="text-[11px] text-emerald-100 mt-0.5">
                 {isBulk 
@@ -233,7 +233,7 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
               <li>ثبت رسمی وضعیت سند به عنوان <strong>رسید قطعی ورود کالا به انبار</strong>.</li>
               <li>افزایش آنی موجودی و ثبت رویداد ورود در <strong>کاردکس رسمی انبار</strong>.</li>
               <li>صدور خودکار <strong>سند حسابداری</strong> (بدهکار: موجودی انبار / بستانکار: بستانکاران تجاری).</li>
-              <li>به‌روزرسانی و تکمیل خودکار وظیفه مربوطه در <strong>کارتابل گردش‌کار و تاییدات</strong>.</li>
+              <li>به‌روزرسانی و تکمیل خودکار وظیفه مربوطه در <strong>کارتابل گردش‌کار و تأییدها</strong>.</li>
             </ul>
           </div>
         </div>
@@ -262,7 +262,7 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
             ) : (
               <>
                 <PackageCheck className="w-4 h-4" />
-                <span>تایید و صدور رسید قطعی انبار</span>
+                <span>تأیید و صدور رسید قطعی انبار</span>
               </>
             )}
           </button>

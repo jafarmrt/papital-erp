@@ -65,7 +65,7 @@ export function CategoriesTab({
             <div className="p-12 text-center text-slate-500 space-y-3">
               <FolderTree size={40} className="mx-auto text-slate-300" />
               <p className="font-bold text-sm">هیچ دسته‌بندی ثبت نشده است.</p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 با کلیک روی دکمه «دسته‌بندی جدید» می‌توانید دسته‌بندی‌های جدید ایجاد کنید.
               </p>
             </div>

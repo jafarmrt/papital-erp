@@ -61,7 +61,7 @@ export function AuditVariance({ item }: { item: AuditCardItem }) {
   const text = String(item.physical_stock ?? '').trim();
   if (text === '' || auditCountError(text) !== null) return <span className="text-slate-300">-</span>;
   const diff = countedStock(item) - item.system_stock_computed;
-  if (diff === 0) return <span className="text-emerald-600">بدون مغایرت (۰)</span>;
+  if (diff === 0) return <span className="text-emerald-700">بدون مغایرت (۰)</span>;
   if (diff > 0) return <span className="text-blue-600 font-bold dir-ltr inline-block">+{formatPersianNumber(diff, 4)} (اضافی)</span>;
   return <span className="text-rose-600 font-bold dir-ltr inline-block">−{formatPersianNumber(Math.abs(diff), 4)} (کسری)</span>;
 }
@@ -149,7 +149,7 @@ interface CardListProps {
 /** روی گوشی (کمتر از ۷۶۸ پیکسل) هر کالا یک کارت است */
 export function AuditSheetCardList({ items, read, reviewing, movedItems, onConfirmMoved, onChange, onUnitChange }: CardListProps) {
   if (items.length === 0) {
-    return <ListState read={read} failedTitle="کالاهای شمارش از سرور خوانده نشد" empty={<p className="py-10 text-center text-slate-400 text-sm font-medium">هیچ کالایی برای شمارش فیزیکی یافت نشد.</p>} />;
+    return <ListState read={read} failedTitle="کالاهای شمارش از سرور خوانده نشد" empty={<p className="py-10 text-center text-slate-500 text-sm font-medium">هیچ کالایی برای شمارش فیزیکی یافت نشد.</p>} />;
   }
   return (
     <ul aria-label="کالاهای شمارش" className="space-y-3">

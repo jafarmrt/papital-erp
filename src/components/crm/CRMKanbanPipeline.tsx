@@ -69,7 +69,7 @@ function StageColumn({ stage, leads, allLeads, todayIso, phone, ...actions }: St
 
       <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar pe-0.5">
         {leads.length === 0 ? (
-          <div className="h-20 border border-dashed border-slate-300/80 rounded-xl flex items-center justify-center text-[11px] text-slate-400 font-medium">
+          <div className="h-20 border border-dashed border-slate-300/80 rounded-xl flex items-center justify-center text-[11px] text-slate-500 font-medium">
             {phone ? 'خالی' : 'خالی؛ کارت را اینجا رها کنید'}
           </div>
         ) : (

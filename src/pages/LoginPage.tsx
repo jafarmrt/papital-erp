@@ -245,7 +245,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
       </div>
 
       {versionLabel && (
-        <div className="mt-4 text-center text-xs text-slate-400 select-none" aria-label="شماره نسخه سامانه">
+        <div className="mt-4 text-center text-xs text-slate-500 select-none" aria-label="شماره نسخه سامانه">
           {versionLabel}
         </div>
       )}

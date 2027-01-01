@@ -32,10 +32,17 @@ const LETTER = '[\\u0621-\\u064A\\u067E\\u0686\\u0698\\u06A9\\u06AF\\u06CC]';
  * v10.3.6 (owner rule, 10.3 package 2): also «کارساز» (written «سرور»); «خودکارسازی» is a longer word and stays.
  * v11 phase 6.3b (U22, evaluation finding F22): also «بروزرسانی» (written «به‌روزرسانی»), «واتساپ» (written «واتس‌اپ») and
  * «کلمه عبور» (written «رمز عبور»), which the same flow wrote both ways.
+ * v12 evaluation (look and accessibility): also «تایید» (written «تأیید») and «تأییدات» (written «تأییدها»). The files of
+ * `OLD_SPELLING_READERS` recognise the old spelling in stored titles and Excel sheets.
  */
 export const FORBIDDEN = new RegExp(
-  `(?<!${LETTER})((?:سیستم|کاتالوگ|فیلتر|دوبل|جستجو|کانبان|کارساز)(?:‌?(?:هایی|های|ها)|ی)?|نمایید|ن?می‌باشد|بروز[ ‌]?رسانی|واتساپ|کلمه[ ‌]عبور)(?!${LETTER})`,
+  `(?<!${LETTER})((?:سیستم|کاتالوگ|فیلتر|دوبل|جستجو|کانبان|کارساز)(?:‌?(?:هایی|های|ها)|ی)?|نمایید|ن?می‌باشد|بروز[ ‌]?رسانی|واتساپ|کلمه[ ‌]عبور|تایید(?:ی|یه|ات|‌?ها|‌?های)?|تأییدات)(?!${LETTER})`,
 );
+
+/** Not a wording of the screens: these files compare a stored title or an Excel cell with the old spelling */
+const OLD_SPELLING_READERS = new Set([
+  'src/lib/historyImport/awaitingApproval.ts', 'src/lib/historyImport/stockSheet.ts', 'src/lib/workflow/refusalAction.ts',
+]);
 
 export type Baseline = Record<string, number>;
 
@@ -95,7 +102,8 @@ export function currentState(root = process.cwd()): Baseline {
   for (const dir of ROOTS) {
     for (const file of sourceFiles(path.join(root, dir))) {
       const rel = path.relative(root, file).split(path.sep).join('/');
-      const count = countFileSites(fs.readFileSync(file, 'utf8'), rel);
+      const source = fs.readFileSync(file, 'utf8');
+      const count = countFileSites(OLD_SPELLING_READERS.has(rel) ? source.replaceAll('تایید', 'تأیید') : source, rel);
       if (count > 0) state[rel] = count;
     }
   }

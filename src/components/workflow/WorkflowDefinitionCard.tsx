@@ -69,15 +69,15 @@ export const WorkflowDefinitionCard: React.FC<Props> = ({ def, canSwitch, action
 
       <div className="grid grid-cols-3 gap-2 text-center text-xs bg-gray-50 dark:bg-gray-700/40 p-2.5 rounded-xl border border-gray-100 dark:border-gray-700/60">
         <div>
-          <span className="block text-gray-400 text-[10px]">گام‌ها</span>
+          <span className="block text-gray-500 text-[10px]">گام‌ها</span>
           <span className="font-bold text-gray-800 dark:text-gray-200">{formatPersianNumber(def.stateCount ?? 0)}</span>
         </div>
         <div>
-          <span className="block text-gray-400 text-[10px]">اقدام‌ها</span>
+          <span className="block text-gray-500 text-[10px]">اقدام‌ها</span>
           <span className="font-bold text-gray-800 dark:text-gray-200">{formatPersianNumber(def.transitionCount ?? 0)}</span>
         </div>
         <div>
-          <span className="block text-gray-400 text-[10px]">در جریان</span>
+          <span className="block text-gray-500 text-[10px]">در جریان</span>
           <span className="font-bold text-indigo-600 dark:text-indigo-400">{formatPersianNumber(def.activeInstancesCount ?? 0)}</span>
         </div>
       </div>

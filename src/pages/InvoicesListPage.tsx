@@ -13,7 +13,7 @@ import { useDocumentDeepLink } from '../hooks/invoices/useDocumentDeepLink';
 import { useInvoiceListActions } from '../hooks/invoices/useInvoiceListActions';
 
 /**
- * «لیست اسناد، فاکتورها و رسیدهای انبار». TD-080 (بخش ۳): فقط ترکیب بخش‌ها؛ فیلترها و کوئری لیست،
+ * «فهرست اسناد و فاکتورها». TD-080 (بخش ۳): فقط ترکیب بخش‌ها؛ فیلترها و کوئری لیست،
  * عملیات ردیف‌ها و مودال‌ها در hooks/invoices، منطق جمع‌ها و نگاشت نوع/وضعیت در lib/invoices هستند.
  */
 export default function InvoicesListPage() {
@@ -28,22 +28,15 @@ export default function InvoicesListPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <InvoiceListHeader totalItems={query.totalItems} read={query.read} loading={query.loading} loadData={loadData}
+        pageSize={query.pageSize} setPageSize={query.setPageSize} />
+
       {/* Top Quick KPI Cards */}
       <InvoiceListKpiCards summaryMetrics={query.summaryMetrics} read={query.summaryRead} />
 
       {/* Main Document Table Container */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs flex flex-col min-h-[500px] overflow-hidden">
-        {/* Header Bar */}
-        <InvoiceListHeader
-          totalItems={query.totalItems}
-          read={query.read}
-          loading={query.loading}
-          loadData={loadData}
-          pageSize={query.pageSize}
-          setPageSize={query.setPageSize}
-        />
-
         {/* Filter Toolbar */}
         <InvoiceListFilters query={query} />
 

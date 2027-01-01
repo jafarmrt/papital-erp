@@ -57,7 +57,7 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
   const pct = (v: number | null | undefined) => (typeof v === 'number' ? `${formatPersianNumber(v)}٪` : NO_VALUE);
   const price = (v: number | null | undefined) => (typeof v === 'number' ? <Money amount={v} currency={r?.currency ?? 'IRR'} /> : NO_VALUE);
   const withSuffix = (value: number | null | undefined, suffix: string) => (typeof value === 'number'
-    ? <>{formatPersianNumber(value)} <span className="text-xs font-normal text-slate-400">{suffix}</span></>
+    ? <>{formatPersianNumber(value)} <span className="text-xs font-normal text-slate-500">{suffix}</span></>
     : NO_VALUE);
   const days = r && r.periodDays > 0 ? `${formatPersianNumber(r.periodDays)} روز دوره` : 'دوره';
   return [
@@ -126,7 +126,7 @@ function RatioCard({ card, status }: { card: RatioCardSpec; status?: string | nu
         <span className="text-xs font-semibold text-slate-500">{card.label}</span>
       )}
       <div className={card.valueClassName}>{card.value}</div>
-      <p className="text-[11px] text-slate-400">{card.hint}</p>
+      <p className="text-[11px] text-slate-500">{card.hint}</p>
     </div>
   );
 }
@@ -194,7 +194,7 @@ export function FinancialRatiosView({
           {onAsOfDateChange && <AsOfDateField value={asOfDate} onChange={handleAsOfDateChange} />}
           {/* Currency Selector */}
           <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-700/60 p-1 rounded-xl">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 px-2">ارز مبنا:</span>
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 px-2">ارز مبنا:</span>
             {['all', ...TREASURY_CURRENCIES].map((cur) => (
               <button
                 key={cur}

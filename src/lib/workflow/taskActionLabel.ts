@@ -1,27 +1,28 @@
 import { REQUISITION_ACTION_LABELS } from '../procurement/requisitionFields';
+import { approvalSpelling } from '../text/approvalSpelling';
 
 /**
  * v10.0.150 (TD-1177, finding roles-b #4 of the fresh-eyes guide test): the inbox task window names the task's own
  * action (a task's title is its transition's title). The keeper's «تحویل و ورود به انبار» task was offered the
- * manager's «تایید درخواست جهت خرید اقلام» / «تایید نهایی و صدور مجوز خرید», whatever the step.
+ * manager's «تأیید درخواست جهت خرید اقلام» / «تأیید نهایی و صدور مجوز خرید», whatever the step.
  */
-const GENERIC_TASK_TITLE = 'بررسی و تایید مرحله فرآیند';
+const GENERIC_TASK_TITLE = 'بررسی و تأیید مرحله فرآیند';
 
 function ownActionTitle(title: string | undefined): string {
-  const t = String(title ?? '').trim();
+  const t = approvalSpelling(String(title ?? '').trim());
   return t && t !== GENERIC_TASK_TITLE ? t : '';
 }
 
 /** The approve choice of the task window */
 export function taskApproveLabel(title: string | undefined, isRequisition: boolean): string {
-  return ownActionTitle(title) || (isRequisition ? 'تایید درخواست جهت خرید اقلام' : 'تایید و موافقت با درخواست');
+  return ownActionTitle(title) || (isRequisition ? 'تأیید درخواست جهت خرید اقلام' : 'تأیید و موافقت با درخواست');
 }
 
 /** The submit button when approving */
 export function taskApproveSubmitLabel(title: string | undefined, isRequisition: boolean): string {
   const own = ownActionTitle(title);
   if (own) return `ثبت «${own}»`;
-  return isRequisition ? 'تایید نهایی و صدور مجوز خرید' : 'تایید و ثبت نهایی وظیفه';
+  return isRequisition ? 'تأیید نهایی و صدور مجوز خرید' : 'تأیید و ثبت نهایی وظیفه';
 }
 
 /** A requisition's receive task: rows without a warehouse item are marked received without a stock document (TD-690) */

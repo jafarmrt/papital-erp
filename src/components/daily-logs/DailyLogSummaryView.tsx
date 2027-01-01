@@ -181,7 +181,7 @@ export function DailyLogSummaryView({
       </div>
 
       {summaryLoading ? (
-        <div className="bg-white rounded-2xl p-12 text-center text-slate-400 text-xs">
+        <div className="bg-white rounded-2xl p-12 text-center text-slate-500 text-xs">
           در حال دریافت و محاسبه گزارش تجمیعی مدیریت...
         </div>
       ) : !summaryReportData ? (
@@ -282,7 +282,7 @@ export function DailyLogSummaryView({
                             </div>
                             <div>
                               <p className="font-bold text-slate-900">{u.userFullName}</p>
-                              <p className="text-[11px] text-slate-400">@{u.username}</p>
+                              <p className="text-[11px] text-slate-500">@{u.username}</p>
                             </div>
                           </div>
                         </td>
@@ -320,7 +320,7 @@ export function DailyLogSummaryView({
                               </span>
                             )}
                             {u.onsiteCount === 0 && u.remoteCount === 0 && !u.otherCount && (
-                              <span className="text-slate-400">بدون فعالیت</span>
+                              <span className="text-slate-500">بدون فعالیت</span>
                             )}
                           </div>
                         </td>
@@ -377,7 +377,7 @@ export function DailyLogSummaryView({
 
             <div className="p-4 overflow-y-auto space-y-3 flex-1">
               {(!selectedUserLogsModal.logs || selectedUserLogsModal.logs.length === 0) ? (
-                <p className="text-center text-xs text-slate-400 py-8">هیچ گزارش کاری ثبت نشده است.</p>
+                <p className="text-center text-xs text-slate-500 py-8">هیچ گزارش کاری ثبت نشده است.</p>
               ) : (
                 selectedUserLogsModal.logs.map((log: any) => (
                   <div key={log.id} className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">

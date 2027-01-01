@@ -323,7 +323,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
             <div className="p-2 bg-white rounded-lg border border-slate-100">
               <span className="block text-[11px] text-slate-500 font-medium">پرداخت‌شده قبلی</span>
-              <span className="font-bold text-sm text-emerald-600 mt-1 block">
+              <span className="font-bold text-sm text-emerald-700 mt-1 block">
                 {shown.money(paidAmount, currency)}
               </span>
             </div>
@@ -457,7 +457,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
               {isLoadingAccounts ? (
                 <div className="h-10 bg-slate-100 rounded-xl animate-pulse" />
               ) : (
-                <select
+                <select aria-label="حساب یا صندوق"
                   value={selectedAccountId}
                   onChange={(e) => setSelectedAccountId(Number(e.target.value))}
                   className="w-full text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
@@ -568,7 +568,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
                         {treasuryMethodLabel(st.method)}
                       </span>
                       {st.trackingNumber && (
-                        <span className="text-slate-400 font-mono text-[10px]">({st.trackingNumber})</span>
+                        <span className="text-slate-500 font-mono text-[10px]">({st.trackingNumber})</span>
                       )}
                     </div>
                     <span className="font-bold text-emerald-700">
@@ -594,7 +594,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
                       <span className="font-mono font-medium">{part.date ? formatPersianDate(part.date) : '—'}</span>
                       <span>•</span>
                       <span className="text-slate-500">{settlementSourceLabel(part.source)}</span>
-                      <span className="text-slate-400 font-mono text-[10px]">({formatPersianCode(part.sourceNumber)})</span>
+                      <span className="text-slate-500 font-mono text-[10px]">({formatPersianCode(part.sourceNumber)})</span>
                     </div>
                     <span className="font-bold text-emerald-700">
                       {shown.money(part.amount, currency)}
@@ -631,7 +631,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
             ) : (
               <>
                 <CheckCircle2 size={16} />
-                <span>{isPurchase ? 'تایید و ثبت پرداخت' : 'تایید و ثبت تسویه'}</span>
+                <span>{isPurchase ? 'تأیید و ثبت پرداخت' : 'تأیید و ثبت تسویه'}</span>
               </>
             )}
           </button>

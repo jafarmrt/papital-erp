@@ -518,7 +518,7 @@ export class BankAccountService {
 
     const capitalAcc = await AccountMappingService.getOpeningCapitalAccount(params.tx);
     if (!capitalAcc) {
-      throw new ValidationError('حساب «سرمایه اولیه» (4001) برای صدور سند افتتاحیه یافت نشد — از تنظیمات ← تنظیمات حسابداری پیکربندی کنید.');
+      throw new ValidationError('حساب «سرمایه اولیه» (۴۰۰۱) برای صدور سند افتتاحیه یافت نشد — از تنظیمات ← تنظیمات حسابداری پیکربندی کنید.');
     }
 
     // v12: an account that waited for its approval since before the rate field gets it in the edit form, then the approval
@@ -655,7 +655,7 @@ export class BankAccountService {
       if (nextRate && (rateChanges || data.openingExchangeRate !== undefined)) {
         await applyOpeningRate(tx, updated, nextRate, async () => {
           const capital = await AccountMappingService.getOpeningCapitalAccount(tx);
-          if (!capital) throw new ValidationError('حساب «سرمایه اولیه» (4001) برای اصلاح نرخ سند افتتاحیه یافت نشد؛ از تنظیمات حسابداری پیکربندی کنید.');
+          if (!capital) throw new ValidationError('حساب «سرمایه اولیه» (۴۰۰۱) برای اصلاح نرخ سند افتتاحیه یافت نشد؛ از تنظیمات حسابداری پیکربندی کنید.');
           return capital.id;
         }, { userId: data.userId, username: data.username });
       }
@@ -688,7 +688,7 @@ export class BankAccountService {
               // سند افتتاحیه قبلی موجود است → سند اصلاحی مابه‌التفاوت
               const capitalAcc = await AccountMappingService.getOpeningCapitalAccount(tx);
               if (!capitalAcc) {
-                throw new ValidationError('حساب «سرمایه اولیه» (4001) برای اصلاح سند افتتاحیه یافت نشد — از تنظیمات حسابداری پیکربندی کنید.');
+                throw new ValidationError('حساب «سرمایه اولیه» (۴۰۰۱) برای اصلاح سند افتتاحیه یافت نشد — از تنظیمات حسابداری پیکربندی کنید.');
               }
               const isIncrease = delta.isPositive();
               const adjVoucher = await VoucherService.createJournalVoucher({

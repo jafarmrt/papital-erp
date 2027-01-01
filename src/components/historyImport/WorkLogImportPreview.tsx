@@ -69,7 +69,7 @@ export function WorkLogImportPreview({ resolved, result, accepted, personName, t
                   <td className="p-2">{personName(t.personnelId)}</td>
                   <td className="p-2">{formatPersianNumber(t.rows)}</td>
                   <td className="p-2 font-bold whitespace-nowrap">{amountText(t.amount)}</td>
-                  <td className={`p-2 whitespace-nowrap ${t.bookedRows > 0 ? 'font-bold text-amber-700 dark:text-amber-400' : 'text-slate-400'}`}>
+                  <td className={`p-2 whitespace-nowrap ${t.bookedRows > 0 ? 'font-bold text-amber-700 dark:text-amber-400' : 'text-slate-500'}`}>
                     {t.bookedRows > 0 ? `${formatPersianNumber(t.bookedRows)} ردیف، ${amountText(t.bookedAmount)}` : '—'}
                   </td>
                 </tr>

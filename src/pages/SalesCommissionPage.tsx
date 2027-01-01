@@ -12,6 +12,8 @@ import { useCommissionMonthQuery } from '../hooks/queries/useSalesCommissionQuer
 import { COMMISSION_MANAGE_PERMISSION } from '../lib/salesCommission/commissionReport';
 import { readStateOf } from '../lib/readState';
 import { currentJalaliMonth, formatPersianDate } from '../utils';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_PRIMARY_BUTTON } from '../components/common/pageHeaderStyles';
 
 type Person = { personnelId: number; fullName: string };
 
@@ -27,15 +29,15 @@ export default function SalesCommissionPage() {
   const data = query.data;
   return (
     <div className="space-y-4" dir="rtl">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-xl font-black text-slate-900 dark:text-white"><BadgePercent className="w-6 h-6 text-emerald-600" aria-hidden="true" />پورسانت فروش</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <JalaliMonthSelect year={year} month={month} onChange={(y, m) => setMonth({ year: y, month: m ?? month })} />
-          {canManage && (
-            <button type="button" onClick={() => setPicking(true)} className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Plus size={14} aria-hidden="true" />فروشندهٔ تازه</button>
-          )}
-        </div>
-      </div>
+      <PageHeader icon={BadgePercent} title="پورسانت فروش" description="پورسانت، هدف ماهانه و پاداش هر فروشنده"
+        actions={(
+          <>
+            <JalaliMonthSelect year={year} month={month} onChange={(y, m) => setMonth({ year: y, month: m ?? month })} />
+            {canManage && (
+              <button type="button" onClick={() => setPicking(true)} className={HEADER_PRIMARY_BUTTON}><Plus size={14} aria-hidden="true" />فروشندهٔ تازه</button>
+            )}
+          </>
+        )} />
       <p className="text-xs font-bold leading-6 text-slate-500 dark:text-slate-400">
         پورسانت از پولی حساب می‌شود که برای فاکتورهای هر فروشنده رسیده است: پس از تخفیف، بی مالیات و هزینهٔ ارسال، و پس از کم کردن برگشتی‌ها. چک روز وصول حساب می‌شود. خرید همکاران و شرکا و فاکتور بی فروشنده پورسانت ندارد.
         {data && !data.monthOver && ` این ماه هنوز تمام نشده است؛ عددها تا ${formatPersianDate(data.countedTo)} است و پاداش هدف روز آخر ماه می‌آید.`}

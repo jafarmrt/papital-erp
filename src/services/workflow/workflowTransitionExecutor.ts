@@ -390,7 +390,7 @@ export class WorkflowTransitionExecutor {
         candidateRoles: tr.requiredRole ? [tr.requiredRole] : ['ALL'],
         candidateUsers: [],
         status: 'pending',
-        title: tr.title || 'بررسی و تایید مرحله فرآیند',
+        title: tr.title || 'بررسی و تأیید مرحله فرآیند',
         description: `وظیفه جهت اقدام «${tr.title}» در فرآیند شماره #${instanceId}`,
         dueAt,
         createdAt: new Date().toISOString()

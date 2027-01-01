@@ -91,7 +91,7 @@ export default function ProjectScheduleTab({ project, onUpdate, onDirtyChange, o
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex flex-wrap items-center gap-2">
           <Calendar className="w-4 h-4 text-emerald-700 shrink-0" />
           <span className="font-bold text-emerald-900 text-[11px]">تاریخ کارکرد برای «ثبت کارمزد»:</span>
-          <JalaliDateInput
+          <JalaliDateInput ariaLabel="تاریخ کارکرد برای ثبت کارمزد"
             value={logging.logDate}
             onChange={iso => logging.setLogDate(iso || getTodayIsoDate())}
             containerClassName="w-36"

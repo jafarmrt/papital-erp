@@ -344,7 +344,7 @@ export function CreatePurchaseOrderModal({
                 onNotesChange={setNotes}
               />
               <p className="text-[11px] text-amber-800 bg-amber-100/60 p-2.5 rounded-lg">
-                💡 این درخواست در کارتابل مسئول خرید و تدارکات ثبت می‌شود و پس از استعلام قیمت و تایید، سفارش خرید و سپس رسید انبار می‌گیرد.
+                💡 این درخواست در کارتابل مسئول خرید و تدارکات ثبت می‌شود و پس از استعلام قیمت و تأیید، سفارش خرید و سپس رسید انبار می‌گیرد.
               </p>
             </div>
           ) : (
@@ -419,7 +419,7 @@ export function CreatePurchaseOrderModal({
                         className={`hover:bg-slate-50/80 transition-colors ${row.isSelected ? 'bg-amber-50/40' : ''}`}
                       >
                         <td className="p-2.5 text-center">
-                          <input
+                          <input aria-label={`انتخاب ${row.itemName}`}
                             type="checkbox"
                             checked={row.isSelected}
                             disabled={!row.matchedItemId}
@@ -445,7 +445,7 @@ export function CreatePurchaseOrderModal({
                             <div className="flex items-center gap-1.5">
                               <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               {/* v9.0.423 (TD-767): فهرست جست‌وجوپذیر به جای select بومی روی همه کالاهای انبار */}
-                              <SearchableSelect
+                              <SearchableSelect ariaLabel="کالای انبار"
                                 className="min-w-[180px]"
                                 value=""
                                 onChange={value => { if (value) handleAssignWarehouseItem(idx, Number(value)); }}

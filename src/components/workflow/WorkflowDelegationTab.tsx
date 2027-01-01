@@ -86,7 +86,7 @@ export function WorkflowDelegationTab() {
         <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400">تفویض‌های فعال</p>
-            <h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{knownCount(delegationsRead, activeCount)}</h3>
+            <h3 className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">{knownCount(delegationsRead, activeCount)}</h3>
           </div>
           <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 rounded-lg">
             <CheckCircle2 className="w-5 h-5" />
@@ -96,7 +96,7 @@ export function WorkflowDelegationTab() {
         <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400">برنامه‌ریزی‌شده</p>
-            <h3 className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-1">{knownCount(delegationsRead, scheduledCount)}</h3>
+            <h3 className="text-xl font-bold text-amber-700 dark:text-amber-400 mt-1">{knownCount(delegationsRead, scheduledCount)}</h3>
           </div>
           <div className="p-2.5 bg-amber-50 dark:bg-amber-950/60 text-amber-600 rounded-lg">
             <Clock className="w-5 h-5" />
@@ -169,7 +169,7 @@ export function WorkflowDelegationTab() {
             <div className="p-12 text-center text-gray-500 dark:text-gray-400 space-y-2">
               <ArrowRightLeft className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-600" />
               <p className="text-sm font-medium">هیچ تفویض اختیاری یافت نشد</p>
-              <p className="text-xs text-gray-400">می‌توانید با کلیک روی دکمه بالا، تفویض اختیار جدید ثبت کنید</p>
+              <p className="text-xs text-gray-500">می‌توانید با کلیک روی دکمه بالا، تفویض اختیار جدید ثبت کنید</p>
             </div>
           )} />
         ) : (
@@ -208,13 +208,13 @@ export function WorkflowDelegationTab() {
                       </td>
                       <td className="p-3.5">
                         {item.status === 'active' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                             <CheckCircle2 className="w-3 h-3" />
                             فعال
                           </span>
                         )}
                         {item.status === 'scheduled' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
                             <Clock className="w-3 h-3" />
                             برنامه‌ریزی‌شده
                           </span>

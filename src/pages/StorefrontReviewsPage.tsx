@@ -8,6 +8,7 @@ import { REVIEW_STATUSES, REVIEW_STATUS_TITLES, isReviewStatus, type ReviewStatu
 import { ReviewCard } from '../components/storefront/reviews/ReviewCard';
 import { errorMessageOf } from '../utils';
 import { formatPersianNumber } from '../utils/persianNumber';
+import { PageHeader } from '../components/common/PageHeader';
 
 /**
  * v12 phase 12e (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §9.6): «نظرهای خریداران» of the sidebar's «فروشگاه سایت»: what
@@ -62,55 +63,52 @@ export default function StorefrontReviewsPage() {
   const tab = (active: boolean) => `inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${active ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-6">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-black text-slate-800">
-          <Star className="h-5 w-5 text-amber-500" />
-          نظرهای خریداران
-        </h1>
-        <p className="text-xs leading-6 text-slate-500">
+    <div className="space-y-4">
+      <PageHeader icon={Star} title="نظرهای خریداران" description={(
+        <>
           فقط خریدارانی که سفارششان رسیده برای همان کالا نظر می‌نویسند. هر نظر تا این‌جا پذیرفته نشود روی سایت نمی‌آید، و روی سایت فقط نام کوچک خریدار زیر آن دیده می‌شود. اگر خریدار نظرش را ویرایش کند، دوباره «تازه» می‌شود.
           {!canManage && ' شما فقط می‌توانید ببینید.'}
-        </p>
-      </header>
+        </>
+      )} />
+      <div className="mx-auto max-w-5xl space-y-4">
+        {list.data && <ReviewsOnSite on={list.data.siteOn} canManage={canManage} />}
 
-      {list.data && <ReviewsOnSite on={list.data.siteOn} canManage={canManage} />}
-
-      {openId === null ? (
-        <nav aria-label="وضعیت نظرها" className="flex flex-wrap gap-2">
-          <button type="button" aria-pressed={status === null} className={tab(status === null)} onClick={() => show(null)}>
-            {`همه${counts ? ` (${formatPersianNumber(all)})` : ''}`}
-          </button>
-          {REVIEW_STATUSES.map(s => (
-            <button key={s} type="button" aria-pressed={status === s} className={tab(status === s)} onClick={() => show(s)}>
-              {`${REVIEW_STATUS_TITLES[s]}${counts ? ` (${formatPersianNumber(counts[s] ?? 0)})` : ''}`}
+        {openId === null ? (
+          <nav aria-label="وضعیت نظرها" className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={status === null} className={tab(status === null)} onClick={() => show(null)}>
+              {`همه${counts ? ` (${formatPersianNumber(all)})` : ''}`}
             </button>
-          ))}
-        </nav>
-      ) : (
-        <button type="button" onClick={() => show(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ نظرها</button>
-      )}
+            {REVIEW_STATUSES.map(s => (
+              <button key={s} type="button" aria-pressed={status === s} className={tab(status === s)} onClick={() => show(s)}>
+                {`${REVIEW_STATUS_TITLES[s]}${counts ? ` (${formatPersianNumber(counts[s] ?? 0)})` : ''}`}
+              </button>
+            ))}
+          </nav>
+        ) : (
+          <button type="button" onClick={() => show(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ نظرها</button>
+        )}
 
-      {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-      {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
-      {list.data && total === 0 && (
-        <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">
-          {openId ? 'این نظر پیدا نشد؛ شاید خریدار آن را پاک کرده باشد.' : status ? `نظری با وضعیت «${REVIEW_STATUS_TITLES[status]}» نیست.` : 'هنوز خریداری نظری ننوشته است.'}
-        </p>
-      )}
-      {rows.length > 0 && (
-        <ul aria-label="نظرها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-          {/* a review changed by the buyer or a colleague starts its reply box afresh */}
-          {rows.map(row => <ReviewCard key={`${row.id}-${row.version}`} review={row} canManage={canManage} />)}
-        </ul>
-      )}
-      {openId === null && pages > 1 && (
-        <nav aria-label="صفحه‌های فهرست نظرها" className="flex items-center justify-center gap-2 text-xs text-slate-600">
-          <button type="button" className={pager} disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
-          <span>{`صفحهٔ ${formatPersianNumber(Math.min(page, pages))} از ${formatPersianNumber(pages)}`}</span>
-          <button type="button" className={pager} disabled={page >= pages} onClick={() => setPage(page + 1)}>بعدی</button>
-        </nav>
-      )}
+        {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+        {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
+        {list.data && total === 0 && (
+          <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">
+            {openId ? 'این نظر پیدا نشد؛ شاید خریدار آن را پاک کرده باشد.' : status ? `نظری با وضعیت «${REVIEW_STATUS_TITLES[status]}» نیست.` : 'هنوز خریداری نظری ننوشته است.'}
+          </p>
+        )}
+        {rows.length > 0 && (
+          <ul aria-label="نظرها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+            {/* a review changed by the buyer or a colleague starts its reply box afresh */}
+            {rows.map(row => <ReviewCard key={`${row.id}-${row.version}`} review={row} canManage={canManage} />)}
+          </ul>
+        )}
+        {openId === null && pages > 1 && (
+          <nav aria-label="صفحه‌های فهرست نظرها" className="flex items-center justify-center gap-2 text-xs text-slate-600">
+            <button type="button" className={pager} disabled={page <= 1} onClick={() => setPage(page - 1)}>قبلی</button>
+            <span>{`صفحهٔ ${formatPersianNumber(Math.min(page, pages))} از ${formatPersianNumber(pages)}`}</span>
+            <button type="button" className={pager} disabled={page >= pages} onClick={() => setPage(page + 1)}>بعدی</button>
+          </nav>
+        )}
+      </div>
     </div>
   );
 }

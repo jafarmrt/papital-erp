@@ -40,7 +40,7 @@ export class EventSourcingReplayService {
       {
         type: 'document',
         title: 'اسناد و فاکتورها (Invoices & Remittances)',
-        description: 'رویدادهای صدور، ویرایش، حذف، تایید پیش‌فاکتور و تسویه فاکتورها و حواله‌های انبار',
+        description: 'رویدادهای صدور، ویرایش، حذف، تأیید پیش‌فاکتور و تسویه فاکتورها و حواله‌های انبار',
         icon: 'FileText'
       },
       {
@@ -69,7 +69,7 @@ export class EventSourcingReplayService {
       },
       {
         type: 'workflow',
-        title: 'گردش کار و تاییدیه‌ها (Workflow Instances)',
+        title: 'گردش کار و تأییدیه‌ها (Workflow Instances)',
         description: 'رویدادهای گذار وضعیت، ثبت امضاهای موازی، ارجاع و تفویض وظایف سازمانی',
         icon: 'GitBranch'
       }
@@ -372,7 +372,7 @@ export class EventSourcingReplayService {
       'document.created': 'ایجاد و پیش‌نویس سند',
       'document.updated': 'ویرایش مقادیر سند',
       'document.invoiced': 'صدور قطعی فاکتور فروش',
-      'document.proforma_approved': 'تایید و تبدیل پیش‌فاکتور',
+      'document.proforma_approved': 'تأیید و تبدیل پیش‌فاکتور',
       'document.settled': 'تسویه کامل فاکتور',
       'document.deleted': 'حذف و ابطال سند',
       'inventory.stock_in': 'رسید ورود کالا به انبار',

@@ -16,7 +16,7 @@ const states = [
   { id: 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1 },
   { id: 2, stateKey: 'warehouse_review', title: 'بررسی انبار', stateType: 'normal', color: 'amber', stepOrder: 2 },
   { id: 3, stateKey: 'accounting_review', title: 'بررسی و ثبت مالی', stateType: 'normal', color: 'sky', stepOrder: 3 },
-  { id: 4, stateKey: 'approved', title: 'تایید نهایی', stateType: 'terminal', color: 'emerald', stepOrder: 4 },
+  { id: 4, stateKey: 'approved', title: 'تأیید نهایی', stateType: 'terminal', color: 'emerald', stepOrder: 4 },
   { id: 5, stateKey: 'rejected', title: 'رد شده', stateType: 'terminal', color: 'rose', stepOrder: 5 },
 ];
 const rejectedResponse = {
@@ -57,7 +57,7 @@ describe('rejected workflow in the stepper (TD-1221)', () => {
     renderWidget();
     await screen.findByText('بررسی و ثبت مالی');
     expect(screen.queryByText('عبورکرده')).toBeNull();
-    for (const title of ['بررسی و ثبت مالی', 'تایید نهایی']) {
+    for (const title of ['بررسی و ثبت مالی', 'تأیید نهایی']) {
       expect(within(stepBadge(title)).getByText('نرسیده')).toBeTruthy();
     }
     for (const title of ['پیش‌نویس', 'بررسی انبار']) {

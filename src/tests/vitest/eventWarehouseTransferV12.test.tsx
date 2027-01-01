@@ -11,7 +11,7 @@ import { formatPersianNumber, formatPersianPrice } from '../../utils';
  */
 /** Persian words the tests look for, kept apart from the assertions (AGENTS §6, terminal English) */
 const SHOWN = {
-  from: /انبار مبدا/, to: /انبار مقصد/, quantity: /^مقدار انتقال/, remove: /^برداشتن/, all: /افزودن همهٔ مانده/, submit: /تایید و صدور/,
+  from: /انبار مبدا/, to: /انبار مقصد/, quantity: /^مقدار انتقال/, remove: /^برداشتن/, all: /افزودن همهٔ مانده/, submit: /تأیید و صدور/,
   priceList: 'قیمت فروش از فهرست', noPrice: 'بدون قیمت', short: /موجودی انبار مبدا کافی نیست/, reserved: /رزرو/,
 } as const;
 

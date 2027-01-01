@@ -12,7 +12,7 @@ interface InvoiceWorkflowModalProps {
   loadData: () => void;
 }
 
-/** TD-080 (بخش ۳): مودال سریع چرخه تاییدات و گردش‌کار یک سند */
+/** TD-080 (بخش ۳): مودال سریع چرخه تأییدها و گردش‌کار یک سند */
 export function InvoiceWorkflowModal({ workflowDoc, setWorkflowDoc, loadData }: InvoiceWorkflowModalProps) {
   const [note, setNote] = useState('');
   const close = useAskBeforeClose(() => setWorkflowDoc(null), note);
@@ -24,7 +24,7 @@ export function InvoiceWorkflowModal({ workflowDoc, setWorkflowDoc, loadData }: 
           <div className="flex items-center gap-2">
             <GitBranch className="w-5 h-5 text-purple-400 shrink-0" />
             <h3 className="font-bold text-xs sm:text-sm">
-              چرخه تاییدات و گردش‌کار سند شماره {formatPersianCode(workflowDoc.ref_number)}
+              چرخه تأییدها و گردش‌کار سند شماره {formatPersianCode(workflowDoc.ref_number)}
             </h3>
           </div>
           <button aria-label="بستن"
@@ -59,7 +59,7 @@ export function InvoiceWorkflowModal({ workflowDoc, setWorkflowDoc, loadData }: 
             onNoteChange={setNote}
             entityType="document"
             entityId={workflowDoc.id}
-            title="اقدامات و گام‌های چرخه تایید"
+            title="اقدامات و گام‌های چرخه تأیید"
             onStateChange={() => {
               loadData();
             }}

@@ -226,9 +226,9 @@ export function Sidebar({
               </div>
             )}
             <div className="flex flex-col min-w-0">
-              <h1 className="text-xs font-bold text-white truncate" title={companyName || 'سامانه جامع ERP پاپیتال'}>
+              <p className="text-xs font-bold text-white truncate" title={companyName || 'سامانه جامع ERP پاپیتال'}>
                 {companyName || 'سامانه جامع ERP پاپیتال'}
-              </h1>
+              </p>
               <span className="text-[9px] text-slate-400">سامانه یکپارچه مدیریت کارگاه و ERP</span>
             </div>
           </div>
@@ -266,7 +266,7 @@ export function Sidebar({
           />
           
           <div className="flex items-center justify-between px-1 pb-1">
-            <span className="text-[10px] text-slate-500 font-medium">پیمایش فهرست‌ها</span>
+            <span className="text-[10px] text-slate-400 font-medium">پیمایش فهرست‌ها</span>
             <button
               type="button"
               onClick={handleCollapseAll}
@@ -462,7 +462,7 @@ export function Sidebar({
         })}
 
         {filteredGroups.length === 0 && searchQuery.trim() && (
-          <div className="py-6 px-3 text-center text-slate-500">
+          <div className="py-6 px-3 text-center text-slate-400">
             <Search size={22} className="mx-auto mb-1 text-slate-600" />
             <p className="text-xs">نتیجه‌ای با عبارت «{searchQuery}» یافت نشد.</p>
           </div>

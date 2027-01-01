@@ -171,7 +171,7 @@ export function PieceworkLogModal({
                       id="piecework-edit-quantity"
                       type="text"
                       inputMode={editingLog.unit === 'ساعت' ? 'text' : 'decimal'}
-                      placeholder={editingLog.unit === 'ساعت' ? 'مثال: 28:23 یا 28.5' : 'مقدار...'}
+                      placeholder={editingLog.unit === 'ساعت' ? 'مثال: ۲۸:۲۳ یا ۲۸٫۵' : 'مقدار...'}
                       value={editingLog.quantity}
                       onChange={(e) => setEditingLog(prev => prev ? { ...prev, quantity: e.target.value as any } : null)}
                       className={`w-full ${PHONE_TAP_TARGET} px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-bold text-slate-800 font-mono`}
@@ -234,7 +234,7 @@ export function PieceworkLogModal({
                     <span>پروژه کارگاهی پیش‌فرض (اعمال به تمام ردیف‌ها):</span>
                   </div>
                   <div className="w-full sm:w-80">
-                    <SearchableSelect
+                    <SearchableSelect ariaLabel="پروژه پیش‌فرض"
                       options={projectSelectOptions}
                       value={defaultBatchProjectId ? String(defaultBatchProjectId) : ''}
                       onChange={(val) => {

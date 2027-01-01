@@ -231,7 +231,7 @@ export class PayrollPaymentService {
       // ۵. حساب «حقوق و دستمزد پرداختنی» (3201) که سند پرداخت بدهکارش می‌کند
       const payableAcc = await AccountMappingService.getWagesPayableAccount(tx);
       if (!payableAcc) {
-        throw new NotFoundError('حساب معین «حقوق و دستمزد پرداختنی» (3201) در چارت حساب‌ها یافت نشد');
+        throw new NotFoundError('حساب معین «حقوق و دستمزد پرداختنی» (۳۲۰۱) در چارت حساب‌ها یافت نشد');
       }
 
       const newTotalPaid = alreadyPaid.add(payAmount).round(4);

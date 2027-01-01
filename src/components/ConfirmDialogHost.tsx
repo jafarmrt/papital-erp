@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import ConfirmModal from './ConfirmModal';
-// V10-3.1: حذف دیالوگ‌های native — تایید استاندارد مبتنی بر ConfirmModal با API Promise
+// V10-3.1: حذف دیالوگ‌های native — تأیید استاندارد مبتنی بر ConfirmModal با API Promise
 // مصرف در hooks: `if (!(await confirmAction({ title, message }))) return;`
 interface ConfirmOptions {
   title?: string;

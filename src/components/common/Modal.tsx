@@ -188,7 +188,7 @@ export interface ModalFooterActionsProps {
 export function ModalFooterActions({
   onCancel,
   onConfirm,
-  confirmText = 'تایید و ذخیره',
+  confirmText = 'تأیید و ذخیره',
   cancelText = 'انصراف',
   confirmVariant = 'primary',
   isLoading = false,

@@ -54,7 +54,7 @@ const rowOf = async () => (await screen.findByText('INV-۱')).closest('tr') as H
 const menuLabels = async (row: HTMLElement) => {
   fireEvent.click(within(row).getByTitle('عملیات سند'));
   await screen.findByText('چاپ سند / فاکتور رسمی');
-  return ['چاپ سند / فاکتور رسمی', 'چرخه تأییدات و گردش کار', 'ابطال / حذف سند', 'علامت «منتظر تأیید»'].filter(label => screen.queryByText(label));
+  return ['چاپ سند / فاکتور رسمی', 'چرخه تأییدها و گردش کار', 'ابطال / حذف سند', 'علامت «منتظر تأیید»'].filter(label => screen.queryByText(label));
 };
 
 afterEach(() => {
@@ -95,7 +95,7 @@ describe('documents list row actions by permission (TD-795)', () => {
       ['documents.edit', false, true, ['چاپ سند / فاکتور رسمی']],
       ['documents.delete', false, false, ['چاپ سند / فاکتور رسمی', 'ابطال / حذف سند']],
       ['documents.finalize', false, false, ['چاپ سند / فاکتور رسمی', 'علامت «منتظر تأیید»']],
-      ['workflow.approve', false, false, ['چاپ سند / فاکتور رسمی', 'چرخه تأییدات و گردش کار']],
+      ['workflow.approve', false, false, ['چاپ سند / فاکتور رسمی', 'چرخه تأییدها و گردش کار']],
     ] as const) {
       granted.clear();
       granted.add(key);

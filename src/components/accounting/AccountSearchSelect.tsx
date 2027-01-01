@@ -21,6 +21,8 @@ interface AccountSearchSelectProps {
   filterFn?: (account: Account) => boolean;
   /** Id of the search field, so a `<label htmlFor>` names it (v10.1.31, TD-1278). */
   id?: string;
+  /** the name of the field when no `<label htmlFor>` names it */
+  ariaLabel?: string;
 }
 
 export function AccountSearchSelect({
@@ -34,6 +36,7 @@ export function AccountSearchSelect({
   inputRef: externalInputRef,
   filterFn,
   id,
+  ariaLabel,
 }: AccountSearchSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -154,6 +157,7 @@ export function AccountSearchSelect({
         <input
           ref={inputRef}
           id={id}
+          aria-label={ariaLabel}
           type="text"
           autoFocus={autoFocus}
           value={searchQuery}
@@ -200,7 +204,7 @@ export function AccountSearchSelect({
       {isOpen && (
         <div className="absolute z-50 right-0 left-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-100 min-w-[280px]">
           {filteredAccounts.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+            <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-500">
               حسابی با این کد یا عنوان یافت نشد
             </div>
           ) : (

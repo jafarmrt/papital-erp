@@ -41,7 +41,7 @@ export function OnlineColleaguesCard({ colleagues, loading, read }: { colleagues
               </span>
               <span className="min-w-0">
                 <span className="block text-xs font-bold text-slate-800 truncate">{c.name}</span>
-                <span className={`block text-[11px] ${c.status === 'online' ? 'text-emerald-600' : 'text-slate-500'}`}>
+                <span className={`block text-[11px] ${c.status === 'online' ? 'text-emerald-700' : 'text-slate-500'}`}>
                   {PRESENCE_LABELS[c.status]}
                 </span>
               </span>
