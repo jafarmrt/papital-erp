@@ -1,6 +1,8 @@
 import { FileOutput, ShoppingCart, CreditCard, FileText } from 'lucide-react';
 import { knownCount, UNKNOWN_NUMBER, type ReadState } from '../../../lib/readState';
+import { formatPersianNumber } from '../../../utils';
 import { Money } from '../../Money';
+import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
 import type { InvoiceListSummary } from '../../../lib/invoices/invoiceListDocuments';
 import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
 
@@ -13,9 +15,15 @@ function OverdueLines({ totals }: { totals: Record<string, number> }) {
   ));
 }
 
+/** v12: how many documents of the card the total leaves out, because the reader does not see their amount */
+function HiddenLine({ count }: { count: number }) {
+  if (count === 0) return null;
+  return <span className="text-[11px] text-slate-500 mt-0.5 block" title={HIDDEN_AMOUNTS_TEXT}>مبلغ {formatPersianNumber(count)} سند نشان داده نمی‌شود</span>;
+}
+
 /** the total of each currency; «—» until the list is known, never a zero */
-function TotalLines({ read, totals }: { read: ReadState; totals: Record<string, number> }) {
-  if (!read.known) return <div>{UNKNOWN_NUMBER}</div>;
+function TotalLines({ read, totals, hidden = 0 }: { read: ReadState; totals: Record<string, number>; hidden?: number }) {
+  if (!read.known || (hidden > 0 && Object.keys(totals).length === 0)) return <div>{UNKNOWN_NUMBER}</div>;
   return Object.entries(totals).map(([cur, val]) => (
     <div key={cur}>
       <Money amount={val} currency={cur} />
@@ -49,11 +57,12 @@ export function InvoiceListKpiCards({ summaryMetrics, read }: { summaryMetrics: 
         <div>
           <span className="text-[11px] text-emerald-800 font-bold block mb-1">ورودی انبار / خرید کالا و مواد</span>
           <div className="text-base font-black text-emerald-950 font-mono">
-            <TotalLines read={read} totals={summaryMetrics.purchaseTotals} />
+            <TotalLines read={read} totals={summaryMetrics.purchaseTotals} hidden={summaryMetrics.purchasesHidden} />
           </div>
           <span className="text-[11px] text-emerald-700 font-medium mt-0.5 block">
             {knownCount(read, summaryMetrics.purchaseCount)} رسید خرید ثبت‌شده
           </span>
+          <HiddenLine count={summaryMetrics.purchasesHidden} />
           <OverdueLines totals={summaryMetrics.overduePurchases} />
         </div>
         <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
@@ -66,11 +75,12 @@ export function InvoiceListKpiCards({ summaryMetrics, read }: { summaryMetrics: 
         <div>
           <span className="text-[11px] text-amber-800 font-bold block mb-1">ارزش پیش‌فاکتورها</span>
           <div className="text-base font-black text-amber-950 font-mono">
-            <TotalLines read={read} totals={summaryMetrics.proformaTotals} />
+            <TotalLines read={read} totals={summaryMetrics.proformaTotals} hidden={summaryMetrics.proformasHidden} />
           </div>
           <span className="text-[11px] text-amber-700 font-medium mt-0.5 block">
             {knownCount(read, summaryMetrics.proformaCount)} پیش‌فاکتور در جریان
           </span>
+          <HiddenLine count={summaryMetrics.proformasHidden} />
         </div>
         <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
           <FileText size={20} />

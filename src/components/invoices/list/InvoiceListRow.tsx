@@ -6,6 +6,8 @@ import {
   docAmountFormatOf, INVOICE_TYPE_BADGES, partyLabelOf, resolveInvoiceRowFigures,
   type InvoiceListDocument, type InvoiceTypeBadgeKind,
 } from '../../../lib/invoices/invoiceListDocuments';
+import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
+import { UNKNOWN_NUMBER } from '../../../lib/readState';
 import type { InvoiceListActions } from '../../../hooks/invoices/useInvoiceListActions';
 import { DocumentDueDay } from '../../documents/DocumentDueDay';
 import { InvoiceAwaitingBadge } from '../approval/InvoiceApprovalPanel';
@@ -116,7 +118,7 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
             <span className="text-[11px] text-slate-500 font-normal">{amounts.label}</span>
           </div>
         ) : (
-          <span className="text-slate-500 font-mono text-[11px]">-</span>
+          <span className="text-slate-500 font-mono text-[11px]" title={doc.amountsHidden ? HIDDEN_AMOUNTS_TEXT : undefined}>{doc.amountsHidden ? UNKNOWN_NUMBER : '-'}</span>
         )}
       </td>
 

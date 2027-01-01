@@ -2,6 +2,8 @@ import { RefreshCw } from 'lucide-react';
 import { codeInText, formatPersianNumber, formatPersianCode } from '../../utils';
 import { useShownRial } from '../../contexts/RialDisplayContext';
 import { docAmountFormatOf } from '../../lib/invoices/invoiceListDocuments';
+import { HIDDEN_AMOUNTS_TEXT } from '../../lib/transactions/documentAmounts';
+import { UNKNOWN_NUMBER } from '../../lib/readState';
 import { fin } from '../../lib/financialDecimal';
 import { serverPayableOf, type PayableAmountFields } from '../../lib/invoices/documentPayable';
 import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
@@ -39,6 +41,8 @@ export interface ApprovalDocumentDetails extends PayableAmountFields {
   amount?: number;
   currency?: string;
   notes?: string;
+  /** v12: the reader does not see the amounts of this document (`src/lib/transactions/documentAmounts.ts`) */
+  amountsHidden?: boolean;
   items?: ApprovalDocumentItemRow[];
   /** v10.0.151 (TD-1175): `GET /documents/:id/line-stock`, only for an outgoing document */
   lineStock?: DocumentLineStock[];
@@ -54,6 +58,7 @@ interface DocumentDetailsPreviewProps {
  * (نوار اطلاعات خریدار + جدول اقلام + یادداشت) — قبلاً دو بار تکرار شده بود.
  */
 export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDetailsPreviewProps) {
+  const showsAmounts = !docDetails?.amountsHidden;
   const hasLineStock = (docDetails?.lineStock?.length ?? 0) > 0;
   // v11 phase 6.3 (U3): a rial document's amounts in the display unit, a foreign one in its currency
   const amounts = docAmountFormatOf(docDetails?.currency, useShownRial());
@@ -93,7 +98,7 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
         <div>
           <div className="text-gray-400 text-[10px]">مبلغ قابل پرداخت:</div>
           <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-            {amounts.number(serverPayableOf(docDetails))} {amounts.label}
+            {showsAmounts ? <>{amounts.number(serverPayableOf(docDetails))} {amounts.label}</> : UNKNOWN_NUMBER}
           </div>
         </div>
       </div>
@@ -109,8 +114,8 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
                 <th className="p-2 text-center">تعداد / مقدار</th>
                 {hasLineStock && <th className="p-2">انبار مبدأ</th>}
                 {hasLineStock && <th className="p-2 text-center">موجودی / قابل فروش</th>}
-                <th className="p-2 text-left">قیمت واحد ({amounts.label})</th>
-                <th className="p-2 text-left">مبلغ کل سطر ({amounts.label})</th>
+                {showsAmounts && <th className="p-2 text-left">قیمت واحد ({amounts.label})</th>}
+                {showsAmounts && <th className="p-2 text-left">مبلغ کل سطر ({amounts.label})</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -131,8 +136,8 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
                         {stock ? `${formatPersianNumber(stock.locationStock)} / ${formatPersianNumber(stock.sellable)}` : '—'}
                       </td>
                     )}
-                    <td className="p-2 text-left font-mono text-gray-600 dark:text-gray-300">{amounts.number(linePrice)}</td>
-                    <td className="p-2 text-left font-mono font-bold text-gray-800 dark:text-gray-200">{amounts.number(lineTotal)}</td>
+                    {showsAmounts && <td className="p-2 text-left font-mono text-gray-600 dark:text-gray-300">{amounts.number(linePrice)}</td>}
+                    {showsAmounts && <td className="p-2 text-left font-mono font-bold text-gray-800 dark:text-gray-200">{amounts.number(lineTotal)}</td>}
                   </tr>
                 );
               })}
@@ -144,6 +149,8 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
           اقلام به‌صورت خلاصه از اطلاعات سند نشان داده شده‌اند.
         </div>
       )}
+
+      {!showsAmounts && <p className="text-[11px] leading-5 text-gray-600 dark:text-gray-300">{HIDDEN_AMOUNTS_TEXT}</p>}
 
       {docDetails.notes && (
         <div className="text-[11px] text-gray-600 dark:text-gray-400 bg-amber-50/50 dark:bg-amber-950/20 p-2 rounded-lg border border-amber-100 dark:border-amber-900/30">

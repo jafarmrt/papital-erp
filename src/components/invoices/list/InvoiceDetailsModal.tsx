@@ -26,6 +26,7 @@ import { InvoiceApprovalModal } from '../approval/InvoiceApprovalModal';
 import { InvoiceApprovalPanel } from '../approval/InvoiceApprovalPanel';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
+import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
 import { PURCHASE_RETURN_TYPE } from '../../../lib/documents/purchaseReturn';
 import { documentTypeRecordPermission } from '../../../lib/permissions/documentPermissions';
 import { SupplierReturnModal } from '../supplierReturn/SupplierReturnModal';
@@ -174,10 +175,12 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
           <InvoiceDetailsItemsTable selectedDocDetails={selectedDocDetails} read={read} />
 
           {/* Financial Totals Summary Bar */}
-          <InvoiceDetailsTotals selectedDocDetails={selectedDocDetails} />
+          {selectedDocDetails.amountsHidden
+            ? <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs leading-6 text-slate-600">{HIDDEN_AMOUNTS_TEXT}</p>
+            : <InvoiceDetailsTotals selectedDocDetails={selectedDocDetails} />}
 
           {/* Settlement Status Card in Document Details */}
-          {(selectedDocDetails.type === 'invoice' || selectedDocDetails.type === 'receipt') && (
+          {!selectedDocDetails.amountsHidden && (selectedDocDetails.type === 'invoice' || selectedDocDetails.type === 'receipt') && (
             <InvoiceDetailsSettlementCard selectedDocDetails={selectedDocDetails} setSettlementDoc={setSettlementDoc} canSettle={canSettle} />
           )}
         </div>

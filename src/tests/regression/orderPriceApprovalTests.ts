@@ -39,7 +39,8 @@ type Answer = { status: number; body?: unknown };
 const brief = (res: Answer) => `${res.status} ${JSON.stringify(res.body ?? null).slice(0, 240)}`;
 const codeOf = (res: Answer) => String((res.body as Row | undefined)?.code ?? '');
 
-const BUYER = ['procurement.view', 'procurement.order', 'procurement.approve', 'warehouse.view', 'warehouse.in', 'documents.view', 'documents.edit', 'documents.finalize'];
+// whoever edits an order holds the key of its amounts, as every role template with «documents.edit» does
+const BUYER = ['products.view', 'procurement.view', 'procurement.order', 'procurement.approve', 'warehouse.view', 'warehouse.in', 'documents.view', 'documents.edit', 'documents.finalize'];
 const APPROVER = ['procurement.view', 'procurement.approve'];
 
 async function desk(h: Harness) {

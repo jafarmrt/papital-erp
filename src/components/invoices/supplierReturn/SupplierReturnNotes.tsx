@@ -35,7 +35,7 @@ export function EarlierReturns({ sheet, amounts }: { sheet: PurchaseReturnSheet;
       <h4 className="text-xs font-black text-slate-700 mb-1">برگشت‌های قبلی این خرید</h4>
       <ul className="text-xs leading-6 text-slate-600">
         {sheet.returns.map(r => (
-          <li key={r.id}>برگشت <CodeText value={r.refNumber} /> در {formatPersianDate(r.date)}، {amounts.number(r.amount)} {amounts.label}</li>
+          <li key={r.id}>برگشت <CodeText value={r.refNumber} /> در {formatPersianDate(r.date)}{!sheet.amountsHidden && `، ${amounts.number(r.amount)} ${amounts.label}`}</li>
         ))}
       </ul>
     </section>

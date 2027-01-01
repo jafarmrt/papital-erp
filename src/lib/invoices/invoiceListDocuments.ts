@@ -64,6 +64,8 @@ export interface InvoiceListDocument {
   projectTitle?: string | null;
   notes?: string;
   items?: InvoiceListLine[];
+  /** v12: the reader does not see the amounts of this document, so they came null (`src/lib/transactions/documentAmounts.ts`) */
+  amountsHidden?: boolean;
   itemsCount?: number;
   totalQuantity?: number | string;
   totalAmount?: number;
@@ -165,11 +167,14 @@ export interface InvoiceListSummary {
   salesCount: number;
   purchaseTotals: Record<string, number>;
   purchaseCount: number;
+  /** v12: how many of them the reader does not see the amount of, so the total leaves them out */
+  purchasesHidden: number;
   /** v12: what is still unpaid of these sales and purchases after their payment due day («سررسید گذشته») */
   overdueSales: Record<string, number>;
   overduePurchases: Record<string, number>;
   proformaTotals: Record<string, number>;
   proformaCount: number;
+  proformasHidden: number;
   otherCount: number;
 }
 
@@ -184,6 +189,8 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
   let salesCount = 0;
   const purchaseTotals: Record<string, number> = {};
   let purchaseCount = 0;
+  let purchasesHidden = 0;
+  let proformasHidden = 0;
   const overdueSales: Record<string, number> = {};
   const overduePurchases: Record<string, number> = {};
   const proformaTotals: Record<string, number> = {};
@@ -200,7 +207,8 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
     const overdueAmount = isOverdue(d, todayIso) ? Number(d.remainingAmount) : 0;
 
     if (d.status === 'proforma' || d.type === 'proforma') {
-      addTo(proformaTotals, cur, docAmount);
+      if (d.amountsHidden) proformasHidden++;
+      else addTo(proformaTotals, cur, docAmount);
       proformaCount++;
     } else if (d.type === 'invoice' && d.status !== 'draft') {
       // v7.0.95 (TD-235 بند ۳): پیش‌نویس جزو «فاکتور فروش نهایی» شمرده نمی‌شود
@@ -208,7 +216,8 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
       if (overdueAmount > 0) addTo(overdueSales, cur, overdueAmount);
       salesCount++;
     } else if (d.type === 'receipt' && d.status !== 'draft') {
-      addTo(purchaseTotals, cur, docAmount);
+      if (d.amountsHidden) purchasesHidden++;
+      else addTo(purchaseTotals, cur, docAmount);
       if (overdueAmount > 0) addTo(overduePurchases, cur, overdueAmount);
       purchaseCount++;
     } else {
@@ -221,10 +230,12 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
     salesCount,
     purchaseTotals,
     purchaseCount,
+    purchasesHidden,
     overdueSales,
     overduePurchases,
     proformaTotals,
     proformaCount,
+    proformasHidden,
     otherCount
   };
 }

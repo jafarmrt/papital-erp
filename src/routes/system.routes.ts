@@ -409,7 +409,7 @@ router.get('/global-search', validate(globalSearchQuerySchema), asyncHandler(asy
     }
 
     const opens = (...keys: readonly string[]) => userHasRoleOrPermission(req.user, ...keys);
-    const [items, customers, documents, projects, personnel, vouchers, treasury, piecework, payslipAmounts, settings] = await Promise.all([
+    const [items, customers, documents, projects, personnel, vouchers, treasury, piecework, payslipAmounts, documentCosts, settings] = await Promise.all([
       // v11 phase 6.3p (C12): each section opens with the keys of its own list (READ_PERMISSIONS); before, search asked
       // documents.view and products.view only, so a clerk who sees invoices in the list did not find them here
       opens(...READ_PERMISSIONS.items),
@@ -422,11 +422,12 @@ router.get('/global-search', validate(globalSearchQuerySchema), asyncHandler(asy
       opens(...PAGE_ACCESS['/accounting/treasury'].gate.anyOf),
       opens(...PAGE_ACCESS['/piecework'].gate.anyOf),
       opens(...READ_PERMISSIONS.payrolls),
+      opens(...READ_PERMISSIONS.documentCosts),
       SystemSettingsService.getAllSettings(),
     ]);
 
     const result = await GlobalSearchService.search(q, {
-      items, customers, documents, projects, personnel, vouchers, treasury,
+      items, customers, documents, documentCosts, projects, personnel, vouchers, treasury,
       payslips: piecework && payslipAmounts,
       bankAccounts: treasury,
     }, normalizeRialDisplayUnit(settings.find(s => s.key === 'currency')?.value));

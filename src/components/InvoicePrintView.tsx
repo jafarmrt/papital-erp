@@ -50,7 +50,7 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
   const isSupplierReturn = printedDoc.type === PURCHASE_RETURN_TYPE;
   const isConversion = printedDoc.type === CONVERSION_TYPE;
   const isProforma = printedDoc.status === 'proforma' || printedDoc.type === 'proforma';
-  const hasMonetaryValues = isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0));
+  const hasMonetaryValues = !printedDoc.amountsHidden && (isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0)));
   const currencyLabel = formatCurrencyLabel(printedDoc.currency);
   
   let title = 'سند انبار';
