@@ -4,6 +4,7 @@ import {
 } from '../../../lib/accounting/budget';
 import { fin } from '../../../lib/financialDecimal';
 import { formatPersianNumber } from '../../../utils';
+import { ListStateRow } from '../../common/ListState';
 import { BUDGET_TONE_CLASS } from './budgetTone';
 
 /**
@@ -83,7 +84,7 @@ export function BudgetCompareTable({ report, rows, months, money }: BudgetCompar
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
             {sales.map(line)}
             {expenses.length === 0
-              ? <tr><td colSpan={COLUMNS} className="px-3 py-6 text-center text-sm text-slate-500">در این سال هنوز هیچ هزینه‌ای ثبت نشده و بودجه‌ای هم نوشته نشده است.</td></tr>
+              ? <ListStateRow colSpan={COLUMNS} read="local" empty="در این سال هنوز هیچ هزینه‌ای ثبت نشده و بودجه‌ای هم نوشته نشده است." />
               : expenses.map(line)}
             <tr className="bg-indigo-50/60 dark:bg-indigo-900/20 border-t-2 border-indigo-200 dark:border-indigo-800">
               <td className={`${TD} whitespace-normal font-black`}>

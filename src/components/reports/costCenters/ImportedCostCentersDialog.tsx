@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useCostCenters } from '../../../hooks/accounting/useCostCenters';
 import { useApplyImportedCostCenters, useImportedCostCenters } from '../../../hooks/reports/useCostCenterReport';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
+import { readStateOf } from '../../../lib/readState';
 import { withCodesInText, errorMessageOf, formatPersianNumber } from '../../../utils';
-import { ErrorStateView } from '../../common/ErrorStateView';
+import { ListState } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
 import { REPORT_SELECT_CLASS } from '../reportFieldClasses';
 
@@ -15,12 +15,13 @@ import { REPORT_SELECT_CLASS } from '../reportFieldClasses';
  * given one of today's centres, which goes on every row with that name that has no centre yet.
  */
 export function ImportedCostCentersDialog({ money, onClose }: { money: ReportMoney; onClose: () => void }) {
-  const { data: names, error, refetch } = useImportedCostCenters();
+  const namesQuery = useImportedCostCenters();
+  const names = namesQuery.data ?? [];
   const centers = (useCostCenters().data ?? []).filter(center => center.isActive);
   const apply = useApplyImportedCostCenters();
   const [picked, setPicked] = useState<Record<string, number>>({});
   const close = useAskBeforeClose(onClose, picked);
-  const choices = (names ?? []).filter(name => picked[name.text]).map(name => ({ text: name.text, centerId: picked[name.text], rows: name.rows }));
+  const choices = names.filter(name => picked[name.text]).map(name => ({ text: name.text, centerId: picked[name.text], rows: name.rows }));
   const rows = choices.reduce((sum, choice) => sum + choice.rows, 0);
 
   const fill = async () => {
@@ -40,7 +41,7 @@ export function ImportedCostCentersDialog({ money, onClose }: { money: ReportMon
       closeDisabled={apply.isPending}
       size="lg"
       title="مرکزهای اکسل قدیمی"
-      footer={names && names.length > 0 ? (
+      footer={names.length > 0 ? (
         <div className="flex justify-end">
           <button type="button" disabled={choices.length === 0 || apply.isPending} onClick={() => void fill()}
             className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
@@ -49,12 +50,8 @@ export function ImportedCostCentersDialog({ money, onClose }: { money: ReportMon
         </div>
       ) : undefined}
     >
-      {error && !names ? (
-        <ErrorStateView compact title="نام مرکزهای قدیمی خوانده نشد" error={error instanceof Error ? error : String(error)} onRetry={() => void refetch()} />
-      ) : !names ? (
-        <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-indigo-500" aria-label="در حال خواندن" /></div>
-      ) : names.length === 0 ? (
-        <p className="py-6 text-center text-sm text-slate-500">هزینه‌ای که از اکسل آمده و هنوز مرکز نداشته باشد نمانده است.</p>
+      {names.length === 0 ? (
+        <ListState read={readStateOf(namesQuery)} failedTitle="نام مرکزهای قدیمی خوانده نشد" empty="هزینه‌ای که از اکسل آمده و هنوز مرکز نداشته باشد نمانده است." />
       ) : (
         <div className="space-y-3 text-xs">
           <p className="leading-6 text-slate-600 dark:text-slate-300">

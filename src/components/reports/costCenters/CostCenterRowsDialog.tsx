@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useCostCenters } from '../../../hooks/accounting/useCostCenters';
 import { useAssignCostCenter, useCostCenterRows } from '../../../hooks/reports/useCostCenterReport';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { budgetMonthLabel } from '../../../lib/accounting/budget';
 import { COST_CENTER_ROWS_LIMIT, COST_CENTER_TITLE, GENERAL_COST_CENTER, type CostCenterRow } from '../../../lib/accounting/costCenters';
+import { readStateOf } from '../../../lib/readState';
 import { VAT_VOUCHER_STATUS_LABELS } from '../../../lib/reports/vatReport';
 import { withCodesInText, errorMessageOf, formatPersianDate, formatPersianNumber, toPersianDigits } from '../../../utils';
-import { ErrorStateView } from '../../common/ErrorStateView';
+import { ListState } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
 import { ReportPager } from '../ReportPager';
 import { REPORT_LABEL_CLASS, REPORT_SELECT_CLASS } from '../reportFieldClasses';
@@ -38,11 +38,13 @@ export function CostCenterRowsDialog({ year, includeDrafts, figure, mayAssign, m
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [target, setTarget] = useState('');
-  const { data, error, isPlaceholderData, refetch } = useCostCenterRows({ year, month: figure.month, centerId: figure.centerId, accountId: figure.accountId, includeDrafts, page });
+  const rowsQuery = useCostCenterRows({ year, month: figure.month, centerId: figure.centerId, accountId: figure.accountId, includeDrafts, page });
+  const { data, isPlaceholderData } = rowsQuery;
   const centers = useCostCenters().data ?? [];
   const assign = useAssignCostCenter();
   const rows = data?.rows ?? [];
   const movable = rows.filter(row => !row.follows);
+  const mayTick = mayAssign && movable.length > 0;
   const toggle = (id: number) => setChosen(prev => {
     const next = new Set(prev);
     if (!next.delete(id)) next.add(id);
@@ -94,21 +96,17 @@ export function CostCenterRowsDialog({ year, includeDrafts, figure, mayAssign, m
           </label>
           <button type="button" disabled={chosen.size === 0 || !target || assign.isPending || isPlaceholderData} onClick={() => void move()}
             className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-            {assign.isPending ? 'در حال ذخیره…' : chosen.size > 0 ? `بردن ${formatPersianNumber(chosen.size)} ردیف به این مرکز` : 'بردن به این مرکز'}
+            {assign.isPending ? 'در حال ذخیره…' : `بردن ${chosen.size > 0 ? `${formatPersianNumber(chosen.size)} ردیف ` : ''}به این مرکز`}
           </button>
         </div>
       ) : undefined}
     >
-      {error && !data ? (
-        <ErrorStateView compact title="ردیف‌های سند خوانده نشد" error={error instanceof Error ? error : String(error)} onRetry={() => void refetch()} />
-      ) : !data ? (
-        <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-indigo-500" aria-label="در حال خواندن" /></div>
-      ) : data.total === 0 ? (
-        <p className="py-6 text-center text-sm text-slate-500">ردیفی در این مرکز و ماه نمانده است.</p>
+      {!data || rows.length === 0 ? (
+        <ListState read={readStateOf(rowsQuery)} failedTitle="ردیف‌های سند خوانده نشد" empty="ردیفی در این مرکز و ماه نمانده است." />
       ) : (
         <div className={`space-y-3 text-xs ${isPlaceholderData ? 'opacity-50' : ''}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700 dark:text-slate-200">
-            {mayAssign && movable.length > 0 ? (
+            {mayTick ? (
               <label className="flex items-center gap-2 font-bold cursor-pointer">
                 <input type="checkbox" checked={movable.every(row => chosen.has(row.id))} onChange={e => setChosen(new Set(e.target.checked ? movable.map(row => row.id) : []))} className="w-4 h-4 rounded text-indigo-600" />
                 همهٔ ردیف‌های این صفحه
