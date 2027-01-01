@@ -193,6 +193,10 @@ export async function runDocumentReadScopeTests(shouldRun: ShouldRun): Promise<T
         if (!(await found(String(payableAmount))).includes(id)) wrong.push(`search did not find the ${what} by ${payableAmount}`);
       }
 
+      // a list of conversions in the tests after this one holds theirs only
+      const undone = await h.del(`/api/documents/${convertedId}`);
+      if (undone.status !== 200 || (await listed('/api/documents?type=conversion&limit=5', seeker)).length > 0) wrong.push(`the void of the conversion gave ${undone.status} ${JSON.stringify(undone.body).slice(0, 160)}`);
+
       const prepaid = await record('receipt', { inOut: 'in', status: 'draft' });
       await paid(prepaid, TOTAL + PRICE, 'IRR');
       said('finalizing a receipt paid above its amount', await h.put(`/api/documents/${prepaid}/finalize`, {}, await h.sessionWith(['warehouse.in'])), 409, 'SETTLED_DOCUMENT_BELOW_SETTLED');

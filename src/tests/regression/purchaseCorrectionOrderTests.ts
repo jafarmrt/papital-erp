@@ -27,7 +27,7 @@ async function orderCase(h: Harness, wrong: string[]): Promise<string> {
   const is = expectThat(wrong);
   const supplier = await testSupplier(`correction ${h.tag}`);
   const keys = [
-    'procurement.view', 'procurement.order', 'procurement.approve', 'warehouse.view', 'warehouse.in', 'documents.view', 'documents.edit', 'documents.finalize',
+    'products.view', 'procurement.view', 'procurement.order', 'procurement.approve', 'warehouse.view', 'warehouse.in', 'documents.view', 'documents.edit', 'documents.finalize',
     'accounting.view', 'accounting.purchase_correction',
   ];
   const [buyer, editor, approver] = [await h.sessionWith(keys), await h.sessionWith(keys), await h.sessionWith(keys)];
