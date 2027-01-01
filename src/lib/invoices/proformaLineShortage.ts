@@ -1,7 +1,7 @@
 import { getSellableStock } from '../stockAvailability';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { isReservingDocument } from '../documents/reservingDocuments';
-import { lineLocationOf, type InvoiceDocItem } from './invoiceForm';
+import { lineLocationOf, quantityOnLines, type InvoiceDocItem } from './invoiceForm';
 
 /**
  * v11 phase 6.3b (U26, evaluation finding F26): a sales proforma line that asks more than the sellable stock of its
@@ -12,13 +12,14 @@ import { lineLocationOf, type InvoiceDocItem } from './invoiceForm';
  * other documents only (`itemPickWithReservedUrl(editingDocId)`, TD-1209), so its own reservation is not in the figures.
  */
 export interface ProformaLineShortage {
+  /** of every line of the document with this item and warehouse */
   requested: number;
   sellable: number;
 }
 
 /** the line's note: what it asks, what can be sold, and that the proforma is still kept */
 export function proformaShortageText(shortage: ProformaLineShortage, unit: string): string {
-  return `بیش از موجودی قابل فروش: این ردیف ${formatPersianNumber(shortage.requested)} ${unit} می‌خواهد و قابل فروش `
+  return `بیش از موجودی قابل فروش: این سند ${formatPersianNumber(shortage.requested)} ${unit} از این کالا می‌خواهد و قابل فروش `
     + `${formatPersianNumber(shortage.sellable)} ${unit} است. پیش‌فاکتور ذخیره می‌شود، ولی تا تأمین کالا قطعی نمی‌شود.`;
 }
 
@@ -36,7 +37,9 @@ export function proformaLineShortages(
   return lines.map(line => {
     if (!hasStockFigures(line.item)) return null;
     const record = line.item as unknown as Record<string, unknown>;
-    const { sellable } = getSellableStock(record, lineLocationOf(line, doc.headerLocation));
-    return line.quantity > sellable ? { requested: line.quantity, sellable } : null;
+    const location = lineLocationOf(line, doc.headerLocation);
+    const { sellable } = getSellableStock(record, location);
+    const requested = quantityOnLines(lines, line.item.id, location, doc.headerLocation);
+    return requested > sellable ? { requested, sellable } : null;
   });
 }

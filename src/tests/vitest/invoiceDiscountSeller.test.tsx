@@ -18,6 +18,8 @@ import type { PlannedParty } from '../../lib/customers/partyImportPlan';
 import { draftOfSalesSheet, withFactor, withLineField, withDiscountPercent } from '../../lib/documents/salesCorrectionForm';
 import type { SalesCorrectionSheet } from '../../lib/documents/salesCorrection';
 import { recordedOwnDiscount, sentDiscount } from '../../lib/invoices/invoiceDiscount';
+import { addInvoiceLine, quantityOnLines, type InvoiceDocItem } from '../../lib/invoices/invoiceForm';
+import { proformaLineShortages } from '../../lib/invoices/proformaLineShortage';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { underListLine } from '../../lib/invoices/underListPrice';
 import { defaultSalesParams, salesFilterMeta } from '../../lib/reports/salesReport';
@@ -236,5 +238,25 @@ describe('a sale under the list price', () => {
     expect(notice.textContent).toContain('دستبند: هر واحد ۴۰٬۰۰۰ ریال پس از تخفیف؛ پایین‌ترین قیمت فهرست در روز سند ۵۰٬۰۰۰ ریال');
     fireEvent.click(screen.getByRole('button', { name: INVOICE_SUBMIT_TEXT.submit }));
     await waitFor(() => expect(posted()).toHaveLength(1));
+  });
+});
+
+describe('an item added again', () => {
+  const added = (quantity: number, over: Partial<InvoiceDocItem> = {}) => ({ item: { id: 1, name: 'A', code: 'A', unit: 'u', current_stock: 5, stock_W1: 5 }, quantity, unitPrice: 800, discount: 0, ...over }) as unknown as InvoiceDocItem;
+  const linesOf = (...lines: InvoiceDocItem[]) => lines.reduce<InvoiceDocItem[]>((all, l) => addInvoiceLine(all, l, 'W1'), []);
+
+  it('joins its line only with the same price and discount, and is never sold at the terms of another line', () => {
+    expect(linesOf(added(0.1), added(0.2)).map(l => l.quantity)).toEqual([0.3]);
+    expect(linesOf(added(1, { discountPercent: 25 }), added(2, { discountPercent: 25 })).map(l => [l.quantity, l.discountPercent])).toEqual([[3, 25]]);
+    for (const other of [{ unitPrice: 700 }, { discountPercent: 25 }, { discount: 50, ownDiscount: true }, { ownDiscount: true }]) {
+      expect(linesOf(added(2), added(1, other))).toEqual([added(2), added(1, other)]);
+    }
+    expect(linesOf(added(2, { discount: 50, ownDiscount: true }), added(1, { discount: 50, ownDiscount: true }))).toHaveLength(2);
+  });
+
+  it('is measured against the stock with all its lines', () => {
+    const lines = linesOf(added(4), added(2, { discountPercent: 25 }));
+    expect([quantityOnLines(lines, 1, 'W1', 'W1'), quantityOnLines(lines, 1, 'W2', 'W1')]).toEqual([6, 0]);
+    expect(proformaLineShortages(lines, { docType: 'proforma', status: 'proforma', headerLocation: 'W1' })).toEqual([{ requested: 6, sellable: 5 }, { requested: 6, sellable: 5 }]);
   });
 });

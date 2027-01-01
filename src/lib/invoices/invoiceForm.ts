@@ -1,6 +1,7 @@
 import type { Customer, Item } from '../../types';
 import { formatPersianDate } from '../../utils';
 import { projectLabelOf } from '../transactions/documentProject';
+import { fin } from '../financialDecimal';
 import { recordedOwnDiscount } from './invoiceDiscount';
 
 /**
@@ -327,16 +328,25 @@ export function lineLocationOf(line: Pick<InvoiceDocItem, 'location'>, headerLoc
   return line.location || headerLocation;
 }
 
+/** How much of an item the lines take from one warehouse: an item may stand on several lines, with another price or discount */
+export const quantityOnLines = (lines: readonly InvoiceDocItem[], itemId: InvoiceDocItem['item']['id'], location: string, headerLocation: string): number =>
+  lines.reduce((sum, l) => (l.item.id === itemId && lineLocationOf(l, headerLocation) === location ? sum.add(l.quantity) : sum), fin(0)).toNumber();
+
+/** One line can say both: the same price and the same own discount; an amount of money is of its own line only */
+const sameTerms = (a: InvoiceDocItem, b: InvoiceDocItem): boolean => a.unitPrice === b.unitPrice && !(a.discount > 0) && !(b.discount > 0)
+  && (a.discountPercent ?? null) === (b.discountPercent ?? null) && Boolean(a.ownDiscount) === Boolean(b.ownDiscount);
+
 /**
  * افزودن ردیف: کالای تکراری در همان انبار به مقدار ردیف موجود اضافه می‌شود، در انبار دیگر ردیف تازه است. v11 phase 6.3b
  * (U26): the merged line takes the picker's item, which carries today's stock figures, over one read back from the
- * stored proforma, which carries none
+ * stored proforma, which carries none. v12 evaluation: with another price or discount it is a new line; before, the price and
+ * the discount just typed were dropped without a word.
  */
 export function addInvoiceLine(lines: InvoiceDocItem[], line: InvoiceDocItem, headerLocation: string): InvoiceDocItem[] {
   const target = lineLocationOf(line, headerLocation);
-  const index = lines.findIndex(p => p.item.id === line.item.id && lineLocationOf(p, headerLocation) === target);
+  const index = lines.findIndex(p => p.item.id === line.item.id && lineLocationOf(p, headerLocation) === target && sameTerms(p, line));
   if (index < 0) return [...lines, line];
-  return lines.map((p, i) => (i === index ? { ...p, item: { ...p.item, ...line.item }, quantity: p.quantity + line.quantity } : p));
+  return lines.map((p, i) => (i === index ? { ...p, item: { ...p.item, ...line.item }, quantity: fin(p.quantity).add(line.quantity).toNumber() } : p));
 }
 
 /**

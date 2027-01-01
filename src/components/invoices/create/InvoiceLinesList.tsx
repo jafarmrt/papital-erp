@@ -36,7 +36,7 @@ function ShortageNote({ shortage, unit }: { shortage: ProformaLineShortage | nul
   );
 }
 
-const UnderListMark = () => <span className="inline-block mt-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5">{UNDER_LIST_LABEL}</span>;
+const UnderListMark = () => <span className="block w-fit mt-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5">{UNDER_LIST_LABEL}</span>;
 
 function lineWarehouseName(line: InvoiceDocItem, warehouses: WarehouseItem[]): string | null {
   if (!line.location) return null;

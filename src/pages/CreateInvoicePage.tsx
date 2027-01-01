@@ -38,7 +38,7 @@ import { currencyChangeError, lineDiscountError, pricesForCurrency } from '../li
 import { amountDecimalsOf } from '../lib/currencyScale';
 import { discountedLines, ownDiscountOf, sentDiscount, type LineDiscountKind } from '../lib/invoices/invoiceDiscount';
 import { DISCOUNT_PERCENT_ERROR, readDiscountPercent } from '../lib/transactions/discountPercent';
-import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, invoiceSellerOf, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject, type InvoiceSeller } from '../lib/invoices/invoiceForm';
+import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, invoiceSellerOf, isSalesFormDocType, lineLocationOf, quantityOnLines, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject, type InvoiceSeller } from '../lib/invoices/invoiceForm';
 import { selectedPartyId } from '../lib/documents/partySelection';
 import { dueDateError } from '../lib/transactions/documentDueDate';
 import { cleanPaperNumber } from '../lib/transactions/paperNumber';
@@ -368,11 +368,10 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       return;
     }
 
+    const newLine = { item: it, quantity: Number(quantity), unitPrice: Number(unitPrice || 0), ...own };
     if (status === 'final' && docType === 'invoice') {
       const { loc, reserved, reservedElsewhere, sellable } = getSellableStock(it, location);
-      const existingInList = docItems.find(p => p.item.id === it.id && lineLocationOf(p, location) === location);
-      const currentListQty = existingInList ? existingInList.quantity : 0;
-      const totalRequestedQty = currentListQty + Number(quantity);
+      const totalRequestedQty = quantityOnLines([...docItems, newLine], it.id, location, location);
 
       if (sellable < totalRequestedQty) {
         const whName = warehouses.find(w => w.code === location)?.name || location || 'انبار انتخابی';
@@ -381,7 +380,6 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       }
     }
 
-    const newLine = { item: it, quantity: Number(quantity), unitPrice: Number(unitPrice || 0), ...own };
     setDocItems(prev => addInvoiceLine(prev, newLine, location));
     setSelectedItem('');
     setSelectedItemObj(null);
@@ -470,8 +468,9 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
         const it = d.item;
         const { loc, reserved, reservedElsewhere, sellable } = getSellableStock(it, lineLocationOf(d, location));
 
-        if (sellable < d.quantity) {
-          toast.error(`موجودی قابل فروش کالا «${it.name}» (${codeInText(it.code)}) در «${whName}» کافی نیست! موجودی انبار: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${reservedQuantityText(reserved, reservedElsewhere)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}، درخواستی: ${formatPersianNumber(d.quantity)} ${it.unit}`);
+        const requested = quantityOnLines(docItems, it.id, lineLocationOf(d, location), location);
+        if (sellable < requested) {
+          toast.error(`موجودی قابل فروش کالا «${it.name}» (${codeInText(it.code)}) در «${whName}» کافی نیست! موجودی انبار: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${reservedQuantityText(reserved, reservedElsewhere)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}، درخواستی: ${formatPersianNumber(requested)} ${it.unit}`);
           return;
         }
       }
