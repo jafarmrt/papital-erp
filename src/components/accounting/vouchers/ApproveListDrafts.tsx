@@ -7,7 +7,7 @@ import { APPROVAL_REFUSAL_LABELS, VOUCHER_APPROVAL_MAX, voucherNumbersText, type
 import { voucherFiltersText } from '../../../lib/accounting/voucherApprovalFilters';
 import { batchApproveMessage } from '../../../lib/accounting/voucherBatch';
 import type { VoucherListFilters } from '../../../lib/accounting/voucherList';
-import { readStateOf } from '../../../lib/readState';
+import { readStateOf, type ReadState } from '../../../lib/readState';
 import { ListState } from '../../common/ListState';
 import { Modal, ModalFooterActions } from '../../common/Modal';
 
@@ -70,7 +70,7 @@ function ApproveListDraftsWindow({ filters: listFilters, onClose: closeWindow }:
     <Modal isOpen onClose={onClose} title="تأیید همه پیش‌نویس‌ها" icon={<CheckCircle2 className="w-5 h-5 text-blue-600" />} size="md"
       closeOnEscape={!running} closeOnBackdropClick={!running} closeDisabled={running} footer={footer}>
       <div className="space-y-3 text-sm text-slate-700 dark:text-slate-200 leading-7">
-        {run ? <RunReport run={run} /> : answer ? <PreviewReport answer={answer} filters={filters} /> : (
+        {run ? <RunReport run={run} /> : answer ? <PreviewReport answer={answer} filters={filters} read={read} /> : (
           <ListState read={{ ...read, loading: preview.isFetching, error: preview.isFetching ? null : read.error }} failedTitle="پیش‌نویس‌های این فهرست از سرور خوانده نشد" empty="" />
         )}
       </div>
@@ -78,9 +78,10 @@ function ApproveListDraftsWindow({ filters: listFilters, onClose: closeWindow }:
   );
 }
 
-function PreviewReport({ answer, filters }: { answer: VoucherApprovalPreview; filters: VoucherListFilters }) {
+function PreviewReport({ answer, filters, read }: { answer: VoucherApprovalPreview; filters: VoucherListFilters; read: ReadState }) {
   const rial = useRialDisplay();
   const which = voucherFiltersText(filters);
+  const forTheRest = answer.vouchers.length > 0 ? 'پس از این بار دوباره همین دکمه را بزنید، یا بازه تاریخ را کوتاه‌تر کنید.' : 'برای دیدن آن‌ها بازه تاریخ را کوتاه‌تر کنید.';
   return (
     <>
       <p className="text-xs text-slate-500 dark:text-slate-400">{which ? `سندهای پیش‌نویس با صافی ${which}` : 'همه سندهای پیش‌نویس، بی هیچ صافی'}</p>
@@ -95,8 +96,8 @@ function PreviewReport({ answer, filters }: { answer: VoucherApprovalPreview; fi
             <dd className="font-black text-slate-900 dark:text-white break-words">{rial.money(answer.amount, answer.currency)}</dd>
           </div>
         </dl>
-      ) : <p className="font-bold">هیچ‌کدام از سندهای پیش‌نویس این فهرست را نمی‌توان اینجا تأیید کرد.</p>}
-      {answer.left > 0 && <p>این خلاصه {formatPersianNumber(VOUCHER_APPROVAL_MAX)} پیش‌نویس قدیمی‌تر را دیده است؛ {formatPersianNumber(answer.left)} سند دیگر می‌ماند. {answer.vouchers.length > 0 ? 'پس از این بار دوباره همین دکمه را بزنید، یا بازه تاریخ را کوتاه‌تر کنید.' : 'برای دیدن آن‌ها بازه تاریخ را کوتاه‌تر کنید.'}</p>}
+      ) : <ListState read={read} empty={<p className="font-bold">هیچ‌کدام از سندهای پیش‌نویس این فهرست را نمی‌توان اینجا تأیید کرد.</p>} />}
+      {answer.left > 0 && <p>این خلاصه {formatPersianNumber(VOUCHER_APPROVAL_MAX)} پیش‌نویس قدیمی‌تر را دیده است؛ {formatPersianNumber(answer.left)} سند دیگر می‌ماند. {forTheRest}</p>}
       {answer.refused.length > 0 && (
         <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs leading-6">
           <p className="font-bold">این سندها پیش‌نویس می‌مانند:</p>
