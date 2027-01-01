@@ -16,7 +16,7 @@ import { fixedAssetDetail, listFixedAssets, openFixedAssetVouchers } from '../..
 import { registerFixedAsset, unregisterFixedAsset, updateFixedAsset } from '../../services/accounting/fixedAssets/assetRegister.js';
 import { depreciationOverview, makePendingDepreciation, voidDepreciationRun } from '../../services/accounting/fixedAssets/depreciation.js';
 import {
-  depreciationListSchema, depreciationVoidSchema, fixedAssetDisposeSchema, fixedAssetGroupSchema, fixedAssetGroupUpdateSchema, fixedAssetIdSchema,
+  depreciationListSchema, depreciationMakeSchema, depreciationVoidSchema, fixedAssetDisposeSchema, fixedAssetGroupSchema, fixedAssetGroupUpdateSchema, fixedAssetIdSchema,
   fixedAssetListSchema, fixedAssetSchema, fixedAssetUndoSchema, fixedAssetUpdateSchema, fixedAssetVouchersSchema,
 } from './fixedAssets.schemas.js';
 
@@ -52,7 +52,7 @@ router.get('/accounting/fixed-assets/depreciation', may, validate(depreciationLi
   res.json({ success: true, data: await depreciationOverview(queryOf<typeof depreciationListSchema>(req)) });
 }));
 
-router.post('/accounting/fixed-assets/depreciation', may, once, asyncHandler(async (req, res) => {
+router.post('/accounting/fixed-assets/depreciation', may, once, validate(depreciationMakeSchema), asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: await makePendingDepreciation(actorOf(req)) });
 }));
 

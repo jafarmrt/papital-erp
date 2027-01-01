@@ -48,4 +48,6 @@ export const fixedAssetDisposeSchema = z.object({
     kind: z.enum(['sale', 'retired']), date: z.string().max(20).optional(), reason: text('توضیح را بنویسید'), vouchers: voucherParts.optional(), version,
   }),
 });
+/** the button sends nothing: what is due is worked out by the server */
+export const depreciationMakeSchema = z.object({ body: z.object({}).strict().optional() });
 export const depreciationVoidSchema = z.object({ params, body: z.object({ reason: text('دلیل لغو را بنویسید'), includeLater: z.boolean().default(false) }) });

@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS fixed_asset_vouchers (
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_fixed_asset_vouchers_voucher ON fixed_asset_vouchers (voucher_id, account_id);
 --> statement-breakpoint
+CREATE INDEX IF NOT EXISTS idx_fixed_asset_vouchers_asset_id ON fixed_asset_vouchers (asset_id);
+--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_fixed_asset_vouchers_account_id ON fixed_asset_vouchers (account_id);
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS uq_fixed_asset_vouchers_asset_voucher ON fixed_asset_vouchers (asset_id, kind, voucher_id) WHERE is_deleted = 0;

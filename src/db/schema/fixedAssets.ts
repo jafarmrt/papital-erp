@@ -97,6 +97,7 @@ export const fixedAssetVouchers = pgTable('fixed_asset_vouchers', {
   chk_amount: check('chk_fixed_asset_vouchers_amount', sql`${table.amount} > 0`),
   chk_is_deleted_flag: check('chk_fixed_asset_vouchers_is_deleted_flag', sql`${table.isDeleted} = ANY (ARRAY[0, 1])`),
   idx_voucher: index('idx_fixed_asset_vouchers_voucher').on(table.voucherId, table.accountId),
+  idx_asset: index('idx_fixed_asset_vouchers_asset_id').on(table.assetId),
   idx_account: index('idx_fixed_asset_vouchers_account_id').on(table.accountId),
   uq_asset_voucher: uniqueIndex('uq_fixed_asset_vouchers_asset_voucher').on(table.assetId, table.kind, table.voucherId).where(sql`${table.isDeleted} = 0`),
 }));
