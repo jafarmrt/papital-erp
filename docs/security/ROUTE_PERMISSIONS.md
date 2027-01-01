@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 765
+تعداد مسیرها: 777
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -31,6 +31,9 @@
 | GET | `/api/accounting/banks/next-code` | accounting.treasury |
 | GET | `/api/accounting/banks/reconciliation-report` | accounting.treasury |
 | POST | `/api/accounting/banks/sync-reconcile` | accounting.treasury |
+| GET | `/api/accounting/budget/:year` | reports.budget |
+| PUT | `/api/accounting/budget/:year` | reports.budget_write |
+| GET | `/api/accounting/budget/past` | reports.budget_write |
 | GET | `/api/accounting/cheques` | accounting.cheques \| accounting.treasury \| accounting.reports \| accounting.view |
 | POST | `/api/accounting/cheques` | accounting.cheques |
 | DELETE | `/api/accounting/cheques/:id` | accounting.cheques |
@@ -41,6 +44,14 @@
 | POST | `/api/accounting/cheques/:id/undo-clearing` | accounting.cheque_undo_clearing |
 | GET | `/api/accounting/cheques/funds` | accounting.treasury \| accounting.reports \| accounting.view |
 | GET | `/api/accounting/control-accounts` | accounting.vouchers |
+| GET | `/api/accounting/cost-centers` | accounting.coa \| accounting.vouchers \| accounting.treasury \| accounting.reports \| accounting.view \| reports.budget |
+| POST | `/api/accounting/cost-centers` | accounting.coa |
+| PUT | `/api/accounting/cost-centers/:id` | accounting.coa |
+| GET | `/api/accounting/cost-centers/imported` | accounting.vouchers |
+| POST | `/api/accounting/cost-centers/imported` | accounting.vouchers |
+| GET | `/api/accounting/cost-centers/report/:year` | reports.budget |
+| GET | `/api/accounting/cost-centers/rows` | accounting.reports \| accounting.view |
+| POST | `/api/accounting/cost-centers/rows` | accounting.vouchers |
 | GET | `/api/accounting/doc-signatures` | accounting.reports \| accounting.view \| documents.view |
 | POST | `/api/accounting/fiscal-closing/execute` | accounting.fiscal_close |
 | GET | `/api/accounting/fiscal-closing/preview` | accounting.vouchers |
@@ -470,6 +481,7 @@
 | GET | `/api/reports/aging` | accounting.reports |
 | GET | `/api/reports/dashboard-summary` | reports.sales \| accounting.reports |
 | GET | `/api/reports/inventory-value` | reports.inventory_value |
+| GET | `/api/reports/production-cost` | accounting.reports |
 | GET | `/api/reports/project-profit` | reports.project_profit |
 | GET | `/api/reports/project-profit/:id` | reports.project_profit |
 | GET | `/api/reports/purchases` | reports.purchases |
