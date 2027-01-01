@@ -21,6 +21,9 @@ import { SystemHealthService } from '../services/system/systemHealth.service.js'
 import { SystemReconciliationService, requeueResultMessage, stuckResetResultMessage } from '../services/system/systemReconciliation.service.js';
 import { GlobalSearchService } from '../services/system/globalSearch.service.js';
 import { GLOBAL_SEARCH_MAX_LENGTH } from '../lib/search/globalSearchTarget.js';
+import { emptyGlobalSearchResult } from '../lib/search/globalSearchResult.js';
+import { PAGE_ACCESS } from '../lib/permissions/pageAccess.js';
+import { normalizeRialDisplayUnit } from '../lib/rialDisplay.js';
 import { toPersianDigits } from '../utils/persianNumber.js';
 import { DateCalendarReportService } from '../services/system/dateCalendarReport.service.js';
 import { buildConditionalConstraints, conditionalConstraintsResultMessage, findMissingConditionalConstraints } from '../services/system/conditionalConstraints.js';
@@ -402,24 +405,32 @@ router.get('/global-search', validate(globalSearchQuerySchema), asyncHandler(asy
   try {
     const q = String(req.query.q || '').trim();
     if (!q || q.length < 1) {
-      return res.json({ items: [], customers: [], documents: [], projects: [], failedSections: [] });
+      return res.json(emptyGlobalSearchResult());
     }
 
-    // v11 phase 6.3p (C12): each section opens with the keys of its own list (READ_PERMISSIONS); before, search asked
-    // documents.view and products.view only, so a clerk who sees invoices in the list did not find them here
-    const [canItems, canCustomers, canDocuments, canProjects] = await Promise.all([
-      userHasRoleOrPermission(req.user, ...READ_PERMISSIONS.items),
-      userHasRoleOrPermission(req.user, ...READ_PERMISSIONS.customers),
-      userHasRoleOrPermission(req.user, ...READ_PERMISSIONS.documents),
-      userHasRoleOrPermission(req.user, ...READ_PERMISSIONS.projects),
+    const opens = (...keys: readonly string[]) => userHasRoleOrPermission(req.user, ...keys);
+    const [items, customers, documents, projects, personnel, vouchers, treasury, piecework, payslipAmounts, documentCosts, settings] = await Promise.all([
+      // v11 phase 6.3p (C12): each section opens with the keys of its own list (READ_PERMISSIONS); before, search asked
+      // documents.view and products.view only, so a clerk who sees invoices in the list did not find them here
+      opens(...READ_PERMISSIONS.items),
+      opens(...READ_PERMISSIONS.customers),
+      opens(...READ_PERMISSIONS.documents),
+      opens(...READ_PERMISSIONS.projects),
+      // v12: these are shown to whoever opens the page the result leads to; every key of a page passes the guard of its API
+      opens(...PAGE_ACCESS['/personnel'].gate.anyOf),
+      opens(...PAGE_ACCESS['/accounting/vouchers'].gate.anyOf),
+      opens(...PAGE_ACCESS['/accounting/treasury'].gate.anyOf),
+      opens(...PAGE_ACCESS['/piecework'].gate.anyOf),
+      opens(...READ_PERMISSIONS.payrolls),
+      opens(...READ_PERMISSIONS.documentCosts),
+      SystemSettingsService.getAllSettings(),
     ]);
 
     const result = await GlobalSearchService.search(q, {
-      items: canItems,
-      customers: canCustomers,
-      documents: canDocuments,
-      projects: canProjects
-    });
+      items, customers, documents, documentCosts, projects, personnel, vouchers, treasury,
+      payslips: piecework && payslipAmounts,
+      bankAccounts: treasury,
+    }, normalizeRialDisplayUnit(settings.find(s => s.key === 'currency')?.value));
 
     res.json(result);
   } catch (err) {

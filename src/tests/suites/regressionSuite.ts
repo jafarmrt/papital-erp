@@ -6754,8 +6754,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v10.0.254 (TD-971): ۱ قید مهاجرت 0108 (cheques.reconciled_at)؛ v10.3.19 (OBS-R1-65): ۱ قید مهاجرت 0134 (bank_accounts.opening_date)؛
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
-      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)
-      if (covered !== 38) violations.push(`number of validated date format constraints: ${covered} (expected 38)`);
+      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
+      // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until
+      if (covered !== 40) violations.push(`number of validated date format constraints: ${covered} (expected 40)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -9875,7 +9876,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         `the running balance of the project detail must be [0.1,0.3,0.2] (status ${detailRes.status}, got ${JSON.stringify(running)})`);
       check(detail.length === 3 && detail[1].debit === 0.2 && detail[2].credit === 0.1, `the row amounts of the project detail are wrong: ${JSON.stringify(detail)}`);
       const summaryRes = await get('/api/accounting/reports/project-summary');
-      const summaryRows = Array.isArray(summaryRes.body) ? summaryRes.body as Array<{ projectId: number; totalDebit: number; totalCredit: number; balance: number; entriesCount: number }> : [];
+      // v12: the rows stand beside the drafts the report leaves out
+      const summaryRows = (summaryRes.body as { data?: Array<{ projectId: number; totalDebit: number; totalCredit: number; balance: number; entriesCount: number }> })?.data ?? [];
       const summary = summaryRows.find(r => Number(r.projectId) === projectId);
       check(summaryRes.status === 200 && !!summary && summary.totalDebit === 0.3 && summary.totalCredit === 0.1 && summary.balance === 0.2 && summary.entriesCount === 3,
         `the project summary must be debit 0.3, credit 0.1 and balance 0.2 (status ${summaryRes.status}, got ${JSON.stringify(summary)})`);
@@ -10499,6 +10501,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
   const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
   results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
+  // v12 evaluation: the life of the proforma of a sales file
+  const { runLeadProformaLifeV12Tests } = await import('../regression/leadProformaLifeV12Tests.js');
+  results.push(...await runLeadProformaLifeV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));
@@ -10775,6 +10780,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));
+  // v12: and counts them on request, as a preview
+  const { runDraftPreviewReportTests } = await import('../regression/draftPreviewReportTests.js');
+  results.push(...await runDraftPreviewReportTests(shouldRun));
   // Series 10.1 D-03 PR3 (v10.1.14): the VAT tab
   const { runVatReportTests } = await import('../regression/vatReportTests.js');
   results.push(...await runVatReportTests(shouldRun));
@@ -11099,6 +11107,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Payroll duties plan PR 1 (v10.0.21+): voucher approval permission and maker-checker
   const { runVoucherApprovalDutiesTests } = await import('../regression/voucherApprovalDutiesTests.js');
   results.push(...await runVoucherApprovalDutiesTests(shouldRun));
+  // v12: every draft of a voucher filter approved together, after a preview
+  const { runVoucherListApprovalTests } = await import('../regression/voucherListApprovalTests.js');
+  results.push(...await runVoucherListApprovalTests(shouldRun));
+  // v12: the draft vouchers share out their own numbers by date
+  const { runDraftNumberingTests } = await import('../regression/draftNumberingTests.js');
+  results.push(...await runDraftNumberingTests(shouldRun));
   // v10.1.11 (TD-1263, D-06 part B): a manual voucher enters its workflow on create; the page waits for the workflow
   const { runVoucherWorkflowStartTests } = await import('../regression/voucherWorkflowStartTests.js');
   results.push(...await runVoucherWorkflowStartTests(shouldRun));
@@ -11338,6 +11352,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // request 23: a sales invoice that waits for its own approval before its voucher is approved
   const { runInvoiceApprovalV12Tests } = await import('../regression/invoiceApprovalV12Tests.js');
   results.push(...await runInvoiceApprovalV12Tests(shouldRun));
+  // request 9: the price of a final sales invoice corrected by a record of its own
+  const { runSalesCorrectionV12Tests } = await import('../regression/salesCorrectionV12Tests.js');
+  results.push(...await runSalesCorrectionV12Tests(shouldRun));
   // request 21: past euro invoices of ordinary customers and the money that settles them
   const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));
@@ -11366,6 +11383,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v11 phase 6.3p (U8, C12, U6, U17): one search rule, global search sections, workflow task notices, a proforma from any open lead
   const { runWorkflowPurchaseV11Tests } = await import('../regression/workflowPurchaseV11Tests.js');
   results.push(...await runWorkflowPurchaseV11Tests(shouldRun));
+  // v12: the global search finds vouchers, payslips, colleagues, treasury accounts and rows, and amounts
+  const { runGlobalSearchRecordsV12Tests } = await import('../regression/globalSearchRecordsV12Tests.js');
+  results.push(...await runGlobalSearchRecordsV12Tests(shouldRun));
   // v11 phase 6.4 (C3, C4, C6, C9): a lead's status follows its stage, a final invoice is its lead's sale, open leads first, orders spread over duplicate rows
   const { runSalesCrmV11Tests } = await import('../regression/salesCrmV11Tests.js');
   results.push(...await runSalesCrmV11Tests(shouldRun));

@@ -1,6 +1,7 @@
 import type { DbExecutor } from '../../db/drizzle.js';
 import { ConflictError } from '../../errors/customErrors.js';
-import { fin } from '../../lib/financialDecimal.js';
+import { showsCost } from '../../lib/transactions/documentAmounts.js';
+import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber.js';
 import { readDocumentPayableAndSettled } from './documentRemainingAmount.js';
 
@@ -41,17 +42,19 @@ export function assertSettledDocumentIdentity(before: SettledDocumentIdentity, a
 
 /**
  * After the edit or finalize the document still covers what settles it and its final returns (409
- * `SETTLED_DOCUMENT_BELOW_SETTLED`)
+ * `SETTLED_DOCUMENT_BELOW_SETTLED`). v12: the figures of a document that is not a sale are not said (`documentAmounts.ts`)
  */
 export async function assertPayableCoversSettlement(tx: DbExecutor, documentId: number, step: 'edit' | 'finalize' = 'edit'): Promise<void> {
   const doc = await readDocumentPayableAndSettled(tx, documentId);
   if (!doc) return;
   const covered = (doc.settled.isNegative() ? fin(0) : doc.settled).add(doc.returned);
   if (doc.payable.add(0.01).greaterThanOrEqual(covered)) return;
+  const withAmounts = !showsCost(doc.type);
+  const figure = (value: FinancialDecimal) => (withAmounts ? ` (${formatPersianNumber(value.toNumber(), 4)})` : '');
   throw new ConflictError(
-    `مبلغ سند «${formatPersianCode(doc.refNumber ?? '')}» ${step === 'finalize' ? 'با این نهایی‌سازی' : 'پس از این ویرایش'} (${formatPersianNumber(doc.payable.toNumber(), 4)}) از جمع تسویه آن (${formatPersianNumber(covered.toNumber(), 4)}) کمتر می‌شود؛ ` +
+    `مبلغ سند «${formatPersianCode(doc.refNumber ?? '')}» ${step === 'finalize' ? 'با این نهایی‌سازی' : 'پس از این ویرایش'}${figure(doc.payable)} از جمع تسویه آن${figure(covered)} کمتر می‌شود؛ ` +
       'نخست سهم دریافت‌ها و چک‌های روی آن را کم کنید، یا دریافتی را که مستقیم به آن وصل است جدا کنید.',
-    { payable: doc.payable.toNumber(), settled: covered.toNumber() },
+    withAmounts ? { payable: doc.payable.toNumber(), settled: covered.toNumber() } : undefined,
     'SETTLED_DOCUMENT_BELOW_SETTLED',
   );
 }

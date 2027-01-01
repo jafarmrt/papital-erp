@@ -6,6 +6,10 @@ import type { InvoiceListDocument } from '../../../lib/invoices/invoiceListDocum
 import { openProformaBadge, openProformasPageCount } from '../../../lib/invoices/openProformas';
 import { ReadNotice, REFRESH_FAILED_TITLE } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
+import { CancelProformaMenu } from '../../documents/CancelProformaMenu';
+import { ProformaValidDay } from '../../documents/ProformaValidDay';
+import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
+import { INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS } from '../../../lib/permissions/documentPermissions';
 import { DialogLayer } from '../../common/DialogLayer';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 
@@ -20,15 +24,20 @@ interface OpenProformasPanelProps {
   page: number;
   onPageChange: (page: number) => void;
   editingDocId: number | null;
+  currentUserId?: number;
   onPrint: (proforma: InvoiceListDocument) => void;
   onEdit: (proforma: InvoiceListDocument) => void;
   onWorkflowStateChange: () => void;
 }
 
-export function OpenProformasPanel({ read, proformas, total, page, onPageChange, editingDocId, onPrint, onEdit, onWorkflowStateChange }: OpenProformasPanelProps) {
+export function OpenProformasPanel({ read, proformas, total, page, onPageChange, editingDocId, currentUserId, onPrint, onEdit, onWorkflowStateChange }: OpenProformasPanelProps) {
   const [workflowModalDoc, setWorkflowModalDoc] = useState<InvoiceListDocument | null>(null);
   const [note, setNote] = useState('');
   const closeWorkflow = useAskBeforeClose(() => setWorkflowModalDoc(null), note, { open: workflowModalDoc !== null });
+  // v12 evaluation: a seller cancels what they recorded; another colleague's needs the void key (`cancel-proforma`)
+  const mayCancelAny = useHasPermission(INVOICE_VOID_PERMISSION);
+  const mayCancelOwn = useHasAnyPermission(PROFORMA_CANCEL_PERMISSIONS);
+  const canCancel = (p: InvoiceListDocument) => mayCancelAny || (mayCancelOwn && currentUserId !== undefined && p.createdById === currentUserId);
   const pageCount = openProformasPageCount(total);
 
   return (
@@ -61,6 +70,7 @@ export function OpenProformasPanel({ read, proformas, total, page, onPageChange,
                           {openProformaBadge(p)}
                         </span>
                       )}
+                      {p.validUntil && <span className="block mt-1 font-sans"><ProformaValidDay doc={p} /></span>}
                     </td>
                     <td className="p-3 font-mono">{formatPersianDate(p.date)}</td>
                     <td className="p-3">{p.buyer_name || '-'}</td>
@@ -78,6 +88,10 @@ export function OpenProformasPanel({ read, proformas, total, page, onPageChange,
                         <button type="button" onClick={() => onEdit(p)} className="text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 border border-amber-200">
                           <Edit3 size={13} /> ویرایش
                         </button>
+                        {canCancel(p) && (
+                          // the proforma that is open in the form is cancelled after its edit is closed
+                          <CancelProformaMenu proforma={{ id: p.id, version: p.version, refNumber: p.ref_number ?? '' }} disabled={editingDocId === p.id} />
+                        )}
                       </div>
                     </td>
                   </tr>

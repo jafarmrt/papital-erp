@@ -100,6 +100,7 @@ export async function inboxEntityFields(
     },
     refNumber: context.refNumber || context.code || context.projectCode || context.voucherNumber || instance.entityId,
     buyerName: context.buyerName || '',
+    ...(typeof context.docType === 'string' ? { docType: context.docType } : {}),
     // v10.0.149 (TD-1178): the entity's own priority (requisition, project) for the card badge
     ...(typeof context.priority === 'string' && context.priority ? { priority: context.priority } : {}),
     ...shown,

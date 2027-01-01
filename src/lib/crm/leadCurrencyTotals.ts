@@ -1,4 +1,5 @@
 import { fin, type DecimalValue } from '../financialDecimal.js';
+import type { FollowupScope } from './followupAddress.js';
 
 /**
  * v9.0.11 (TD-422، تصمیم مالک محصول ت۷): ارزش پرونده‌های فروش همیشه به تفکیک ارز جمع می‌شود (قاعده TD-260: مبلغ ارزی
@@ -16,9 +17,10 @@ export interface CrmStats {
   pipelineByCurrency: CurrencyTotal[];
   wonLeadsCount: number;
   wonByCurrency: CurrencyTotal[];
-  /** پیگیری‌های باز با سررسید امروز یا گذشته */
+  /** the open follow-ups due today or before, of whom `pendingFollowupsScope` says */
   pendingFollowupsCount: number;
-  /** همه پیگیری‌های باز (v9.0.14، TD-428) */
+  pendingFollowupsScope: FollowupScope;
+  /** the reader's own open follow-ups (the tab «پیگیری‌های من») */
   openFollowupsCount: number;
   stageCounts: Record<string, { count: number; byCurrency: CurrencyTotal[] }>;
 }

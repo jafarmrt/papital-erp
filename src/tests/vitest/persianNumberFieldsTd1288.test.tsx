@@ -23,7 +23,7 @@ vi.mock('react-hot-toast', () => {
   const t = Object.assign(vi.fn(), { success: vi.fn(), error: (...args: unknown[]) => toastError(...args), loading: vi.fn(), dismiss: vi.fn() });
   return { toast: t, default: t };
 });
-vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true }));
+vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, useHasAnyPermission: () => true }));
 
 afterEach(() => {
   cleanup();

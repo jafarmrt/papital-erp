@@ -5,6 +5,7 @@ import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { usePurchaseReturn } from '../../../hooks/invoices/usePurchaseReturn';
 import { useAskBeforeClose, useCloseOfForm } from '../../../hooks/useAskBeforeClose';
 import type { PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
+import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
 import { anythingToReturn, draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, whatStays, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
 import { docAmountFormatOf, type DocAmountFormat, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { readStateOf } from '../../../lib/readState';
@@ -115,6 +116,7 @@ function ReturnForm({ sheet, record, onClose, closeRef, onRecorded }: ReturnForm
         </div>
       </div>
 
+      {sheet.amountsHidden && <p className="text-xs leading-6 text-slate-600">{HIDDEN_AMOUNTS_TEXT}</p>}
       {amount > 0 && <ReturnEffect sheet={sheet} amount={amount} amounts={amounts} />}
       {error && <p role="alert" className="text-xs font-bold leading-6 text-rose-600">{error}</p>}
 
@@ -138,7 +140,7 @@ function ReturnEffect({ sheet, amount, amounts }: { sheet: PurchaseReturnSheet; 
       <p>از حساب {sheet.partyName || 'تأمین‌کننده'} <b>{amounts.number(amount)} {amounts.label}</b> کم می‌شود.</p>
       {over > 0 && (
         <p className="font-bold text-amber-900">
-          از این خرید فقط {amounts.number(Math.max(sheet.payable, 0))} {amounts.label} مانده بود. {amounts.number(over)} {amounts.label} دیگر از حساب کلی این طرف کم می‌شود. اگر پول آن را پس داد، در خزانه یک دریافت از همین طرف حساب ثبت کنید.
+          از این خرید فقط {amounts.number(Math.max(sheet.payable ?? 0, 0))} {amounts.label} مانده بود. {amounts.number(over)} {amounts.label} دیگر از حساب کلی این طرف کم می‌شود. اگر پول آن را پس داد، در خزانه یک دریافت از همین طرف حساب ثبت کنید.
         </p>
       )}
     </div>

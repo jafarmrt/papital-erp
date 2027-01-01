@@ -125,14 +125,15 @@ export function VoucherDetailedPicker({
   }
 
   return (
-    <div className="flex items-center gap-1">
+    // v12: in the voucher form the record stands under its type, so the column needs no more width than the other columns
+    <div className={size === 'compact' ? 'flex items-center gap-1' : 'flex flex-col gap-1'}>
       <select
         ref={typeRef}
         aria-label="نوع تفصیلی"
         value={type}
         onKeyDown={enter(onTypeEnter)}
         onChange={e => onChange({ detailedType: e.target.value as VoucherDetailedType, detailedId: null, detailedName: '' })}
-        className={`w-24 ${cls}`}
+        className={`${size === 'compact' ? 'w-24' : 'w-full'} ${cls}`}
       >
         {VOUCHER_DETAILED_TYPES.map(t => <option key={t} value={t}>{VOUCHER_DETAILED_TYPE_LABELS[t]}</option>)}
       </select>

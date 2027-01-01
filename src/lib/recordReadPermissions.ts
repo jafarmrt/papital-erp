@@ -67,6 +67,11 @@ export const READ_PERMISSIONS = {
    * `src/services/documents/documentReadScope.ts`)
    */
   stockCountDocuments: ['audit.view'],
+  /**
+   * v12: the amounts of a document that is not a sale (`SALES_AMOUNT_DOCUMENT_TYPES` in `src/lib/transactions/documentAmounts.ts`):
+   * the key that shows what an item cost in the item lists (`ITEM_COST_FIELDS`)
+   */
+  documentCosts: ['products.view'],
   /** پرونده یک سند و پیوست‌هایش: بخش اسناد و کارتابل تأیید (`workflow.view`) */
   documentRecord: ['documents.view', 'documents.create', 'documents.edit', 'workflow.view'],
   /**

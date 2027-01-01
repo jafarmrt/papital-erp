@@ -1,4 +1,4 @@
-import { useState, useEffect, useEffectEvent, useMemo, useId } from 'react';
+import { useState, useMemo, useId } from 'react';
 import { Lock, CheckCircle2, AlertTriangle, TrendingUp, TrendingDown, Scale, RefreshCw, ShieldCheck, Check, Layers, Printer, ChevronDown, ChevronUp } from 'lucide-react';
 import { toPersianDigits, formatPersianDate, errorMessageOf } from '../../utils';
 import { CodeText } from '../common/CodeText';
@@ -44,7 +44,8 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
   const executeClosing = useExecuteFiscalClosing();
   const isLoadingPreview = preview.loading;
   const isExecuting = executeClosing.isPending;
-  const previewData: FiscalYearClosingPreview | null = preview.data;
+  // v12: only the figures of the year on screen; until the answer of another year comes, the earlier year's are not shown
+  const previewData: FiscalYearClosingPreview | null = preview.shownParams?.year === selectedYear ? preview.data : null;
   const [executionResult, setExecutionResult] = useState<FiscalYearClosingResult | null>(null);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
 
@@ -59,31 +60,31 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
     setExpandedSections(prev => ({ ...prev, [step]: !prev[step] }));
   };
 
-  const handleYearChange = (newYear: string) => {
-    setPickedYear(newYear);
-    preview.reset();
+  /**
+   * v12: the preview is calculated only when the user asks for it, by picking a year or with the button; opening the tab
+   * calculates nothing. The previewed year is kept as the picked one, so a later answer of the server with another default
+   * year (after this one is closed) never puts another year above these figures.
+   */
+  const loadPreview = (year: string) => {
+    setPickedYear(year);
     setExecutionResult(null);
+    // خطا با پیام «خطا در محاسبه پیش‌نمایش بستن سال مالی» در خود پرس‌وجو اعلام می‌شود
+    return preview.run({ year, ...fiscalClosingJalaliDates(year) });
   };
 
-  const loadPreview = async () => {
+  const handleYearChange = (newYear: string) => {
+    if (newYear) void loadPreview(newYear);
+  };
+
+  const handlePreviewClick = async () => {
     if (!selectedYear) {
       toast.error('لطفاً سال مالی را مشخص کنید');
       return;
     }
-    setExecutionResult(null);
-    // خطا با پیام «خطا در محاسبه پیش‌نمایش بستن سال مالی» در خود پرس‌وجو اعلام می‌شود
-    const data = await preview.run({ year: selectedYear, closingDate, openingDateNewYear });
-    if (data !== undefined) {
+    if (await loadPreview(selectedYear) !== undefined) {
       toast.success(`پیش‌نمایش بستن سال مالی ${toPersianDigits(selectedYear)} با موفقیت محاسبه شد.`);
     }
   };
-
-  // A year picked (or the default year arriving) shows its preview; the dates come from the year
-  // (10.3, ARCH review finding 4: an effect event, so the preview reads the year of the latest render)
-  const previewShownYear = useEffectEvent(() => { void loadPreview(); });
-  useEffect(() => {
-    if (selectedYear) previewShownYear();
-  }, [selectedYear]);
 
   // Computed safe values from previewData
   const safeTotalRevenue = previewData?.summary?.totalRevenue ?? previewData?.totalRevenues ?? previewData?.totalRevenue ?? 0;
@@ -188,7 +189,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                 onChange={e => handleYearChange(e.target.value)}
                 className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 outline-none"
               >
-                {selectedYear === '' && <option value="">{yearsInfo ? 'سال تمام‌شده‌ای نیست' : UNKNOWN_NUMBER}</option>}
+                {selectedYear === '' && <option value="">{yearsInfo ? 'سالی برگزیده نشده' : UNKNOWN_NUMBER}</option>}
                 {yearRows.map(y => (
                   <option key={y.year} value={String(y.year)}>
                     سال مالی {toPersianDigits(y.year)}{y.status === 'closed' ? ' (بسته)' : ''}{y.hasVouchers ? '' : ' (بی سند)'}
@@ -202,7 +203,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                 تاریخ سند اختتامیه:
               </span>
               <span data-testid="fiscal-closing-date" className="inline-block w-36 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-mono font-bold text-slate-800 dark:text-slate-200 text-center">
-                {toPersianDigits(closingDate)}
+                {toPersianDigits(closingDate) || UNKNOWN_NUMBER}
               </span>
             </div>
 
@@ -211,19 +212,19 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                 تاریخ افتتاحیه سال جدید:
               </span>
               <span data-testid="fiscal-opening-date" className="inline-block w-36 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-mono font-bold text-slate-800 dark:text-slate-200 text-center">
-                {toPersianDigits(openingDateNewYear)}
+                {toPersianDigits(openingDateNewYear) || UNKNOWN_NUMBER}
               </span>
             </div>
 
             <div className="self-end">
               <button
                 type="button"
-                onClick={loadPreview}
-                disabled={isLoadingPreview}
+                onClick={() => void handlePreviewClick()}
+                disabled={isLoadingPreview || !selectedYear}
                 className="flex items-center gap-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm font-bold transition-all disabled:opacity-50"
               >
                 <RefreshCw className={`w-4 h-4 ${isLoadingPreview ? 'animate-spin' : ''}`} />
-                محاسبه مجدد
+                {previewData ? 'محاسبه مجدد' : 'محاسبه پیش‌نمایش'}
               </button>
             </div>
           </div>
@@ -357,6 +358,13 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
       {yearsInfo && yearRows.length === 0 && (
         <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 rounded-2xl p-5 text-sm text-sky-800 dark:text-sky-300" role="status">
           هیچ سال مالی تمام‌شده‌ای برای بستن نیست؛ سال مالی {toPersianDigits(yearsInfo.currentYear)} پس از آخرین روزش بسته می‌شود.
+        </div>
+      )}
+      {yearsInfo && yearRows.length > 0 && !previewData && !isLoadingPreview && !isSelectedClosed && (
+        <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 rounded-2xl p-5 text-sm text-sky-800 dark:text-sky-300" role="status">
+          {selectedYear
+            ? `برای دیدن حساب‌هایی که با سال مالی ${toPersianDigits(selectedYear)} بسته می‌شوند، «محاسبه پیش‌نمایش» را بزنید.`
+            : 'سال‌های تمام‌شده یا بسته‌اند یا سندی ندارند؛ برای دیدن یکی از آن‌ها، سال را از فهرست برگزینید.'}
         </div>
       )}
       {(yearNotEnded || isSelectedClosed) && !executionResult && (
@@ -801,7 +809,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
         reopenableYear={yearsInfo?.reopenableYear ?? null}
         onReopened={year => {
           setExecutionResult(null);
-          if (String(year) === selectedYear) void loadPreview();
+          if (previewData && String(year) === selectedYear) void loadPreview(selectedYear);
         }}
       />
     </div>

@@ -7,7 +7,9 @@ import { historyImportAmount } from '../../lib/historyImport/historyImportAmount
 import type { TreasuryImportRow, TreasuryImportRowOutcome, TreasuryImportWageSplit } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { isPayrollBankCurrency } from '../../lib/payroll/payrollCurrency.js';
 import { isPayablePayrollStatus } from '../../lib/payroll/payrollPayable.js';
+import { looksLikePayslipReference, payslipMonth, payslipReferenceOf } from '../../lib/payroll/payslipReference.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
+import { jalaliMonthLabel } from '../../utils/calendarDate.js';
 import { PayrollPaymentService } from '../accounting/payrollPayment.service.js';
 import { payrollAccruedAfter, readPayrollVoucher } from '../accounting/payrollVoucherLink.js';
 import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
@@ -17,6 +19,7 @@ import { TreasuryTransactionService } from '../accounting/treasury/treasuryTrans
  * v12 history import, request 13: a wages row of the treasury Excel. It pays the colleague's approved payslips, oldest first,
  * each up to what it has left; the money no approved payslip stands behind is their advance (owner's rule of 14 Azar 1405),
  * on the same day and from the same account, once the user accepts that amount in the preview.
+ * Request 27: a row that names a payslip or a month pays only that; what it can not take is an advance, never another payslip's.
  */
 
 export interface WageRow {
@@ -36,27 +39,55 @@ interface WageActor {
 /** `waiting`: why the row waits for the user; what it made stands in the preview, so the rows after it read true figures */
 type WageOutcome = Pick<TreasuryImportRowOutcome, 'created' | 'wages'> & { waiting?: string };
 
+interface NamedPayslips<Slip> { label: string; slips: Slip[] }
+
+/** The payslips a row names, or null when it names none; a number that is not a live payslip of this colleague refuses the row */
+async function namedPayslips<Slip extends { payrollNumber: string; endDate: string }>(tx: DbExecutor, wage: WageRow, personnelId: number, slips: Slip[]): Promise<NamedPayslips<Slip> | null> {
+  const reference = payslipReferenceOf(wage.row.invoiceRef, wage.isoDate);
+  if (!reference) return null;
+  if (reference.kind === 'month') {
+    return { label: `فیش ${jalaliMonthLabel(reference.month)}`, slips: slips.filter(slip => payslipMonth(slip.endDate) === reference.month) };
+  }
+  const number = toPersianDigits(reference.payrollNumber);
+  const own = slips.filter(slip => slip.payrollNumber === reference.payrollNumber);
+  if (own.length > 0) return { label: `فیش ${number}`, slips: own };
+  const found = await tx.select({ personnelId: pieceworkPayrolls.personnelId, isDeleted: pieceworkPayrolls.isDeleted }).from(pieceworkPayrolls)
+    .where(eq(pieceworkPayrolls.payrollNumber, reference.payrollNumber));
+  const reason = found.some(slip => slip.isDeleted === 0) ? 'مال همکار دیگری است'
+    : found.some(slip => slip.personnelId === personnelId) ? 'باطل شده است'
+    : 'در برنامه نیست';
+  throw new ValidationError(`فیش ${number} که در «شماره مرجع-فاکتور» این ردیف آمده ${reason}؛ شماره یا طرف حساب ردیف را درست کنید.`, undefined, 'HISTORY_IMPORT_PAYSLIP_UNKNOWN');
+}
+
 export async function payWages(tx: DbExecutor, wage: WageRow, actor: WageActor): Promise<WageOutcome> {
   const { row } = wage;
   const personnelId = Number(row.personnelId);
   if (!personnelId) throw new ValidationError('برای پرداخت حقوق، همکار ردیف مشخص نیست.', undefined, 'HISTORY_IMPORT_PERSONNEL_REQUIRED');
   const slips = await tx.select({
     id: pieceworkPayrolls.id, payrollNumber: pieceworkPayrolls.payrollNumber, status: pieceworkPayrolls.status,
-    netPayable: pieceworkPayrolls.netPayable, paidAmount: pieceworkPayrolls.paidAmount,
+    netPayable: pieceworkPayrolls.netPayable, paidAmount: pieceworkPayrolls.paidAmount, endDate: pieceworkPayrolls.endDate, isEidi: pieceworkPayrolls.isEidi,
   }).from(pieceworkPayrolls)
     .where(and(eq(pieceworkPayrolls.personnelId, personnelId), eq(pieceworkPayrolls.isDeleted, 0)))
     .orderBy(asc(pieceworkPayrolls.endDate), asc(pieceworkPayrolls.id));
   const created: string[] = [];
   const payslips: TreasuryImportWageSplit['payslips'] = [];
-  const notes: string[] = [];
+  const named = await namedPayslips(tx, wage, personnelId, slips);
+  // said on every such row, also on one with no advance: the money went where an empty cell sends it
+  const unread = !named && looksLikePayslipReference(row.invoiceRef)
+    ? [`«${(row.invoiceRef ?? '').trim()}» در «شماره مرجع-فاکتور» به عنوان یک فیش یا یک ماه خوانده نشد؛ پول مثل خانهٔ خالی از قدیمی‌ترین فیش باز شروع می‌شود.`] : [];
+  const notes: string[] = named?.slips.length === 0 ? [`برای این همکار ${named.label} صادر نشده است.`] : [];
   let left = fin(wage.amount);
-  for (const slip of slips) {
+  for (const slip of named?.slips ?? slips) {
     if (!left.greaterThan(0)) break;
     const remaining = fin(slip.netPayable).subtract(fin(slip.paidAmount ?? 0)).round(4);
-    if (!remaining.greaterThan(0)) continue;
     const number = toPersianDigits(slip.payrollNumber);
+    const draft = slip.status === 'draft' && `فیش ${number} این همکار هنوز پیش‌نویس است؛ اگر این پول بابت همان فیش است، اول آن را تأیید کنید یا مساعده را در آن کسر کنید.`;
+    if (!remaining.greaterThan(0)) {
+      if (named) notes.push(draft || (fin(slip.paidAmount ?? 0).greaterThan(0) ? `فیش ${number} پیش از این ردیف کامل پرداخت شده است.` : `فیش ${number} مبلغی برای پرداخت ندارد.`));
+      continue;
+    }
     if (!isPayablePayrollStatus(slip.status)) {
-      if (slip.status === 'draft') notes.push(`فیش ${number} این همکار هنوز پیش‌نویس است؛ اگر این پول بابت همان فیش است، اول آن را تأیید کنید یا مساعده را در آن کسر کنید.`);
+      if (draft) notes.push(draft);
       continue;
     }
     // money given before the payslip's own day cannot pay it (`PAYROLL_PAYMENT_BEFORE_ACCRUAL`): it is an advance on it
@@ -78,10 +109,11 @@ export async function payWages(tx: DbExecutor, wage: WageRow, actor: WageActor):
       username: actor.username,
     }, tx);
     created.push(paid.transactionNumber);
-    payslips.push({ payrollNumber: slip.payrollNumber, amount: part.round(4).toString() });
+    payslips.push({ payrollNumber: slip.payrollNumber, month: payslipMonth(slip.endDate), amount: part.round(4).toString(), ...(slip.isEidi === 1 ? { isEidi: true } : {}) });
     left = left.subtract(part);
   }
-  if (!left.greaterThan(0)) return { created };
+  if (!left.greaterThan(0)) return { created, wages: { payslips, advance: '0', notes: unread } };
+  if (named && payslips.length > 0) notes.push(`همهٔ این پول روی ${named.label} جا نمی‌گیرد؛ باقی آن روی فیش دیگری هم نمی‌نشیند.`);
 
   const [bank] = await tx.select({ currency: bankAccounts.currency }).from(bankAccounts).where(eq(bankAccounts.id, row.bankAccountId));
   if (!isPayrollBankCurrency(bank?.currency)) {
@@ -105,15 +137,18 @@ export async function payWages(tx: DbExecutor, wage: WageRow, actor: WageActor):
     ...actor,
   }, tx);
   if (paid.transactionNumber) created.push(paid.transactionNumber);
-  const outcome: WageOutcome = { created, wages: { payslips, advance, notes } };
+  const outcome: WageOutcome = { created, wages: { payslips, advance, notes: [...unread, ...notes] } };
   const accepted = historyImportAmount(row.advanceAccepted);
   if (accepted === historyImportAmount(advance)) return outcome;
-  const rest = payslips.length > 0
+  const rest = named ? `${payslips.length > 0 ? 'بخشی از این مبلغ' : 'این مبلغ'} روی ${named.label}، که این ردیف نام برده، نمی‌نشیند و روی فیش دیگری هم نمی‌رود`
+    : payslips.length > 0
     ? 'بخشی از این مبلغ بیش از ماندهٔ فیش‌های حقوقی تأییدشدهٔ این همکار است'
     : 'فیش حقوقی تأییدشده‌ای برای این پرداخت نیست';
+  // a named payslip that is approved already has nothing left to issue
+  const issue = !named || named.slips.length === 0 || named.slips.some(slip => slip.status === 'draft') ? ' یا اول فیش حقوقی آن ماه را صادر و تأیید کنید' : '';
   const waiting = accepted
     ? 'مبلغ مساعده با آنچه تیک زده بودید فرق کرده است؛ مبلغ تازه را ببینید و دوباره تیک بزنید.'
-    : `${rest}؛ اگر مبلغ درست است، ثبت مساعده را تیک بزنید. وگرنه ردیف را درست کنید یا اول فیش حقوقی آن ماه را صادر و تأیید کنید.`;
+    : `${rest}؛ اگر مبلغ درست است، ثبت مساعده را تیک بزنید. وگرنه ردیف را درست کنید${issue}.`;
   return { ...outcome, waiting };
 }
 

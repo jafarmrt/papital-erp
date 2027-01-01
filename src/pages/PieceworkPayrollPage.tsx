@@ -1,3 +1,5 @@
+import { useEffect, useEffectEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Calculator } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateAfterVoucherChange } from '../hooks/accounting/accountingInvalidation';
@@ -152,6 +154,22 @@ export function PieceworkPayrollPage() {
     canViewPayrolls,
     canSetLogRate
   } = usePiecework();
+  // v12: a payslip found by the global search opens here (`?payslip=`); the address is cleared, so the same link opens it again
+  const [address, setAddress] = useSearchParams();
+  const linkedPayslip = Number(address.get('payslip')) || 0;
+  const openLinkedPayslip = useEffectEvent((id: number) => {
+    setAddress(current => {
+      const next = new URLSearchParams(current);
+      next.delete('payslip');
+      return next;
+    }, { replace: true });
+    if (!canViewPayrolls || !Number.isSafeInteger(id) || id < 1) return;
+    setActiveTab('payrolls');
+    void handleViewPayslip(id);
+  });
+  useEffect(() => {
+    if (linkedPayslip) openLinkedPayslip(linkedPayslip);
+  }, [linkedPayslip]);
   const queryClient = useQueryClient();
   // OBS-R2-104: سند تازه فیش، فهرست فیش‌ها و حافظه سندهای حسابداری را تازه می‌کند، نه بارگذاری دوباره کل صفحه
   // (v10.2 package 11 part 5c, TD-1361: the voucher keys include the `piecework` domain of the page)

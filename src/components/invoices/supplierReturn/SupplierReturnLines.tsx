@@ -32,7 +32,7 @@ export function SupplierReturnLines({ sheet, lines, amounts, disabled, onChange 
               <span className="font-bold text-slate-800">{goods.itemName}</span>{' '}
               <span className="text-[11px] text-slate-500"><CodeText value={goods.itemCode} /></span>
               <span className="block text-slate-600">
-                {quantity(goods.received)}، هر واحد {amounts.number(goods.unitPrice)} {amounts.label}
+                {quantity(goods.received)}{!sheet.amountsHidden && `، هر واحد ${amounts.number(goods.unitPrice)} ${amounts.label}`}
                 {goods.returned > 0 && `، ${quantity(goods.returned)} قبلاً برگشته`}
               </span>
             </div>

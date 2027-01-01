@@ -97,7 +97,9 @@ export async function checkVatPayable(scope: InvariantScope): Promise<InvariantV
               (CASE WHEN d.type = 'return' THEN -1 ELSE 1 END)
               * CASE WHEN UPPER(COALESCE(NULLIF(d.currency, ''), 'IRR')) = 'IRR' THEN d.vat_amount
                      ELSE ROUND(d.vat_amount * COALESCE(NULLIF(d.exchange_rate, 0), 1), 0) END
-            ), 0)::text AS net,
+            ), 0)
+            + (SELECT COALESCE(SUM(ROUND(k.vat_amount * CASE WHEN k.currency = 'IRR' THEN 1 ELSE k.exchange_rate END, 0)), 0)
+                 FROM sales_corrections k JOIN documents o ON o.id = k.document_id WHERE o.id > $1 AND o.is_deleted = 0) AS net,
             COUNT(*)::text AS doc_count
        FROM documents d
       WHERE d.id > $1 AND d.is_deleted = 0 AND d.status = 'final' AND d.type IN ('invoice', 'proforma', 'return')

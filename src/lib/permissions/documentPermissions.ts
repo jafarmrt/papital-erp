@@ -51,6 +51,13 @@ export function isSalesDocumentType(docType: string): boolean {
 export const INVOICE_VOID_PERMISSION = 'documents.delete';
 
 /**
+ * v12 evaluation: cancelling an open proforma. Who may issue one may cancel their own (`POST /documents/:id/cancel-proforma`) or
+ * close it with their lost sales file; another colleague's needs «حذف فاکتور» on both ways. Theirs is what they recorded or what
+ * stands on a sales file assigned to them (who may assign files may take one over; both edits are in the activity log).
+ */
+export const PROFORMA_CANCEL_PERMISSIONS = ['documents.create', INVOICE_VOID_PERMISSION] as const;
+
+/**
  * v11 phase 6.1j (S7, card t56-7): voiding a stock document, a receipt, production receipt, remittance, waste, transfer
  * or stock count, has its own key. Before, «حذف فاکتور» voided every type, so a sales user allowed to cancel invoices
  * could undo stock counts, transfers and receipts. Migration 0005 gave it to every role that held «حذف فاکتور».

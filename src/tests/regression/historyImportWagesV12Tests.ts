@@ -19,6 +19,15 @@ import { brief, ok } from './receiptsOnInvoicesV11Tests.js';
 
 const URL = '/api/accounting/treasury/history-import';
 const SHEET = 'دریافت و پرداخت';
+const NAMED_WORKER = 'همکار فیش نام‌برده';
+const STRANGER = 'همکار دیگر';
+const MONTH = 'اردیبهشت';
+const MONTH_1405 = 'اردیبهشت ۱۴۰۵';
+const NOTHING_TO_PAY = 'مبلغی برای پرداخت ندارد';
+const ISSUE_FIRST = 'صادر و تأیید';
+const LATER_MONTH = 'تیر';
+const LATER_MONTH_READ = 'تیر ۱۴۰۴';
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 type Admin = Awaited<ReturnType<typeof sandboxAdminClient>>;
 
 async function post(client: Admin, rows: TreasuryImportRow[], commit: boolean): Promise<TreasuryImportResult> {
@@ -72,7 +81,7 @@ export async function runHistoryImportWagesV12Tests(shouldRun: ShouldRun): Promi
       if (held.committed || held.errorCount !== 3) problems.push(`the file without ticks reads ${JSON.stringify(held).slice(0, 700)}, expected three rows held`);
       const splitText = (r: TreasuryImportResult, rowNo: number) => { const w = rowOf(r, rowNo)?.wages; return w ? `${w.payslips.map(p => p.amount).join('+')}/${w.advance}` : 'none'; };
       const shown = [2, 3, 4, 5].map(n => splitText(held, n)).join(' ');
-      if (shown !== '100000/3000 /50000 /70000 none') problems.push(`the preview shows ${shown}, expected 100000/3000 /50000 /70000 none`);
+      if (shown !== '100000/3000 /50000 /70000 40000+60000/0') problems.push(`the preview shows ${shown}, expected 100000/3000 /50000 /70000 40000+60000/0`);
       if (await paidRows(above) || await paidRows(none) || await paidRows(two)) problems.push('a held file left treasury rows');
 
       // a tick for another amount than the one the server finds does not pass
@@ -165,6 +174,75 @@ export async function runHistoryImportWagesV12Tests(shouldRun: ShouldRun): Promi
       if (rowOf(foreign, 5)?.status !== 'error' || !rowOf(foreign, 5)?.message?.includes('ریالی')) problems.push(`a wages row of a euro account reads ${JSON.stringify(foreign.rows)}, expected refused`);
       if (problems.length > 0) throw new Error(problems.join(' | '));
       return 'money given before the payslip is an advance and the payslip is named';
+    }));
+  }
+
+  const named = 'reg_history_import_wages_named_payslip_v12';
+  if (shouldRun(named, 'history_import', 'treasury', 'payroll', 'advance')) {
+    await runCase(results, named, 'v12 history import (request 27): a wages row that names a payslip by its number or its month pays only that one, what it can not take is an advance after the tick and never another payslip; an empty cell or another number starts from the oldest; an unknown, voided or another colleague\'s payslip refuses the row; the preview names each payslip and its month; the file is known again whatever the cell holds', () => inFiscalSandbox(async () => {
+      const problems: string[] = [];
+      const expect = (what: string, got: unknown, want: unknown) => { if (got !== want) problems.push(`${what} reads ${String(got)}, expected ${String(want)}`); };
+      const admin = await sandboxAdminClient();
+      const bank = await fundedBank();
+      const task = await newTask();
+      const [worker, stranger] = [await newWorker(NAMED_WORKER), await newWorker(STRANGER)];
+      const slipFor = async (personnelId: number, startDate: string, endDate: string, amount: number) => {
+        await addLog(personnelId, task, startDate, amount);
+        const { payroll } = await issueApproved({ personnelId, startDate, endDate, username: 'inv' });
+        if (!payroll) throw new Error('setup: a payslip was refused');
+        return payroll;
+      };
+      const older = await slipFor(worker, '2026-04-01', '2026-04-20', 100_000);
+      const newer = await slipFor(worker, '2026-04-21', '2026-05-21', 90_000);
+      const other = await slipFor(stranger, '2026-04-21', '2026-05-21', 50_000);
+      const voided = await slipFor(worker, '2026-03-21', '2026-03-31', 10_000);
+      await PieceworkPayrollService.deletePayroll(voided.id, { username: 'inv' });
+
+      let rowNo = 1;
+      const row = (invoiceRef: string, amount = '90000', extra: Partial<TreasuryImportRow> = {}): TreasuryImportRow =>
+        ({ rowNo: ++rowNo, sheet: SHEET, date: '1405-03-03', kind: 'payslip', bankAccountId: bank, amount, personnelId: worker, invoiceRef, ...extra });
+      const read = async (r: TreasuryImportRow, commit = false) => (await post(admin, [r], commit)).rows[0];
+      const text = (o: TreasuryImportResult['rows'][number]) => `${o.status} ${(o.wages?.payslips ?? []).map(p => `${p.payrollNumber}@${p.month}:${p.amount}`).join('+')}/${o.wages?.advance ?? '-'}`;
+
+      const digits = (n: string) => n.replace(/\d/g, d => PERSIAN_DIGITS[Number(d)]);
+      for (const cell of [newer.payrollNumber, digits(newer.payrollNumber).toLowerCase(), MONTH, MONTH_1405, '1405/02']) {
+        expect(`the cell «${cell}»`, text(await read(row(cell))), `ok ${newer.payrollNumber}@1405/02:90000/0`);
+      }
+      for (const cell of ['', '123456', '2']) expect(`the cell «${cell}»`, text(await read(row(cell))), `ok ${older.payrollNumber}@1405/01:90000/0`);
+
+      const both = await read(row(`${older.payrollNumber}+${newer.payrollNumber}`));
+      expect('a cell that names two payslips', `${text(both)} ${both.wages?.notes.length}`, `ok ${older.payrollNumber}@1405/01:90000/0 1`);
+
+      const above = await read(row(MONTH, '95000'));
+      expect('more than the named payslip', `${text(above)} ${above.wages?.notes.length} ${above.message?.includes(ISSUE_FIRST)}`, `error ${newer.payrollNumber}@1405/02:90000/5000 1 false`);
+      const refusal = async (cell: string) => { const o = await read(row(cell)); return `${o.status} ${Boolean(o.wages)} ${o.message?.includes(digits(cell))}`; };
+      expect('a payslip that is not there', await refusal('PAY-99999999'), 'error false true');
+      expect('the payslip of another colleague', await refusal(other.payrollNumber), 'error false true');
+      expect('a voided payslip', await refusal(voided.payrollNumber), 'error false true');
+      // a month without a year is the last one of its name up to the payment
+      const none = await read(row(LATER_MONTH));
+      expect('a month without a payslip', `${text(none)} ${none.wages?.notes.some(n => n.includes(LATER_MONTH_READ))}`, 'error /90000 true');
+      const early = await read(row(MONTH, '90000', { date: '1405-02-20' }));
+      expect('a payslip dated after the payment', `${text(early)} ${early.wages?.notes.some(n => n.includes(digits(newer.payrollNumber)))}`, 'error /90000 true');
+
+      const first = row(MONTH, '40000');
+      expect('the posted row', text(await read(first, true)), `ok ${newer.payrollNumber}@1405/02:40000/0`);
+      expect('the older payslip after it', fin((await slipOf(older.id)).paidAmount ?? 0).toNumber(), 0);
+      expect('the named payslip after it', fin((await slipOf(newer.id)).paidAmount ?? 0).toNumber(), 40_000);
+      for (const cell of ['', MONTH, older.payrollNumber]) expect(`the row again with «${cell}»`, (await read({ ...first, invoiceRef: cell })).status, 'duplicate');
+
+      expect('the rest and an advance', text(await read(row(newer.payrollNumber, '60000', { advanceAccepted: '10000' }), true)), `ok ${newer.payrollNumber}@1405/02:50000/10000`);
+      expect('the advance owed', await owes(worker), 10_000);
+      const full = await read(row(newer.payrollNumber, '7000'));
+      expect('a paid payslip', `${text(full)} ${full.wages?.notes.length}`, 'error /7000 1');
+      // a payslip whose whole net an advance took has nothing to pay, and was never paid
+      await addLog(worker, task, '2026-05-22', 10_000);
+      const { payroll: empty } = await issueApproved({ personnelId: worker, startDate: '2026-05-22', endDate: '2026-05-23', advanceDeduction: 10_000, username: 'inv' });
+      const nothing = await read(row(String(empty?.payrollNumber), '7000'));
+      expect('a payslip with nothing to pay', `${text(nothing)} ${nothing.wages?.notes.join('').includes(NOTHING_TO_PAY)}`, 'error /7000 true');
+      expect('the older payslip at the end', fin((await slipOf(older.id)).paidAmount ?? 0).toNumber(), 0);
+      if (problems.length > 0) throw new Error(problems.join(' | '));
+      return 'the money goes to the payslip the cell names and to no other';
     }));
   }
 

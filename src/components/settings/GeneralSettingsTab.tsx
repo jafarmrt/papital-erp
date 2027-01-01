@@ -3,6 +3,7 @@ import { Building2, List, Globe, Landmark } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { compressTo300KB } from '../../utils/imageCompression';
 import { normalizeRialDisplayUnit, RIAL_DISPLAY_UNITS, RIAL_DISPLAY_UNIT_LABELS } from '../../lib/rialDisplay';
+import { ProformaValidDaysField } from './ProformaValidDaysField';
 import { ChequeReminderDaysField } from './ChequeReminderDaysField';
 import { DataExportCard } from './DataExportCard';
 import { DecimalInput } from '../common/DecimalInput';
@@ -44,6 +45,8 @@ interface GeneralSettingsTabProps {
   setTreasuryHighValueThreshold?: (val: string) => void;
   chequeReminderDays?: string;
   setChequeReminderDays?: (val: string) => void;
+  proformaValidDays?: string;
+  setProformaValidDays?: (val: string) => void;
   isSaving: boolean;
   onSave: () => void;
 }
@@ -73,6 +76,8 @@ export function GeneralSettingsTab({
   setTreasuryHighValueThreshold,
   chequeReminderDays,
   setChequeReminderDays,
+  proformaValidDays,
+  setProformaValidDays,
   isSaving,
   onSave
 }: GeneralSettingsTabProps) {
@@ -190,6 +195,7 @@ export function GeneralSettingsTab({
             />
             <p className="text-xs text-slate-500 mt-1">شماره فاکتور بعدی از این عدد شروع خواهد شد.</p>
           </div>
+          {setProformaValidDays && <ProformaValidDaysField value={proformaValidDays ?? ''} onChange={setProformaValidDays} />}
           <div>
             <label htmlFor={`${fieldId}-fast-moving-days`} className="block text-sm font-medium mb-1 text-slate-700">تند گردش (کمتر از چند روز)</label>
             <DecimalInput
