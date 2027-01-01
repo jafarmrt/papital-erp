@@ -8,6 +8,7 @@ import AccountingPage from '../../pages/AccountingPage';
 import { useAccounting } from '../../hooks/useAccounting';
 import { useChequeFunds } from '../../hooks/accounting/useChequeFunds';
 import { QUERY_KEYS } from '../../lib/queryKeys';
+import { askClosingPreview } from './helpers/fiscalClosingPreview';
 
 // صفحه حسابداری با React Query: ذخیره سند، تراکنش خزانه، تغییر وضعیت چک و بستن سال مالی کش‌های متاثر (فهرست اسناد،
 // مانده‌های خزانه، گزارش‌های مالی، اسناد انبار/فروش، لیست حقوق) را باطل می‌کنند؛ خواندنی‌ها سیگنال لغو می‌گیرند و با
@@ -279,6 +280,7 @@ describe('AccountingPage — reads are abortable and race-free', () => {
     seed(client, otherKeys);
     const spy = vi.spyOn(client, 'invalidateQueries');
     renderAccountingPage(client, 'fiscal-closing');
+    await askClosingPreview();
 
     const runButton = await screen.findByRole('button', { name: /اجرای قطعی بستن سال مالی/ });
     expect(signalOf(u => u.startsWith(PREVIEW_PREFIX))).toBeInstanceOf(AbortSignal);

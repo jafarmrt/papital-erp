@@ -305,7 +305,7 @@ router.put('/accounting/vouchers/:id/status', authorizePermission('accounting.vo
 
   const statusLabels: Record<string, string> = {
     draft: 'پیش‌نویس (یادداشت اولیه)',
-    approved: 'تایید شده (حسابرسی‌شده)',
+    approved: 'تأیید شده',
     permanent: 'دائم و قطعی (قفل دفاتر)'
   };
 
