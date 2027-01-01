@@ -1,7 +1,10 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { items } from '../../db/schema.js';
 import { AppError, ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
+import { AUDIT_SHEET_PAGE_SIZE, type AuditSheetPage } from '../../lib/inventoryAudit/auditSheetPage.js';
+import { formatPersianNumber } from '../../utils/persianNumber.js';
+import { foldedContains } from '../../lib/search/searchSql.js';
 import { ItemWarehouseStockService } from './itemWarehouseStock.service.js';
 import { createWarehouseResolver, type DbClient } from './warehouseResolver.js';
 
@@ -29,14 +32,24 @@ export interface StockCountSheetRow {
   location: string;
 }
 
-export async function getStockCountSheetItems(executor: DbClient, rawLocation: unknown): Promise<StockCountSheetRow[]> {
+export interface StockCountSheetFilter {
+  search?: string;
+  category?: string;
+  /** only these items: the counted ones, whose book stock is read again when the count ends */
+  ids?: number[];
+}
+
+async function sheetRows(executor: DbClient, rawLocation: unknown, where: SQL, slice?: { limit: number; offset: number }): Promise<StockCountSheetRow[]> {
   const resolveWh = await createWarehouseResolver(executor);
   const location = resolveWh(rawLocation);
-  const allItems = await executor
+  const query = executor
     .select({ id: items.id, code: items.code, name: items.name, unit: items.unit, secondUnit: items.secondUnit, secondUnitRatio: items.secondUnitRatio, category: items.category, type: items.type })
     .from(items)
-    .where(eq(items.isDeleted, 0))
-    .orderBy(asc(items.code));
+    .where(where)
+    // the id keeps the order of two pages the same when codes are equal
+    .orderBy(asc(items.code), asc(items.id))
+    .$dynamic();
+  const allItems = slice ? await query.limit(slice.limit).offset(slice.offset) : await query;
   // موجودی ثبت‌شده همین انبار از جدول نرمال (TD-214)؛ انبار بدون ردیف یعنی صفر
   const stockMap = await ItemWarehouseStockService.getStocksForItems(executor, allItems.map(i => i.id));
   return allItems.map(item => ({
@@ -47,7 +60,38 @@ export async function getStockCountSheetItems(executor: DbClient, rawLocation: u
   }));
 }
 
+function sheetConditions(filter: StockCountSheetFilter): SQL {
+  return and(
+    eq(items.isDeleted, 0),
+    foldedContains([items.name, items.code], filter.search),
+    filter.category ? eq(items.category, filter.category) : undefined,
+    filter.ids ? inArray(items.id, filter.ids) : undefined,
+  ) as SQL;
+}
+
+/** Every item of the sheet, or those of a filter, without pages */
+export async function getStockCountSheetItems(executor: DbClient, rawLocation: unknown, filter: StockCountSheetFilter = {}): Promise<StockCountSheetRow[]> {
+  return sheetRows(executor, rawLocation, sheetConditions(filter));
+}
+
+/** v12: one page of the sheet, by the search and the category, with the categories to choose from */
+export async function getStockCountSheetPage(executor: DbClient, rawLocation: unknown, filter: StockCountSheetFilter & { page: number }): Promise<AuditSheetPage<StockCountSheetRow>> {
+  const where = sheetConditions(filter);
+  const limit = AUDIT_SHEET_PAGE_SIZE;
+  const [count] = await executor.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(items).where(where);
+  const total = Number(count?.total) || 0;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  // a page that a filter or a deleted item left behind is the last one, not an empty one
+  const page = Math.min(Math.max(1, filter.page), totalPages);
+  const data = await sheetRows(executor, rawLocation, where, { limit, offset: (page - 1) * limit });
+  const categories = await executor.selectDistinct({ category: items.category }).from(items)
+    .where(and(eq(items.isDeleted, 0), sql`coalesce(${items.category}, '') <> ''`)).orderBy(asc(items.category));
+  return { data, total, page, limit, totalPages, categories: categories.map(c => String(c.category)) };
+}
+
 const isBlank = (value: unknown) => value === undefined || value === null || String(value).trim() === '';
+
+const fa = (quantity: string | number) => formatPersianNumber(fin(quantity).toNumber(), 4);
 
 export interface BookStockLine {
   itemId: number;
@@ -78,7 +122,7 @@ export function assertBookStocksUnchanged(lines: BookStockLine[]): void {
   const changed = lines.filter(l => !fin(l.shown as string | number).round(4).equals(fin(l.current).round(4)));
   if (changed.length === 0) return;
   const list = changed
-    .map(l => `«${l.name}» (${l.code}): برگه ${fin(l.shown as string | number).round(4).toString()}، اکنون ${fin(l.current).round(4).toString()}`)
+    .map(l => `«${l.name}» (${l.code}): برگه ${fa(l.shown as string | number)}، اکنون ${fa(l.current)}`)
     .join('؛ ');
   throw new AppError(
     `موجودی دفتری این کالاها پس از بارگذاری برگه انبارگردانی تغییر کرده است: ${list}. برگه را دوباره بارگذاری کنید و شمارش‌ها را با موجودی تازه بسنجید.`,
@@ -94,11 +138,13 @@ export interface StockCountLine {
   name: string;
   /** کد انبار ردیف پس از `createWarehouseResolver` */
   location: string;
+  /** the warehouse as the user knows it, for the messages */
+  locationName?: string;
   /** مقدار شمارش‌شده‌ای که ردیف فرستاده است */
   physical: unknown;
 }
 
-const lineLabel = (l: Pick<StockCountLine, 'name' | 'code' | 'location'>) => `«${l.name}» (${l.code}) در انبار ${l.location}`;
+const lineLabel = (l: Pick<StockCountLine, 'name' | 'code' | 'location' | 'locationName'>) => `«${l.name}» (${l.code}) در انبار «${l.locationName?.trim() || l.location}»`;
 
 /**
  * v9.0.324 (TD-777): هر ردیف انبارگردانی شمارش دارد و هر (کالا، انبار) یک ردیف. ردیف بی شمارش ۴۲۲ `AUDIT_COUNT_MISSING`
