@@ -4,7 +4,6 @@ import { eq, ne, desc, asc, and, or, gte, lte, isNull, sql } from 'drizzle-orm';
 import { ChartOfAccountsService } from '../chartOfAccounts.service.js';
 import { AccountMappingService } from '../accountMapping.service.js';
 import { VoucherService } from '../voucher.service.js';
-import { assertNoFixedAssetOnCheque } from '../fixedAssets/assetVouchers.js';
 import { validateLockOrder, LockHierarchyLevel, LockableResource } from '../../../lib/lockOrder.js';
 import type { Cheque, ChequeStatus } from '../../../types.js';
 import { CHEQUE_TRANSITIONS, chequeNextStatuses, chequeStatusLabel, chequeStepTakesBankAccount, isChequeClearingAccountType } from '../../../lib/treasury/chequeTransitions.js';
@@ -651,7 +650,7 @@ export class ChequeLifecycleService {
         const posting = await chequePartyPosting(txEngine, existing);
         const protestAcc = await AccountMappingService.getChequeProtestAccount(txEngine);
         // v12 evaluation: this voucher, or that of the return, takes the cheque's money off a fixed asset account
-        if (existing.type === 'paid' || !protestAcc) await assertNoFixedAssetOnCheque(txEngine, existing.id);
+        if (existing.type === 'paid' || !protestAcc) await VoucherService.assertChequeVoucherFree(txEngine, existing.id);
         const bouncedAccId = protestAcc?.id ?? posting?.accountId ?? null;
         // P2-01: اگر چک مستقیماً از نزد صندوق واخواست شده باشد، سرفصل اسناد نزد صندوق (۱۱۰۱) بستانکار می‌شود؛ و اگر در جریان وصول بوده، ۱۱۰۲
         const isDirectFromTreasury = existing.status === 'received' || existing.status === 'in_treasury' || existing.status === 'in_safe';
@@ -736,7 +735,7 @@ export class ChequeLifecycleService {
         const protestAcc = await AccountMappingService.getChequeProtestAccount(txEngine);
         const posting = await chequePartyPosting(txEngine, existing);
         if (protestAcc && posting && protestAcc.id !== posting.accountId) {
-          await assertNoFixedAssetOnCheque(txEngine, existing.id);
+          await VoucherService.assertChequeVoucherFree(txEngine, existing.id);
           await VoucherService.createJournalVoucher({
             date: voucherIsoDate,
             voucherType: 'adjustment',

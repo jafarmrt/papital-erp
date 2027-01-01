@@ -60,7 +60,7 @@ export async function listOpenAssetVouchers(filter: { kind: FixedAssetVoucherKin
   }));
 }
 
-export interface CheckedVoucherParts { parts: Array<{ voucherId: number; amount: FinancialDecimal }>; total: FinancialDecimal; dates: string[] }
+export interface CheckedVoucherParts { parts: Array<{ voucherId: number; amount: FinancialDecimal }>; total: FinancialDecimal }
 
 /** Gives the checked parts to the asset */
 export async function takeAssetVouchers(tx: DbExecutor, asset: { id: number; accountId: number }, kind: FixedAssetVoucherKind, checked: CheckedVoucherParts): Promise<void> {
@@ -81,9 +81,9 @@ export async function checkAssetVouchers(
 ): Promise<CheckedVoucherParts> {
   const ids = sortIdsForLocking(parts.map(p => p.voucherId));
   if (ids.length !== parts.length) throw new ValidationError('یک سند دو بار انتخاب شده است؛ هر سند را یک بار با همهٔ مبلغش بنویسید.', undefined, 'FIXED_ASSET_VOUCHER_TWICE');
-  if (ids.length === 0) return { parts: [], total: fin(0), dates: [] };
+  if (ids.length === 0) return { parts: [], total: fin(0) };
   await tx.select({ id: journalVouchers.id }).from(journalVouchers).where(inArray(journalVouchers.id, ids)).orderBy(asc(journalVouchers.id)).for('update');
-  const rows = await tx.select({ voucherId: journalVouchers.id, date: journalVouchers.date, amount: sql<string>`(${netSql} * ${signOf(kind)})`, taken: takenSql })
+  const rows = await tx.select({ voucherId: journalVouchers.id, amount: sql<string>`(${netSql} * ${signOf(kind)})`, taken: takenSql })
     .from(journalVoucherItems)
     .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
     .where(and(inArray(journalVouchers.id, ids), eq(journalVoucherItems.accountId, accountId), sourceVoucherCondition))
@@ -104,7 +104,7 @@ export async function checkAssetVouchers(
     }
     return { voucherId: Number(part.voucherId), amount };
   });
-  return { parts: result, total: result.reduce((sum, p) => sum.add(p.amount), fin(0)), dates: rows.map(r => r.date).sort() };
+  return { parts: result, total: result.reduce((sum, p) => sum.add(p.amount), fin(0)) };
 }
 
 /**

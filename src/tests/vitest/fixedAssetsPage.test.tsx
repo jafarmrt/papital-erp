@@ -29,6 +29,7 @@ const ASSET: FixedAssetDetail = {
   months: [{ month: '1405/09', amount: 10_000_000, runId: 2, voucherNumber: 15, voucherMonth: '1405/09', voucherStatus: 'draft' }],
 };
 const FREE: FixedAssetOpenVoucher = { voucherId: 44, voucherNumber: 18, date: '2026-12-11', description: PAYMENT, accountId: 21, accountName: 'حساب ماشین', amount: 650_000_000, remaining: 650_000_000 };
+const CHEAP = 30_000_000;
 const RECEIPT: FixedAssetOpenVoucher = { ...FREE, voucherId: 50, voucherNumber: 20, description: 'پول فروش', amount: 1_200_000_000, remaining: 1_200_000_000 };
 const OVERVIEW: DepreciationOverview = {
   pending: [{ month: '1405/09', amount: 10_000_000, assetCount: 1, otherMonths: ['1405/08'] }], waitingMonths: [], totalRuns: 1,
@@ -45,7 +46,7 @@ beforeEach(() => {
     if (options?.method) return { data: url.endsWith('/depreciation') ? { vouchers: [{ month: '1405/09', voucherNumber: 30 }] } : { id: 5, voucherNumber: null, result: 20_000_000, months: ['1405/07'] } };
     if (url.includes('/setup')) return { data: SETUP };
     if (url.includes('kind=sale')) return { data: [RECEIPT] };
-    if (url.includes('/vouchers')) return { data: [FREE] };
+    if (url.includes('/vouchers')) return { data: [FREE, { ...FREE, voucherId: 45, amount: CHEAP, remaining: CHEAP }] };
     if (url.includes('/depreciation')) return { data: OVERVIEW };
     if (url.endsWith('/5')) return { data: ASSET };
     return { data: { rows: [ASSET], total: 1, page: 1, limit: 25, totals: { cost: 1_200_000_000, accumulated: 20_000_000, bookValue: 1_180_000_000 } } };
@@ -58,6 +59,8 @@ describe('the fixed assets page', () => {
     open();
     const notice = await screen.findByLabelText('خریدهای بی دارایی');
     await waitFor(() => expect(within(notice).getByRole('button', { name: REGISTER })).toBeTruthy());
+    // one below the least cost of the group is no asset by itself: counted with its sum, without a button
+    expect(notice.textContent).toMatch(/۱ خرید ارزان‌تر.*۳۰[,٬]۰۰۰[,٬]۰۰۰/);
     fireEvent.click(within(notice).getByRole('button', { name: REGISTER }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: REGISTER }));

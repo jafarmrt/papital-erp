@@ -26,7 +26,7 @@ import { assertPostingAccounts } from './postingAccounts.js';
 import { assertManualControlRows, assertMayChangeControlVoucher, resolveManualRowDetails, type ControlAdjustment } from './manualVoucherRows.js';
 import { assertManualVoucherDate } from './manualVoucherDate.js';
 import { isReversalReference } from '../../lib/accounting/voucherSource.js';
-import { assertNoFixedAssetOnVoucher } from './fixedAssets/assetVouchers.js';
+import { assertNoFixedAssetOnCheque, assertNoFixedAssetOnVoucher } from './fixedAssets/assetVouchers.js';
 import { assertVoucherWithoutSource, voucherActiveReversals, voucherSourceKinds } from './voucherSource.js';
 import { assertManualApprovedCreateAllowed, assertNotApprovedByMaker, makerApprovalRefusal } from './voucherMakerChecker.js';
 import { checkOccVersion } from '../../lib/occHelper.js';
@@ -660,6 +660,11 @@ export class VoucherService {
       allowYearEndClosing: params.allowYearEndClosing,
     });
     return { action: 'reversed', reversalVoucherId: reversal?.id ?? null };
+  }
+
+  /** v12 evaluation: a cheque that comes back posts a voucher of its own, which takes its money off the account of the first */
+  static async assertChequeVoucherFree(tx: DbExecutor, chequeId: number): Promise<void> {
+    await assertNoFixedAssetOnCheque(tx, chequeId);
   }
 
   /**
