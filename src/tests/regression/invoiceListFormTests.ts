@@ -75,6 +75,10 @@ async function summaryCase(h: Harness, wrong: string[]): Promise<string> {
   const part = await invoice(buyer, 200_000, d(20), d(10));
   await receipt(buyer, 150_000, d(5), part);
   await sale(line(0.1), { currency: 'USD', exchangeRate: 600_000, dueDate: d(3) });
+  const corrected = `/api/documents/${await sale(line(80_000))}/sales-corrections`;
+  const sheet = (await h.get(corrected)).body as { version: number; lines: Array<{ documentItemId: number }> };
+  const lowered = await h.post(corrected, { version: sheet.version, date: f.today, reason: 'the agreed price', lines: [{ documentItemId: sheet.lines[0].documentItemId, unitPrice: 60_000, discount: 0 }] });
+  if (lowered.status !== 201) throw new Error(`setup: a sales correction answered ${brief(lowered)}`);
   await sale(line(0.225), { currency: 'USD', exchangeRate: 600_000 });
   await invoice(buyer, 500_000, d(20), d(10), 'proforma');
   await created(h, f.doc('receipt', 'final', line(40_000), { date: d(20), dueDate: d(3) }));
@@ -112,10 +116,10 @@ async function summaryCase(h: Harness, wrong: string[]): Promise<string> {
     return got;
   };
   const whole = await compare('');
-  expectEqual(wrong, 'the sales', sorted(whole.salesTotals), sorted({ IRR: 254_500 + 200_000, USD: 0.325 }));
+  expectEqual(wrong, 'the sales', sorted(whole.salesTotals), sorted({ IRR: 254_500 + 200_000 + 60_000, USD: 0.325 }));
   expectEqual(wrong, 'the purchases', sorted(whole.purchaseTotals), sorted({ IRR: 55_000 }));
   expectEqual(wrong, 'the overdue sales', sorted(whole.overdueSales), sorted({ IRR: 50_000, USD: 0.1 }));
-  expectEqual(wrong, 'the counts', [whole.salesCount, whole.purchaseCount, whole.proformaCount, whole.otherCount].join(), '4,2,1,1');
+  expectEqual(wrong, 'the counts', [whole.salesCount, whole.purchaseCount, whole.proformaCount, whole.otherCount].join(), '5,2,1,1');
   // the totals answer by the keys of the rows
   const reader = await h.sessionWith(['documents.view']);
   const read = await compare('', reader);

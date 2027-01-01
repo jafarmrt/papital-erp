@@ -69,8 +69,8 @@ export class DocumentLifecycleService {
     id: number,
     user?: string,
     externalTx?: DbExecutor,
-    /** v12: `donatedItemIds`, the items whose zero-price lines the user confirms as donated goods now (a draft saved before the question was asked) */
-    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean; donatedItemIds?: readonly number[]; actorId?: number }
+    /** v12: `donatedItemIds`, the items whose zero-price lines the user confirms as donated goods now (a draft saved before the question was asked); `paidNow`: paid in full with this, so no payment days of the customer apply */
+    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean; donatedItemIds?: readonly number[]; actorId?: number; paidNow?: boolean }
   ): Promise<DocumentAuditChange | null> {
     const isStrict = options?.strict !== false;
     // v9.0.337 (TD-785): سند پیش از نهایی‌سازی (زیر قفل) و پس از آن برای ردیف ممیزی؛ `null` اگر سند از پیش قطعی بود
@@ -284,7 +284,7 @@ export class DocumentLifecycleService {
             vatPercent: finalVat.vatPercent,
             vatAmount: finalVat.vatAmount,
             exchangeRate: finalExchangeRate,
-            dueDate: await finalizedDueDate(tx, doc, targetType, finalDate),
+            dueDate: options?.paidNow ? doc.dueDate : await finalizedDueDate(tx, doc, targetType, finalDate),
             version: nextVersion(doc.version)
           }).where(eq(documents.id, id));
           // v11 phase 6.1t (review of M11): the VAT sent with the finalize does not drop a settled proforma below what
