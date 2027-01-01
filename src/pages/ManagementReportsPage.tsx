@@ -12,6 +12,7 @@ const VatReportTab = lazy(() => import('../components/reports/vat/VatReportTab')
 const PurchaseReportTab = lazy(() => import('../components/reports/purchases/PurchaseReportTab').then(m => ({ default: m.PurchaseReportTab })));
 const InventoryValueTab = lazy(() => import('../components/reports/inventoryValue/InventoryValueTab').then(m => ({ default: m.InventoryValueTab })));
 const ProjectProfitTab = lazy(() => import('../components/reports/projectProfit/ProjectProfitTab').then(m => ({ default: m.ProjectProfitTab })));
+const ProductionCostTab = lazy(() => import('../components/reports/productionCost/ProductionCostTab').then(m => ({ default: m.ProductionCostTab })));
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۵): صفحه «گزارش‌های مدیریتی». فقط زبانه‌هایی دیده می‌شوند که کاربر کلید رابطشان
@@ -24,6 +25,7 @@ const TAB_CONTENT: Record<ManagementReportTabId, ComponentType> = {
   purchases: PurchaseReportTab,
   'inventory-value': InventoryValueTab,
   'project-profit': ProjectProfitTab,
+  'production-cost': ProductionCostTab,
 };
 
 export default function ManagementReportsPage() {
@@ -55,7 +57,7 @@ export default function ManagementReportsPage() {
           <BarChart3 className="w-6 h-6 text-indigo-600" />
           گزارش‌های مدیریتی
         </h1>
-        <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl" role="tablist">
+        <div className="flex flex-wrap gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl" role="tablist">
           {tabs.map(t => (
             <button
               key={t.id}
@@ -63,7 +65,7 @@ export default function ManagementReportsPage() {
               role="tab"
               aria-selected={current?.id === t.id}
               onClick={() => void navigate(managementReportPath(t.id))}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${current?.id === t.id
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${current?.id === t.id
                 ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
             >

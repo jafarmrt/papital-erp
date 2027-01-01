@@ -10800,6 +10800,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: cost, sales and profit of each project
   const { runProjectProfitReportTests } = await import('../regression/projectProfitReportTests.js');
   results.push(...await runProjectProfitReportTests(shouldRun));
+  // v12: what production cost against the cost of its products, by month
+  const { runProductionCostReportTests } = await import('../regression/productionCostReportTests.js');
+  results.push(...await runProductionCostReportTests(shouldRun));
   const { runProjectProfitCorrectedPriceTests } = await import('../regression/projectProfitCorrectedPriceTests.js');
   results.push(...await runProjectProfitCorrectedPriceTests(shouldRun));
   // v12: a purchase price put right after the goods entered the stock

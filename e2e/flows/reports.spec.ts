@@ -33,6 +33,9 @@ import { toEnglishDigits, toPersianDigits } from '../../src/utils/persianNumber'
  * The project profit is of a project of its own, registered today before any of this: 5 pieces planned and delivered, of 5
  * × 100,000 of material, a registered expense of 100,000 and 4 × 50,000 of piecework. Two are sold for 300,000 each with an
  * invoice of the project and one for 250,000 with an invoice that names no project.
+ *
+ * The production cost is of a day of its own from 1 Mehr 1405 on, without a project and with drafts alone: 3 × 200,000 of
+ * material used, 150,000 of workshop costs, and 2 products received at 300,000 each.
  */
 const COST = 400_000;
 const LINES = {
@@ -109,6 +112,9 @@ const PROFIT = {
   sales: 850_000,
 };
 
+const PRODUCTION = { material: { quantity: 3, unit_price: 200_000 }, workshop: 150_000, product: { quantity: 2, unit_price: 300_000 } } as const;
+const PRODUCTION_COST = { materials: 600_000, workshop: 150_000, spent: 750_000, products: 600_000, inProjects: 0, gap: 150_000, percent: 25 };
+
 const TEXT = {
   apply: { income: 'به‌روزرسانی', balance: 'به‌روزرسانی ترازنامه', cashFlow: 'نمایش گزارش' },
   subsidiaryLevel: 'سطح ۳: معین',
@@ -123,12 +129,13 @@ interface Day { iso: string; jalali: string; customer: string; supplier: string;
 let kit: AdminApi;
 let day: Day;
 let project: { id: number; code: string; title: string };
+let productionDay: string;
 
 const shiftDay = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-/** The first day from 1 Ordibehesht 1405 on which no voucher stands, so a second run on the same database has a day of its own */
-async function freeDay(): Promise<{ iso: string; jalali: string }> {
-  const [first, end] = ['1405/02/01', '1405/07/01'].map(d => String(toStorageDate(d)));
+/** The first day of the range on which no voucher stands, so a second run on the same database has a day of its own */
+async function freeDay(from = '1405/02/01', before = '1405/07/01'): Promise<{ iso: string; jalali: string }> {
+  const [first, end] = [from, before].map(d => String(toStorageDate(d)));
   const [last] = await db<{ day: string | null }>('SELECT MAX(date) AS day FROM journal_vouchers WHERE date >= $1 AND date < $2', [first, end]);
   const iso = last.day ? shiftDay(last.day.slice(0, 10), 1) : first;
   return { iso, jalali: isoToJalaliDate(iso) };
@@ -179,6 +186,30 @@ async function prepareProject(api: AdminApi): Promise<typeof project> {
   await document('invoice', product.id, PROJECT.own, { ...sale, projectId });
   await document('invoice', product.id, PROJECT.plain, sale);
   return { id: projectId, code: String(created.project_code ?? created.projectCode), title };
+}
+
+async function prepareProduction(api: AdminApi): Promise<string> {
+  const suffix = uniqueSuffix();
+  const { iso, jalali } = await freeDay('1405/07/01', '1405/09/01');
+  const supplier = await createSupplier(api, `تأمین‌کننده تولید آزمون ${suffix}`);
+  const item = async (type: 'raw_material' | 'product', code: string) => Number(dataOf(await api.send('post', '/api/items', {
+    type, name: `${code} ${suffix}`, code: `${code}-${suffix}`, unit: 'عدد', category: type === 'product' ? 'انگشتر' : 'سنگ',
+  })).id);
+  const [material, product] = [await item('raw_material', 'RCM'), await item('product', 'RCP')];
+  const document = (docType: string, inOut: 'in' | 'out', line: Json, more: Json = {}) => api.send('post', '/api/documents', {
+    docType, inOut, status: 'final', date: iso, refNumber: 'auto', items: [line], ...more,
+  });
+  await document('receipt', 'in', { itemId: material, ...PRODUCTION.material }, { partyId: supplier.id, buyerName: supplier.name });
+  await document('remittance', 'out', { itemId: material, quantity: PRODUCTION.material.quantity, unit_price: 0 });
+  await document('production_receipt', 'in', { itemId: product, ...PRODUCTION.product });
+  const [workshop] = await db<{ id: number }>("SELECT id FROM accounts WHERE code = '6003' AND is_deleted = 0");
+  const [cash] = await db<{ id: number }>("SELECT id FROM accounts WHERE code = '1001' AND is_deleted = 0");
+  const title = `هزینه کارگاه آزمون ${suffix}`;
+  await api.send('post', '/api/accounting/vouchers', {
+    date: iso, status: 'draft', description: title, controlReason: title,
+    items: [{ accountId: workshop.id, debit: PRODUCTION.workshop, credit: 0 }, { accountId: cash.id, debit: 0, credit: PRODUCTION.workshop }],
+  });
+  return jalali;
 }
 
 async function prepare(api: AdminApi): Promise<Day> {
@@ -270,11 +301,11 @@ async function pickDay(input: Locator, jalali: string): Promise<void> {
 }
 
 /** The day in both date fields of a management report */
-async function setRange(page: Page): Promise<void> {
+async function setRange(page: Page, jalali = day.jalali): Promise<void> {
   const dates = page.getByText('از:', { exact: true }).locator('xpath=..').locator('input');
   // the start first: an end before the start would be refused
-  await pickDay(dates.nth(0), day.jalali);
-  await pickDay(dates.nth(1), day.jalali);
+  await pickDay(dates.nth(0), jalali);
+  await pickDay(dates.nth(1), jalali);
 }
 
 /** The value of a card of the ratios page, whose label may stand beside a badge */
@@ -288,6 +319,8 @@ async function openStatement(page: Page, subTab: string): Promise<void> {
 test.beforeAll(async () => {
   kit = await adminApi();
   project = await prepareProject(kit);
+  // before the day, whose dashboards start from what is owed then
+  productionDay = await prepareProduction(kit);
   day = await prepare(kit);
 });
 
@@ -351,6 +384,25 @@ test('the project profit list and the card of the project show its cost, sales a
   await expectCells(row('سود پروژه', 'منهای بهای کالای فروخته‌شده'), 1, [withoutWages.sold, withWages.sold], 'cost of the sold pieces');
   await expectCells(row('سود پروژه', 'سود یا زیان'), 1, [withoutWages.profit, withWages.profit], 'profit');
   await expectCells(row('سود پروژه', 'مانده در انبار'), 1, [withoutWages.inStock, withWages.inStock], 'pieces left');
+});
+
+test('the production cost report counts the drafts of the day once asked, and shows what no product carries', async ({ page }) => {
+  const { materials, workshop, spent, products, inProjects, gap, percent } = PRODUCTION_COST;
+  await signIn(page);
+  await page.goto('/management-reports/production-cost');
+  await setRange(page, productionDay);
+  const notice = page.getByTestId('uncounted-drafts');
+  await expect(notice).toContainText('۳ سند پیش‌نویس');
+  await expect(page.getByText(/نه هزینهٔ تولیدی ثبت شده/)).toBeVisible();
+  await page.getByLabel('با پیش‌نویس‌ها').check();
+  const table = page.getByRole('table', { name: 'هزینهٔ تولید ماه به ماه' });
+  const row = table.locator('tbody tr');
+  await expect(row).toHaveCount(1);
+  // an amount of zero is a dash here
+  const cells = async () => (await row.locator('td').allInnerTexts()).slice(1).map(text => (text.trim() === '—' ? 0 : numberIn(text)));
+  await expect.poll(cells, { message: 'the month' }).toEqual([materials, 0, 0, 0, workshop, spent, products, inProjects, gap, percent]);
+  await expect(page.getByTestId('production-cost-verdict')).toContainText('در بهای هیچ محصولی نیامده است');
+  await expect(notice).toContainText('پیش‌نمایش');
 });
 
 test('the VAT report shows the VAT of the documents and of the ledger', async ({ page }) => {

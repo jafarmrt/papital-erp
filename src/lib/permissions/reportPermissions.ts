@@ -15,6 +15,8 @@ export const PURCHASE_REPORT_PERMISSION = 'reports.purchases';
 export const INVENTORY_VALUE_PERMISSION = 'reports.inventory_value';
 /** v12: the tab «سود پروژه‌ها», the card of a project's page and `GET /reports/project-profit`; it shows the cost and the wages total of a project */
 export const PROJECT_PROFIT_PERMISSION = 'reports.project_profit';
+/** v12: the tab «هزینهٔ تولید» and `GET /reports/production-cost`; figures of the ledger alone, so the key of the accounting reports */
+export const PRODUCTION_COST_PERMISSION = 'accounting.reports';
 /**
  * ابزارک فروش پیشخوان و `GET /reports/dashboard-summary` (v10.1.15، ت۱۴): بخش فروش با کلید گزارش فروش و بخش مطالبات با
  * کلید گزارش سن؛ ابزارک برای دارنده هر یک از این دو دیده می‌شود و فقط بخش خودش را می‌گیرد.
