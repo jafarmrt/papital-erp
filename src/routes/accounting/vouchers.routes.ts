@@ -13,6 +13,8 @@ import { validate, paramsIdSchema } from '../../middleware/validate.js';
 import { idempotency } from '../../middleware/idempotency.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { NotFoundError } from '../../errors/customErrors.js';
+import { previewDraftNumbering, runDraftNumbering } from '../../services/accounting/draftNumbering.service.js';
+import { previewVoucherApproval } from '../../services/accounting/voucherApprovalPreview.js';
 import { voucherAuditChanges, voucherAuditSnapshot } from '../../services/accounting/accountingAudit.js';
 import { batchApproveMessage, batchFinalizeMessage } from '../../lib/accounting/voucherBatch.js';
 import {
@@ -24,6 +26,8 @@ import {
   correctVoucherSchema,
   batchFinalizeVouchersSchema,
   batchApproveVouchersSchema,
+  voucherApprovalPreviewSchema,
+  draftNumberingSchema,
   setVoucherStatusSchema,
 } from './accounting.schemas.js';
 
@@ -46,6 +50,22 @@ router.get('/accounting/vouchers', authorizePermission(...RECORD_READ_PERMISSION
     currency,
   });
   res.json(result);
+}));
+
+// v12: what approving every draft of the list would do; it changes nothing
+router.get('/accounting/vouchers/approval-preview', authorizePermission('accounting.vouchers_approve'), validate(voucherApprovalPreviewSchema), asyncHandler(async (req, res) => {
+  res.json(await previewVoucherApproval((req.query as ValidatedQuery<typeof voucherApprovalPreviewSchema>) ?? {}, req.user?.id));
+}));
+
+// v12: the draft vouchers share out their own numbers by date; the preview changes nothing
+router.get('/accounting/vouchers/draft-numbering', authorizePermission('accounting.vouchers_approve'), asyncHandler(async (_req, res) => {
+  res.json(await previewDraftNumbering());
+}));
+
+router.post('/accounting/vouchers/draft-numbering', authorizePermission('accounting.vouchers_approve'), idempotency({ scope: 'accounting' }), validate(draftNumberingSchema), asyncHandler(async (req, res) => {
+  res.json(await runDraftNumbering(req.body.fingerprint, {
+    userId: req.user?.id, username: req.user?.username || 'system', userFullName: req.user?.fullName || '', ipAddress: extractClientIp(req),
+  }));
 }));
 
 router.get('/accounting/vouchers/:id', authorizePermission(...RECORD_READ_PERMISSIONS.journal_voucher), validate(paramsIdSchema), asyncHandler(async (req, res) => {
@@ -250,11 +270,12 @@ router.post('/accounting/vouchers/batch-finalize', authorizePermission('accounti
 }));
 
 router.post('/accounting/vouchers/batch-approve', authorizePermission('accounting.vouchers_approve'), idempotency({ scope: 'accounting' }), validate(batchApproveVouchersSchema), asyncHandler(async (req, res) => {
-  const { ids } = req.body;
+  const { ids, versions } = req.body as { ids: number[]; versions?: number[] };
   const result = await AccountingService.approveJournalVouchers(
     ids,
     req.user?.id,
-    req.user?.fullName || req.user?.username
+    req.user?.fullName || req.user?.username,
+    versions && new Map(ids.map((id, i) => [id, versions[i]])),
   );
 
   await logActivity({

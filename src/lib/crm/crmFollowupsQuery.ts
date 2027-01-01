@@ -1,4 +1,5 @@
 import type { CRMActivity } from '../../types';
+import type { FollowupScope } from './followupAddress';
 
 /**
  * v9.0.14 (TD-428، تصمیم مالک محصول ت۵ الف): درخواست و پاسخ `GET /crm/followups` (پیگیری‌ها بی بازه تاریخ اقدام، با صفحه‌بندی).
@@ -30,7 +31,9 @@ export interface FollowupPage {
   /** همه پیگیری‌های باز */
   openCount: number;
   /** دامنه‌ای که سرور فرستاد */
-  scope: 'mine' | 'all';
+  scope: FollowupScope;
+  /** the due ones of everyone, for a holder of `crm.manage` only */
+  everyoneDueCount?: number;
 }
 
 export const CRM_FOLLOWUPS_QUERY_KEY = ['crm', 'followups'] as const;
@@ -60,5 +63,6 @@ export function toFollowupPage(res: unknown, q: FollowupQuery): FollowupPage {
     dueCount: count(body.dueCount),
     openCount: count(body.openCount),
     scope: body.scope === 'all' ? 'all' : 'mine',
+    ...(body.everyoneDueCount === undefined ? {} : { everyoneDueCount: count(body.everyoneDueCount) }),
   };
 }

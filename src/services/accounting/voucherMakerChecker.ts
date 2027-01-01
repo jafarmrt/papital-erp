@@ -3,7 +3,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { users } from '../../db/schema.js';
 import { SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
 import { ForbiddenError } from '../../errors/customErrors.js';
-import { voucherSourceKind } from './voucherSource.js';
+import { voucherSourceKinds } from './voucherSource.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 
 /**
@@ -23,17 +23,27 @@ export interface MakerFacts {
   sourceFiscalYear?: number | null;
 }
 
+/** Of these drafts, the ones this user made or edited last, so may not approve */
+export async function draftsOfMaker(
+  tx: DbExecutor, drafts: Array<Pick<MakerFacts, 'id' | 'createdById' | 'updatedById' | 'sourceFiscalYear'>>, actorId: number | undefined | null,
+): Promise<Set<number>> {
+  if (!actorId) return new Set();
+  const ids = drafts
+    .filter(v => (actorId === v.createdById || actorId === (v.updatedById ?? null)) && (v.sourceFiscalYear ?? null) === null)
+    .map(v => v.id);
+  if (ids.length === 0) return new Set();
+  const [actor] = await tx.select({ role: users.role }).from(users).where(eq(users.id, actorId));
+  if (actor?.role === SYSTEM_ADMIN_ROLE) return new Set();
+  const sourceKinds = await voucherSourceKinds(tx, ids);
+  return new Set(ids.filter(id => !sourceKinds.has(id)));
+}
+
 /** پیام ردِ تأیید سند توسط ثبت‌کننده‌اش، یا null وقتی قاعده این تأیید را نمی‌گیرد */
 export async function makerApprovalRefusal(
   tx: DbExecutor, voucher: MakerFacts, targetStatus: string, actorId: number | undefined | null,
 ): Promise<string | null> {
   if (voucher.status !== 'draft' || (targetStatus !== 'approved' && targetStatus !== 'permanent')) return null;
-  if (!actorId) return null;
-  if (actorId !== voucher.createdById && actorId !== (voucher.updatedById ?? null)) return null;
-  if (voucher.sourceFiscalYear !== null && voucher.sourceFiscalYear !== undefined) return null;
-  if (await voucherSourceKind(tx, voucher.id)) return null;
-  const [actor] = await tx.select({ role: users.role }).from(users).where(eq(users.id, actorId));
-  if (actor?.role === SYSTEM_ADMIN_ROLE) return null;
+  if (!(await draftsOfMaker(tx, [voucher], actorId)).has(voucher.id)) return null;
   return `سند شماره ${toPersianDigits(String(voucher.voucherNumber ?? voucher.id))} را خودتان ثبت یا ویرایش کرده‌اید؛ تأیید آن با کاربر دیگری است.`;
 }
 

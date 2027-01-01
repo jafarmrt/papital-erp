@@ -18,7 +18,7 @@ import { logger } from '../middleware/logger.js';
 import { money } from '../lib/money.js';
 import { linkCustomerForLead, notesWithPartyDifferences } from '../services/crm/crmCustomerLink.js';
 import { getCrmStats } from '../services/crm/crmStats.js';
-import { listFollowups, liveLeadActivityCondition, nextFollowupDatesByLead, type FollowupStatus } from '../services/crm/crmFollowups.js';
+import { countDueFollowups, listFollowups, liveLeadActivityCondition, nextFollowupDatesByLead, type FollowupStatus } from '../services/crm/crmFollowups.js';
 import { deleteLead } from '../services/crm/crmLeadDelete.js';
 import { leadAuditDetails } from '../services/crm/crmLeadAudit.js';
 import { setFollowupCompleted } from '../services/crm/crmFollowupStatus.js';
@@ -240,8 +240,8 @@ function formatActivity(act: (Partial<typeof crmActivities.$inferSelect> & Recor
 
 // GET /api/crm/stats - CRM KPI summary and stage totals
 // v9.0.11 (TD-422): ارزش پرونده‌ها به تفکیک ارز (`getCrmStats`)
-router.get('/crm/stats', authorizePermission('crm.view', 'customers.view', 'customers.manage'), asyncHandler(async (_req, res) => {
-  res.json(await getCrmStats());
+router.get('/crm/stats', authorizePermission('crm.view', 'customers.view', 'customers.manage'), asyncHandler(async (req, res) => {
+  res.json(await getCrmStats({ userId: Number(req.user?.id) || -1, seesEveryone: await can(req.user, 'crm.manage') }));
 }));
 
 // GET /api/crm/leads - Get list of leads
@@ -895,7 +895,9 @@ router.get('/crm/followups', authorizePermission('crm.view', 'customers.view', '
     page,
     limit,
   });
-  res.json({ ...meta, scope: mine ? 'mine' : 'all', data: rows.map(formatActivity) });
+  // v12: who may see everyone's follow-ups is told how many wait, also beside their own
+  const everyoneDueCount = manager ? await countDueFollowups() : undefined;
+  res.json({ ...meta, scope: mine ? 'mine' : 'all', everyoneDueCount, data: rows.map(formatActivity) });
 }));
 
 // v10.1.18 (N-02 بخش ۲، ت۷): گزارش قیف فروش از تاریخچه مرحله، با بازه روز کسب‌وکار و فروشنده (`crmFunnelReport`)

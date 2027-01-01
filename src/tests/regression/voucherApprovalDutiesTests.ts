@@ -19,7 +19,7 @@ import { type ShouldRun, accountIdsByCode, inFiscalSandbox, runCase, sandboxAdmi
 
 const brief = (res: request.Response) => `${res.status} ${JSON.stringify(res.body ?? {}).slice(0, 220)}`;
 
-async function clientWith(permissions: string[]) {
+export async function clientWith(permissions: string[]) {
   const { getTestApp, loginTestUserWithSession } = await import('../fixtures/httpTestHelper.js');
   const app = await getTestApp();
   const role = await createTestRole({ permissions });
@@ -38,7 +38,7 @@ type Client = Awaited<ReturnType<typeof clientWith>>;
 const RECORD = ['accounting.view', 'accounting.vouchers'];
 const APPROVE = [...RECORD, 'accounting.vouchers_approve'];
 
-async function manualDraft(api: Client | Awaited<ReturnType<typeof sandboxAdminClient>>, extra: Record<string, unknown> = {}): Promise<{ id: number; version: number }> {
+export async function manualDraft(api: Client | Awaited<ReturnType<typeof sandboxAdminClient>>, extra: Record<string, unknown> = {}): Promise<{ id: number; version: number }> {
   const acc = await accountIdsByCode('7001', '1001');
   const res = await api.post('/api/accounting/vouchers', {
     date: await businessTodayIsoDate(), description: 'Duties test voucher', ...extra,
