@@ -25,7 +25,8 @@ const keeper: User = { id: 2, username: 'keeper', full_name: 'انباردار �
 const LOCATION = 'انبار مرکزی';
 // v9.0.55 (TD-480): برگه انبار را با کد می‌خواند و می‌فرستد؛ نام فقط در متن‌ها
 const LOCATION_CODE = 'WH1';
-const AUDIT_ITEMS_URL = `/documents/audit-items?location=${LOCATION_CODE}`;
+const AUDIT_ITEMS_URL = `/documents/audit-items?location=${LOCATION_CODE}&page=1`;
+const COUNTED_ROWS_URL = `/documents/audit-items?location=${LOCATION_CODE}&ids=7`;
 const auditItem = { id: 7, code: 'R-7', name: 'سیم نقره', category: 'سیم', unit: 'متر', system_stock: 10, location: 'WH1' };
 
 function baseResponse(url: string, init?: RequestInitLike): unknown {
@@ -33,7 +34,8 @@ function baseResponse(url: string, init?: RequestInitLike): unknown {
   if (url === '/inventory/integrity-audit') return { summary: { discrepancyItems: 0 }, audits: [], warehouses: [] };
   if (url === '/items/options?limit=1001') return { data: [] };
   if (url === '/documents/next-ref?type=audit') return { nextRef: 'AUD-2001' };
-  if (url === AUDIT_ITEMS_URL) return [auditItem];
+  if (url === AUDIT_ITEMS_URL) return { data: [auditItem], total: 1, page: 1, limit: 50, totalPages: 1, categories: ['سیم'] };
+  if (url === COUNTED_ROWS_URL) return [auditItem];
   if (url === '/warehouses') return [{ id: 1, name: LOCATION, code: LOCATION_CODE, is_active: 1 }];
   if (url === '/documents' && method === 'POST') return { success: true, docId: 50, refNumber: 'AUD-2002' };
   return [];
@@ -84,7 +86,8 @@ describe('InventoryAuditPage — React Query cache', () => {
     const nextRefBefore = callsTo('/documents/next-ref?type=audit');
 
     fireEvent.change(input, { target: { value: '8' } });
-    fireEvent.click(screen.getByRole('button', { name: /ثبت نهایی سند انبارگردانی/ }));
+    fireEvent.click(screen.getByRole('button', { name: /پایان شمارش/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /ثبت نهایی سند انبارگردانی/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'ثبت قطعی انبارگردانی' }));
     // v9.0.327 (TD-783): the sheet sends "auto" and shows the number the server stored
     expect(await screen.findByText('سند انبارگردانی با شماره AUD-۲۰۰۲ با موفقیت ثبت و موجودی انبار به‌روزرسانی شد.')).toBeTruthy();

@@ -18,7 +18,7 @@ import { DOCUMENT_VERSION_REQUIRED } from '../lib/documents/documentVersion.js';
 import { assertManualRefAllowed, assertNotProjectDelivery, assertRecordableDocument, createdDocumentStatus, permissionToCreateDocument, permissionToFinalizeDocument } from '../services/documents/documentRecordRule.js';
 import { BACKDATE_PERMISSION } from '../services/inventory/stockMovementDate.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, storageDateParam, decimalInput, donatedItemIdsInput, enteredUnitFields } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, pickListIdsString, storageDateParam, decimalInput, donatedItemIdsInput, enteredUnitFields } from '../middleware/validate.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { DocumentService } from '../services/document.service.js';
 import { WorkflowEngineService } from '../services/workflow/workflowEngineService.js';
@@ -29,7 +29,7 @@ import { orm } from '../db/drizzle.js';
 import { lockLeadForNewProforma, markLeadProforma } from '../services/crm/leadProforma.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { parsePagination } from '../lib/pagination.js';
-import { getStockCountSheetItems } from '../services/inventory/stockCountSheet.js';
+import { getStockCountSheetItems, getStockCountSheetPage } from '../services/inventory/stockCountSheet.js';
 import { listOpenSettlementDocuments } from '../services/documents/openSettlementDocuments.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { assertDocumentTypeReadable, assertMayEditDocumentAmounts, documentForReader, documentsForReader, readableDocumentTypes, unpaidReadableBy } from '../services/documents/documentReadScope.js';
@@ -336,7 +336,12 @@ export const documentsQuerySchema = z.object({
 
 export const auditItemsQuerySchema = z.object({
   query: z.object({
-    location: z.string().max(100).optional()
+    location: z.string().max(100).optional(),
+    // v12: one page of the sheet, or the counted items when the count ends; neither is the whole list
+    page: numericIdString.optional(),
+    search: z.string().max(200).optional(),
+    category: z.string().max(200).optional(),
+    ids: pickListIdsString.optional(),
   }).passthrough()
 }).passthrough();
 
@@ -516,7 +521,9 @@ router.get('/documents/by-ref/:ref', authorizePermission(...READ_PERMISSIONS.doc
 router.get('/documents/audit-items', authorizePermission(...READ_PERMISSIONS.stockCountSheet), validate(auditItemsQuerySchema), asyncHandler(async (req, res) => {
   // v9.0.55 (TD-480): موقعیت با کد یا نام انبار (خالی = انبار پیش‌فرض)؛ موقعیت ناشناخته ۴۲۲. پیش‌تر موجودی با کلید خام
   // خوانده می‌شد و نام انبار (که برگه می‌فرستاد) ستون موجودی را برای همه کالاها ۰ می‌کرد
-  res.json(await getStockCountSheetItems(orm, req.query.location));
+  const q = req.query as unknown as z.infer<typeof auditItemsQuerySchema>['query'];
+  const filter = { search: q.search, category: q.category || undefined, ids: q.ids };
+  res.json(q.page ? await getStockCountSheetPage(orm, q.location, { ...filter, page: Number(q.page) }) : await getStockCountSheetItems(orm, q.location, filter));
 }));
 
 // v11 phase 6.1t (M11 / U2, decision ت۵۲-۵): the documents a receipt, payment or cheque can settle, oldest first
