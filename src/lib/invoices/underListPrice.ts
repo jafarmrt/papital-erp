@@ -39,8 +39,8 @@ export function underListLine(line: PricedLine, listPrice: DecimalValue | undefi
   return { itemName: line.itemName, netUnitPrice: net.divide(quantity, decimals).toNumber(), listPrice: fin(listPrice).toNumber() };
 }
 
-export const UNDER_LIST_LABEL = 'زیر قیمت لیست';
+export const UNDER_LIST_LABEL = 'زیر قیمت فهرست';
 
-/** «هر واحد ۹۰٬۰۰۰ ریال پس از تخفیف؛ پایین‌ترین قیمت لیست در روز سند ۱۰۰٬۰۰۰ ریال» */
+/** «هر واحد ۹۰٬۰۰۰ ریال پس از تخفیف؛ پایین‌ترین قیمت فهرست در روز سند ۱۰۰٬۰۰۰ ریال» */
 export const underListText = (line: UnderListLine, money: (amount: number) => string): string =>
-  `هر واحد ${money(line.netUnitPrice)} پس از تخفیف؛ پایین‌ترین قیمت لیست در روز سند ${money(line.listPrice)}`;
+  `هر واحد ${money(line.netUnitPrice)} پس از تخفیف؛ پایین‌ترین قیمت فهرست در روز سند ${money(line.listPrice)}`;

@@ -6,7 +6,7 @@ import { pricesInForce } from './itemPriceTimeline.js';
 
 /**
  * v12 evaluation: the lowest price of the configured price lists per item on a day, in one currency; an item with no such
- * price is not in the answer. It is what «زیر قیمت لیست» is judged by (`src/lib/invoices/underListPrice.ts`).
+ * price is not in the answer. It is what «زیر قیمت فهرست» is judged by (`src/lib/invoices/underListPrice.ts`).
  */
 export async function lowestListPrices(executor: DbExecutor, itemIds: number[], day: string | undefined, currency: string): Promise<Map<number, string>> {
   const lowest = new Map<number, string>();

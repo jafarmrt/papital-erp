@@ -230,10 +230,10 @@ describe('a sale under the list price', () => {
   it('is said on the line and beside the button, and stops nothing', async () => {
     openForm({ ...draft, docItems: [draft.docItems[0], draft.docItems[1]] });
     fireEvent.click(await screen.findByText('بازیابی پیش‌نویس'));
-    const notice = await screen.findByRole('status', { name: 'زیر قیمت لیست' });
+    const notice = await screen.findByRole('status', { name: 'زیر قیمت فهرست' });
     // the first line has only the usual 10 percent of this customer; the second one has 20
-    expect(notice.textContent).toContain('۱ ردیف زیر قیمت لیست است، حتی با تخفیف همیشگی ۱۰٪ این مشتری');
-    expect(notice.textContent).toContain('دستبند: هر واحد ۴۰٬۰۰۰ ریال پس از تخفیف؛ پایین‌ترین قیمت لیست در روز سند ۵۰٬۰۰۰ ریال');
+    expect(notice.textContent).toContain('۱ ردیف زیر قیمت فهرست است، حتی با تخفیف همیشگی ۱۰٪ این مشتری');
+    expect(notice.textContent).toContain('دستبند: هر واحد ۴۰٬۰۰۰ ریال پس از تخفیف؛ پایین‌ترین قیمت فهرست در روز سند ۵۰٬۰۰۰ ریال');
     fireEvent.click(screen.getByRole('button', { name: INVOICE_SUBMIT_TEXT.submit }));
     await waitFor(() => expect(posted()).toHaveLength(1));
   });

@@ -18,7 +18,7 @@ async function readLowestPrices(ids: readonly number[], day: string, currency: s
 }
 
 /**
- * v12 evaluation: for each line of the invoice form, what «زیر قیمت لیست» says of it, or null. Until the prices of the day are
+ * v12 evaluation: for each line of the invoice form, what «زیر قیمت فهرست» says of it, or null. Until the prices of the day are
  * read, and when they cannot be, no line is marked: the notice stops nothing.
  */
 export function useFormUnderListPrice(lines: readonly InvoiceDocItem[], { day, currency, customerPercent }: { day: string; currency: string; customerPercent: number | null }): Array<UnderListLine | null> {
