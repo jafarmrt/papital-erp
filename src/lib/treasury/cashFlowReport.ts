@@ -38,6 +38,8 @@ export interface CashFlowMonth {
 export interface CashFlowCurrency {
   currency: string;
   totals: CashFlowAmounts & { net: string };
+  /** the part of `totals.receipts` that customers paid; the rest came from partners, suppliers, colleagues and others */
+  fromCustomers: string;
   accounts: CashFlowAccountRow[];
   /** the months of the period that hold a receipt or a payment, in order */
   months: CashFlowMonth[];

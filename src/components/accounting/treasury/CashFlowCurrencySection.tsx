@@ -26,7 +26,7 @@ function SumCard({ label, icon, tone, children }: { label: string; icon: ReactNo
 }
 
 export function CashFlowCurrencySection({ group, titled }: { group: CashFlowCurrency; titled: boolean }) {
-  const { currency, totals, accounts, months } = group;
+  const { currency, totals, fromCustomers, accounts, months } = group;
   const money = (amount: string) => <Money amount={amount} currency={currency} />;
   const withStarted = accounts.some(a => !isZero(a.started));
   const withTransfers = accounts.some(a => !isZero(a.transfers));
@@ -54,7 +54,10 @@ export function CashFlowCurrencySection({ group, titled }: { group: CashFlowCurr
           {money(totals.opening)}
           {!isZero(totals.started) && <div className="mt-1 text-[11px] font-normal font-sans">به‌علاوه موجودی آغاز حساب‌های تازه: {money(totals.started)}</div>}
         </SumCard>
-        <SumCard label="ورودی نقدینگی" icon={<ArrowDownLeft size={14} />} tone="bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">{money(totals.receipts)}</SumCard>
+        <SumCard label="ورودی نقدینگی" icon={<ArrowDownLeft size={14} />} tone="bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">
+          {money(totals.receipts)}
+          {!isZero(totals.receipts) && <div className="mt-1 text-[11px] font-normal font-sans">از مشتریان: {money(fromCustomers)}</div>}
+        </SumCard>
         <SumCard label="خروجی نقدینگی" icon={<ArrowUpRight size={14} />} tone="bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">{money(totals.payments)}</SumCard>
         <SumCard label="جریان خالص نقد" icon={<Scale size={14} />} tone={netTone}>{money(totals.net)}</SumCard>
         <SumCard label="مانده پایان دوره" icon={<Wallet size={14} />} tone={plain}>{money(totals.closing)}</SumCard>

@@ -66,7 +66,7 @@ export async function runMyWorkTests(shouldRun: (id: string, ...extra: string[])
   }
   return [makeTestCase({
     id: ID, name: NAME, layer: 'regression', executionType: 'real_database', passed: !error, durationMs: Date.now() - started,
-    ...(error ? { error } : { details: 'seven rows, each with its role, its number and its address; a role without the keys has none' }),
+    ...(error ? { error } : { details: 'nine rows, each with its role, its number and its address; a role without the keys has none' }),
   })];
 }
 
@@ -174,6 +174,13 @@ async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisit
   }
   const followups = (await only(salesperson, ['due_followups'], 'the salesperson')).due_followups;
   if (followups?.count !== 2 || followups.path !== '/crm?tab=followups&due=due') wrong.push(`the salesperson's follow-ups are ${followups?.count} at ${followups?.path}, expected 2`);
+  // v12: everyone's due follow-ups, for who also reads the sales of the whole shop; left out when they are all the reader's own
+  const lead = await h.sessionWith(['crm.view', 'crm.manage', 'reports.sales']);
+  const team = (await only(lead, ['due_followups', 'team_followups'], 'the sales manager')).team_followups;
+  const teamList = (await h.get('/api/crm/followups?status=pending&due=due&scope=all&limit=1', lead)).body;
+  if (!(Number(team?.count) >= 3) || teamList.total !== team?.count || team?.path !== '/crm?tab=followups&due=due&scope=all') {
+    wrong.push(`the follow-ups of everyone are ${team?.count} at ${team?.path}, the list holds ${teamList.total}, expected the same and at least 3`);
+  }
   const own = (await h.get(`/api/crm/followups?status=pending&due=due&limit=1`, salesperson)).body;
   if (own.total !== 2 || own.scope !== 'mine') wrong.push(`the follow-up list holds ${own.total} of ${own.scope}`);
   if (!(Number(own.everyoneDueCount) >= 3)) wrong.push(`the due follow-ups of everyone are ${own.everyoneDueCount}, expected at least 3`);
@@ -184,6 +191,21 @@ async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisit
   if (ownStats.openFollowupsCount !== 3) wrong.push(`the tab of the salesperson says ${ownStats.openFollowupsCount} open follow-ups, expected 3`);
   if (ownStats.pendingFollowupsScope !== 'all' || ownStats.pendingFollowupsCount !== own.everyoneDueCount) wrong.push(`the card of the salesperson says ${ownStats.pendingFollowupsCount} of ${ownStats.pendingFollowupsScope}`);
   if (readerStats.pendingFollowupsScope !== 'mine' || readerStats.pendingFollowupsCount !== 0 || readerStats.openFollowupsCount !== 0) wrong.push(`the reader's follow-ups are ${JSON.stringify([readerStats.pendingFollowupsScope, readerStats.pendingFollowupsCount, readerStats.openFollowupsCount])}`);
+
+  // v12 late projects: planned or running past the last day; that day itself, a stopped or finished one and one without a day are not late
+  const planner = await h.sessionWith(['projects.view', 'projects.create']);
+  const lateBefore = (await only(planner, ['late_projects'], 'the planner')).late_projects;
+  for (const [status, endDate] of [['in_progress', dayAfter(today, -1)], ['planned', dayAfter(today, -40)], ['in_progress', today], ['in_progress', ''], ['paused', dayAfter(today, -1)], ['completed', dayAfter(today, -1)], ['cancelled', dayAfter(today, -1)]]) {
+    const [late] = await orm.insert(productionProjects).values({ projectCode: `MW-L-${h.tag}-${made.projects.length}`, title: `late ${h.tag}`, status, endDate }).returning({ id: productionProjects.id });
+    made.projects.push(late.id);
+  }
+  const late = (await only(planner, ['late_projects'], 'the planner')).late_projects;
+  grew('late projects', lateBefore, late, 2);
+  if (late?.path !== '/projects?status=late') wrong.push(`the late projects open ${late?.path}`);
+  const lateList = (await h.get('/api/projects?status=late&limit=1', planner)).body;
+  if (lateList.total !== late?.count) wrong.push(`the project list holds ${lateList.total} late ones, the card says ${late?.count}`);
+  const lateSearched = (await h.get(`/api/projects?status=late&search=${encodeURIComponent(`late ${h.tag}`)}`, planner)).body;
+  if (lateSearched.total !== 2 || lateSearched.data.length !== 2 || lateSearched.statusCounts.paused !== 1) wrong.push(`the late ones of a search are ${lateSearched.total} of ${JSON.stringify(lateSearched.statusCounts)}, expected 2`);
 
   // approvals: a proforma sent to the warehouse step waits for the keeper of that step
   const seller = await h.sessionWith(['documents.view', 'documents.create', 'documents.edit', 'workflow.view', 'workflow.execute']);
@@ -236,10 +258,10 @@ async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisit
   const all = new Set(MY_WORK_ROWS.map(r => r.key));
   const broken = await myWork({ id: -1, role: 'admin' }, all, { ...COUNTS, due_cheques: () => Promise.reject(new Error('my-work test')) });
   const missing = broken.filter(r => r.count === null).map(r => `${r.key} ${r.path}`).join(',');
-  if (missing !== 'due_cheques /accounting/cheques' || broken.length !== 6) wrong.push(`with one failing number the rows were ${JSON.stringify(broken)}`);
+  if (missing !== 'due_cheques /accounting/cheques' || broken.length !== 8) wrong.push(`with one failing number the rows were ${JSON.stringify(broken)}`);
 
   // the system admin sees every number of the office, and no workshop row without a personnel file
   const admin = (await work()).map(r => r.key).join(',');
-  if (admin !== 'approvals,due_followups,draft_vouchers,due_cheques,open_requisitions,reorder_items') wrong.push(`the system admin got [${admin}]`);
+  if (admin !== 'approvals,due_followups,team_followups,late_projects,draft_vouchers,due_cheques,open_requisitions,reorder_items') wrong.push(`the system admin got [${admin}]`);
   return wrong;
 }

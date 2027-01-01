@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings2, Package, Box, FileText, Target, CalendarCheck, Layers, CheckSquare, FileInput, Warehouse, UsersRound, DollarSign, Sparkles, AlertTriangle, Users, Calculator, Landmark, ClipboardList, Check, X, ArrowUpRight, ShoppingBag } from 'lucide-react';
+import { Settings2, Package, Box, FileText, Target, CalendarCheck, Layers, CheckSquare, FileInput, Warehouse, UsersRound, DollarSign, Sparkles, AlertTriangle, Users, Calculator, Landmark, ClipboardList, Check, X, ArrowUpRight, ShoppingBag, Hammer, BookOpen, Building2, CreditCard, ShoppingCart, Inbox, Star, Handshake, Wallet } from 'lucide-react';
 import { User } from '../../types';
 import { canOpenPage, type ViewerAccess } from '../../lib/permissions/pageAccess';
+import { worksOf } from '../../lib/dashboard/roleWork';
 import { formatPersianNumber } from '../../utils';
 import { DialogLayer } from '../common/DialogLayer';
 
@@ -201,15 +202,116 @@ export const ALL_SHORTCUTS: ShortcutItemDef[] = [
     bgColor: 'bg-slate-50 hover:bg-slate-100/80',
     borderColor: 'border-slate-200/80',
   },
+  {
+    id: 'workshop',
+    title: 'کارتابل کارگاه',
+    description: 'کارهای سپرده‌شده و گزارش پایان کار',
+    path: '/workshop',
+    icon: Hammer,
+    color: 'text-orange-600',
+    bgColor: 'bg-orange-50 hover:bg-orange-100/80',
+    borderColor: 'border-orange-200/80',
+  },
+  {
+    id: 'vouchers',
+    title: 'اسناد حسابداری',
+    description: 'ثبت، بررسی و تأیید سندها',
+    path: '/accounting/vouchers',
+    icon: BookOpen,
+    color: 'text-violet-600',
+    bgColor: 'bg-violet-50 hover:bg-violet-100/80',
+    borderColor: 'border-violet-200/80',
+  },
+  {
+    id: 'treasury',
+    title: 'خزانه و حساب‌های بانکی',
+    description: 'دریافت، پرداخت و مانده حساب‌ها',
+    path: '/accounting/treasury',
+    icon: Building2,
+    color: 'text-emerald-600',
+    bgColor: 'bg-emerald-50 hover:bg-emerald-100/80',
+    borderColor: 'border-emerald-200/80',
+  },
+  {
+    id: 'cheques',
+    title: 'چک‌ها',
+    description: 'چک‌های دریافتی و پرداختی و سررسیدها',
+    path: '/accounting/cheques',
+    icon: CreditCard,
+    color: 'text-amber-600',
+    bgColor: 'bg-amber-50 hover:bg-amber-100/80',
+    borderColor: 'border-amber-200/80',
+  },
+  {
+    id: 'site_orders',
+    title: 'سفارش‌های سایت',
+    description: 'رسیدگی و ارسال سفارش خریداران سایت',
+    path: '/site-orders',
+    icon: ShoppingCart,
+    color: 'text-blue-600',
+    bgColor: 'bg-blue-50 hover:bg-blue-100/80',
+    borderColor: 'border-blue-200/80',
+  },
+  {
+    id: 'site_messages',
+    title: 'پیام‌های سایت',
+    description: 'پیام‌هایی که از فرم‌های سایت رسیده است',
+    path: '/site-messages',
+    icon: Inbox,
+    color: 'text-sky-600',
+    bgColor: 'bg-sky-50 hover:bg-sky-100/80',
+    borderColor: 'border-sky-200/80',
+  },
+  {
+    id: 'site_reviews',
+    title: 'نظرهای خریداران',
+    description: 'پذیرفتن و پاسخ دادن به نظرها',
+    path: '/site-reviews',
+    icon: Star,
+    color: 'text-amber-600',
+    bgColor: 'bg-amber-50 hover:bg-amber-100/80',
+    borderColor: 'border-amber-200/80',
+  },
+  {
+    id: 'site_buyers',
+    title: 'خریداران سایت',
+    description: 'حساب خریداران و درخواست‌های خرید عمده',
+    path: '/site-buyers',
+    icon: Handshake,
+    color: 'text-teal-600',
+    bgColor: 'bg-teal-50 hover:bg-teal-100/80',
+    borderColor: 'border-teal-200/80',
+  },
+  {
+    id: 'my_payslips',
+    title: 'فیش‌های حقوقی من',
+    description: 'فیش‌های حقوقی خودتان',
+    path: '/my-payslips',
+    icon: Wallet,
+    color: 'text-slate-600',
+    bgColor: 'bg-slate-50 hover:bg-slate-100/80',
+    borderColor: 'border-slate-200/80',
+  },
 ];
 
-/** v9.0.131 (TD-668، ت۲ بسته ۱۶): میانبری که صفحه‌اش برای کاربر باز است، از همان جدول دسترسی منو و مسیر */
+/**
+ * v9.0.131 (TD-668، ت۲ بسته ۱۶): میانبری که صفحه‌اش برای کاربر باز است، از همان جدول دسترسی منو و مسیر
+ * (v12: کارگاه برای مسئول پروژه صفحه بررسی گزارش‌ها را باز می‌کند)
+ */
 export function accessibleShortcutsFor(viewer: ViewerAccess): ShortcutItemDef[] {
   const held = (keys: readonly string[]) => viewer.isAdmin === true || keys.some(k => (viewer.permissions ?? []).includes(k));
-  return ALL_SHORTCUTS.filter((s) => canOpenPage(s.path, viewer) && (!s.requiresAnyOf || held(s.requiresAnyOf)));
+  return ALL_SHORTCUTS
+    .map(s => (s.path === '/workshop' && !canOpenPage(s.path, viewer) ? { ...s, path: '/workshop/review' } : s))
+    .filter((s) => canOpenPage(s.path, viewer) && (!s.requiresAnyOf || held(s.requiresAnyOf)));
 }
 
-const DEFAULT_SELECTED_SHORTCUTS = ['crm', 'daily_logs', 'approval_inbox', 'create_invoice', 'products', 'projects'];
+const DEFAULT_SHORTCUT_COUNT = 6;
+
+/** v12: until a person picks their own, the shortcuts are their own works, in the order of the phone bar (`roleWork.ts`) */
+export function defaultShortcutsFor(viewer: ViewerAccess): ShortcutItemDef[] {
+  const accessible = accessibleShortcutsFor(viewer);
+  return worksOf(viewer).flatMap(work => accessible.find(s => s.id === work.id) ?? []).slice(0, DEFAULT_SHORTCUT_COUNT);
+}
 
 interface CustomizableShortcutsProps {
   user: User;
@@ -220,14 +322,15 @@ export function CustomizableShortcuts({ user, userPermissions }: CustomizableSho
   const navigate = useNavigate();
 
   // Filter shortcuts allowed for this specific user
-  const accessibleShortcuts = useMemo(
-    () => accessibleShortcutsFor({ permissions: userPermissions?.permissions, isAdmin: userPermissions?.isAdmin, role: user?.role }),
-    [userPermissions, user?.role],
-  );
+  const { accessibleShortcuts, defaultShortcuts } = useMemo(() => {
+    const viewer = { permissions: userPermissions?.permissions, isAdmin: userPermissions?.isAdmin, role: user?.role };
+    return { accessibleShortcuts: accessibleShortcutsFor(viewer), defaultShortcuts: defaultShortcutsFor(viewer) };
+  }, [userPermissions, user?.role]);
 
   const storageKey = `user_shortcuts_${user?.id || 'default'}`;
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+  /** the person's own choice; null while they have not picked any */
+  const [selectedIds, setSelectedIds] = useState<string[] | null>(() => {
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) {
@@ -239,19 +342,19 @@ export function CustomizableShortcuts({ user, userPermissions }: CustomizableSho
     } catch (e) {
       console.error('Failed to load shortcuts:', e);
     }
-    return DEFAULT_SELECTED_SHORTCUTS;
+    return null;
   });
 
   const [isCustomizeOpen, setIsCustomizeOpen] = useState<boolean>(false);
   const [tempSelectedIds, setTempSelectedIds] = useState<string[]>([]);
 
   const activeShortcuts = useMemo(() => {
-    const valid = accessibleShortcuts.filter((s) => selectedIds.includes(s.id));
-    return valid.length > 0 ? valid : accessibleShortcuts.slice(0, 6);
-  }, [accessibleShortcuts, selectedIds]);
+    const valid = accessibleShortcuts.filter((s) => selectedIds?.includes(s.id));
+    return valid.length > 0 ? valid : defaultShortcuts;
+  }, [accessibleShortcuts, defaultShortcuts, selectedIds]);
 
   const handleOpenCustomize = () => {
-    setTempSelectedIds([...selectedIds]);
+    setTempSelectedIds(activeShortcuts.map(s => s.id));
     setIsCustomizeOpen(true);
   };
 
@@ -262,10 +365,20 @@ export function CustomizableShortcuts({ user, userPermissions }: CustomizableSho
   };
 
   const handleSaveCustomize = () => {
-    const toSave = tempSelectedIds.length > 0 ? tempSelectedIds : DEFAULT_SELECTED_SHORTCUTS;
+    const shown = activeShortcuts.map(s => s.id);
+    // saved without a change: what the person had (or had not) picked stays as it is
+    if (shown.length === tempSelectedIds.length && shown.every(id => tempSelectedIds.includes(id))) {
+      setIsCustomizeOpen(false);
+      return;
+    }
+    // a pick whose page is closed to them for now is not in the window, so it is kept for the day the page opens again
+    const closed = (selectedIds ?? []).filter(id => !accessibleShortcuts.some(s => s.id === id));
+    // nothing picked: back to the works of the person's role, also when that role changes later
+    const toSave = tempSelectedIds.length > 0 ? [...tempSelectedIds, ...closed] : null;
     setSelectedIds(toSave);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(toSave));
+      if (toSave) localStorage.setItem(storageKey, JSON.stringify(toSave));
+      else localStorage.removeItem(storageKey);
     } catch (e) {
       console.error('Failed to save shortcuts:', e);
     }

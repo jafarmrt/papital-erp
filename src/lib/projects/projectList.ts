@@ -11,8 +11,17 @@ import { PROJECT_PRIORITIES, PROJECT_STATUSES } from './projectStatus.js';
 export const PROJECT_LIST_PAGE_SIZE = 50;
 export const PROJECT_LIST_MAX_LIMIT = 200;
 
-/** صافی وضعیت و اولویت: `all` یا یکی از مقدارهای ذخیره‌شده */
-export const PROJECT_LIST_STATUS_FILTERS = ['all', ...PROJECT_STATUSES] as const;
+/**
+ * v12: «از موعد گذشته» of the status filter is no status of a project: the planned and running ones whose last day has passed.
+ * One that is stopped, cancelled or finished is not late, nor is one without a last day.
+ */
+export const LATE_PROJECTS_FILTER = 'late';
+export const LATE_PROJECTS_LABEL = 'از موعد گذشته';
+export const LATE_PROJECT_STATUSES = ['planned', 'in_progress'] as const satisfies ReadonlyArray<typeof PROJECT_STATUSES[number]>;
+export const LATE_PROJECTS_PATH = `/projects?status=${LATE_PROJECTS_FILTER}`;
+
+/** صافی وضعیت و اولویت: `all`، «از موعد گذشته» یا یکی از مقدارهای ذخیره‌شده */
+export const PROJECT_LIST_STATUS_FILTERS = ['all', LATE_PROJECTS_FILTER, ...PROJECT_STATUSES] as const;
 export const PROJECT_LIST_PRIORITY_FILTERS = ['all', ...PROJECT_PRIORITIES] as const;
 
 export interface ProjectListStage {
@@ -65,7 +74,7 @@ export interface ProjectListPage {
 
 export interface ProjectListFilters {
   search: string;
-  /** `all` یا یک وضعیت */
+  /** `all`، `late` یا یک وضعیت */
   status: string;
   /** `all` یا یک اولویت */
   priority: string;

@@ -21,6 +21,7 @@ const REPORT: CashFlowReport = {
     {
       currency: 'IRR',
       totals: { opening: '3000000', started: '500000', receipts: '600000', payments: '450000', transfers: '0', closing: '3650000', net: '150000' },
+      fromCustomers: '580000',
       accounts: [
         { accountId: 1, title: 'بانک الف', type: 'bank', active: true, opening: '3000000', started: '0', receipts: '600000', payments: '450000', transfers: '-250000', closing: '2900000' },
         { accountId: 2, title: 'صندوق ب', type: 'cash', active: false, opening: '0', started: '500000', receipts: '0', payments: '0', transfers: '250000', closing: '750000' },
@@ -30,6 +31,7 @@ const REPORT: CashFlowReport = {
     {
       currency: 'USD',
       totals: { ...zero, receipts: '7', closing: '7', net: '7' },
+      fromCustomers: '7',
       accounts: [{ accountId: 3, title: 'حساب دلاری', type: 'bank', active: true, ...zero, receipts: '7', closing: '7' }],
       months: [{ month: '1405/07', receipts: '7', payments: '0', net: '7' }],
     },
@@ -55,6 +57,7 @@ describe('cash flow window', () => {
     }
     // the first balance of an account that started in the period: without it the cards would not add up
     expect(within(rial).getByText('مانده اول دوره').parentElement?.textContent).toContain('۵۰۰٬۰۰۰');
+    expect(within(rial).getByText('ورودی نقدینگی').parentElement?.textContent).toContain('از مشتریان: ۵۸۰٬۰۰۰');
     const bank = within(rial).getByText('بانک الف').closest('tr') as HTMLElement;
     expect(bank.textContent).toContain('۲٬۹۰۰٬۰۰۰');
     expect(within(rial).getByText('صندوق ب').closest('tr')?.textContent).toMatch(/صندوق، غیرفعال.*۵۰۰٬۰۰۰.*۷۵۰٬۰۰۰/);

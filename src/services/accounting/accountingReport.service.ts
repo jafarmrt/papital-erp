@@ -3,6 +3,7 @@ import { accounts, journalVouchers, journalVoucherItems, cheques, customers, per
 import { eq, asc, and, or, sql, gte, lte, lt, SQL } from 'drizzle-orm';
 import { ChartOfAccountsService } from './chartOfAccounts.service.js';
 import { TreasuryService } from './treasury.service.js';
+import { normalizeTreasuryCurrency } from '../../lib/treasury/treasuryCurrency.js';
 import { normalizeDateToIso } from '../../lib/businessClock.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { 
@@ -69,7 +70,7 @@ export function cashAndBankTotalsByCurrency(
 ): Array<{ currency: string; amount: number }> {
   const totals = new Map<string, FinancialDecimal>();
   for (const b of banks) {
-    const currency = String(b.currency || '').trim().toUpperCase() || 'IRR';
+    const currency = String(normalizeTreasuryCurrency(b.currency) ?? 'IRR');
     totals.set(currency, (totals.get(currency) ?? fin(0)).add(b.currentBalance ?? 0));
   }
   return [...totals.entries()]

@@ -21,7 +21,7 @@ interface Party { type: string; id: number | null; name: string }
 /** the voucher a cheque was saved with (its `voucher_id`), those of its later steps, and the account of its party */
 interface ChequeLinks { receipt?: number; later?: number[]; partyAccountId?: number }
 
-const NOTHING: Amounts = { total: 0, openDocuments: 0, over90: 0, pendingCheques: 0, bouncedCheques: 0, chequesInDocuments: 0, advance: 0, draftAdded: 0, draftDeducted: 0 };
+const NOTHING: Amounts = { total: 0, openDocuments: 0, over90: 0, pastDue: 0, pendingCheques: 0, bouncedCheques: 0, chequesInDocuments: 0, advance: 0, draftAdded: 0, draftDeducted: 0 };
 
 /** what a case added to a balance, so that the other data of the test database does not count */
 function grown(before: OpenBalance, after: OpenBalance): Amounts {

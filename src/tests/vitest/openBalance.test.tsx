@@ -13,7 +13,7 @@ vi.mock('../../hooks/useAppCurrency', async () => {
 vi.mock('../../components/reports/charts/ReportBarChart', () => ({ ReportBarChart: () => null }));
 
 import { OpenBalanceCard } from '../../components/accounting/OpenBalanceCard';
-import { SalesSummaryWidget } from '../../components/dashboard/SalesSummaryWidget';
+import { KeyNumbersCard } from '../../components/dashboard/KeyNumbersCard';
 import { AgingReportTab } from '../../components/reports/aging/AgingReportTab';
 import { invalidateAfterAccountChange } from '../../hooks/accounting/accountingInvalidation';
 import { agingBucketPercents, type AgingReport, type AgingTotals } from '../../lib/reports/agingReport';
@@ -53,7 +53,7 @@ const linesOf = (kind: string) => Array.from(screen.getByTestId(`open-balance-${
 describe('the open balance', () => {
   it('is the open documents and the cheques, not lowered by a prepayment', () => {
     expect(openBalanceOf('receivable', totals())).toEqual({
-      kind: 'receivable', total: '245000', openDocuments: '160000', over90: '110000', pendingCheques: '40000', bouncedCheques: '60000', chequesInDocuments: '15000',
+      kind: 'receivable', total: '245000', openDocuments: '160000', over90: '110000', pastDue: '0', pendingCheques: '40000', bouncedCheques: '60000', chequesInDocuments: '15000',
       advance: '30000', draftAdded: '50000', draftDeducted: '70000',
     });
     expect(openBalanceOf('payable', totals({ bouncedCheques: null, chequesInDocuments: null })).total).toBe('200000');
@@ -66,13 +66,13 @@ describe('the open balance', () => {
       '۱۵٬۰۰۰ ریال از این چک‌ها به حساب مشتری برگشته و دوباره جمع نشده است',
       'شامل ۵۰٬۰۰۰ ریال در انتظار تأیید، پس از کسر ۷۰٬۰۰۰ ریال در انتظار تأیید', 'بدون ۳۰٬۰۰۰ ریال پیش‌دریافت از مشتریان',
     ];
-    fetchJson.mockImplementation((url: string) => Promise.resolve(String(url).startsWith('/reports/aging') ? report() : { sales: null, receivables: open }));
+    fetchJson.mockImplementation((url: string) => Promise.resolve(String(url).startsWith('/reports/aging') ? report() : { sales: null, money: null, receivables: open, unread: [] }));
 
-    show(<SalesSummaryWidget />);
+    show(<KeyNumbersCard viewer={{ permissions: ['accounting.reports'] }} />);
     expect(await screen.findByText('۲۴۵٬۰۰۰ ریال')).toBeTruthy();
     expect(linesOf('receivable')).toEqual(lines);
     expect(screen.getByText('فاکتورهای بالای ۹۰ روز: ۱۱۰٬۰۰۰ ریال')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByRole('link'));
     expect(screen.getByText('/management-reports/aging?kind=receivable')).toBeTruthy();
     cleanup();
 
