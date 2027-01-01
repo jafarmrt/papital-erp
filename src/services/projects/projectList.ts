@@ -1,7 +1,10 @@
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { productionProjects, projectStages } from '../../db/schema.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import {
+  LATE_PROJECT_STATUSES,
+  LATE_PROJECTS_FILTER,
   PROJECT_LIST_PAGE_SIZE,
   projectStageProgress,
   type ProjectListPage,
@@ -29,6 +32,22 @@ const projectStatusSql = sql<string>`COALESCE(NULLIF(${productionProjects.status
 const projectPrioritySql = sql<string>`COALESCE(NULLIF(${productionProjects.priority}, ''), 'medium')`;
 const attachmentsCountSql = sql<number>`CASE WHEN jsonb_typeof(${productionProjects.attachments}) = 'array' THEN jsonb_array_length(${productionProjects.attachments}) ELSE 0 END`;
 
+/** v12: the live projects past their last day; that day itself is still in time */
+async function lateProjectCondition(): Promise<SQL> {
+  const today = await businessTodayIsoDate();
+  return and(
+    eq(productionProjects.isDeleted, 0),
+    inArray(projectStatusSql, [...LATE_PROJECT_STATUSES]),
+    sql`COALESCE(${productionProjects.endDate}, '') <> '' AND ${productionProjects.endDate} < ${today}::text`,
+  ) as SQL;
+}
+
+/** The number of «کار امروز من», the same rows as the list with `status=late` */
+export async function countLateProjects(): Promise<number> {
+  const [row] = await orm.select({ n: count() }).from(productionProjects).where(await lateProjectCondition());
+  return Number(row?.n ?? 0);
+}
+
 export async function listProjectPage(query: ProjectListQuery): Promise<ProjectListPage> {
   const page = query.page && query.page > 0 ? query.page : 1;
   const limit = query.limit && query.limit > 0 ? query.limit : PROJECT_LIST_PAGE_SIZE;
@@ -45,7 +64,9 @@ export async function listProjectPage(query: ProjectListQuery): Promise<ProjectL
     productionProjects.itemCode,
   ], search);
   if (searched) conditions.push(searched);
-  const status = query.status && query.status !== 'all' ? query.status : null;
+  const late = query.status === LATE_PROJECTS_FILTER ? await lateProjectCondition() : null;
+  const status = query.status && query.status !== 'all' && !late ? query.status : null;
+  const ofStatus = late ? [late] : status ? [eq(projectStatusSql, status)] : [];
 
   const countRows = await orm
     .select({ status: projectStatusSql, n: count() })
@@ -54,7 +75,9 @@ export async function listProjectPage(query: ProjectListQuery): Promise<ProjectL
     .groupBy(projectStatusSql);
   const statusCounts: ProjectStatusCounts = {};
   for (const row of countRows) statusCounts[row.status] = Number(row.n) || 0;
-  const total = status ? (statusCounts[status] ?? 0) : Object.values(statusCounts).reduce((sum, n) => sum + n, 0);
+  const total = late
+    ? Number((await orm.select({ n: count() }).from(productionProjects).where(and(...conditions, late)))[0]?.n ?? 0)
+    : status ? (statusCounts[status] ?? 0) : Object.values(statusCounts).reduce((sum, n) => sum + n, 0);
 
   const rows = await orm
     .select({
@@ -73,7 +96,7 @@ export async function listProjectPage(query: ProjectListQuery): Promise<ProjectL
       attachmentsCount: attachmentsCountSql,
     })
     .from(productionProjects)
-    .where(and(...conditions, ...(status ? [eq(projectStatusSql, status)] : [])))
+    .where(and(...conditions, ...ofStatus))
     .orderBy(desc(productionProjects.createdAt), desc(productionProjects.id))
     .limit(limit)
     .offset((page - 1) * limit);

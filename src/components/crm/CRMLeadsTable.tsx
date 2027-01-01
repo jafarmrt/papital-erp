@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { PhoneCall, Edit3, Trash2, FileText, Loader2 } from 'lucide-react';
 import { CRMLead } from '../../types';
 import { STAGES } from '../../hooks/useCRMData';
-import { formatPersianPrice, formatPersianNumber, formatPersianDate } from '../../utils';
+import { formatPersianPrice, formatPersianNumber, formatPersianDate, getTodayIsoDate } from '../../utils';
 import { useClampPage, useCrmLeadPage, useFilterPage } from '../../hooks/useCrmListPages';
 import { CRM_LEAD_PAGE_SIZES } from '../../lib/crm/crmListPages';
 import { canIssueLeadProforma } from '../../lib/crm/leadProformaRule';
+import { leadAmount } from '../../lib/crm/leadAmount';
 import { CrmPager } from './CrmPager';
+import { LeadMarks } from './LeadMarks';
+import { LeadPhones } from './LeadPhones';
 import { ListStateRow } from '../common/ListState';
 
 interface CRMLeadsTableProps {
@@ -41,6 +44,7 @@ export function CRMLeadsTable({
   const [page, setPage] = useFilterPage(`${filterQuery}|${pageSize}`);
   const filters = new URLSearchParams(filterQuery);
   const { data: leads, total, totalPages, loading, error, read, refetch } = useCrmLeadPage(filters, page, pageSize);
+  const todayIso = getTodayIsoDate();
   useClampPage(page, { totalPages, loading, error }, setPage);
 
   return (
@@ -60,7 +64,7 @@ export function CRMLeadsTable({
               <th className="p-3">تلفن تماس</th>
               <th className="p-3">منبع</th>
               <th className="p-3">مرحله فروش</th>
-              <th className="p-3">ارزش تخمینی</th>
+              <th className="p-3">ارزش</th>
               <th className="p-3">احتمال</th>
               <th className="p-3">فروشنده مسئول</th>
               <th className="p-3">تاریخ بسته‌شدن</th>
@@ -79,10 +83,12 @@ export function CRMLeadsTable({
             ) : (
               leads.map((lead) => {
                 const stageObj = STAGES.find((s) => s.key === lead.stage);
+                const amount = leadAmount(lead);
                 return (
                   <tr key={lead.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="p-3 font-bold text-slate-900 cursor-pointer hover:text-blue-600" onClick={() => onOpenLeadDrawer(lead)}>
                       {lead.title}
+                      <LeadMarks lead={lead} todayIso={todayIso} />
                     </td>
                     <td className="p-3 text-slate-600">
                       {lead.customerName ? (
@@ -97,7 +103,7 @@ export function CRMLeadsTable({
                         '-'
                       )}
                     </td>
-                    <td className="p-3 text-slate-600 dir-ltr text-right">{lead.phone || '-'}</td>
+                    <td className="p-3 text-slate-600"><LeadPhones phones={lead.contactPhones ?? lead.phone} /></td>
                     <td className="p-3 text-slate-500">{lead.source || '-'}</td>
                     <td className="p-3">
                       <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${stageObj?.badge || 'bg-slate-100 text-slate-700'}`}>
@@ -105,7 +111,8 @@ export function CRMLeadsTable({
                       </span>
                     </td>
                     <td className="p-3 font-bold text-slate-900">
-                      {formatPersianPrice(lead.estimatedValue, lead.currency)} 
+                      {formatPersianPrice(amount.value, amount.currency ?? undefined)}
+                      {amount.isSale && <span className="block text-[10px] font-normal text-slate-500">از فاکتور</span>}
                     </td>
                     <td className="p-3 font-bold text-blue-600">{formatPersianNumber(lead.probability)}٪</td>
                     <td className="p-3 text-slate-700 font-medium">{lead.assignedTo || '-'}</td>

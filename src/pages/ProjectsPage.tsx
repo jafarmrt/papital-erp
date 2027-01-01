@@ -21,7 +21,7 @@ import {
   useDeleteProjectMutation,
 } from '../hooks/queries';
 import { QUERY_KEYS } from '../lib/queryKeys';
-import { PROJECT_LIST_PAGE_SIZE, projectStatusCountTotal, type ProjectListFilters, type ProjectListRow } from '../lib/projects/projectList';
+import { LATE_PROJECTS_FILTER, LATE_PROJECTS_LABEL, PROJECT_LIST_PAGE_SIZE, projectStatusCountTotal, type ProjectListFilters, type ProjectListRow } from '../lib/projects/projectList';
 import { ProjectListPager } from '../components/project/ProjectListPager';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../components/common/PillBadge';
 import { useProjectPermissions } from '../hooks/useProjectPermissions';
@@ -256,6 +256,7 @@ export default function ProjectsPage() {
             className="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50/50 font-bold text-slate-700 text-xs focus:outline-none"
           >
             <option value="all">همه وضعیت‌ها</option>
+            <option value={LATE_PROJECTS_FILTER}>{LATE_PROJECTS_LABEL}</option>
             {/* v9.0.418 (TD-761): همه وضعیت‌های فهرست بسته، «لغوشده» هم */}
             {PROJECT_STATUSES.map(s => <option key={s} value={s}>{PROJECT_STATUS_LABELS[s]}</option>)}
           </select>

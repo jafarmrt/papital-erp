@@ -18,6 +18,7 @@ import { OutboxService } from './src/services/events/outboxService.js';
 import { IntegrationDeliveryService } from './src/services/events/integrationDelivery.service.js';
 import { WorkflowSlaReminderService } from './src/services/workflow/workflowSlaReminderService.js';
 import { ProformaExpiryNoticeWorker } from './src/services/documents/proformaExpiryNotices.js';
+import { DepreciationWorker } from './src/services/accounting/fixedAssets/depreciationWorker.js';
 import { ChequeDueReminderWorker } from './src/services/notifications/chequeDueReminders.js';
 import { MessengerUpdatePoller } from './src/services/messenger/messengerUpdatePoller.js';
 import { FormDraftService } from './src/services/drafts/formDraft.service.js';
@@ -98,6 +99,8 @@ async function startServer() {
     ChequeDueReminderWorker.start();
     // v12 evaluation: the seller is told when a proforma's validity ended and its goods are free
     ProformaExpiryNoticeWorker.start();
+    // v12 evaluation: the draft depreciation voucher of the month just ended; nothing while no fixed asset is registered
+    DepreciationWorker.start();
     // v9.0.306 (TD-676): daily soft cleanup of expired form drafts
     FormDraftService.startCleanup();
     // OBS-R2-10: daily purge of expired idempotency keys and completed outbox events older than 90 days; 10.2 package 6:
@@ -179,6 +182,7 @@ async function startServer() {
       WorkflowSlaReminderService.stop();
       ChequeDueReminderWorker.stop();
       ProformaExpiryNoticeWorker.stop();
+      DepreciationWorker.stop();
       FormDraftService.stopCleanup();
       OperationalPurgeService.stop();
       WcShopSyncWorker.stop();

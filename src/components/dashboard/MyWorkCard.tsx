@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CheckSquare, ChevronLeft, CreditCard, FileText, Hammer, ListTodo, Package, PhoneCall, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CheckSquare, ChevronLeft, CreditCard, FileText, Hammer, ListTodo, Package, PhoneCall, ShoppingBag, Users, type LucideIcon } from 'lucide-react';
 import { useMyWorkQuery } from '../../hooks/queries/useDashboardQueries';
 import { mayHaveWork, myWorkLabel, type MyWorkKey } from '../../lib/dashboard/myWork';
 import type { ViewerAccess } from '../../lib/permissions/pageAccess';
@@ -8,6 +8,8 @@ import { formatPersianNumber } from '../../utils';
 const ICONS: Record<MyWorkKey, LucideIcon> = {
   approvals: CheckSquare,
   due_followups: PhoneCall,
+  team_followups: Users,
+  late_projects: CalendarClock,
   draft_vouchers: FileText,
   due_cheques: CreditCard,
   open_requisitions: ShoppingBag,

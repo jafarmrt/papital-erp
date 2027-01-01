@@ -12,8 +12,10 @@ import { CRMTasksWidget } from '../components/dashboard/CRMTasksWidget';
 import { useCrmFollowups } from '../hooks/useCrmFollowups';
 import type { FollowupScope } from '../lib/crm/followupAddress';
 import { DailyLogsMentionsWidget } from '../components/dashboard/DailyLogsMentionsWidget';
-import { SalesSummaryWidget } from '../components/dashboard/SalesSummaryWidget';
-import { DASHBOARD_SALES_WIDGET_PERMISSIONS } from '../lib/permissions/reportPermissions';
+import { KeyNumbersCard } from '../components/dashboard/KeyNumbersCard';
+import { FairTradeCard } from '../components/dashboard/FairTradeCard';
+import { doesWork } from '../lib/dashboard/roleWork';
+import { DASHBOARD_NUMBERS_PERMISSIONS } from '../lib/permissions/reportPermissions';
 import { MyBirthdayBanner } from '../components/dashboard/social/MyBirthdayBanner';
 import { ColleagueBirthdaysCard } from '../components/dashboard/social/ColleagueBirthdaysCard';
 import { OnlineColleaguesCard } from '../components/dashboard/social/OnlineColleaguesCard';
@@ -24,7 +26,7 @@ import { readsTogether, readStateOf } from '../lib/readState';
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { user, userPermissions, logout } = useAuth();
+  const { user, userPermissions } = useAuth();
 
   // v9.0.262 (TD-639): daily logs only for holders of daily_logs.view, with the dashboard's own requests
   const canViewDailyLogs = useHasPermission('daily_logs.view');
@@ -68,8 +70,8 @@ export default function Dashboard() {
       (userPermissions.permissions.includes('reports.view') || userPermissions.permissions.includes('warehouse.view'))
   );
 
-  // v10.1.15 (D-03 بخش ۴، ت۱۴): ابزارک فروش و مطالبات برای دارنده گزارش فروش یا گزارش سن
-  const canViewSalesWidget = useHasAnyPermission(DASHBOARD_SALES_WIDGET_PERMISSIONS);
+  // v10.1.15 (D-03 بخش ۴، ت۱۴) و v12: «عددهای مهم» برای دارنده دست‌کم یکی از کلیدهای آن
+  const canViewNumbers = useHasAnyPermission(DASHBOARD_NUMBERS_PERMISSIONS);
 
   // v10.2 package 9: the group dashboard («پیشخوان گروهی») for every signed-in user, no amounts
   const birthdays = useBirthdaysQuery();
@@ -148,59 +150,64 @@ export default function Dashboard() {
     return null;
   }
 
+  const viewer = { permissions: userPermissions?.permissions, isAdmin: userPermissions?.isAdmin, role: user.role };
+
+  // v12: the panel of a person's own work comes first; who only reads the sales files finds them under the daily logs
+  const followupsPanel = hasCrmPermission && (
+    <CRMTasksWidget
+      key="followups"
+      leads={leads}
+      activities={openFollowups.data}
+      dueCount={openFollowups.dueCount}
+      openCount={openFollowups.openCount}
+      scope={openFollowups.read.known ? openFollowups.scope : followupScope}
+      everyoneDueCount={openFollowups.everyoneDueCount}
+      onScopeChange={setFollowupScope}
+      loading={crmLoading}
+      followupsRead={openFollowups.read}
+      leadsRead={leadsRead}
+      onRefresh={fetchCRMData}
+    />
+  );
+  const dailyLogsPanel = canViewDailyLogs && (
+    <DailyLogsMentionsWidget
+      key="daily-logs"
+      user={user}
+      logs={mentionedLogs}
+      stats={dailyStatsKnown ? dailyStats : undefined}
+      loading={logsLoading}
+      read={mentionedRead}
+      canCreate={canCreateDailyLogs}
+    />
+  );
+
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-200">
-      {/* 1. Personalized Motivational & Well-being Banner */}
-      <PersonalBanner user={user} onLogout={logout} />
+      {/* 1. The greeting, in one row */}
+      <PersonalBanner user={user} />
 
       {birthdays.data && <MyBirthdayBanner answer={birthdays.data} firstName={(user.full_name || '').trim().split(/\s+/)[0] ?? ''} />}
 
+      {/* v12: the month's sales and collections, the cash and the receivables, each by its own key */}
+      {canViewNumbers && <KeyNumbersCard viewer={viewer} />}
+
       {/* Package 8: what waits for this user today, by the keys of their role */}
-      <MyWorkCard viewer={{ permissions: userPermissions?.permissions, isAdmin: userPermissions?.isAdmin, role: user.role }} />
+      <MyWorkCard viewer={viewer} />
 
       {/* 2. Customizable Quick Shortcuts / User Workbench */}
       <CustomizableShortcuts user={user} userPermissions={userPermissions} />
 
       {/* 3. Main Dashboard Workspace Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Right / Main Column: CRM Tasks (if authorized) & Daily Log Mentions (7 Cols on desktop) */}
+        {/* Right / Main Column: the follow-ups and the daily logs of who may read them (7 Cols on desktop) */}
         <div className="lg:col-span-7 space-y-6">
-          {/* CRM Tasks & Followups Widget - ONLY rendered if user has CRM permission */}
-          {hasCrmPermission && (
-            <CRMTasksWidget
-              leads={leads}
-              activities={openFollowups.data}
-              dueCount={openFollowups.dueCount}
-              openCount={openFollowups.openCount}
-              scope={openFollowups.read.known ? openFollowups.scope : followupScope}
-              everyoneDueCount={openFollowups.everyoneDueCount}
-              onScopeChange={setFollowupScope}
-              loading={crmLoading}
-              followupsRead={openFollowups.read}
-              leadsRead={leadsRead}
-              onRefresh={fetchCRMData}
-            />
-          )}
-
-          {/* Daily Logs & Mentions Widget - ONLY rendered if user may read daily logs */}
-          {canViewDailyLogs && (
-            <DailyLogsMentionsWidget
-              user={user}
-              logs={mentionedLogs}
-              stats={dailyStatsKnown ? dailyStats : undefined}
-              loading={logsLoading}
-              read={mentionedRead}
-              canCreate={canCreateDailyLogs}
-            />
-          )}
+          {doesWork('crm', viewer) ? [followupsPanel, dailyLogsPanel] : [dailyLogsPanel, followupsPanel]}
         </div>
 
         {/* Left Column: Interactive Jalali Calendar & Secondary Panels (5 Cols on desktop) */}
         <div className="lg:col-span-5 space-y-6">
           <ColleagueBirthdaysCard birthdays={birthdays.data?.birthdays ?? []} loading={birthdays.isLoading} read={readStateOf(birthdays)} />
           <OnlineColleaguesCard colleagues={presence.data ?? []} loading={presence.isLoading} read={readStateOf(presence)} />
-
-          {canViewSalesWidget && <SalesSummaryWidget />}
 
           {/* Interactive Jalali Calendar */}
           <div className="min-h-[440px]">
@@ -244,6 +251,8 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      <FairTradeCard />
     </div>
   );
 }

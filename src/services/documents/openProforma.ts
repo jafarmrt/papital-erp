@@ -1,11 +1,11 @@
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { crmLeads, documents, personnel } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { DocumentAuditActor } from './documentAudit.js';
 import { DocumentLifecycleService } from './documentLifecycle.service.js';
-import { readDocumentPayableAndSettled } from './documentRemainingAmount.js';
+import { payableOfDocuments, readDocumentPayableAndSettled } from './documentRemainingAmount.js';
 import { assertOpenProforma, type OpenProformaOnly } from './openProformaGuard.js';
 
 /**
@@ -24,6 +24,15 @@ export async function readLeadDocument(db: DbExecutor, documentId: number) {
     id: doc.id, refNumber: doc.refNumber, type: doc.type, status: doc.status ?? '', date: doc.date, validUntil: doc.validUntil,
     currency: doc.currency || 'IRR', payable: fin((await readDocumentPayableAndSettled(db, doc.id))?.payable ?? 0).toNumber(), version: doc.version,
   };
+}
+
+/** What these documents sold for, by the same payable, of those that are live final invoices (`leadFinalInvoice`) */
+export async function readLeadSales(db: DbExecutor, documentIds: number[]): Promise<Map<number, { amount: number; currency: string }>> {
+  if (documentIds.length === 0) return new Map();
+  const invoices = await db.select({ id: documents.id, currency: documents.currency }).from(documents)
+    .where(and(inArray(documents.id, documentIds), eq(documents.isDeleted, 0), eq(documents.status, 'final')));
+  const payable = await payableOfDocuments(db, invoices.map(doc => doc.id));
+  return new Map(invoices.map(doc => [doc.id, { amount: fin(payable.get(doc.id)?.payable ?? 0).toNumber(), currency: doc.currency || 'IRR' }]));
 }
 
 /** The live sales file of a document, by either link (an older proforma is named only by `crm_leads.proforma_id`); more than one row on old data */

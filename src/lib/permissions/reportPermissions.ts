@@ -22,7 +22,9 @@ export const BUDGET_REPORT_PERMISSION = 'reports.budget';
 /** v12: writing the budget of a year (`PUT /accounting/budget/:year`) */
 export const BUDGET_WRITE_PERMISSION = 'reports.budget_write';
 /**
- * ابزارک فروش پیشخوان و `GET /reports/dashboard-summary` (v10.1.15، ت۱۴): بخش فروش با کلید گزارش فروش و بخش مطالبات با
- * کلید گزارش سن؛ ابزارک برای دارنده هر یک از این دو دیده می‌شود و فقط بخش خودش را می‌گیرد.
+ * «عددهای مهم» پیشخوان و `GET /reports/dashboard-summary` (v10.1.15، ت۱۴): بخش فروش با کلید گزارش فروش و بخش مطالبات با
+ * کلید گزارش سن؛ v12: «وصول» و «نقد» با کلیدهایی که همین دو عدد را در خزانه و پیشخوان مالی باز می‌کنند. «عددهای مهم» برای
+ * دارنده هر یک از این کلیدها دیده می‌شود و فقط بخش خودش را می‌گیرد.
  */
-export const DASHBOARD_SALES_WIDGET_PERMISSIONS = [SALES_REPORT_PERMISSION, AGING_REPORT_PERMISSION] as const;
+export const DASHBOARD_MONEY_PERMISSIONS = ['accounting.treasury', 'accounting.view'] as const;
+export const DASHBOARD_NUMBERS_PERMISSIONS = [SALES_REPORT_PERMISSION, AGING_REPORT_PERMISSION, ...DASHBOARD_MONEY_PERMISSIONS] as const;

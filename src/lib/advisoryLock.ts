@@ -56,6 +56,8 @@ export const ADVISORY_LOCK_KEYS = {
   CHEQUE_DUE_REMINDER: 91150,
   /** v12 evaluation: the notices of proformas whose validity ended; one run at a time */
   PROFORMA_EXPIRY_NOTICE: 91160,
+  /** v12 evaluation: the depreciation voucher of the month just ended; one run at a time */
+  DEPRECIATION: 91170,
   /** OBS-R2-10: the daily purge of expired idempotency keys and old completed outbox events; one run at a time */
   OPERATIONAL_PURGE: 91100,
 } as const;

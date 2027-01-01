@@ -649,6 +649,8 @@ export class ChequeLifecycleService {
         // v9.0.84 (TD-497، ت۲ الف): برگشت همان طرف حساب و نوع ثبت چک را می‌گیرد (چک پیشین: قاعده پیشین)
         const posting = await chequePartyPosting(txEngine, existing);
         const protestAcc = await AccountMappingService.getChequeProtestAccount(txEngine);
+        // v12 evaluation: this voucher, or that of the return, takes the cheque's money off a fixed asset account
+        if (existing.type === 'paid' || !protestAcc) await VoucherService.assertChequeVoucherFree(txEngine, existing.id);
         const bouncedAccId = protestAcc?.id ?? posting?.accountId ?? null;
         // P2-01: اگر چک مستقیماً از نزد صندوق واخواست شده باشد، سرفصل اسناد نزد صندوق (۱۱۰۱) بستانکار می‌شود؛ و اگر در جریان وصول بوده، ۱۱۰۲
         const isDirectFromTreasury = existing.status === 'received' || existing.status === 'in_treasury' || existing.status === 'in_safe';
@@ -733,6 +735,7 @@ export class ChequeLifecycleService {
         const protestAcc = await AccountMappingService.getChequeProtestAccount(txEngine);
         const posting = await chequePartyPosting(txEngine, existing);
         if (protestAcc && posting && protestAcc.id !== posting.accountId) {
+          await VoucherService.assertChequeVoucherFree(txEngine, existing.id);
           await VoucherService.createJournalVoucher({
             date: voucherIsoDate,
             voucherType: 'adjustment',

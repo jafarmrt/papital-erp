@@ -39,7 +39,7 @@ const NO_CHEQUES: never[] = [];
 const NO_CUSTOMERS: never[] = [];
 const NO_PERSONNEL: never[] = [];
 
-export type AccountingTab = 'dashboard' | 'coa' | 'vouchers' | 'treasury' | 'cheques' | 'reports' | 'fiscal-closing' | 'explorer';
+export type AccountingTab = 'dashboard' | 'coa' | 'vouchers' | 'treasury' | 'cheques' | 'fixed-assets' | 'reports' | 'fiscal-closing' | 'explorer';
 
 type AccountingList = 'summary' | 'accounts' | 'tree' | 'vouchers' | 'bankAccounts' | 'bankAccountOptions' | 'cheques' | 'customers' | 'personnel';
 
@@ -54,6 +54,8 @@ export const ACCOUNTING_TAB_LISTS: Record<AccountingTab, readonly AccountingList
   explorer: ['accounts', 'customers', 'personnel', 'bankAccounts'],
   treasury: ['bankAccounts', 'customers', 'personnel', 'accounts'],
   cheques: ['cheques', 'bankAccountOptions', 'customers', 'personnel'],
+  // v12 evaluation: reads its own lists
+  'fixed-assets': [],
   reports: ['accounts'],
   'fiscal-closing': [],
 };

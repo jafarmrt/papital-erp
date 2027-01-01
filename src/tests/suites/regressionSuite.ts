@@ -6755,8 +6755,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
       // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
-      // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until
-      if (covered !== 40) violations.push(`number of validated date format constraints: ${covered} (expected 40)`);
+      // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until،
+      // ۳ قید دارایی‌های ثابت (fixed_assets: purchase_date، registered_on و disposal_date)
+      if (covered !== 43) violations.push(`number of validated date format constraints: ${covered} (expected 43)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -10522,6 +10523,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.11، TD-422): آمار پرونده‌های فروش به تفکیک ارز
   const { runCrmStatsCurrencyTests } = await import('../regression/crmStatsCurrencyTests.js');
   results.push(...await runCrmStatsCurrencyTests(shouldRun));
+  // v12 evaluation: the sales page (cards under the filters, sale of a won file, chance, phone, next follow-up)
+  const { runSalesPageFilesV12Tests } = await import('../regression/salesPageFilesV12Tests.js');
+  results.push(...await runSalesPageFilesV12Tests(shouldRun));
   // بسته ۹ (v9.0.12، TD-423): ابطال پیش‌فاکتور «فروش موفق» را برمی‌گرداند
   const { runLeadProformaVoidTests } = await import('../regression/leadProformaVoidTests.js');
   results.push(...await runLeadProformaVoidTests(shouldRun));
@@ -11360,6 +11364,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // request 9: the price of a final sales invoice corrected by a record of its own
   const { runSalesCorrectionV12Tests } = await import('../regression/salesCorrectionV12Tests.js');
   results.push(...await runSalesCorrectionV12Tests(shouldRun));
+  // v12 evaluation: the register of fixed assets and their monthly depreciation
+  const { runFixedAssetsV12Tests } = await import('../regression/fixedAssetsV12Tests.js');
+  results.push(...await runFixedAssetsV12Tests(shouldRun));
   // request 21: past euro invoices of ordinary customers and the money that settles them
   const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));

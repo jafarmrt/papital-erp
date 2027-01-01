@@ -3,12 +3,7 @@ import { getPastJalaliDate, getTodayJalaliDate } from '../utils';
 
 export type CrmDatePreset = '1m' | '7d' | 'today' | 'all' | 'custom';
 
-export function normalizeLeadStage(stage?: string): string {
-  let s = stage || '';
-  if (s === 'contacted') s = 'lead';
-  if (s === 'negotiation') s = 'proposal';
-  return s;
-}
+export { normalizeLeadStage } from '../lib/crm/leadFields';
 
 export function buildLeadQueryParams(filters: {
   searchTerm?: string;

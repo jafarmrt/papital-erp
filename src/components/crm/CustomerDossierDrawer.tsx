@@ -20,6 +20,7 @@ import { documentStatusLabelOf } from '../../lib/invoices/invoiceListDocuments';
 import { sumByCurrency } from '../../lib/crm/leadCurrencyTotals';
 import { CurrencyTotalsLines } from './CurrencyTotals';
 import { CustomerChannelLinks, EmailLink, PhoneLinks } from '../customers/ContactLinks';
+import { leadAmount } from '../../lib/crm/leadAmount';
 import { splitPhones } from '../../lib/customers/contactChannels';
 import toast from 'react-hot-toast';
 import { DialogLayer } from '../common/DialogLayer';
@@ -332,7 +333,7 @@ export function CustomerDossierDrawer({
                           <h4 className="font-black text-sm text-slate-900 mt-1">{lead.title}</h4>
                         </div>
                         <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200">
-                          {rial.money(lead.estimatedValue || 0, lead.currency)}
+                          {rial.money(leadAmount(lead).value, leadAmount(lead).currency)}
                         </span>
                       </div>
 

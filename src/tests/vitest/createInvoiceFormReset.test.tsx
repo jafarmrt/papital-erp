@@ -138,6 +138,17 @@ describe('CreateInvoicePage — the sales lead of the navigation reaches only th
     expect('crmLeadId' in bodiesOf('PUT', '/documents/5')[0]).toBe(false);
   });
 
+  it('v12: the goods picked in the sales file become the lines of its proforma', async () => {
+    server(false);
+    renderPage({ crmLeadId: 7, customerId: 31, buyerName: 'مشتری نقدی', status: 'proforma', currency: 'IRR', lines: [{ item: stockItem, quantity: 2, unitPrice: 1500, discount: 0 }] });
+    await screen.findByText('گردنبند نقره');
+    await screen.findByRole('option', { name: CENTRAL_WAREHOUSE });
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت و صدور فاکتور' }));
+    await waitFor(() => expect(bodiesOf('POST', '/documents')).toHaveLength(1));
+    const [body] = bodiesOf('POST', '/documents');
+    expect(body).toMatchObject({ crmLeadId: 7, status: 'proforma', items: [{ itemId: 3, quantity: 2, unit_price: 1500 }] });
+  });
+
   it('the navigation state is read once and then cleared', async () => {
     server(false);
     renderPage({ crmLeadId: 7, buyerName: 'مشتری پرونده ۷', status: 'proforma' });

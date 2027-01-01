@@ -48,7 +48,7 @@ function renderShell(permissions: string[], startCollapsed = true) {
 describe('phone bottom bar (D-11)', () => {
   it('offers only the pages the role may open', () => {
     expect(visibleMobileNavItems({ permissions: ['audit.view'], isAdmin: false }).map(i => i.path)).toEqual(['/', '/audit']);
-    expect(visibleMobileNavItems({ permissions: [], isAdmin: true }).map(i => i.path)).toEqual(['/', '/workshop', '/approval-inbox', '/projects', '/audit']);
+    expect(visibleMobileNavItems({ permissions: [], isAdmin: true }).map(i => i.path)).toEqual(['/', '/workshop', '/approval-inbox', '/crm', '/projects']);
   });
 
   it('offers the project list to a project reader and keeps the bar at five pages (10.2 package 10)', () => {

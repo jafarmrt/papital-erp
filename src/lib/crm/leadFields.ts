@@ -6,6 +6,13 @@
 export const CRM_LEAD_STAGES = ['lead', 'qualified', 'proposal', 'won', 'lost'] as const;
 export type CrmLeadStage = typeof CRM_LEAD_STAGES[number];
 
+/** The stage of today that an older stage name stands for */
+export function normalizeLeadStage(stage?: string | null): string {
+  if (stage === 'contacted') return 'lead';
+  if (stage === 'negotiation') return 'proposal';
+  return stage || '';
+}
+
 /**
  * The board's list (and the server's unpaged answer) holds at most this many files: since v11 phase 6.4 (C6) the open
  * ones first, then the newest closed ones
