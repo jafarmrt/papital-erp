@@ -68,7 +68,7 @@ export function ImportedCostCentersDialog({ money, onClose }: { money: ReportMon
                   <span className="block text-[11px] text-slate-500 dark:text-slate-400">{formatPersianNumber(name.rows)} ردیف، {money.format(name.amount)} {money.label}</span>
                 </span>
                 <select aria-label={`مرکز امروز برای ${name.text}`} value={picked[name.text] ?? ''} onChange={e => setPicked(prev => ({ ...prev, [name.text]: Number(e.target.value) }))} className={REPORT_SELECT_CLASS}>
-                  <option value="">بماند</option>
+                  <option value="">انتخاب نشده</option>
                   {centers.map(center => <option key={center.id} value={center.id}>{center.name}</option>)}
                 </select>
               </li>

@@ -27,19 +27,28 @@ async function centerName(tx: DbTransaction, id: number | null): Promise<string>
   return center.name;
 }
 
-/** the rows that take back these ones, and those that take back them in turn: same account and place in the voucher */
+/**
+ * The rows that take back these ones, and those that take back them in turn. `reverseVoucher` numbers its rows anew in the order
+ * of the original, so a row is found by its place among the live rows, never by `row_order` itself.
+ */
 async function reversalRowIds(tx: DbTransaction, rowIds: number[]): Promise<number[]> {
   const prefixes = REVERSAL_REFERENCE_PREFIXES.map(prefix => sql`starts_with(v.reference_number, ${prefix})`);
-  const res = await tx.execute(sql`WITH RECURSIVE chain AS (
-      SELECT i.id, i.voucher_id, i.account_id, i.row_order FROM journal_voucher_items i WHERE i.id IN (${sql.join(rowIds.map(id => sql`${id}::int`), sql`, `)})
-      UNION
-      SELECT i.id, i.voucher_id, i.account_id, i.row_order
-        FROM chain c
-        JOIN journal_vouchers v ON v.reference_id = c.voucher_id AND v.is_deleted = 0 AND (${sql.join(prefixes, sql` OR `)})
-        JOIN journal_voucher_items i ON i.voucher_id = v.id AND i.is_deleted = 0 AND i.account_id = c.account_id AND i.row_order = c.row_order
-    ) SELECT id FROM chain`);
+  const place = sql`(SELECT COUNT(*) FROM journal_voucher_items o WHERE o.voucher_id = i.voucher_id AND o.is_deleted = 0 AND (o.row_order, o.id) <= (i.row_order, i.id))`;
   const given = new Set(rowIds);
-  return (res.rows as Array<{ id: number }>).map(row => Number(row.id)).filter(id => !given.has(id));
+  const found: number[] = [];
+  for (let at = 0; at < rowIds.length; at += CHUNK) {
+    const ids = sql.join(rowIds.slice(at, at + CHUNK).map(id => sql`${id}::int`), sql`, `);
+    const res = await tx.execute(sql`WITH RECURSIVE chain AS (
+        SELECT i.id, i.voucher_id, i.account_id, ${place} AS place FROM journal_voucher_items i WHERE i.id IN (${ids})
+        UNION
+        SELECT i.id, i.voucher_id, i.account_id, c.place
+          FROM chain c
+          JOIN journal_vouchers v ON v.reference_id = c.voucher_id AND v.is_deleted = 0 AND (${sql.join(prefixes, sql` OR `)})
+          JOIN journal_voucher_items i ON i.voucher_id = v.id AND i.is_deleted = 0 AND i.account_id = c.account_id AND ${place} = c.place
+      ) SELECT id FROM chain`);
+    found.push(...(res.rows as Array<{ id: number }>).map(row => Number(row.id)).filter(id => !given.has(id)));
+  }
+  return found;
 }
 
 /** writes the centre, and raises the version of the drafts, so a form opened before does not put the old centre back */
@@ -106,6 +115,8 @@ const importedCenterSql = sql<string>`btrim(COALESCE(${importedText(journalVouch
 const importedCondition = (accountIds: number[]) => and(
   isNull(journalVoucherItems.costCenterId), inArray(journalVoucherItems.accountId, accountIds),
   eq(journalVoucherItems.isDeleted, 0), eq(journalVouchers.isDeleted, 0), sql`NOT ${yearEndClosingVoucherSql}`, sql`${importedCenterSql} IS NOT NULL`,
+  // a reversal follows the row it takes back
+  sql`NOT (${sql.join(REVERSAL_REFERENCE_PREFIXES.map(prefix => sql`starts_with(COALESCE(${journalVouchers.referenceNumber}, ''), ${prefix})`), sql` OR `)})`,
 );
 
 export async function importedCostCenters(): Promise<ImportedCostCenter[]> {
@@ -138,7 +149,7 @@ export async function applyImportedCostCenters(choices: Array<{ text: string; ce
       await lockVouchersOf(tx, found);
       // read again under the locks: a draft edited meanwhile has new rows
       const ids = (await pick()).map(row => row.id);
-      await writeCenter(tx, ids, centerId);
+      await writeCenter(tx, [...ids, ...await reversalRowIds(tx, ids)], centerId);
       done.push({ text, costCenter: name, rows: ids.length, rowIds: ids });
     }
     const changed = done.reduce((sum, part) => sum + part.rows, 0);

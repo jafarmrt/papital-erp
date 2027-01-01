@@ -27,7 +27,7 @@ type Row = { accountId: number; debit?: number; credit?: number; currency?: stri
 
 const voucher = (date: string, status: 'draft' | 'approved', rows: Row[], description = 'آزمون بودجه') => VoucherService.createJournalVoucher({
   date, voucherType: 'general', status, description, referenceModule: 'manual',
-  items: rows.map(row => ({ description: '', ...row })),
+  items: rows.map(row => ({ description: '', ...row, debit: row.debit ?? 0, credit: row.credit ?? 0 })),
 });
 const rowOf = (report: BudgetReport, accountId: number): BudgetRow | undefined => report.rows.find(row => row.accountId === accountId);
 const sidesOf = (report: BudgetReport, kind: 'sales' | 'purchase') => report.rows.find(row => row.kind === kind)!;
@@ -213,7 +213,7 @@ async function costCenterFormsCase(): Promise<string> {
   refused('a centre on the cost of goods sold', await admin.post('/api/accounting/vouchers', { date: '2026-04-09', description: 'بد', items: [{ accountId: acc['6001'], debit: 5, credit: 0, costCenterId: shop.id }, { accountId: acc['1001'], debit: 0, credit: 5 }] }), 422);
   await VoucherService.approveJournalVouchers([made.body.id]);
   await VoucherService.correctVoucher({
-    voucherId: made.body.id, reason: 'مرکز دیگر', date: '2026-04-10', newItems: items(site.id).map(row => ({ description: '', ...row })),
+    voucherId: made.body.id, reason: 'مرکز دیگر', date: '2026-04-10', newItems: items(site.id).map(row => ({ description: '', ...row, debit: row.debit ?? 0, credit: row.credit ?? 0 })),
   });
   const after = await orm.select({ id: journalVouchers.id, ref: journalVouchers.referenceNumber }).from(journalVouchers).where(eq(journalVouchers.referenceId, made.body.id));
   const reversal = after.find(row => (row.ref ?? '').startsWith('REV-V'));
@@ -307,12 +307,18 @@ async function costCenterReportCase(): Promise<string> {
   await spend('2016-12-03', 'approved', acc['7009'], 7, null, '', old('غرفه (تهران)'));
   await spend('2016-12-04', 'approved', acc['7009'], 99, office.id, '', old('کارگاه قدیم'));
   await spend('2016-12-05', 'approved', acc['7009'], 3, null, '', old("۱۰۰٪ '_ نام"));
+  // a reversed row of the files is listed once, and its reversal goes along though the rows of a voucher are numbered anew there
+  const back = await spend('2016-12-06', 'approved', acc['7009'], 70, null, '', old('سایت قدیم'));
+  await orm.update(journalVoucherItems).set({ rowOrder: sql`${journalVoucherItems.rowOrder} + 5` }).where(eq(journalVoucherItems.voucherId, back.id));
+  await VoucherService.reverseVoucher({ voucherId: back.id, reason: 'آزمون', date: '2016-12-07' });
   const names = async () => (await admin.get('/api/accounting/cost-centers/imported')).body.names as ImportedCostCenter[];
-  same('the old names', (await names()).map(name => [name.text, name.rows, Number(name.amount)]).sort(), [['کارگاه قدیم', 2, 25], ['غرفه (تهران)', 1, 7], ["۱۰۰٪ '_ نام", 1, 3]].sort());
+  same('the old names', (await names()).map(name => [name.text, name.rows, Number(name.amount)]).sort(), [['کارگاه قدیم', 2, 25], ['غرفه (تهران)', 1, 7], ["۱۰۰٪ '_ نام", 1, 3], ['سایت قدیم', 1, 70]].sort());
   const draftVersion = async () => (await orm.select({ v: journalVouchers.version }).from(journalVouchers).where(and(eq(journalVouchers.status, 'draft'), eq(journalVouchers.date, '2016-12-02'))))[0].v;
   const versionBefore = await draftVersion();
   const fill = (choices: Array<{ text: string; centerId: number }>) => admin.post('/api/accounting/cost-centers/imported', { choices });
   same('two names filled', (await fill([{ text: 'کارگاه قدیم', centerId: shop.id }, { text: "۱۰۰٪ '_ نام", centerId: office.id }])).body, { changed: 3 });
+  same('the reversed row filled', (await fill([{ text: 'سایت قدیم', centerId: office.id }])).body, { changed: 1 });
+  same('the office in Azar: 99 and 3, and the reversed row with its reversal', Number((await read()).centers.find(line => line.id === office.id)?.months[8]), 102);
   same('the name left out stays', (await names()).map(name => name.text), ['غرفه (تهران)']);
   same('a draft opened before is now an older reading', await draftVersion(), Number(versionBefore) + 1);
   const azarRows = ((await admin.get(rowsUrl(`month=9&centerId=${shop.id}`))).body as CostCenterRows);

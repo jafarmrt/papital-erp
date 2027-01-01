@@ -90,6 +90,10 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
     createVoucher: true,
     attachments: [] as FinancialAttachment[],
   });
+  // a miscellaneous expense with a voucher, as for the project
+  const takesCenter = formData.partyType === 'other' && formData.createVoucher;
+  const contraQuery = useContraAccountsQuery(isOpen && takesCenter);
+  const contraAccounts = Array.isArray(contraQuery.data) ? contraQuery.data : [];
 
   const [isSaving, setIsSaving] = useState(false);
   // v11 phase 6.1t (M11 / U2): the documents a customer receipt or supplier payment settles
@@ -207,11 +211,6 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
 
   const close = useAskBeforeClose(onClose, formData, { open: isOpen });
   if (!isOpen) return null;
-
-  // a miscellaneous expense with a voucher, as for the project
-  const takesCenter = formData.partyType === 'other' && formData.createVoucher;
-  const contraQuery = useContraAccountsQuery(isOpen && takesCenter);
-  const contraAccounts = Array.isArray(contraQuery.data) ? contraQuery.data : [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

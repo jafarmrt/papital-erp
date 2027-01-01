@@ -31,6 +31,7 @@ vi.mock('../../utils', async () => ({ ...await vi.importActual<object>('../../ut
 
 const { BudgetTab } = await import('../../components/reports/budget/BudgetTab');
 const { CostCentersTab } = await import('../../components/reports/costCenters/CostCentersTab');
+const { TreasuryTransactionModal } = await import('../../components/accounting/treasury/TreasuryTransactionModal');
 const { PettyCashLineFields } = await import('../../components/accounting/treasury/PettyCashLineFields');
 const { emptyPettyCashLine } = await import('../../lib/treasury/pettyCash');
 
@@ -142,13 +143,14 @@ beforeEach(() => {
       const line = { voucherId: 1, voucherNumber: 12, voucherStatus: 'draft', date: '2027-03-25', accountCode: '7003', accountName: 'حمل', description: 'پیک', costCenterId: null };
       return Promise.resolve({ total: 2, amount: '113', rows: [{ ...line, id: 71, amount: '120', follows: false }, { ...line, id: 72, amount: '-7', follows: true }] });
     }
+    if (url.includes('contra-accounts')) return Promise.resolve({ success: true, data: [{ id: 7, code: '7003', name: 'حمل', accountType: 'expense' }, { id: 9, code: '3202', name: 'پیش‌دریافت', accountType: 'liability' }] });
     if (url === '/accounting/cost-centers') return Promise.resolve({ centers });
     return Promise.reject(new Error(`no answer for ${url}`));
   });
 });
 afterEach(cleanup);
 
-describe('the tab «بودجه»', () => {
+describe('the budget tab', () => {
   it('opens on this month of 1406 and offers no writing to a reader', async () => {
     show(<BudgetTab />);
     const table = await screen.findByRole('table');
@@ -173,7 +175,7 @@ describe('the tab «بودجه»', () => {
   });
 });
 
-describe('the tab «مرکز هزینه»', () => {
+describe('the cost centre tab', () => {
   it('shows the figures alone to a reader of the report', async () => {
     show(<CostCentersTab />);
     const table = await screen.findByRole('table');
@@ -234,5 +236,27 @@ describe('the field on an expense line', () => {
     cleanup();
     show(line(8));
     expect(screen.queryByLabelText('مرکز هزینه ردیف ۱')).toBeNull();
+  });
+
+  it('is on a miscellaneous payment once its account is an expense, and is sent with it', async () => {
+    const onSave = vi.fn(async (_data: Record<string, unknown>) => undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const modal = (isOpen: boolean) => (
+      <QueryClientProvider client={client}><MemoryRouter>
+        <TreasuryTransactionModal isOpen={isOpen} onClose={() => undefined} type="payment" customers={[]} personnelList={[]} appCurrency="IRR" onSave={onSave}
+          bankAccounts={[{ id: 5, code: '1003-01', title: 'بانک آزمون', type: 'bank', currency: 'IRR', currentBalance: 0, accountId: 40 } as never]} />
+      </MemoryRouter></QueryClientProvider>
+    );
+    // the page keeps the window mounted while it is closed
+    const { rerender, container } = render(modal(false));
+    rerender(modal(true));
+    fireEvent.change(container.querySelector('select:has(option[value="personnel"])')!, { target: { value: 'other' } });
+    expect(screen.queryByLabelText('مرکز هزینه (اختیاری)')).toBeNull();
+    fireEvent.focus(await screen.findByPlaceholderText('جست‌وجو و انتخاب سرفصل معین...'));
+    fireEvent.click(await screen.findByText(/حمل/));
+    fireEvent.change(await screen.findByLabelText('مرکز هزینه (اختیاری)'), { target: { value: '2' } });
+    fireEvent.submit(container.querySelector('form')!);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ contraAccountId: 7, costCenterId: 2 });
   });
 });
