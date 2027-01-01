@@ -438,7 +438,7 @@ test('the aging report shows what the customer owes and what is owed to the supp
 test('both dashboards show what customers owe and what is owed to suppliers as one number', async ({ page }) => {
   await signIn(page);
   const { before } = day;
-  const main = page.getByLabel('فروش و مطالبات');
+  const main = page.getByLabel('عددهای مهم');
   await expectNumber(main.getByText(TEXT.receivables, { exact: true }).locator('xpath=following-sibling::*[1]'), before.receivables + OPEN.receivables, 'receivables on the main dashboard');
   const cheques = main.getByText(/چک‌های وصول‌نشده:/).last();
   await expect(cheques).toBeVisible();

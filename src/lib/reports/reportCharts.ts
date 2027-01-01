@@ -105,11 +105,27 @@ export interface DashboardSalesSummary {
   unconvertedDocuments: number;
 }
 
+/** v12: the money of the treasury accounts, each currency apart, rials first; amounts are decimal text in that currency */
+export interface DashboardMoney {
+  /** این ماه تا امروز */
+  range: ReportRange;
+  cash: Array<{ currency: string; amount: string }>;
+  /** `amount` is what customers paid, `allReceipts` everything that came in */
+  collected: Array<{ currency: string; amount: string; allReceipts: string }>;
+}
+
+export const DASHBOARD_SUMMARY_PARTS = ['sales', 'money', 'receivables'] as const;
+export type DashboardSummaryPart = typeof DASHBOARD_SUMMARY_PARTS[number];
+
 export interface DashboardSummary {
   /** فقط برای `reports.sales` */
   sales: DashboardSalesSummary | null;
+  /** v12: فقط برای `accounting.treasury` یا `accounting.view` */
+  money: DashboardMoney | null;
   /** فقط برای `accounting.reports`؛ v12: همان عدد پیشخوان حسابداری و گزارش سن */
   receivables: OpenBalance | null;
+  /** v12: the parts the user holds a key for and the server could not read; such a part is null too */
+  unread: DashboardSummaryPart[];
 }
 
 /**

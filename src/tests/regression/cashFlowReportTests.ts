@@ -1,6 +1,7 @@
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { createHarness, type Harness, type ShouldRun } from '../security/workflowTestHarness.js';
 import { brief } from './documentEntryTests.js';
+import { miscContraAccountId } from '../fixtures/treasuryParty.js';
 import type { CashFlowAmounts, CashFlowReport } from '../../lib/treasury/cashFlowReport.js';
 
 /**
@@ -176,6 +177,33 @@ async function cashFlowCase(h: Harness, wrong: string[]): Promise<string> {
   const revived = await report(`?startDate=${today}&endDate=${today}`);
   expectAccount('A after the revived rows', revived, a, { opening: 3_250_000, receipts: 0, payments: 0, transfers: 0, closing: 3_250_000 });
   expectAccount('B after the revived rows', revived, b, { opening: 800_000, transfers: 0, closing: 800_000 });
+
+  // an old account whose currency is the word «ریال» is a rial account, here and in the cash of the dashboards
+  await h.q("UPDATE bank_accounts SET currency = 'ریال' WHERE id = $1", [quiet]);
+  const old = await report(`?startDate=${d(18)}&endDate=${today}`);
+  if (old.currencies.some(c => c.currency === 'ریال') || !old.currencies.find(c => c.currency === 'IRR')?.accounts.some(x => x.accountId === quiet)) wrong.push('an account of the currency «ریال» is not among the rials');
+  const { cashAndBankTotalsByCurrency } = await import('../../services/accounting/accountingReport.service.js');
+  const rials = cashAndBankTotalsByCurrency([{ currency: 'ریال', currentBalance: 5 }, { currency: 'IRR', currentBalance: 2 }, { currency: '', currentBalance: 1 }]);
+  if (JSON.stringify(rials) !== JSON.stringify([{ currency: 'IRR', amount: 8 }])) wrong.push(`rials under three names came to ${JSON.stringify(rials)}`);
+
+  // 8) what came from customers: receipts of others stay out, a void and a returned cheque take off on their own day
+  const fromCustomers = async (from: string, to: string, currency = 'IRR') => fin((await report(`?startDate=${from}&endDate=${to}`)).currencies.find(c => c.currency === currency)?.fromCustomers ?? 0);
+  const collected = async (label: string, day: string, expected: number, act: () => Promise<unknown>, currency = 'IRR') => {
+    const before = await fromCustomers(day, day, currency);
+    await act();
+    const got = (await fromCustomers(day, day, currency)).subtract(before);
+    if (!got.equals(fin(expected))) wrong.push(`from customers, ${label}: moved by ${got.toString()}, expected ${expected}`);
+  };
+  const receive = (amount: number, date: string, other: Record<string, unknown> = {}) => TreasuryTransactionService.createTreasuryTransaction({ type: 'receipt', method: 'bank_transfer', amount, bankAccountId: a, date, ...party, ...other });
+  const contraAccountId = await miscContraAccountId();
+  let paidOver = 0;
+  await collected('a receipt of a customer', d(7), 40_000, async () => { paidOver = Number((await receive(40_000, d(7))).id); });
+  await collected('a receipt of no customer', d(7), 0, () => receive(50_000, d(7), { partyType: 'other', partyId: undefined, contraAccountId }));
+  await collected('a payment to a customer', d(7), 0, () => move(a, 'payment', 5_000, d(7)));
+  await collected('a void on its own day', today, -40_000, () => TreasuryTransactionService.voidTreasuryTransaction(paidOver, { reason: 'v12 test', username: 'v12' }));
+  await collected('the day of the voided receipt', d(7), 0, async () => undefined);
+  await collected('a transfer between own accounts', d(7), 0, () => TreasuryTransactionService.createTreasuryTransfer({ amount: 1_000, fromBankAccountId: a, toBankAccountId: b, date: d(7), username: 'v12' }));
+  await collected('dollars of a customer, in the dollars', d(7), 3, () => move(usd, 'receipt', 3, d(7), { currency: 'USD', exchangeRate: 600_000 }), 'USD');
 
   await h.q('UPDATE treasury_transactions SET is_deleted = 1 WHERE transaction_number = ANY($1::text[])', [[`CF-CHQ-${h.tag}`, `CF-LOOSE-${h.tag}`]]);
   const without = await report(`?startDate=${d(18)}&endDate=${today}`);

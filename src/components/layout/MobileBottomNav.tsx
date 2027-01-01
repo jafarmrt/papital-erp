@@ -1,6 +1,6 @@
 import { ComponentType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { CheckSquare, ClipboardList, Factory, Hammer, LayoutDashboard, Menu, Wallet } from 'lucide-react';
+import { Building2, CalendarCheck, CheckSquare, ClipboardList, CreditCard, Factory, FileInput, FileOutput, FileText, Hammer, Handshake, Inbox, LayoutDashboard, Menu, ShoppingBag, ShoppingCart, Star, Target, Wallet } from 'lucide-react';
 import { User } from '../../types';
 import { isMobileNavItemActive, MOBILE_MENU_LABEL, visibleMobileNavItems } from './mobileNavItems';
 
@@ -9,9 +9,22 @@ const ICONS: Record<string, ComponentType<{ size?: number; className?: string }>
   '/workshop': Hammer,
   '/workshop/review': Hammer,
   '/approval-inbox': CheckSquare,
+  '/crm': Target,
   '/projects': Factory,
-  '/audit': ClipboardList,
+  '/procurement': ShoppingBag,
+  '/invoices/create': FileOutput,
+  '/invoices': FileOutput,
+  '/accounting/vouchers': FileText,
+  '/accounting/treasury': Building2,
   '/piecework': Wallet,
+  '/receipts': FileInput,
+  '/audit': ClipboardList,
+  '/accounting/cheques': CreditCard,
+  '/site-orders': ShoppingCart,
+  '/site-messages': Inbox,
+  '/site-reviews': Star,
+  '/site-buyers': Handshake,
+  '/daily-logs': CalendarCheck,
 };
 
 export interface MobileBottomNavProps {
