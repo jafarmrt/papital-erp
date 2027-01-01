@@ -30,7 +30,7 @@ import { assertRecordVersion, recordVersionConflict } from './recordVersion.js';
 // خواندن‌ها و چرخه فیش حقوقی در src/services/piecework/ (لایه سرویس روت piecework.routes.ts)
 export { PieceworkReadService, type TaskListFilters, type WorkLogListFilters } from './piecework/pieceworkRead.service.js';
 export { PayrollReadService, type PayrollListFilters, type PayrollLogItem } from './piecework/payrollRead.service.js';
-export { PieceworkPayrollService, type GeneratePayrollInput, type UpdatePayrollStatusInput } from './piecework/payroll.service.js';
+export { PieceworkPayrollService, type GeneratePayrollInput } from './piecework/payroll.service.js';
 
 export interface CreatePieceworkTaskInput {
   code?: string;
@@ -634,6 +634,13 @@ export class PieceworkService {
     actor: AuditActor = {}
   ): Promise<typeof pieceworkLogs.$inferSelect> {
     return inWriteTransaction(executor, async (tx) => {
+      // v12, request 22: a log that moves takes both projects before its own row, as every writer that holds a project and then
+      // waits for a colleague or a log does; the call below repeats it for a log whose project changed after this read
+      if (data.projectId !== undefined) {
+        const [peek] = await tx.select({ projectId: pieceworkLogs.projectId }).from(pieceworkLogs).where(eq(pieceworkLogs.id, id));
+        const target = workLogId(data.projectId, 'شناسه پروژه', '', true);
+        if (peek && target !== peek.projectId) await lockProjectsOfLogMove(tx, peek.projectId, target);
+      }
       // v8.0.76 (TD-328): قفل ردیف و گارد «در فیش است» در همان تراکنش (کارکرد فیش حذف‌شده آزاد است، مانند صدور فیش)
       const existing = await lockEditableWorkLog(tx, id, 'کارکردی که در فیش حقوقی درج شده قابل تغییر نیست');
       // v12: an edit made from an older copy of the log is refused (409 OCC_CONFLICT), not written over a colleague's edit
@@ -693,7 +700,8 @@ export class PieceworkService {
       // v9.0.282 (TD-736): کارکرد ردیف برنامه که به پروژه دیگر می‌رود پیوند ردیف پروژه پیشین را برمی‌دارد
       if (projectMoved) await lockProjectsOfLogMove(tx, existing.projectId, newProjectId);
       if (newProjectId !== null && projectMoved) {
-        await assertWorkLogParentsLive(tx, [{ personnelId: existing.personnelId, taskId: newTaskId, projectId: newProjectId }]);
+        // the personnel is the log's own and is only read, for the reason above: a payslip issue holds them and waits for this log
+        await assertWorkLogParentsLive(tx, [{ personnelId: existing.personnelId, taskId: newTaskId, projectId: newProjectId }], { lockPersonnel: false });
       }
       // 10.2 package 12 (TD-1346): a new quantity of a schedule-linked log stays within its row, as on create (TD-955)
       const quantityChanged = Number(newQty) !== Number(existing.quantity);

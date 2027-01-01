@@ -18,9 +18,11 @@ export const MONEY_STOCK_ROUTE_PREFIXES = [
 export const RESUBMISSION_EXEMPT_ROUTES = new Map<string, string>([
   ['POST /api/accounting/treasury/preview-voucher', 'writes nothing: it only builds the voucher a treasury entry would get'],
   ['POST /api/documents/:id/price-corrections/preview', 'writes nothing: it only says what a purchase price correction would change'],
+  ['POST /api/documents/:id/sales-corrections/preview', 'writes nothing: it only says what a sales price correction would change'],
   ['POST /api/documents/:id/purchase-costs/preview', 'writes nothing: it only says what a cost beside the price would change'],
   ['POST /api/items/:id/opening-corrections/preview', 'writes nothing: it only says what another price of the opening stock would change'],
   ['POST /api/items/unified-import/preview', 'writes nothing: it only says what the Excel file would change'],
+  ['POST /api/piecework/payrolls/month/preview', 'writes nothing: it only works out the payslips of a month'],
   ['POST /api/piecework/tasks/import-excel/preview', 'writes nothing: it only says what the Excel file would change'],
   ['POST /api/woocommerce/test-connection', 'writes nothing: it only calls the shop with the given or stored keys'],
 ]);
@@ -67,6 +69,7 @@ export const PLAIN_TRANSACTION_WRITES = new Map<string, { count: number; reason:
   ['src/services/accounting/accountingReport.service.ts', { count: 1, reason: 'v11 phase 6.1ch: the account card reads its count, sums, page and opening balance in one read-only snapshot and writes nothing' }],
   ['src/services/accounting/voucherSync.service.ts', { count: 1, reason: '«ساخت اسناد جاافتاده» runs one transaction per document and makes only the vouchers still missing, so a resend finds them made' }],
   ['src/services/documents/documentRefNumber.service.ts', { count: 1, reason: 'a write takes its number on its own transaction; alone it only serves a number to a form' }],
+  ['src/services/documents/proformaExpiryNotices.ts', { count: 1, reason: 'v12 evaluation: the worker writes only the notices still missing (unique per user, proforma and day); no request key reaches it' }],
   ['src/services/inventory/kardexBackfill.service.ts', { count: 1, reason: 'adds only the opening movements still missing, under its own lock, so a resend finds them added' }],
   ['src/services/inventory/kardexWacRecalculator.service.ts', { count: 1, reason: 'rebuilds an item\'s stock from its Kardex, one transaction per item in «بازسازی همه»; a resend rebuilds the same stock' }],
   ['src/services/inventory/warehouseStockReconciliation.service.ts', { count: 1, reason: 'repairs one item per transaction and only where the stock differs from the Kardex, so a resend finds nothing to repair' }],
@@ -78,6 +81,7 @@ export const PLAIN_TRANSACTION_WRITES = new Map<string, { count: number; reason:
   ['src/services/woocommerce/wcAutoPush.service.ts', { count: 2, reason: 'a failure audit row and the automatic push toggle (a state, not a record)' }],
   ['src/services/woocommerce/wcImagePush.service.ts', { count: 1, reason: 'v11 phase 6.5: the worker records the cover each link was compared with (a state, not a record); no request key reaches it' }],
   ['src/services/woocommerce/wcCollectionPush.service.ts', { count: 2, reason: 'v11 phase 6.5: the worker records that an item without collections was compared, and claims the tags it is about to add (a state, not a record); no request key reaches it' }],
+  ['src/services/piecework/payrollMonthIssue.ts', { count: 1, reason: 'v12, request 22: the list of a month\'s payslips is worked out in one read-only snapshot and writes nothing' }],
   ['src/services/woocommerce/wcCatalog.service.ts', { count: 1, reason: 'rewrites the item links of one catalog reading; a resend writes the same links' }],
 ]);
 

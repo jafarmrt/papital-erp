@@ -14,6 +14,7 @@ import { fetchSettlementRows, settledAmount } from './documentSettlement.js';
 import type { SettlementRow } from './documentSettlement.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
 import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
+import { salesCorrectionOf } from './salesCorrection/salesCorrection.service.js';
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentPartyCondition } from './documentParty.js';
 import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
@@ -22,12 +23,7 @@ import { overdueDocumentIds } from './documentDueDate.js';
 import { auditLineVariances } from './auditLineVariances.js';
 import { awaitingApprovalCondition, fetchInvoiceApprovals } from './invoiceApproval.service.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';
-import type { 
-  GetDocumentsFilter, 
-  FormattedDocument, 
-  FormattedDocumentItem, 
-  PaginatedDocumentsResult 
-} from './types.js';
+import type { FormattedDocument, FormattedDocumentItem, GetDocumentsFilter, PaginatedDocumentsResult } from './types.js';
 
 export class DocumentQueryService {
   /**
@@ -257,7 +253,10 @@ export class DocumentQueryService {
 
     const rows = (itemsResult.rows || []) as Array<Record<string, unknown>>;
 
+    // v12 request 9: the prices of a corrected sales invoice as they are now
+    const correction = doc.type === 'invoice' ? await salesCorrectionOf(orm, doc.id) : null;
     const formattedItems: FormattedDocumentItem[] = rows.map((row: Record<string, unknown>) => {
+      const corrected = correction?.lines.get(Number(row.id));
       const variance = auditVarianceOf(Number(row.item_id), row.location);
       const itemName = (row.name as string) || (row.item_name as string) || (row.code as string) || 'کالا';
       return {
@@ -276,6 +275,7 @@ export class DocumentQueryService {
         category: (row.category as string) || null,
         donated: Number(row.donated) === 1,
         ...(row.conversion_side ? { conversionSide: row.conversion_side as ConversionSide } : {}),
+        ...(corrected ? { corrected } : {}),
         ...(row.entered_unit ? { enteredQuantity: Number(row.entered_quantity), enteredUnit: String(row.entered_unit) } : {}),
         variance,
         system_stock: Number(row.quantity || 0) - variance
@@ -372,6 +372,7 @@ export class DocumentQueryService {
       paidAmount: amounts.paidAmount,
       returnedAmount: amounts.returnedAmount,
       correctedAmount: amounts.correctedAmount,
+      ...(correction ? { salesCorrection: correction.summary } : {}),
       remainingAmount: amounts.remainingAmount,
       settlementStatus: amounts.settlementStatus,
       // قرارداد API: مبلغ عدد (P2-6)

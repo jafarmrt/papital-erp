@@ -13,7 +13,7 @@ vi.mock('react-hot-toast', () => {
   return { toast: t, default: t };
 });
 const granted = new Set<string>();
-vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: (key: string) => granted.has(key) }));
+vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: (key: string) => granted.has(key), useHasAnyPermission: (keys: readonly string[]) => keys.some(key => granted.has(key)) }));
 
 function respond(url: string): unknown {
   if (url === '/warehouses') return [{ id: 1, name: 'انبار مرکزی', code: 'WH1', is_active: 1 }];

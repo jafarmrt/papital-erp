@@ -14,8 +14,8 @@ export interface PurchaseReturnGoods {
   received: number;
   /** by the returns so far */
   returned: number;
-  /** what one unit was bought for, after its discount and the corrections of the price */
-  unitPrice: number;
+  /** what one unit was bought for, after its discount and the corrections of the price; null when `amountsHidden` */
+  unitPrice: number | null;
   /** the warehouses that hold some of it now; the one it came into first */
   places: Array<{ code: string; name: string; quantity: number }>;
 }
@@ -30,7 +30,7 @@ export const unpricedGoodsText = ({ itemName, donated }: Pick<UnpricedGoods, 'it
 
 export const NO_SUPPLIER_TEXT = 'این خرید تأمین‌کننده ندارد، پس برگشت آن بدهی کسی را کم نمی‌کند. خروج کالا را با حواله ثبت کنید.';
 
-export interface PurchaseReturnRecord { id: number; refNumber: string; date: string; amount: number }
+export interface PurchaseReturnRecord { id: number; refNumber: string; date: string; amount: number | null }
 
 export interface PurchaseReturnSheet {
   documentId: number;
@@ -38,12 +38,21 @@ export interface PurchaseReturnSheet {
   date: string;
   partyName: string;
   currency: string;
-  exchangeRate: number;
+  exchangeRate: number | null;
   /** false on an old receipt that names no supplier: nobody's debt goes down, so nothing goes back by this way */
   hasSupplier: boolean;
   /** what the receipt still owes; the part of a return above it is owed by the supplier */
-  payable: number;
+  payable: number | null;
   goods: PurchaseReturnGoods[];
   unpriced: UnpricedGoods[];
   returns: PurchaseReturnRecord[];
+  /** the reader does not see what the goods cost (`READ_PERMISSIONS.documentCosts`), so no amount came */
+  amountsHidden?: boolean;
 }
+
+/** the sheet without what the goods cost: what can go back, and from where, stays */
+export const sheetWithoutAmounts = (sheet: PurchaseReturnSheet): PurchaseReturnSheet => ({
+  ...sheet, exchangeRate: null, payable: null, amountsHidden: true,
+  goods: sheet.goods.map(goods => ({ ...goods, unitPrice: null })),
+  returns: sheet.returns.map(record => ({ ...record, amount: null })),
+});

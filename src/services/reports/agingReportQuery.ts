@@ -110,6 +110,7 @@ function factsCte(scope: AgingScope): SQL {
  *    without a price) has no row of its own, so its day is read from the document. Only what goes below zero is a
  *    settlement of the oldest debt. A cost beside the price (`kind` `cost`, such as freight) is a debt of its own to its own
  *    party, of its own day.
+ *    A corrected price of a sales invoice belongs to its invoice the same way (v12 request 9).
  * Only rows that sum to zero go, so the buckets still sum to the balance. An ordinary voucher with both sides on the
  * party stays: it is a settlement, oldest debt first.
  */
@@ -157,16 +158,21 @@ function keptCte(): SQL {
   aging_cheque_vouchers AS (
     SELECT q.voucher_id, MIN(q.id) AS cheque_id FROM cheques q WHERE q.voucher_id IS NOT NULL GROUP BY q.voucher_id
   ),
+  aging_corrections AS (
+    SELECT p.id, p.voucher_id, p.document_id FROM purchase_corrections p WHERE p.kind = 'price'
+    UNION ALL
+    SELECT s.id, s.voucher_id, s.document_id FROM sales_corrections s
+  ),
   aging_entries AS (
     SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt, x.document_id, x.is_correction,
-           x.document_id IN (SELECT p.document_id FROM purchase_corrections p WHERE p.kind = 'price') AND (x.is_correction OR x.amt > 0) AS is_corrected
+           x.document_id IN (SELECT ac.document_id FROM aging_corrections ac) AND (x.is_correction OR x.amt > 0) AS is_corrected
       FROM (
         SELECT l.*, COALESCE(o.source_document_id, pc.document_id) AS document_id, pc.id IS NOT NULL AS is_correction, COALESCE(o.source_cheque_id, q.cheque_id) AS cheque_id,
                SUM(l.amt) OVER (PARTITION BY l.g_key, COALESCE(o.source_cheque_id, q.cheque_id)) AS cheque_net
           FROM aging_live l
           LEFT JOIN journal_vouchers o ON o.id = l.root_id
           LEFT JOIN aging_cheque_vouchers q ON q.voucher_id = l.root_id
-          LEFT JOIN purchase_corrections pc ON pc.voucher_id = l.root_id AND pc.kind = 'price'
+          LEFT JOIN aging_corrections pc ON pc.voucher_id = l.root_id
       ) x
      WHERE x.cheque_id IS NULL OR x.cheque_net <> 0
   ),

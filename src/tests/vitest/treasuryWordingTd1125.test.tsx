@@ -40,6 +40,10 @@ describe('accounting voucher wording instead of the double-entry loanword, and c
     expect(offenders).toEqual([]);
   });
 
+  it('the cheque form does not call its save final, since its voucher is a draft (V12)', () => {
+    expect(readFileSync(join(ROOT, 'components/accounting/ChequesTab.tsx'), 'utf8')).not.toContain('ثبت قطعی');
+  });
+
   it('prints every cheque and Sayad number through toPersianDigits', () => {
     const src = readFileSync(join(ROOT, 'components/accounting/ChequesTab.tsx'), 'utf8')
       + readFileSync(join(ROOT, 'components/accounting/AccountingDashboard.tsx'), 'utf8');

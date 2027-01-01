@@ -40,13 +40,14 @@ export interface ContraAccountOption {
   code: string;
   name: string;
   accountType: string;
+  nature?: string | null;
 }
 
 /** سرفصل‌هایی که فرم خزانه و دفتر چک برای «متفرقه» و «سایر» پیشنهاد می‌دهند؛ همان قاعده‌ای که سرور هنگام ثبت می‌سنجد */
 export async function choosableContraAccounts(tx?: DbExecutor): Promise<ContraAccountOption[]> {
   const executor = tx || orm;
   const excluded = await excludedContraAccounts(executor);
-  const rows = await executor.select({ id: accounts.id, code: accounts.code, name: accounts.name, accountType: accounts.accountType })
+  const rows = await executor.select({ id: accounts.id, code: accounts.code, name: accounts.name, accountType: accounts.accountType, nature: accounts.nature })
     .from(accounts)
     .where(and(
       eq(accounts.isDeleted, 0),

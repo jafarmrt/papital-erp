@@ -91,6 +91,7 @@ export function CrmLeadModalHost({ crm }: { crm: CrmState }) {
       isSavingLead={crm.isSavingLead}
       onSaveLead={crm.handleSaveLead}
       onDeleteLead={crm.canDeleteLead ? crm.handleDeleteLead : undefined}
+      hasOpenProforma={crm.leadHasProforma(crm.editingLead)}
       customersList={crm.customersList}
       personnelList={crm.personnelList}
       currentPersonnelId={crm.currentPersonnelId}

@@ -715,7 +715,7 @@ export class WorkflowTransitionExecutor {
       if (transition.ruleConditionsJson) {
         const ruleEval = WorkflowRuleEngine.evaluateRuleBreakdown(transition.ruleConditionsJson, authoritativeContext);
         if (!ruleEval.passed) {
-          const failedRules = ruleEval.breakdown.filter(b => !b.passed).map(b => describeUnmetWorkflowRule(b.rule, b.actualValue));
+          const failedRules = ruleEval.breakdown.filter(b => !b.passed).map(b => describeUnmetWorkflowRule(b.rule, b.actualValue, authoritativeContext.docType));
           throw new ValidationError(`شرایط سامانه لازم برای اجرای این مرحله احراز نشد: ${failedRules.join('، ')}`);
         }
       }
@@ -1015,7 +1015,7 @@ export class WorkflowTransitionExecutor {
       const authoritativeContext = await getEntityContext(instance.entityType, instance.entityId);
       const ruleEval = WorkflowRuleEngine.evaluateRuleBreakdown(transition.ruleConditionsJson, authoritativeContext);
       if (!ruleEval.passed) {
-        const failedRules = ruleEval.breakdown.filter(b => !b.passed).map(b => describeUnmetWorkflowRule(b.rule, b.actualValue));
+        const failedRules = ruleEval.breakdown.filter(b => !b.passed).map(b => describeUnmetWorkflowRule(b.rule, b.actualValue, authoritativeContext.docType));
         return { allowed: false, reason: `شرط‌های این اقدام برقرار نیست (${failedRules.join('، ')})` };
       }
     }
@@ -1096,7 +1096,7 @@ export class WorkflowTransitionExecutor {
           title: t.title,
           actionKey: t.actionKey,
           ...conditionText,
-          unmetConditions: breakdown.breakdown.filter((b) => !b.passed).map((b) => describeUnmetWorkflowRule(b.rule, b.actualValue)),
+          unmetConditions: breakdown.breakdown.filter((b) => !b.passed).map((b) => describeUnmetWorkflowRule(b.rule, b.actualValue, entityContext.docType)),
         });
       }
     }

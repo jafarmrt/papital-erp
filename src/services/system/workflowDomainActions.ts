@@ -15,6 +15,8 @@ import { storefrontCategoryRenameHooks } from '../storefront/storefrontCategoryR
 import { registerMediaUsesReader } from '../media/mediaUsesReader.js';
 import { storefrontMediaUses } from '../storefront/storefrontMediaUses.js';
 import { registerLinkedLeadHooks } from '../documents/linkedLeadHooks.js';
+import { cancelOpenProforma, isOwnProforma, readLeadDocument } from '../documents/openProforma.js';
+import { registerLeadDocumentPort } from '../crm/leadDocumentPort.js';
 import { releaseLeadOfVoidedDocument } from '../crm/leadProforma.js';
 import { leadIdOfSalesDocument, lockLeadOfSalesDocument, markLeadWonByInvoice } from '../crm/crmLeadOutcome.js';
 import { permissionHolderUserIdsWith } from '../notifications/notificationRecipients.js';
@@ -51,6 +53,8 @@ export function registerWorkflowDomainActions(): void {
     releaseLead: releaseLeadOfVoidedDocument,
     markLeadSold: async (tx, lead, invoice, actorName) => { await markLeadWonByInvoice(tx, lead, invoice, { name: actorName }, permissionHolderUserIdsWith); },
   });
+  // v12 evaluation: a sales file shows its document and cancels its open proforma (CRM may not import the documents package)
+  registerLeadDocumentPort({ read: readLeadDocument, isOwn: isOwnProforma, cancel: cancelOpenProforma });
   // v10.0.250 (OBS-R2-02): the accounting, treasury and item cores start and close their entity workflows through this port
   registerEntityWorkflowPort({ maybeStart: params => WorkflowEngineService.maybeStartWorkflow(params), terminateOpen: terminateOpenWorkflows });
   // 10.2 package 12 (D6): a work log of a workshop schedule row syncs its project's progress (piecework may not import projects)

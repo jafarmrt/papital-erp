@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CheckSquare, ChevronLeft, CreditCard, FileText, Hammer, ListTodo, Package, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { CheckSquare, ChevronLeft, CreditCard, FileText, Hammer, ListTodo, Package, PhoneCall, ShoppingBag, type LucideIcon } from 'lucide-react';
 import { useMyWorkQuery } from '../../hooks/queries/useDashboardQueries';
 import { mayHaveWork, myWorkLabel, type MyWorkKey } from '../../lib/dashboard/myWork';
 import type { ViewerAccess } from '../../lib/permissions/pageAccess';
@@ -7,6 +7,7 @@ import { formatPersianNumber } from '../../utils';
 
 const ICONS: Record<MyWorkKey, LucideIcon> = {
   approvals: CheckSquare,
+  due_followups: PhoneCall,
   draft_vouchers: FileText,
   due_cheques: CreditCard,
   open_requisitions: ShoppingBag,
@@ -23,7 +24,7 @@ export function MyWorkCard({ viewer }: { viewer: ViewerAccess }) {
   const enabled = mayHaveWork(viewer);
   const { data: rows, isError, isFetching, refetch } = useMyWorkQuery(enabled);
   if (!enabled || (!isError && rows?.length === 0)) return null;
-  const waiting = (rows ?? []).filter(row => row.count !== 0 && myWorkLabel(row.key));
+  const waiting = (rows ?? []).filter(row => row.count !== 0 && myWorkLabel(row));
   return (
     <section className="bg-white rounded-3xl border border-slate-200 shadow-xs p-5" aria-labelledby="my-work-title">
       <header className="flex items-center gap-2 mb-3">
@@ -49,8 +50,8 @@ export function MyWorkCard({ viewer }: { viewer: ViewerAccess }) {
                 <Link to={row.path} className="flex items-center gap-2.5 min-h-11 rounded-xl border border-slate-200 px-3 py-2 hover:bg-slate-50 hover:border-blue-300">
                   <Icon size={16} className="text-slate-500 shrink-0" aria-hidden="true" />
                   <span className="flex-1 min-w-0 text-xs text-slate-700">
-                    {row.count === null ? `${myWorkLabel(row.key)}: شمار آن خوانده نشد` : (
-                      <><strong className="text-base font-black text-blue-700">{formatPersianNumber(row.count)}</strong> {myWorkLabel(row.key)}</>
+                    {row.count === null ? `${myWorkLabel(row)}: شمار آن خوانده نشد` : (
+                      <><strong className="text-base font-black text-blue-700">{formatPersianNumber(row.count)}</strong> {myWorkLabel(row)}</>
                     )}
                   </span>
                   <ChevronLeft size={14} className="text-slate-400 shrink-0" aria-hidden="true" />

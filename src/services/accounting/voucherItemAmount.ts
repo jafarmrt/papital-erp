@@ -26,6 +26,15 @@ export function voucherItemReportAmountSql(
   return sql<string>`(CASE WHEN ${voucherItemCurrencySql} = 'IRR' THEN ${column} ELSE ROUND(${column} * ${voucherItemRateSql}, 0) END)`;
 }
 
+/**
+ * v12: the amount of one voucher over its joined rows (a query grouped by voucher): the larger of its two sides, the same in a balanced
+ * voucher, and in the view of one currency the side that currency is on
+ */
+export function voucherReportAmountSql(currency?: string | null): SQL<string> {
+  const sideOf = (column: typeof journalVoucherItems.debit | typeof journalVoucherItems.credit) => sql`COALESCE(SUM(${voucherItemReportAmountSql(column, currency)}), 0)`;
+  return sql<string>`GREATEST(${sideOf(journalVoucherItems.debit)}, ${sideOf(journalVoucherItems.credit)})`;
+}
+
 /** شرط ارز نمای یک ارز (ارز ردیف)؛ در نمای همه ارزها شرطی نیست */
 export function voucherItemCurrencyCondition(currency?: string | null): SQL | undefined {
   return isAllCurrenciesView(currency) ? undefined : sql`${voucherItemCurrencySql} = ${String(currency).toUpperCase()}`;

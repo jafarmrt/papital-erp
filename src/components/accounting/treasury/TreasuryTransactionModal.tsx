@@ -292,8 +292,8 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 {isReceipt
-                  ? 'دریافت نقدی / حواله / پایا / کارتخوان از مشتریان یا متفرقه'
-                  : 'پرداخت وجه به تامین‌کنندگان، پرسنل یا تسویه هزینه‌ها'}
+                  ? 'دریافت نقدی / حواله / پایا / کارت‌خوان از مشتریان یا متفرقه'
+                  : 'پرداخت وجه به تأمین‌کنندگان، پرسنل یا تسویه هزینه‌ها'}
               </p>
             </div>
           </div>
@@ -325,8 +325,8 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
 
               <div>
                 <label htmlFor={`${fieldId}-method`} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                  <span>روش پرداخت</span>
-                  <HelpBadge text="روش جابجایی وجه: حواله بین‌بانکی، کارتخوان فروشگاهی یا نقد صندوق. چک از «مدیریت چک‌های صیادی» ثبت می‌شود." />
+                  <span>{isReceipt ? 'روش دریافت' : 'روش پرداخت'}</span>
+                  <HelpBadge text="روش جابجایی وجه: حواله بین‌بانکی، کارت‌خوان فروشگاهی یا نقد صندوق. چک از «مدیریت چک‌های صیادی» ثبت می‌شود." />
                 </label>
                 <select
                   id={`${fieldId}-method`}
@@ -342,7 +342,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
             <div>
               <label htmlFor={`${fieldId}-bank-account-id`} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 <span>حساب بانکی / صندوق مرتبط *</span>
-                <HelpBadge text="حساب یا صندوقی که وجه از آن کسر یا به آن واریز می‌شود. برای صدور سند حسابداری باید به حساب معین چارت متصل باشد." />
+                <HelpBadge text="حساب یا صندوقی که وجه از آن کسر یا به آن واریز می‌شود. برای صدور سند حسابداری باید به یک حساب معین در درخت حساب‌ها متصل باشد." />
               </label>
               <select
                 id={`${fieldId}-bank-account-id`}
@@ -360,7 +360,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               </select>
               {bankWithoutLedger && (
                 <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1 leading-5">
-                  ⚠️ این حساب به چارت حساب‌ها متصل نیست و ثبت دریافت یا پرداخت با آن ممکن نیست. از ویرایش حساب، «اتصال به حساب معین» را تکمیل کنید.
+                  ⚠️ این حساب به درخت حساب‌ها متصل نیست و ثبت دریافت یا پرداخت با آن ممکن نیست. از ویرایش حساب، «اتصال به حساب معین» را تکمیل کنید.
                 </p>
               )}
             </div>
@@ -402,7 +402,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                   className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl"
                 >
                   <option value="customer">مشتری</option>
-                  <option value="supplier">تامین‌کننده</option>
+                  <option value="supplier">تأمین‌کننده</option>
                   <option value="personnel">پرسنل</option>
                   <option value="other">متفرقه</option>
                 </select>
@@ -441,7 +441,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                         || (raw && String(raw.id) === val ? raw : undefined);
                       setFormData({ ...formData, partyId: s ? s.id : null, partyName: s ? s.name : '' });
                     }}
-                    placeholder="جست‌وجو و انتخاب تامین‌کننده..."
+                    placeholder="جست‌وجو و انتخاب تأمین‌کننده..."
                     maxResults={50}
                     className="w-full"
                   />
@@ -553,10 +553,11 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               <SettlementAllocationField
                 key={`${settlementQuery.direction}-${settlementQuery.partyId}-${settlementQuery.currency}`}
                 query={settlementQuery}
+                reference={isReceipt ? '' : formData.trackingNumber}
                 amount={settlementAmount}
                 currency={settlementQuery.currency}
                 appCurrency={appCurrency}
-                partyLabel={isReceipt ? 'مشتری' : 'تامین‌کننده'}
+                partyLabel={isReceipt ? 'مشتری' : 'تأمین‌کننده'}
                 onChange={setSettlement}
                 disabled={isSaving}
               />
@@ -641,6 +642,9 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                 ) : !isPreviewLoading ? (
                   <p className="text-[11px] font-bold text-slate-500">برای مشاهده پیش‌نمایش، مبلغ را وارد کنید.</p>
                 ) : null}
+                {voucherPreview?.debit && voucherPreview?.credit && (
+                  <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-300">این سند پیش‌نویس ثبت می‌شود و باید در حسابداری تأیید شود.</p>
+                )}
                 {voucherPreview && voucherPreview.warnings.length > 0 && (
                   <div className="mt-2 space-y-1">
                     {voucherPreview.warnings.map((w, i) => (
@@ -666,7 +670,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               disabled={isSaving || bankWithoutLedger}
               className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-sm disabled:opacity-50 transition cursor-pointer"
             >
-              {isSaving ? 'در حال ثبت...' : 'ثبت قطعی تراکنش'}
+              {isSaving ? 'در حال ثبت...' : (isReceipt ? 'ثبت دریافت' : 'ثبت پرداخت')}
             </button>
           </div>
         </form>

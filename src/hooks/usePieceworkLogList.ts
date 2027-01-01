@@ -102,6 +102,12 @@ export function usePieceworkLogList() {
     setStartDateFilter: resettingPage(setStartDateFilter),
     endDateFilter,
     setEndDateFilter: resettingPage(setEndDateFilter),
+    /** «همهٔ ماه‌ها»: the period goes, the other filters stay */
+    showAllLogMonths: () => {
+      setStartDateFilter('');
+      setEndDateFilter('');
+      setPage(1);
+    },
     logSearchQuery: searchQuery,
     setLogSearchQuery: setSearchQuery,
   };

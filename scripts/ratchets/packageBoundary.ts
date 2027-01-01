@@ -35,6 +35,8 @@ const SHARED_KERNEL = [
   'src/services/accounting/fiscalPeriod.service.ts',
   // v11 phase 6.1j (S4): which documents reserve stock, two constants with no import, which the warehouse transfer reads too
   'src/lib/documents/reservingDocuments.ts',
+  // v12 evaluation: the same rule as one condition of a query, which the reservation report and the transfer read
+  'src/lib/documents/reservingDocumentsSql.ts',
   // v11 phase 6.1j (M21, review): the stock direction of each document type, a table with no import, which the stock vs
   // ledger health check reads for its incoming types
   'src/lib/documents/documentDirection.ts',
@@ -72,6 +74,8 @@ const COMPOSITION_ROOTS = new Set([
   'src/services/historyImport/stockImportConversion.ts',
   // its supplier payments that name purchase receipts, kept in its own file the same way
   'src/services/historyImport/treasuryImportPurchases.ts',
+  // where its money goes, and its purchases on credit or with a colleague's money (request 20)
+  'src/services/historyImport/treasuryImportParts.ts', 'src/services/historyImport/treasuryImportCredit.ts',
   // its sales invoices close their CRM sales file (tool 3, «شماره پرونده»)
   'src/services/historyImport/historyImportSalesLinks.ts',
   // v12 work-log import: replays the hand entry of work logs (piecework) through `PieceworkService.logWorkEntries`, the same way
@@ -79,6 +83,9 @@ const COMPOSITION_ROOTS = new Set([
   // full review fixes, package 8: «کار امروز من» on the dashboard counts what waits for the user in each package through that
   // package's own service; it writes nothing and only the dashboard route imports it
   'src/services/dashboard/myWork.service.ts',
+  // v12: the global search shows a voucher's amount by accounting's own rule (`voucherShownTotal`), not a second copy of it;
+  // it writes nothing and only the search route imports it
+  'src/services/system/globalSearch.service.ts',
 ]);
 
 export interface MapRule { pkg: string; re: RegExp }

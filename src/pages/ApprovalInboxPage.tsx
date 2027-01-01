@@ -49,8 +49,8 @@ type DocumentDetails = ApprovalDocumentDetails;
 
 interface EntityContextData {
   priority?: string;
-  amount?: number;
-  totalAmount?: number;
+  amount?: number | null;
+  totalAmount?: number | null;
   refNumber?: string;
   buyerName?: string;
   buyerCity?: string;
@@ -84,8 +84,8 @@ interface TaskItem {
   entityContext?: EntityContextData;
   refNumber?: string;
   buyerName?: string;
-  amount?: number;
-  totalAmount?: number;
+  amount?: number | null;
+  totalAmount?: number | null;
   currency?: string;
   notes?: string;
   /** TD-465: عنوان گام جاری از تصویر فرایند */

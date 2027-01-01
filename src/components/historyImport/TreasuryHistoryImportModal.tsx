@@ -10,7 +10,7 @@ import { invalidateAfterTreasuryChange } from '../../hooks/accounting/accounting
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { TREASURY_IMPORT_MAX_ROWS, type TreasuryImportResult } from '../../lib/historyImport/treasuryHistoryImport';
 import {
-  resolveTreasuryRow, rowKey, suggestCostCentre, suggestPartyTarget, unmappedNames,
+  resolveTreasuryRow, rowKey, suggestBankTarget, suggestCostCentre, suggestPartyTarget, unmappedNames,
   type ParsedTreasuryRow, type PersonnelUse, type TreasuryImportMapping,
 } from '../../lib/historyImport/treasurySheet';
 import { errorMessageOf, formatPersianCode, formatPersianNumber } from '../../utils';
@@ -81,7 +81,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
     () => monthRows.map(r => resolveTreasuryRow(r, mapping, { uses, accountIdOfCode, accepted, advances, awaited })),
     [monthRows, mapping, uses, accountIdOfCode, accepted, advances, awaited],
   );
-  const allNames = useMemo(() => unmappedNames(monthRows, { ...mapping, banks: {}, parties: {}, costCentres: {} }), [monthRows, mapping]);
+  const allNames = useMemo(() => unmappedNames(monthRows, { ...mapping, banks: {}, parties: {}, costCentres: {} }, mapping.banks), [monthRows, mapping]);
   const ready = resolved.flatMap(r => (r.status === 'ready' ? [r.row] : []));
   const unresolved = resolved.filter(r => r.status === 'unresolved');
   const bankTitle = (id: number) => lists.banks.find(b => b.id === id)?.title ?? `#${id}`;
@@ -105,20 +105,21 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
         return;
       }
       // names that match a party, colleague or account of the app exactly are offered at once
+      const known = {
+        parties: lists.customers.map(c => ({ id: c.id, name: c.name, type: c.partyType ?? c.party_type ?? 'customer' })),
+        personnel: lists.personnel.map(p => ({ id: p.id, name: p.fullName })),
+        banks: lists.banks.map(b => ({ id: b.id, title: b.title })),
+      };
       const parties = { ...mapping.parties };
       for (const r of read.rows) {
         if (!r.partyName || parties[r.partyName]) continue;
-        const suggested = suggestPartyTarget(r.partyName, {
-          parties: lists.customers.map(c => ({ id: c.id, name: c.name, type: c.partyType ?? c.party_type ?? 'customer' })),
-          personnel: lists.personnel.map(p => ({ id: p.id, name: p.fullName })),
-          banks: lists.banks.map(b => ({ id: b.id, title: b.title })),
-        });
+        const suggested = suggestPartyTarget(r.partyName, known);
         if (suggested) parties[r.partyName] = suggested;
       }
       const banks = { ...mapping.banks };
       for (const r of read.rows) {
-        const bank = lists.banks.find(b => b.title.trim() === r.bankName);
-        if (r.bankName && !banks[r.bankName] && bank) banks[r.bankName] = { kind: 'bank', bankAccountId: bank.id };
+        const suggested = r.bankName && !banks[r.bankName] ? suggestBankTarget(r.bankName, known) : null;
+        if (suggested) banks[r.bankName] = suggested;
       }
       // tool 5: a general cost centre is offered as «بدون پروژه», a project's code or title as that project
       const costCentres = { ...(mapping.costCentres ?? {}) };
@@ -197,7 +198,7 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
         {step === 'file' && (
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
             <p>پرونده اکسل را انتخاب کنید. هر ردیف همان سندی می‌شود که با دست ثبت می‌شد و سند حسابداری آن پیش‌نویس می‌ماند. پیش از هر ثبت، پیش‌نمایش همه ردیف‌ها را امتحان می‌کند و چیزی نگه نمی‌دارد.</p>
-            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید. حقوق روی فیش‌های تأییدشده می‌نشیند؛ پولی که فیش تأییدشده‌ای ندارد، با تیک شما در پیش‌نمایش مساعدهٔ همان همکار می‌شود و هنگام صدور فیش کسر می‌شود. پرداخت به تأمین‌کننده‌ای که کالایش هنوز نرسیده، با تیک شما علی‌الحساب می‌ماند و رسید همان خرید که وارد شود خودش از آن تسویه می‌شود. دریافت ریالی که شمارهٔ فاکتور یورویی اکسل را دارد، نرخ توافقی را در «نرخ تسعیر» همان ردیف می‌خواهد (ریال برای هر یورو) و با همان نرخ از فاکتور کم می‌شود؛ پول ریالی که به همان مشتری برمی‌گردد هم همین‌طور به یورو حساب می‌شود.</p>
+            <p>دریافت و پرداخت هر ماه را پس از ورود انبار و فاکتورهای فروش همان ماه وارد کنید. حقوق از قدیمی‌ترین فیش تأییدشدهٔ همکار شروع می‌شود؛ برای یک فیش مشخص، شمارهٔ فیش (مثل PAY-12) یا ماه آن («آذر» یا «آذر ۱۴۰۵») را در «شماره مرجع-فاکتور» همان ردیف بنویسید تا پول فقط روی همان بنشیند. پولی که فیش تأییدشده‌ای ندارد، با تیک شما در پیش‌نمایش مساعدهٔ همان همکار می‌شود و هنگام صدور فیش کسر می‌شود. در برگهٔ «هزینه‌ها»، خریدی که به انبار نمی‌آید و پولش پرداخت نشده (حمل، خدمات، تجهیزات) در «حساب نقد و بانک» نام خود تأمین‌کننده را می‌گیرد و خرید نسیه می‌شود؛ پرداخت آن را در برگهٔ «دریافت و پرداخت» با همان شماره بنویسید تا روی آن بنشیند. خریدی که همکاری پولش را داده نام همکار را می‌گیرد. پرداخت به تأمین‌کننده‌ای که کالایش هنوز نرسیده، با تیک شما علی‌الحساب می‌ماند و رسید همان خرید که وارد شود خودش از آن تسویه می‌شود. دریافت ریالی که شمارهٔ فاکتور یورویی اکسل را دارد، نرخ توافقی را در «نرخ تسعیر» همان ردیف می‌خواهد (ریال برای هر یورو) و با همان نرخ از فاکتور کم می‌شود؛ پول ریالی که به همان مشتری برمی‌گردد هم همین‌طور به یورو حساب می‌شود.</p>
             <input type="file" accept=".xlsx,.xls" aria-label="پرونده اکسل" onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="border-t border-slate-200 pt-2 dark:border-slate-700"><HistoryImportCloseButton onClosed={() => { reset(); onClose(); }} /></div>
           </div>

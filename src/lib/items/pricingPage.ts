@@ -1,3 +1,5 @@
+import { getStrategyCanonicalKey } from '../../utils/formatters.js';
+
 /**
  * v10.0.219 (OBS-R1-79): صفحه قیمت‌گذاری یک صفحه از کالاها را با قیمت‌های همان کالاها و فهرست‌های قیمت از سرور می‌خواند
  * (`GET /items/pricing-page`)؛ پیش‌تر همه کالاها (`limit=0`)، همه قیمت‌ها و همه تنظیمات جدا خوانده می‌شد و پالایش و
@@ -37,19 +39,38 @@ export interface PricingPagePrice {
   title: string;
   price: number | string;
   currency: string | null;
-  [key: string]: unknown;
+  /** v12 (request 25): the day it starts, and whether from that day the list has no price */
+  effectiveFrom: string;
+  isRemoval: number;
 }
 
 export interface PricingPage {
   data: PricingPageItem[];
   /** قیمت‌های فعال کالاهای همین صفحه، به تفکیک شناسه کالا */
   prices: Record<number, PricingPagePrice[]>;
+  /** قیمت‌هایی که از روزی پس از امروز شروع می‌شوند، نزدیک‌ترین اول */
+  upcoming: Record<number, PricingPagePrice[]>;
   /** عنوان فهرست‌های قیمت تنظیم‌شده */
   strategies: string[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
+}
+
+/** The sale prices of the goods of one document (`GET /items/prices/for-items?ids=`) */
+export interface ItemSalePrices {
+  /** the configured price lists, in their order */
+  strategies: string[];
+  prices: Record<number, PricingPagePrice[]>;
+}
+
+export const itemSalePricesUrl = (itemIds: readonly number[]): string => `/items/prices/for-items?ids=${itemIds.join(',')}`;
+
+/** The price of an item in one of the configured lists, or undefined */
+export function priceInList(prices: ItemSalePrices['prices'], itemId: number | undefined, title: string): PricingPagePrice | undefined {
+  const list = getStrategyCanonicalKey(title);
+  return itemId === undefined ? undefined : prices[itemId]?.find(price => getStrategyCanonicalKey(price.title) === list);
 }
 
 export function pricingPageUrl(q: PricingPageQuery): string {

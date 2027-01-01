@@ -27,7 +27,11 @@ export function parseUserAgent(uaString?: string | null): ParsedUserAgent {
   let deviceType: ParsedUserAgent['deviceType'] = 'desktop';
   let deviceLabel = 'رایانه (Desktop)';
 
-  if (/ipad|tablet|(android(?!.*mobile))/i.test(ua)) {
+  if (/^(node\b|undici|wordpress|woocommerce|curl|wget)/i.test(ua)) {
+    // a call made by a program (the shop's webhook, a script), whatever its address says
+    deviceType = 'bot';
+    deviceLabel = 'ربات سیستمی (Bot)';
+  } else if (/ipad|tablet|(android(?!.*mobile))/i.test(ua)) {
     deviceType = 'tablet';
     deviceLabel = 'تبلت (Tablet)';
   } else if (/mobile|iphone|ipod|android.*mobile|blackberry|phone|iemobile/i.test(ua)) {
@@ -36,6 +40,9 @@ export function parseUserAgent(uaString?: string | null): ParsedUserAgent {
   } else if (/bot|crawler|spider|curl|wget/i.test(ua)) {
     deviceType = 'bot';
     deviceLabel = 'ربات سیستمی (Bot)';
+  } else if (!/windows|macintosh|mac os x|linux|cros|x11/i.test(ua)) {
+    deviceType = 'unknown';
+    deviceLabel = 'نامشخص';
   }
 
   // 2. Operating System
@@ -60,7 +67,7 @@ export function parseUserAgent(uaString?: string | null): ParsedUserAgent {
   }
 
   // 3. Browser
-  let browser = 'مرورگر استاندارد';
+  let browser = deviceType === 'bot' || deviceType === 'unknown' ? 'نامشخص' : 'مرورگر استاندارد';
   if (/edg\/([0-9.]+)/i.test(ua)) {
     browser = 'Edge';
   } else if (/samsungbrowser\/([0-9.]+)/i.test(ua)) {

@@ -13,12 +13,14 @@ const fetchJson = vi.fn(async (url: string, init?: RequestInit): Promise<unknown
   if (url !== URL) return [];
   const { commit, rows } = JSON.parse(String(init?.body)) as Body;
   const splits: Record<number, TreasuryImportResult['rows'][number]['wages']> = {
-    2: { payslips: [{ payrollNumber: 'PAY-7', amount: '100' }], advance: '3', notes: [] },
+    2: { payslips: [{ payrollNumber: 'PAY-7', month: '1405/05', amount: '100' }], advance: '3', notes: [] },
+    // request 27: a row its payslip takes in full has no advance
+    4: { payslips: [{ payrollNumber: 'PAY-9', month: '1405/04', amount: '70' }], advance: '0', notes: [] },
     3: { payslips: [], advance: '50', notes: ['فیش PAY-8 این همکار هنوز پیش‌نویس است.'] },
   };
   const out = rows.map(r => ({
     rowNo: r.rowNo, sheet: r.sheet, wages: splits[r.rowNo],
-    ...(r.advanceAccepted === splits[r.rowNo]?.advance ? { status: 'ok' as const } : { status: 'error' as const, message: 'منتظر تیک' }),
+    ...((r.advanceAccepted ?? '0') === splits[r.rowNo]?.advance ? { status: 'ok' as const } : { status: 'error' as const, message: 'منتظر تیک' }),
   }));
   const okCount = out.filter(o => o.status === 'ok').length;
   return { committed: commit && okCount === rows.length, rows: out, okCount, errorCount: rows.length - okCount, duplicateCount: 0,
@@ -45,6 +47,7 @@ vi.mock('../../components/historyImport/treasuryImportWorkbook', async () => ({
   saveMapping: vi.fn(),
 }));
 
+import { readTreasuryWorkbook } from '../../components/historyImport/treasuryImportWorkbook';
 import { TreasuryHistoryImportModal } from '../../components/historyImport/TreasuryHistoryImportModal';
 
 afterEach(() => { cleanup(); fetchJson.mockClear(); });
@@ -56,7 +59,7 @@ describe('v12 wages rows of the treasury import window', () => {
     renderWithQuery(<TreasuryHistoryImportModal isOpen onClose={() => undefined} lists={{ banks: [{ id: 1, title: 'بانک الف' }] as never, customers: [], personnel: [] }} />);
     fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'mordad.xlsx')] } });
     fireEvent.click(await screen.findByText('پیش‌نمایش'));
-    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    await screen.findByText(/پرداخت فیش PAY-۷ \(مرداد ۱۴۰۵\): ۱۰۰/);
     expect(sent()[0].rows.map(r => [r.kind, r.advanceAccepted])).toEqual([['payslip', undefined], ['payslip', undefined]]);
     expect(screen.getByText(/هنوز پیش‌نویس است/)).toBeTruthy();
     expect(screen.queryByText(/ثبت نهایی/)).toBeNull();
@@ -77,17 +80,28 @@ describe('v12 wages rows of the treasury import window', () => {
     await screen.findByText(/همه ردیف‌های این ماه ثبت شد/);
   });
 
+  it('names the payslip and its month also on a row without an advance, and asks for no tick', async () => {
+    vi.mocked(readTreasuryWorkbook).mockResolvedValueOnce({ rows: [wages(4, '70')], sheets: ['دریافت و پرداخت'] } as never);
+    renderWithQuery(<TreasuryHistoryImportModal isOpen onClose={() => undefined} lists={{ banks: [{ id: 1, title: 'بانک الف' }] as never, customers: [], personnel: [] }} />);
+    fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'mordad.xlsx')] } });
+    fireEvent.click(await screen.findByText('پیش‌نمایش'));
+    await screen.findByText(/پرداخت فیش PAY-۹ \(تیر ۱۴۰۵\): ۷۰/);
+    expect(screen.queryByText(/^مساعده:/)).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /مساعده ثبت شود/ })).toBeNull();
+    expect(screen.getByText(/ثبت نهایی/)).toBeTruthy();
+  });
+
   it('a tick taken back, or another use of the row, holds the post again', async () => {
     renderWithQuery(<TreasuryHistoryImportModal isOpen onClose={() => undefined} lists={{ banks: [{ id: 1, title: 'بانک الف' }] as never, customers: [], personnel: [] }} />);
     fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'mordad.xlsx')] } });
     fireEvent.click(await screen.findByText('پیش‌نمایش'));
-    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    await screen.findByText(/پرداخت فیش PAY-۷ \(مرداد ۱۴۰۵\): ۱۰۰/);
     fireEvent.click(tick('۳'));
     fireEvent.click(tick('۳'));
     fireEvent.click(screen.getByText('پیش‌نمایش'));
     await waitFor(() => expect(sent()).toHaveLength(2));
     expect(sent()[1].rows[0].advanceAccepted).toBeUndefined();
-    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    await screen.findByText(/پرداخت فیش PAY-۷ \(مرداد ۱۴۰۵\): ۱۰۰/);
     // another use changes what the row is, so its old answer goes
     fireEvent.change(screen.getByLabelText('کاربرد ردیف ۲'), { target: { value: 'advance' } });
     expect(screen.queryByText(/پرداخت فیش PAY-۷/)).toBeNull();
@@ -102,7 +116,7 @@ describe('v12 wages rows of the treasury import window', () => {
     fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'mordad.xlsx')] } });
     fireEvent.click(await screen.findByText('پیش‌نمایش'));
     expect(screen.getByLabelText('ماه').matches(':disabled')).toBe(true);
-    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    await screen.findByText(/پرداخت فیش PAY-۷ \(مرداد ۱۴۰۵\): ۱۰۰/);
     expect(screen.getByLabelText('ماه').matches(':disabled')).toBe(false);
     fireEvent.click(tick('۳'));
     fireEvent.click(screen.getByText('پیش‌نمایش'));

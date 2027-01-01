@@ -219,12 +219,14 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     if (ringRows.length !== 2 || ringRows[0].isDeleted !== 1 || ringRows[1].isDeleted !== 0 || rowsA.find(r => r.itemId === band.id)?.isDeleted !== 1) {
       wrong.push(`the rows: ${JSON.stringify(rowsA.map(r => [r.itemId, r.isDeleted]))}`);
     }
-    const audits = await orm.select({ action: activityLogs.action, details: activityLogs.details }).from(activityLogs)
+    const audits = await orm.select({ action: activityLogs.action, details: activityLogs.details, ip: activityLogs.ipAddress }).from(activityLogs)
       .where(and(eq(activityLogs.entity, 'علاقه‌مندی خریدار سایت'), inArray(activityLogs.entityId, rowsA.map(r => String(r.id)))));
     const creates = audits.filter(a => a.action === 'CREATE').length;
     const deletes = audits.filter(a => a.action === 'DELETE').length;
     const told = JSON.stringify(audits.map(a => a.details));
     if (creates !== 3 || deletes !== 2 || told.includes(phoneA) || told.includes('حساب علاقه')) wrong.push(`the audit rows: ${creates} ${deletes} ${told.slice(0, 300)}`);
+    // v12 evaluation 3c: the caller is the site's server, so a buyer's row names no address and no device
+    if (audits.some(a => a.ip) || told.includes('userAgent')) wrong.push(`a buyer's audit row names a device: ${JSON.stringify(audits.map(a => a.ip))} ${told.slice(0, 200)}`);
 
     // 9) a full list keeps its products
     // the list holds the ring; 199 more (items made here, kept straight in the table) fill it

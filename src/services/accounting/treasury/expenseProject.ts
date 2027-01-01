@@ -21,6 +21,29 @@ export async function isExpenseAccount(tx: DbExecutor, accountId: number): Promi
   return !!row && (EXPENSE_ACCOUNT_TYPES as readonly string[]).includes(String(row.accountType));
 }
 
+/**
+ * v12 request 20: a fixed asset by the rule of the balance sheet (`accountingReport.service.ts`: an asset whose code does not
+ * begin with 1 is not a current one); accumulated depreciation, on the credit side, is not bought.
+ */
+export function isFixedAssetAccount(account: { code: string; accountType: string | null; nature?: string | null }): boolean {
+  return account.accountType === 'asset' && !account.code.startsWith('1') && account.nature !== 'credit';
+}
+
+/** What a purchase on credit or a colleague's own purchase may sit on: an expense, a cost of sales or a fixed asset */
+export function isPurchaseAccount(account: { code: string; accountType: string | null; nature?: string | null }): boolean {
+  return (EXPENSE_ACCOUNT_TYPES as readonly string[]).includes(String(account.accountType)) || isFixedAssetAccount(account);
+}
+
+/** A project counts the cost of its lines, so it is refused beside an account that is not an expense (`isExpenseAccount`) */
+export function assertProjectOnExpense(lines: ReadonlyArray<{ accountId: number; projectId: number | null }>, accountsById: ReadonlyMap<number, { accountType: string; name: string }>): void {
+  for (const line of lines) {
+    const account = accountsById.get(line.accountId);
+    if (line.projectId && account && !(EXPENSE_ACCOUNT_TYPES as readonly string[]).includes(account.accountType)) {
+      throw new ValidationError(`پروژه فقط روی حساب هزینه یا بهای تمام‌شده می‌نشیند، نه روی دارایی «${account.name}»؛ پروژه را بردارید.`, undefined, 'EXPENSE_PROJECT_ON_ASSET');
+    }
+  }
+}
+
 export interface ExpenseProject {
   id: number;
   code: string;

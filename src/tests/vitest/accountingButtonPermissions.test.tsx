@@ -22,6 +22,7 @@ vi.mock('../../contexts/AuthContext', async (importOriginal) => ({
 import AccountingPage from '../../pages/AccountingPage';
 import { FiscalYearClosingTab } from '../../components/accounting/FiscalYearClosingTab';
 import { ChartOfAccountsSettingsTab } from '../../components/settings/ChartOfAccountsSettingsTab';
+import { askClosingPreview } from './helpers/fiscalClosingPreview';
 
 // v9.0.228 (TD-567, B03-25): each accounting button asks the key of its own API. Before, the manager, CFO and accountant saw
 // «execute the year closing» (accounting.fiscal_close) and «sync the default chart» (system admin) and got 403, and the treasurer
@@ -84,12 +85,14 @@ describe('accounting buttons ask their own API key (TD-567)', () => {
   it('the year closing is executed only by holders of accounting.fiscal_close; others see the preview and a note', async () => {
     perms.keys = ['accounting.vouchers'];
     wrap(<FiscalYearClosingTab />);
+    await askClosingPreview();
     expect(await screen.findByText('بستن سال مالی با دارنده مجوز «اجرای بستن سال مالی» است؛ شما پیش‌نمایش را می‌بینید.')).toBeTruthy();
     expect(screen.queryByText('اجرای قطعی بستن سال مالی ۱۴۰۴')).toBeNull();
     cleanup();
 
     perms.keys = ['accounting.vouchers', 'accounting.fiscal_close'];
     wrap(<FiscalYearClosingTab />);
+    await askClosingPreview();
     expect(await screen.findByText('اجرای قطعی بستن سال مالی ۱۴۰۴')).toBeTruthy();
   });
 

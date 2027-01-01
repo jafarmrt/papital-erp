@@ -10,6 +10,7 @@ import { fin } from '../financialDecimal';
 import { AWAITING_APPROVAL_FILTER, type InvoiceApprovalRecord } from '../transactions/invoiceApproval';
 import { isOverdue } from '../transactions/documentDueDate';
 import { CONVERSION_TITLE, CONVERSION_TYPE, valuedLines, type ConversionSide } from '../documents/itemConversion';
+import type { CorrectedLinePrice, DocumentSalesCorrection } from '../documents/salesCorrection';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
 import { PURCHASE_RETURN_TYPE } from '../transactions/correctedRowTypes';
 import { isRialCurrency, type RialDisplay } from '../rialDisplay';
@@ -33,6 +34,8 @@ export interface InvoiceListLine {
   enteredUnit?: string | null;
   /** v12: the part of a conversion of goods the line belongs to */
   conversionSide?: ConversionSide | null;
+  /** v12 request 9: the price of a corrected sales invoice now (the document page only) */
+  corrected?: CorrectedLinePrice;
 }
 
 /** یک سند در لیست GET /documents (و همان سند با اقلام کامل در مودال جزئیات) */
@@ -55,12 +58,18 @@ export interface InvoiceListDocument {
   buyer_city?: string | null;
   /** v12: the ISO day the document is to be paid by */
   dueDate?: string | null;
+  /** v12: the last ISO day an open proforma holds its goods; null holds them without an end */
+  validUntil?: string | null;
+  /** v12: the user who recorded it */
+  createdById?: number | null;
   /** v12: the production project of a sales document; its name comes with the document's own record only */
   projectId?: number | null;
   projectCode?: string | null;
   projectTitle?: string | null;
   notes?: string;
   items?: InvoiceListLine[];
+  /** v12: the reader does not see the amounts of this document, so they came null (`src/lib/transactions/documentAmounts.ts`) */
+  amountsHidden?: boolean;
   itemsCount?: number;
   totalQuantity?: number | string;
   totalAmount?: number;
@@ -70,8 +79,10 @@ export interface InvoiceListDocument {
   /** v12: the extra cost of a conversion of goods, inside the value of the made goods */
   conversionExtraCost?: number;
   payableAmount?: number;
-  /** v12: what the corrections of the purchase price added to `payableAmount` */
+  /** v12: what the corrections of its prices added to `payableAmount` */
   correctedAmount?: number;
+  /** v12 request 9: of a sales invoice whose price was corrected (the document page only) */
+  salesCorrection?: DocumentSalesCorrection;
   /** v12: the number of the invoice or receipt a return is of */
   returnOfRefNumber?: string | null;
   paidAmount?: number;
@@ -160,11 +171,14 @@ export interface InvoiceListSummary {
   salesCount: number;
   purchaseTotals: Record<string, number>;
   purchaseCount: number;
+  /** v12: how many of them the reader does not see the amount of, so the total leaves them out */
+  purchasesHidden: number;
   /** v12: what is still unpaid of these sales and purchases after their payment due day («سررسید گذشته») */
   overdueSales: Record<string, number>;
   overduePurchases: Record<string, number>;
   proformaTotals: Record<string, number>;
   proformaCount: number;
+  proformasHidden: number;
   otherCount: number;
 }
 
@@ -179,6 +193,8 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
   let salesCount = 0;
   const purchaseTotals: Record<string, number> = {};
   let purchaseCount = 0;
+  let purchasesHidden = 0;
+  let proformasHidden = 0;
   const overdueSales: Record<string, number> = {};
   const overduePurchases: Record<string, number> = {};
   const proformaTotals: Record<string, number> = {};
@@ -195,7 +211,8 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
     const overdueAmount = isOverdue(d, todayIso) ? Number(d.remainingAmount) : 0;
 
     if (d.status === 'proforma' || d.type === 'proforma') {
-      addTo(proformaTotals, cur, docAmount);
+      if (d.amountsHidden) proformasHidden++;
+      else addTo(proformaTotals, cur, docAmount);
       proformaCount++;
     } else if (d.type === 'invoice' && d.status !== 'draft') {
       // v7.0.95 (TD-235 بند ۳): پیش‌نویس جزو «فاکتور فروش نهایی» شمرده نمی‌شود
@@ -203,7 +220,8 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
       if (overdueAmount > 0) addTo(overdueSales, cur, overdueAmount);
       salesCount++;
     } else if (d.type === 'receipt' && d.status !== 'draft') {
-      addTo(purchaseTotals, cur, docAmount);
+      if (d.amountsHidden) purchasesHidden++;
+      else addTo(purchaseTotals, cur, docAmount);
       if (overdueAmount > 0) addTo(overduePurchases, cur, overdueAmount);
       purchaseCount++;
     } else {
@@ -216,10 +234,12 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
     salesCount,
     purchaseTotals,
     purchaseCount,
+    purchasesHidden,
     overdueSales,
     overduePurchases,
     proformaTotals,
     proformaCount,
+    proformasHidden,
     otherCount
   };
 }

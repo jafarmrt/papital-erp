@@ -3,12 +3,12 @@ import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { items, productionProjects, documents, documentItems } from '../../db/schema.js';
 import { checkOccVersion, nextVersion, OptimisticLockError } from '../../lib/occHelper.js';
 import { logActivity } from '../../lib/auditLogger.js';
-import { systemNowUtcIso } from '../../lib/businessClock.js';
+import { businessTodayIsoDate, systemNowUtcIso } from '../../lib/businessClock.js';
 import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
 import { ValidationError } from '../../errors/customErrors.js';
 
 import { fin } from '../../lib/financialDecimal.js';
-import { RESERVING_DOCUMENT_STATUS, RESERVING_DOCUMENT_TYPES } from '../../lib/documents/reservingDocuments.js';
+import { documentReservesStock } from '../../lib/documents/reservingDocumentsSql.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
 import { activeWarehouseCodeOf } from '../inventory/warehouseResolver.js';
 import { reservedByWarehouse, reservedHereAndElsewhere, warehouseSellable } from '../../lib/inventory/warehouseSellable.js';
@@ -542,8 +542,8 @@ export class ItemStockReservationService {
       .where(and(
         eq(documents.isDeleted, 0),
         // v9.0.370 (TD-818، تصمیم ت۱): فقط پیش‌فاکتور فروش؛ پیش‌فاکتور خرید و پیش‌نویس رزرو نمی‌کنند
-        inArray(documents.type, [...RESERVING_DOCUMENT_TYPES]),
-        eq(documents.status, RESERVING_DOCUMENT_STATUS),
+        // v12 evaluation: and a proforma past its «معتبر تا» no longer does
+        documentReservesStock(await businessTodayIsoDate()),
         eq(documentItems.isDeleted, 0),
         eq(items.isDeleted, 0),
         scopeIds ? inArray(documentItems.itemId, [...scopeIds]) : undefined

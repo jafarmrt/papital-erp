@@ -1,10 +1,12 @@
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { itemPrices, mediaAssets, storefrontProducts } from '../../db/schema.js';
+import { mediaAssets, storefrontProducts } from '../../db/schema.js';
 import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
 import { discountPercentOf } from '../../lib/storefront/storefrontCompareAt.js';
-import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
+import { serverTimestampToUtcIso, zonedDayStartUtc } from '../../lib/serverTimestamp.js';
+import { getDisplayTimezone } from '../../lib/businessClock.js';
 import { ItemPricingService } from '../items/itemPricing.service.js';
+import { pricesInForce } from '../items/itemPriceTimeline.js';
 import type { StorefrontImage } from '../../lib/storefront/storefrontContracts.js';
 
 /**
@@ -51,7 +53,7 @@ export async function pricesOf(executor: DbExecutor, itemIds: number[], priceLis
   const prices = new Map<number, string>();
   if (!priceList || itemIds.length === 0) return prices;
   for (const part of chunks([...new Set(itemIds)])) {
-    const rows = await executor.select().from(itemPrices).where(and(inArray(itemPrices.itemId, part), eq(itemPrices.isDeleted, 0)));
+    const rows = await pricesInForce(executor, part);
     for (const p of ItemPricingService.filterActivePrices(rows, [priceList])) {
       const value = sitePrice(p.price, p.currency);
       if (value !== null) prices.set(Number(p.itemId), value);
@@ -110,6 +112,7 @@ const later = (a: string | undefined, b: unknown): string | undefined => {
  */
 export async function changedAtOf(executor: DbExecutor, itemIds: number[], priceList: string): Promise<Map<number, string>> {
   const changed = new Map<number, string>();
+  const timeZone = await getDisplayTimezone();
   const note = (itemId: number | null, at: unknown) => {
     if (itemId === null) return;
     const next = later(changed.get(itemId), at);
@@ -127,10 +130,12 @@ export async function changedAtOf(executor: DbExecutor, itemIds: number[], price
       .where(and(inArray(mediaAssets.itemId, part), eq(mediaAssets.kind, 'image'))).groupBy(mediaAssets.itemId);
     for (const row of images) note(row.itemId, row.at);
     if (!priceList) continue;
-    const prices = await executor.select().from(itemPrices).where(and(inArray(itemPrices.itemId, part), eq(itemPrices.isDeleted, 0)));
+    const prices = await pricesInForce(executor, part);
     for (const price of ItemPricingService.filterActivePrices(prices, [priceList])) {
       note(Number(price.itemId), price.createdAt);
       note(Number(price.itemId), price.updatedAt);
+      // v12 (request 25): a price recorded beforehand changes the page on the day it starts
+      note(Number(price.itemId), zonedDayStartUtc(String(price.effectiveFrom), timeZone));
     }
   }
   return changed;

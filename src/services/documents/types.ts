@@ -4,6 +4,7 @@ import type { InvoiceApprovalRecord } from '../../lib/transactions/invoiceApprov
 import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
 import type { EnteredAmounts } from '../inventory/enteredUnits.js';
 import type { ConversionSide } from '../../lib/documents/itemConversion.js';
+import type { CorrectedLinePrice, DocumentSalesCorrection } from '../../lib/documents/salesCorrection.js';
 
 export type DbClient = DbExecutor;
 
@@ -75,6 +76,8 @@ export interface CreateDocumentInput {
   recipientPersonnelId?: number | string | null;
   /** v12: the payment due day of a sales or purchase document, Jalali or ISO; empty for none */
   dueDate?: string | null;
+  /** v12: the last day a sales proforma holds its goods, Jalali or ISO; empty for no end */
+  validUntil?: string | null;
   user?: string;
   inOut?: 'in' | 'out';
   buyer_name?: string;
@@ -146,6 +149,8 @@ export interface UpdateDocumentInput {
   projectId?: number | string | null;
   /** v12: the payment due day (`null` or empty: none); not sent, the stored one stays */
   dueDate?: string | null;
+  /** v12: the last valid day of a proforma (`null` or empty: no end); not sent, the stored one stays */
+  validUntil?: string | null;
   /** v9.0.336 (TD-778): طرف حساب (`null` یا رشته خالی: بی طرف حساب)؛ فرستاده نشود، با نام خریدار تازه دوباره یافته می‌شود */
   partyId?: number | string | null;
   expectedVersion?: number;
@@ -174,6 +179,8 @@ export interface FormattedDocumentItem {
   donated?: boolean;
   /** v12: the part of a conversion of goods the line belongs to */
   conversionSide?: ConversionSide | null;
+  /** v12 request 9: the price of a corrected sales invoice now; `unit_price` and `discount` stay as issued */
+  corrected?: CorrectedLinePrice;
   /** v12: what was written in the second unit of the item; null for the main unit */
   enteredQuantity?: number | null;
   enteredUnit?: string | null;
@@ -225,6 +232,10 @@ export interface FormattedDocument {
   project_id?: number | null;
   /** v12: the ISO day the document is to be paid by */
   dueDate?: string | null;
+  /** v12: the last ISO day a proforma holds its goods */
+  validUntil?: string | null;
+  /** v12: the user who recorded the document */
+  createdById?: number | null;
   /** v12: the name of the project, in the record of one document only */
   projectCode?: string | null;
   projectTitle?: string | null;
@@ -250,8 +261,10 @@ export interface FormattedDocument {
   paidAmount?: number;
   /** v10.0.106 (TD-909): جمع مرجوعی‌های قطعی فاکتور که از مانده کم شده است */
   returnedAmount?: number;
-  /** v12: what the corrections of the purchase price added to `payableAmount` (a minus lowers it) */
+  /** v12: what the corrections of its prices added to `payableAmount` (a minus lowers it), of a purchase or of a sales invoice */
   correctedAmount?: number;
+  /** v12 request 9: of a sales invoice whose price was corrected, in the record of one document only */
+  salesCorrection?: DocumentSalesCorrection;
   remainingAmount?: number;
   settlementStatus?: 'unpaid' | 'partially_paid' | 'fully_paid';
   settlements?: Array<{

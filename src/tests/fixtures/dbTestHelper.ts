@@ -270,6 +270,8 @@ export async function cleanupAllTestFixtures(): Promise<void> {
       ))
     )`;
   try {
+    await orm.execute(sql`DELETE FROM sales_correction_lines WHERE correction_id IN (SELECT id FROM sales_corrections WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND}))`);
+    await orm.execute(sql`DELETE FROM sales_corrections WHERE document_id IN (SELECT id FROM documents WHERE ${TEST_DOC_COND})`);
     await orm.execute(sql`DELETE FROM journal_voucher_items WHERE voucher_id IN (SELECT v.id FROM journal_vouchers v WHERE ${TEST_VOUCHER_COND})`);
     // V3.0.7: تراکنش‌های خزانه‌ای ارجاع‌دهنده به ووچرهای تستی قبل از والد حذف شوند
     // (FK treasury_transactions.voucher_id در DBهای مشتق از schema کامل)
@@ -347,6 +349,7 @@ export async function cleanupAllTestFixtures(): Promise<void> {
     await orm.execute(sql`UPDATE workflow_instances SET started_by = NULL WHERE started_by IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE journal_vouchers SET created_by_id = NULL, approved_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond}) OR approved_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE invoice_approvals SET marked_by_id = NULL, approved_by_id = NULL WHERE marked_by_id IN (SELECT id FROM users WHERE ${testUserCond}) OR approved_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
+    await orm.execute(sql`UPDATE sales_corrections SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE treasury_transactions SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE piecework_logs SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE piecework_payrolls SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);

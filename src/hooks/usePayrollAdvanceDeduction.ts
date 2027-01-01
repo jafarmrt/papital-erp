@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { fin } from '../lib/financialDecimal';
+import { advanceWithinNet } from '../lib/payroll/advanceOffer';
 import { statutoryAmountsOf, statutoryEntryError, type PayrollStatutoryEntry } from '../lib/payroll/statutoryForm';
 import type { StatutoryAmounts } from '../lib/payroll/statutoryDeductions';
 import { useOpeningRead } from './queries/readOnEveryOpening';
@@ -62,7 +63,6 @@ export function suggestedAdvanceDeduction(
   const none: StatutoryAmounts = { employeeInsurance: '0', employerInsurance: '0', incomeTax: '0' };
   const legal = statutoryEntryError(form.statutory) ? none : statutoryAmountsOf(form.statutory, suggestion ?? none);
   const net = fin(form.gross || 0).subtract(legal.employeeInsurance).subtract(legal.incomeTax)
-    .subtract(form.deductions || 0).subtract(form.runningDeduction || 0).round(4);
-  if (!net.greaterThan(0)) return 0;
-  return (net.lessThan(outstanding) ? net : fin(outstanding).round(4)).toNumber();
+    .subtract(form.deductions || 0).subtract(form.runningDeduction || 0);
+  return advanceWithinNet(outstanding, net).toNumber();
 }

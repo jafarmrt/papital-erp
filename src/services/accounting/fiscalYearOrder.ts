@@ -139,9 +139,8 @@ export async function getFiscalClosingYears(): Promise<FiscalClosingYearsInfo> {
   }
   const closedYears = periods.filter(p => p.status === 'closed').map(p => p.fiscalYear);
   const reopenableYear = closedYears.length > 0 ? Math.max(...closedYears) : null;
-  // v9.0.162 (TD-544): قدیمی‌ترین سال باز دارای سند (همان سالی که باید نخست بسته شود)؛ وگرنه آخرین سال باز، وگرنه آخرین سال
-  const openYears = years.filter(y => y.status === 'open');
-  const defaultYear = openYears.find(y => y.hasVouchers)?.year
-    ?? (openYears.length > 0 ? openYears[openYears.length - 1].year : (years.length > 0 ? years[years.length - 1].year : null));
+  // v9.0.162 (TD-544): قدیمی‌ترین سال باز دارای سند (همان سالی که باید نخست بسته شود)؛ v12: وگرنه هیچ سالی، چون سال بی سند
+  // چیزی برای بستن ندارد و کاربر اگر بخواهد خودش آن را برمی‌گزیند
+  const defaultYear = years.find(y => y.status === 'open' && y.hasVouchers)?.year ?? null;
   return { currentYear, years, defaultYear, reopenableYear };
 }

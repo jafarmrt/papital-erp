@@ -4,8 +4,7 @@
  */
 import { Router } from 'express';
 import type { z } from 'zod';
-import { authorizePermission, can, userHasRoleOrPermission } from '../../middleware/authorize.js';
-import { ForbiddenError } from '../../errors/customErrors.js';
+import { authorizePermission, userHasRoleOrPermission } from '../../middleware/authorize.js';
 import { READ_PERMISSIONS, RECORD_READ_PERMISSIONS } from '../../lib/recordReadPermissions.js';
 import { AccountingService } from '../../services/accounting.service.js';
 import { NO_VOUCHER_TREASURY_PERMISSION } from '../../services/accounting/treasury/noVoucherTreasury.js';
@@ -50,18 +49,12 @@ import { undoChequeClearingSchema } from './chequeClearingUndo.schemas.js';
 import { colleagueExpenseListSchema, colleagueExpenseSchema, colleagueExpenseVoidSchema, pettyCashExpenseSchema, pettyCashLinesSchema } from './pettyCash.schemas.js';
 import { createColleagueExpense, listColleagueExpenses, voidColleagueExpense } from '../../services/accounting/treasury/colleagueExpense.service.js';
 import { statutoryRemittanceOptionsSchema, statutoryRemittanceSchema } from './statutoryRemittance.schemas.js';
+import { assertSettlementDocumentsReadable } from './settlementReadGuard.js';
+import creditPurchaseRoutes from './creditPurchase.routes.js';
 
 const router = Router();
-
-/**
- * v11 phase 6.1t (review of M11): putting a receipt or cheque on invoices reads and settles documents, so it needs the
- * documents section as well, as the list of open documents does. Before, a holder of the cheque book alone settled any
- * invoice by its id and read its number, buyer and remaining amount from the errors.
- */
-async function assertSettlementDocumentsReadable(user: { role?: string } | undefined): Promise<void> {
-  if (await can(user, ...READ_PERMISSIONS.documentRecord)) return;
-  throw new ForbiddenError('نشاندن دریافت و چک روی فاکتورها مجوز بخش اسناد را هم می‌خواهد.', undefined, 'SETTLEMENT_DOCUMENTS_NOT_READABLE');
-}
+// v12 request 20: purchases on credit and with a colleague's money, before the `/accounting/treasury/:id` paths
+router.use(creditPurchaseRoutes);
 
 const sendsAllocations = (body: { allocations?: unknown } | undefined) => Array.isArray(body?.allocations) && body.allocations.length > 0;
 // v11 phase 7.2 (finding F6 of the v11 full test): a direct link to one document asks the same document read as parts do

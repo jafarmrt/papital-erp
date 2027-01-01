@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { registerColumnRef, baseRelations } from './baseRelations';
 import { users } from './auth';
 import { moneyNumeric } from './moneyColumn';
+import type { PriceClosedAs } from '../../lib/items/priceTimeline';
 
 export const categories = pgTable('categories', {
   id: serial('id').primaryKey(),
@@ -150,6 +151,8 @@ export const itemCodeCounters = pgTable('item_code_counters', {
   pk: primaryKey({ columns: [t.scope, t.prefixKey] }),
 }));
 
+// v12 (request 25): the timeline of each price list of an item; the row in force on a day is the live one with the latest
+// `effective_from` not after it. Read it through `src/services/items/itemPriceTimeline.ts`, never by `is_deleted = 0` alone.
 export const itemPrices = pgTable('item_prices', {
   id: serial('id').primaryKey(),
   itemId: integer('item_id').notNull().references(() => items.id),
@@ -159,6 +162,10 @@ export const itemPrices = pgTable('item_prices', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
+  effectiveFrom: text('effective_from').notNull().default(sql`to_char((now() AT TIME ZONE 'Asia/Tehran'::text), 'YYYY-MM-DD'::text)`),
+  isRemoval: integer('is_removal').notNull().default(0), // 1 = from this day the list has no price
+  reason: text('reason'),
+  closedAs: text('closed_as').$type<PriceClosedAs>(), // 'replaced', 'corrected', 'withdrawn'
 }, (table) => ({
   idx_item_id: index('item_prices_item_id').on(table.itemId),
 }));

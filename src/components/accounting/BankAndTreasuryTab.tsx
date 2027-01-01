@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { 
   Building2, 
   ArrowDownLeft, 
@@ -7,6 +7,7 @@ import {
   TrendingUp, 
   RefreshCw,
   FileSpreadsheet,
+  ReceiptText,
   Wallet,
 } from 'lucide-react';
 import { downloadSheet } from '../../lib/excel/downloadSheet';
@@ -16,6 +17,7 @@ import { errorMessageOf, getTodayJalaliDate } from '../../utils';
 import type { BankMatchLine } from '../../lib/treasury/reconcilableCheque';
 import { settlingSide } from '../../lib/treasury/foreignSettlement';
 import { treasuryExportFileName, treasuryExportRows } from '../../lib/treasury/treasuryExport';
+import type { TreasuryAddressFilters } from '../../lib/treasury/treasuryAddress';
 import { useAppCurrency } from '../../hooks/useAppCurrency';
 import { useDebounce } from '../../hooks/useDebounce';
 import { fetchTreasuryTransactions, useTreasuryDocumentDetach, useTreasuryDocumentRelink, useTreasuryTransactionPageQuery, type TreasuryListFilters } from '../../hooks/accounting/useTreasuryQueries';
@@ -39,6 +41,7 @@ import { useCanSettleOnDocuments } from './treasury/SettlementAllocationField';
 import { CashFlowModal } from './treasury/CashFlowModal';
 import { PettyCashExpenseModal } from './treasury/PettyCashExpenseModal';
 import { ColleagueExpenseModal } from './treasury/ColleagueExpenseModal';
+import { CreditPurchaseModal } from './treasury/CreditPurchaseModal';
 import { PurchaseAdvances } from './treasury/PurchaseAdvances';
 import { PettyCashLinesModal } from './treasury/PettyCashLinesModal';
 import { TreasuryHistoryImportModal } from '../historyImport/TreasuryHistoryImportModal';
@@ -58,6 +61,8 @@ import { copyToClipboard } from '../../utils/clipboard';
 import { readStateOf, type ReadState } from '../../lib/readState';
 
 export interface BankAndTreasuryTabProps {
+  /** v12: the search or the account a link opens the page with */
+  initialFilters?: TreasuryAddressFilters;
   bankAccounts: BankAccount[];
   bankAccountsRead: ReadState;
   customers: Customer[];
@@ -77,6 +82,7 @@ export interface BankAndTreasuryTabProps {
 }
 
 export function BankAndTreasuryTab({
+  initialFilters,
   bankAccounts,
   bankAccountsRead,
   customers,
@@ -108,6 +114,7 @@ export function BankAndTreasuryTab({
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [transferPreset, setTransferPreset] = useState<{ fromBankAccountId?: number; toBankAccountId?: number } | null>(null);
   const [pettyExpenseFund, setPettyExpenseFund] = useState<BankAccount | null>(null);
+  const [isCreditPurchaseOpen, setIsCreditPurchaseOpen] = useState(false);
   const [isColleagueExpenseOpen, setIsColleagueExpenseOpen] = useState(false);
   const [pettyLinesTarget, setPettyLinesTarget] = useState<TreasuryTransaction | null>(null);
   const [isCashFlowModalOpen, setIsCashFlowModalOpen] = useState(false);
@@ -130,14 +137,21 @@ export function BankAndTreasuryTab({
   }, []);
 
   // Filter and Pagination state
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialFilters?.search ?? '');
   const debouncedSearchQuery = useDebounce(searchQuery, 350);
   const [selectedTypeFilter, setSelectedTypeFilter] = useState('all');
   const [selectedMethodFilter, setSelectedMethodFilter] = useState('all');
-  const [txAccountFilter, setTxAccountFilter] = useState('all');
+  const [txAccountFilter, setTxAccountFilter] = useState(initialFilters?.account ?? 'all');
   const [dateFromFilter, setDateFromFilter] = useState('');
   const [dateToFilter, setDateToFilter] = useState('');
   const [txPage, setTxPage] = useState(1);
+
+  // v12: a link to a row or an account shows the rows, which are below the account cards, once those have their height
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const [linked] = useState(Boolean(initialFilters && (initialFilters.search || initialFilters.account !== 'all')));
+  useEffect(() => {
+    if (linked && !bankAccountsRead.loading) rowsRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [linked, bankAccountsRead.loading]);
   const pageSize = 20;
 
   const { safeBankAccounts, summary } = useTreasuryCalculations({ bankAccounts });
@@ -331,6 +345,14 @@ export function BankAndTreasuryTab({
           )}
 
           <button
+            onClick={() => setIsCreditPurchaseOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-xl border border-amber-200 dark:border-amber-800/60 transition cursor-pointer"
+          >
+            <ReceiptText size={14} />
+            خرید نسیه
+          </button>
+
+          <button
             onClick={() => setIsColleagueExpenseOpen(true)}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-xl border border-amber-200 dark:border-amber-800/60 transition cursor-pointer"
           >
@@ -391,43 +413,45 @@ export function BankAndTreasuryTab({
       />
 
       {/* Treasury Transactions Ledger Table */}
-      <TreasuryTransactionsTable
-        transactions={pageTransactions}
-        totalFilteredCount={totalFilteredCount}
-        read={readStateOf(transactionPageQuery)}
-        bankAccounts={safeBankAccounts}
-        runningBalanceMap={runningBalanceMap}
-        appCurrency={appCurrency}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        selectedTypeFilter={selectedTypeFilter}
-        setSelectedTypeFilter={setSelectedTypeFilter}
-        selectedMethodFilter={selectedMethodFilter}
-        setSelectedMethodFilter={setSelectedMethodFilter}
-        txAccountFilter={txAccountFilter}
-        setTxAccountFilter={setTxAccountFilter}
-        dateFromFilter={dateFromFilter}
-        setDateFromFilter={setDateFromFilter}
-        dateToFilter={dateToFilter}
-        setDateToFilter={setDateToFilter}
-        txPage={txPage}
-        setTxPage={setTxPage}
-        pageSize={pageSize}
-        copiedId={copiedId}
-        onCopy={handleCopy}
-        onExportExcel={() => { void handleExportExcel(); }}
-        onViewAttachments={(info) => setViewingAttachments(info)}
-        onOpenAttachments={canWriteTreasury ? (tx) => setAttachmentsOf({ id: tx.id, number: tx.transactionNumber }) : undefined}
-        onVoidTransaction={(tx) => setVoidTarget(tx)}
-        onReleaseMatch={canWriteTreasury ? tx => setReleaseTarget({ kind: 'treasury', id: tx.id, bankAccountId: Number(tx.bankAccountId), label: `تراکنش «${tx.transactionNumber}»` }) : undefined}
-        onDetachDocument={(tx) => { void handleDetachDocument(tx); }}
-        onRelinkDocument={setRelinkTarget}
-        onAllocateDocuments={canSettleOnDocuments ? tx => setSettlementTarget({
-          kind: 'treasury', id: tx.id, number: tx.transactionNumber, amount: Number(settlingSide(tx).amount) || 0, currency: settlingSide(tx).currency,
-          partyLabel: tx.type === 'payment' ? 'تامین‌کننده' : 'مشتری', partyName: tx.partyName,
-        }) : undefined}
-        onViewPettyCashLines={setPettyLinesTarget}
-      />
+      <div ref={rowsRef} className="scroll-mt-4">
+        <TreasuryTransactionsTable
+          transactions={pageTransactions}
+          totalFilteredCount={totalFilteredCount}
+          read={readStateOf(transactionPageQuery)}
+          bankAccounts={safeBankAccounts}
+          runningBalanceMap={runningBalanceMap}
+          appCurrency={appCurrency}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          selectedTypeFilter={selectedTypeFilter}
+          setSelectedTypeFilter={setSelectedTypeFilter}
+          selectedMethodFilter={selectedMethodFilter}
+          setSelectedMethodFilter={setSelectedMethodFilter}
+          txAccountFilter={txAccountFilter}
+          setTxAccountFilter={setTxAccountFilter}
+          dateFromFilter={dateFromFilter}
+          setDateFromFilter={setDateFromFilter}
+          dateToFilter={dateToFilter}
+          setDateToFilter={setDateToFilter}
+          txPage={txPage}
+          setTxPage={setTxPage}
+          pageSize={pageSize}
+          copiedId={copiedId}
+          onCopy={handleCopy}
+          onExportExcel={() => { void handleExportExcel(); }}
+          onViewAttachments={(info) => setViewingAttachments(info)}
+          onOpenAttachments={canWriteTreasury ? (tx) => setAttachmentsOf({ id: tx.id, number: tx.transactionNumber }) : undefined}
+          onVoidTransaction={(tx) => setVoidTarget(tx)}
+          onReleaseMatch={canWriteTreasury ? tx => setReleaseTarget({ kind: 'treasury', id: tx.id, bankAccountId: Number(tx.bankAccountId), label: `تراکنش «${tx.transactionNumber}»` }) : undefined}
+          onDetachDocument={(tx) => { void handleDetachDocument(tx); }}
+          onRelinkDocument={setRelinkTarget}
+          onAllocateDocuments={canSettleOnDocuments ? tx => setSettlementTarget({
+            kind: 'treasury', id: tx.id, number: tx.transactionNumber, amount: Number(settlingSide(tx).amount) || 0, currency: settlingSide(tx).currency,
+            partyLabel: tx.type === 'payment' ? 'تامین‌کننده' : 'مشتری', partyName: tx.partyName,
+          }) : undefined}
+          onViewPettyCashLines={setPettyLinesTarget}
+        />
+      </div>
 
       {/* Bank Reconciliation Modal */}
       {reconciliationBankId && (
@@ -465,7 +489,8 @@ export function BankAndTreasuryTab({
       )}
 
       <PettyCashExpenseModal fund={pettyExpenseFund} appCurrency={appCurrency} onClose={() => setPettyExpenseFund(null)} />
-      <ColleagueExpenseModal isOpen={isColleagueExpenseOpen} personnel={Array.isArray(personnelList) ? personnelList : []} appCurrency={appCurrency} onClose={() => setIsColleagueExpenseOpen(false)} />
+      {isCreditPurchaseOpen && <CreditPurchaseModal parties={Array.isArray(customers) ? customers : []} appCurrency={appCurrency} onClose={() => setIsCreditPurchaseOpen(false)} />}
+      <ColleagueExpenseModal isOpen={isColleagueExpenseOpen} personnel={Array.isArray(personnelList) ? personnelList : []} parties={Array.isArray(customers) ? customers : []} appCurrency={appCurrency} onClose={() => setIsColleagueExpenseOpen(false)} />
       <PettyCashLinesModal transaction={pettyLinesTarget} appCurrency={appCurrency} onClose={() => setPettyLinesTarget(null)} />
 
       {/* Void Transaction Modal */}

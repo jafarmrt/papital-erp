@@ -32,8 +32,8 @@ describe('v10.0.157: Kardex maintenance locks items in id order without FOR UPDA
 describe('v10.0.158: a transfer quantity is read like every stock quantity (OBS-R1-85)', () => {
   const body = (quantity: unknown) => ({ body: { itemId: 1, fromLocation: 'A', toLocation: 'B', quantity } });
   it('reads Persian digits and the Persian decimal separator', () => {
-    expect(transferStockSchema.parse(body('۲')).body.quantity).toBe(2);
-    expect(transferStockSchema.parse(body('۱٫۵')).body.quantity).toBe(1.5);
+    expect(transferStockSchema.parse(body('۲')).body.lines[0].quantity).toBe(2);
+    expect(transferStockSchema.parse(body('۱٫۵')).body.lines[0].quantity).toBe(1.5);
   });
   it('refuses text, empty, zero and negative quantities', () => {
     for (const q of ['abc', '', 0, '-1']) expect(transferStockSchema.safeParse(body(q)).success).toBe(false);
