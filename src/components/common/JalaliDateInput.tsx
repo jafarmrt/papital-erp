@@ -20,6 +20,8 @@ interface JalaliDateInputProps {
   disabled?: boolean;
   /** Id of the text field, so a `<label htmlFor>` names it (v10.1.31, TD-1278). */
   id?: string;
+  /** the name of the field when no `<label htmlFor>` names it */
+  ariaLabel?: string;
   /**
    * v12: what was typed when it is no day («1405/11», «1405/13/45»), instead of an empty `onChange`. Without it such a text
    * reads as an empty field, and a day the calendar does not have rolls on to a later one.
@@ -34,7 +36,7 @@ interface JalaliDateInputProps {
 /** The picker's own handle: only the method this input calls */
 interface PickerHandle { closeCalendar?: () => void }
 
-export function JalaliDateInput({ value, onChange, placeholder, className, containerClassName = 'w-full', calendarPosition = 'bottom-right', disabled, id, onUnreadable, optional = false, onClose }: JalaliDateInputProps) {
+export function JalaliDateInput({ value, onChange, placeholder, className, containerClassName = 'w-full', calendarPosition = 'bottom-right', disabled, id, ariaLabel, onUnreadable, optional = false, onClose }: JalaliDateInputProps) {
   const pickerRef = useRef<PickerHandle | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   // v11 phase 6.3a (U11, rule TD-1277): Esc with the calendar open closes only the calendar. The window's Esc listener
@@ -74,6 +76,7 @@ export function JalaliDateInput({ value, onChange, placeholder, className, conta
       containerClassName={containerClassName}
       disabled={disabled}
       id={id}
+      title={ariaLabel}
     />
   );
 }

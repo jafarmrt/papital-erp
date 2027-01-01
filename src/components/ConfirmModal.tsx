@@ -25,7 +25,7 @@ interface ConfirmModalProps {
 
 export default function ConfirmModal({
   isOpen,
-  title = 'تایید عملیات',
+  title = 'تأیید عملیات',
   message,
   onConfirm,
   onCancel,

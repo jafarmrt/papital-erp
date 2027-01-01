@@ -24,7 +24,7 @@ export function InvoiceDetailsItemsTable({ selectedDocDetails, read }: { selecte
     <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
       <div className="bg-slate-100 px-4 py-2 font-bold text-slate-700 text-xs border-b border-slate-200 flex justify-between items-center">
         <span>ریز اقلام و ردیف‌های سند ({knownCount(read, items.length)} قلم)</span>
-        <span className="text-[11px] font-mono text-slate-500">
+        <span className="text-[11px] font-mono text-slate-600">
           مجموع تعداد: {knownCount(read, valuedLines(items).reduce(addLineQuantity, 0))} واحد
         </span>
       </div>

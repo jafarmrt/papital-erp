@@ -1,5 +1,6 @@
-import { Zap, ShieldCheck } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { DomainEventsTab } from '../components/settings/DomainEventsTab';
+import { PageHeader } from '../components/common/PageHeader';
 
 /**
  * v9.0.435 (TD-722، B15-20): صفحه رویدادها را همان مجوز مسیر و API (`events.view`، `PAGE_ACCESS['/domain-events']`) باز
@@ -8,35 +9,11 @@ import { DomainEventsTab } from '../components/settings/DomainEventsTab';
  */
 export default function DomainEventsPage() {
   return (
-    <div className="flex flex-col h-full bg-slate-50 font-farsi text-right">
-      {/* Header */}
-      <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-4">
-          <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl shadow-xs border border-amber-100">
-            <Zap size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-800">رویدادها و خودکارسازی سازمانی</h1>
-            </div>
-            <p className="text-slate-500 text-xs mt-1">
-              مدیریت رویدادهای سامانه، قاعده‌های واکنش خودکار، صف خطا، بازپخش رویدادها و وب‌هوک‌ها
-            </p>
-          </div>
-        </div>
+    <div className="space-y-4 font-farsi text-right">
+      <PageHeader icon={Zap} title="رویدادها و خودکارسازی سازمانی"
+        description="مدیریت رویدادهای سامانه، قاعده‌های واکنش خودکار، صف خطا، بازپخش رویدادها و وب‌هوک‌ها" />
 
-        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
-          <ShieldCheck size={15} className="text-emerald-600" />
-          <span>مدیریت رویدادهای سازمانی</span>
-        </div>
-      </div>
-
-      {/* Content Body */}
-      <div className="p-6 flex-1 overflow-auto">
-        <div className="max-w-7xl mx-auto">
-          <DomainEventsTab />
-        </div>
-      </div>
+      <DomainEventsTab />
     </div>
   );
 }

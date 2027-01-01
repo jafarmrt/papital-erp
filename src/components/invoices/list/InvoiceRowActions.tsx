@@ -25,7 +25,7 @@ export function InvoiceRowActions({ doc, isCommercial, settlementStatus, actions
   ];
   if (access.workflow) {
     menuItems.push({
-      label: 'چرخه تأییدات و گردش کار',
+      label: 'چرخه تأییدها و گردش کار',
       icon: GitBranch,
       onClick: () => setWorkflowDoc(doc),
     });

@@ -314,7 +314,7 @@ export class ChequeLifecycleService {
 
         if (data.type === 'received') {
           if (!chequeReceivableAcc) {
-            throw new ValidationError('کدینگ لازم برای ثبت چک دریافتی یافت نشد (حساب 1101 اسناد دریافتنی). ابتدا کدینگ حسابداری را تکمیل کنید.');
+            throw new ValidationError('کدینگ لازم برای ثبت چک دریافتی یافت نشد (حساب ۱۱۰۱ اسناد دریافتنی). ابتدا کدینگ حسابداری را تکمیل کنید.');
           }
           const v = await VoucherService.createJournalVoucher({
             date: issueDate,
@@ -348,7 +348,7 @@ export class ChequeLifecycleService {
           voucherId = v.id;
         } else {
           if (!chequePayableAcc) {
-            throw new ValidationError('کدینگ لازم برای ثبت چک پرداختی یافت نشد (حساب 3101 اسناد پرداختنی). ابتدا کدینگ حسابداری را تکمیل کنید.');
+            throw new ValidationError('کدینگ لازم برای ثبت چک پرداختی یافت نشد (حساب ۳۱۰۱ اسناد پرداختنی). ابتدا کدینگ حسابداری را تکمیل کنید.');
           }
           const v = await VoucherService.createJournalVoucher({
             date: issueDate,

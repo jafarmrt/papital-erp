@@ -34,7 +34,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
       </div>
 
       {/* Type Filter */}
-      <select
+      <select aria-label="نوع سند"
         value={filterType}
         onChange={(e) => setFilterType(e.target.value)}
         className="text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 font-medium"
@@ -52,15 +52,15 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
       </select>
 
       {/* Status Filter — v9.0.344 (TD-800): «پیش‌فاکتور فروش» خودش وضعیت پیش‌فاکتور را می‌خواهد */}
-      <select
+      <select aria-label="وضعیت سند"
         value={filterType === SALES_PROFORMA_FILTER ? 'proforma' : filterStatus}
         onChange={(e) => setFilterStatus(e.target.value)}
         disabled={filterType === SALES_PROFORMA_FILTER}
         className="text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 font-medium disabled:bg-slate-100 disabled:cursor-not-allowed"
       >
         <option value="all">همه وضعیت‌ها</option>
-        <option value="final">نهایی شده (تایید انبار و مالی)</option>
-        <option value="proforma">پیش‌فاکتور (در انتظار تایید)</option>
+        <option value="final">نهایی شده (تأیید انبار و مالی)</option>
+        <option value="proforma">پیش‌فاکتور (در انتظار تأیید)</option>
         <option value={AWAITING_APPROVAL_FILTER}>{INVOICE_AWAITING_LABEL} (فاکتور فروش)</option>
         <option value={OVERDUE_FILTER}>{OVERDUE_LABEL} (با ماندهٔ تسویه‌نشده)</option>
       </select>
@@ -72,7 +72,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
       <div className="flex gap-2 items-center flex-wrap">
         <div className="flex items-center gap-1.5 text-xs">
           <span className="text-slate-500 font-medium">از تاریخ:</span>
-          <JalaliDateInput
+          <JalaliDateInput ariaLabel="از تاریخ"
             value={startDate}
             onChange={iso => setStartDate(isoToJalaliDate(iso))}
             className="p-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none w-28 bg-white text-center font-medium"
@@ -81,7 +81,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         </div>
         <div className="flex items-center gap-1.5 text-xs">
           <span className="text-slate-500 font-medium">تا تاریخ:</span>
-          <JalaliDateInput
+          <JalaliDateInput ariaLabel="تا تاریخ"
             value={endDate}
             onChange={iso => setEndDate(isoToJalaliDate(iso))}
             className="p-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none w-28 bg-white text-center font-medium"
@@ -91,7 +91,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         {hasActiveFilters && (
           <button 
             onClick={clearFilters}
-            className="text-xs text-rose-600 hover:text-rose-800 font-bold px-2.5 py-1.5 bg-rose-50 rounded-xl border border-rose-200 cursor-pointer transition-colors"
+            className="text-xs text-rose-700 hover:text-rose-800 font-bold px-2.5 py-1.5 bg-rose-50 rounded-xl border border-rose-200 cursor-pointer transition-colors"
           >
             پاک کردن شرط‌های جست‌وجو
           </button>

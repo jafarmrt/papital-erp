@@ -96,7 +96,7 @@ export function PayrollEidiModal({ personnelSelectOptions, onClose, onIssued }: 
           <button type="button" onClick={close} aria-label="بستن" className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-5 space-y-3 overflow-y-auto text-xs">
-          <SearchableSelect options={personnelSelectOptions} value={personnelId} onChange={(v) => setPersonnelId(v ? String(v) : '')}
+          <SearchableSelect ariaLabel="پرسنل" options={personnelSelectOptions} value={personnelId} onChange={(v) => setPersonnelId(v ? String(v) : '')}
             placeholder="جست‌وجو و انتخاب پرسنل..." maxResults={50} className="w-full text-xs font-bold" />
           <select aria-label="سال عیدی" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold">
             {years.map(y => <option key={y} value={y}>{`سال ${toPersianDigits(String(y))}`}</option>)}

@@ -163,7 +163,7 @@ export function WarehouseStockReconciliationPanel() {
           <tbody className="divide-y divide-slate-100 text-slate-700">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="p-5 text-center text-slate-400">
+                <td colSpan={5} className="p-5 text-center text-slate-500">
                   {loading ? 'در حال بررسی...' : 'موجودی همه انبارها با کاردکس هم‌خوان است.'}
                 </td>
               </tr>

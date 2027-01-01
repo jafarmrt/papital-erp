@@ -13,7 +13,7 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
     <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
       <div className="font-bold text-slate-800 text-xs flex items-center justify-between">
         <span>ریز اقلام سفارش خرید #{formatPersianCode(order.refNumber)} ({order.supplierName}):</span>
-        <span className="text-slate-400 font-normal">کاربر ثبت‌کننده: {order.user}</span>
+        <span className="text-slate-500 font-normal">کاربر ثبت‌کننده: {order.user}</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-xs text-right">
@@ -32,11 +32,11 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
           <tbody className="divide-y divide-slate-100">
             {order.items.map((line, lIdx) => (
               <tr key={line.id || lIdx}>
-                <td className="p-2 text-center font-mono text-slate-400">{formatPersianNumber(lIdx + 1)}</td>
+                <td className="p-2 text-center font-mono text-slate-500">{formatPersianNumber(lIdx + 1)}</td>
                 <td className="p-2 font-bold text-slate-900">
                   {line.itemName}
                   {line.itemCode && (
-                    <span className="text-[10px] text-slate-400 font-mono mr-1.5">(<CodeText value={line.itemCode} />)</span>
+                    <span className="text-[10px] text-slate-500 font-mono mr-1.5">(<CodeText value={line.itemCode} />)</span>
                   )}
                 </td>
                 <td className="p-2 text-center font-mono font-bold text-slate-800">

@@ -7,6 +7,7 @@ import { listTransferCodes, getTransferCode } from '../services/transfers/transf
 import { TRANSFER_CODE_MAX_PAGE_SIZE, TRANSFER_IMAGE_FILTERS, TransferImageFilter } from '../lib/transfers/transferCodeList.js';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
+import { toLatinDigits } from '../lib/numericInput.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { TransferService } from '../services/transfer.service.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
@@ -79,7 +80,10 @@ const handleSaveTransfer = async (req: Request, res: Response) => {
     }
 
     const { title, image, thumbnail, notes, version } = body;
-    const cleanCode = rawCode.trim();
+    // a code typed in Persian digits is the code that the product codes carry in Latin digits
+    const typed = rawCode.trim();
+    // (an edit, which has the version it was opened with, and a code of Persian digits in use stay the record they are)
+    const cleanCode = typeof version === 'number' || await getTransferCode(typed) ? typed : toLatinDigits(typed);
 
     const savedRecord = await TransferService.saveTransfer({
       code: cleanCode,

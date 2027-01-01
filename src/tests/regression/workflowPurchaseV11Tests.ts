@@ -146,9 +146,9 @@ export async function runWorkflowPurchaseV11Tests(shouldRun: ShouldRun): Promise
         code: `REG_63P_U6_${suffix}`, title: 'گردش کار آزمون اعلان کار', entityType,
         states: [
           { stateKey: 'review', title: 'بررسی', stateType: 'initial', stepOrder: 1 },
-          { stateKey: 'done', title: 'تایید', stateType: 'terminal', stepOrder: 2 },
+          { stateKey: 'done', title: 'تأیید', stateType: 'terminal', stepOrder: 2 },
         ],
-        transitions: [{ fromStateKey: 'review', toStateKey: 'done', actionKey: 'approve', title: 'تایید مدیر', requiredRole: role }],
+        transitions: [{ fromStateKey: 'review', toStateKey: 'done', actionKey: 'approve', title: 'تأیید مدیر', requiredRole: role }],
       });
       const defId = Number(saved?.definition?.id);
       if (!defId) throw new Error('setup: the definition was not saved');

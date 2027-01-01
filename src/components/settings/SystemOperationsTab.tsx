@@ -203,7 +203,7 @@ export function SystemOperationsTab({ onOpenClearModal }: SystemOperationsTabPro
                       <span>در حال پاکسازی...</span>
                     </>
                   ) : (
-                    <span>تایید و اجرا</span>
+                    <span>تأیید و اجرا</span>
                   )}
                 </button>
               </div>
@@ -261,7 +261,7 @@ export function ClearDataModal({
               <li>پروژه‌ها و مراحل تولید کارگاهی، کنترل موجودی پروژه و قطعات</li>
               <li>پرونده‌های پرسنل، کارمزدها، کارکردهای ثبت‌شده و تسویه‌حساب‌ها</li>
               <li>مشتریان، پرونده‌های فروش، اقدام‌ها و پیگیری‌ها</li>
-              <li>گزارش‌های روزانه ثبت کارکرد، سجل رویدادها و کارتابل تأییدات</li>
+              <li>گزارش‌های روزانه ثبت کارکرد، سجل رویدادها و کارتابل تأییدها</li>
             </ul>
           </div>
 
@@ -277,7 +277,7 @@ export function ClearDataModal({
 
           <div className="pt-2 border-t border-slate-100">
             <label htmlFor={`${fieldId}-delete-confirm-text`} className="block font-medium mb-1.5 text-slate-700">
-              این کار برگشت‌پذیر نیست. برای ادامه، عبارت <span className="text-red-600 font-bold select-all bg-red-50 px-1.5 py-0.5 rounded border border-red-200">{FACTORY_RESET_CONFIRM_WORD}</span> را بنویسید:
+              این کار برگشت‌پذیر نیست. برای ادامه، عبارت <span className="text-red-700 font-bold select-all bg-red-50 px-1.5 py-0.5 rounded border border-red-200">{FACTORY_RESET_CONFIRM_WORD}</span> را بنویسید:
             </label>
             <input
               id={`${fieldId}-delete-confirm-text`}

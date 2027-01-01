@@ -9,6 +9,8 @@ import { WorkflowVersionHistoryModal } from '../components/workflow/WorkflowVers
 import { WorkflowDefinitionList } from '../components/workflow/WorkflowDefinitionList';
 import { WorkflowCreateModal } from '../components/workflow/WorkflowCreateModal';
 import { readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_SWITCH, headerSwitchButton } from '../components/common/pageHeaderStyles';
 
 export const WorkflowManagementPage: React.FC = () => {
   const definitionsQuery = useWorkflowDefinitionsQuery();
@@ -34,62 +36,25 @@ export const WorkflowManagementPage: React.FC = () => {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-gray-800 p-5 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl">
-            <Workflow className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-              طراحی گردش کار و گزارش مهلت انجام
-            </h1>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              مدیریت الگوها، طراحی گام‌ها و شرط‌ها، تأیید چندامضایی و سنجش مهلت انجام
-            </p>
-          </div>
-        </div>
-
-        {/* Tab Buttons & Actions */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-700/60 p-1 rounded-xl">
-            <button
-              onClick={() => void openTab('list')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                activeTab === 'list' 
-                  ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs' 
-                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900'
-              }`}
-            >
+    <div className="space-y-4">
+      <PageHeader icon={Workflow} title="طراح فرایند و گردش کار"
+        description="مدیریت الگوها، طراحی گام‌ها و شرط‌ها، تأیید چندامضایی و سنجش مهلت انجام"
+        actions={(
+          <div className={HEADER_SWITCH}>
+            <button type="button" onClick={() => void openTab('list')} aria-pressed={activeTab === 'list'} className={headerSwitchButton(activeTab === 'list')}>
               <Layers className="w-4 h-4" />
               <span>الگوهای گردش کار</span>
             </button>
-            <button
-              onClick={() => void openTab('sla')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                activeTab === 'sla' 
-                  ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs' 
-                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900'
-              }`}
-            >
+            <button type="button" onClick={() => void openTab('sla')} aria-pressed={activeTab === 'sla'} className={headerSwitchButton(activeTab === 'sla')}>
               <Clock className="w-4 h-4" />
               <span>مهلت انجام</span>
             </button>
-            <button
-              onClick={() => void openTab('delegations')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                activeTab === 'delegations' 
-                  ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs' 
-                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900'
-              }`}
-            >
+            <button type="button" onClick={() => void openTab('delegations')} aria-pressed={activeTab === 'delegations'} className={headerSwitchButton(activeTab === 'delegations')}>
               <UserCheck className="w-4 h-4" />
               <span>تفویض اختیار</span>
             </button>
           </div>
-        </div>
-      </div>
+        )} />
 
       {/* Tab 1: List of Definitions */}
       {activeTab === 'list' && (

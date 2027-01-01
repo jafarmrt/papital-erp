@@ -89,7 +89,7 @@ describe('the invoice settlement form', () => {
     fireEvent.change(screen.getByLabelText(/نرخ توافقی/), { target: { value: '650000' } });
     expect(digits(amountField().value)).toBe('650000000');
     expect(screen.getByTestId('rial-settlement-units').textContent).toContain('۱٬۰۰۰ دلار');
-    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    fireEvent.click(screen.getByText('تأیید و ثبت تسویه'));
     const body = await posted();
     expect(body).toMatchObject({
       amount: 650_000_000, currency: 'IRR', bankAccountId: 1, partyId: 7, settlementCurrency: 'USD', settlementRate: '650000',
@@ -110,7 +110,7 @@ describe('the invoice settlement form', () => {
     expect(digits((screen.getByLabelText(/نرخ توافقی/) as HTMLInputElement).value)).toBe('649987');
     fireEvent.change(amountField(), { target: { value: '714985700' } });
     expect(screen.getByText(/بیش از مانده فاکتور است/)).toBeTruthy();
-    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    fireEvent.click(screen.getByText('تأیید و ثبت تسویه'));
     expect(await posted()).toMatchObject({ amount: 714_985_700, settlementRate: '649987', allocations: [{ documentId: 2, amount: 1000 }] });
   });
 
@@ -140,7 +140,7 @@ describe('the invoice settlement form', () => {
     answer(accounts);
     await screen.findByDisplayValue(/بانک ملت ریالی/);
     fireEvent.change(amountField(), { target: { value: '650000000' } });
-    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    fireEvent.click(screen.getByText('تأیید و ثبت تسویه'));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('لطفاً نرخ توافقی (ریال برای هر واحد ارز) را وارد کنید.'));
     expect(fetchJson).not.toHaveBeenCalledWith('/accounting/treasury', expect.anything());
   });

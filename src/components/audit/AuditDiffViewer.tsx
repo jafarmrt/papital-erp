@@ -11,7 +11,7 @@ interface AuditDiffViewerProps {
 export const AuditDiffViewer: React.FC<AuditDiffViewerProps> = ({ details, action }) => {
   if (!details || typeof details !== 'object') {
     return (
-      <div className="p-4 text-center text-slate-400 text-xs">
+      <div className="p-4 text-center text-slate-500 text-xs">
         اطلاعات ساختاریافته‌ای برای مقایسه ثبت نشده است.
       </div>
     );
@@ -20,7 +20,7 @@ export const AuditDiffViewer: React.FC<AuditDiffViewerProps> = ({ details, actio
   // Helper to format any value cleanly
   const renderValue = (val: any) => {
     if (val === null || val === undefined) {
-      return <span className="text-slate-400 italic">خالی</span>;
+      return <span className="text-slate-500 italic">خالی</span>;
     }
     if (typeof val === 'boolean') {
       return val ? 'بله' : 'خیر';
@@ -29,11 +29,11 @@ export const AuditDiffViewer: React.FC<AuditDiffViewerProps> = ({ details, actio
       return formatPersianNumber(val);
     }
     if (typeof val === 'string') {
-      if (val.trim() === '') return <span className="text-slate-400 italic">متن خالی</span>;
+      if (val.trim() === '') return <span className="text-slate-500 italic">متن خالی</span>;
       return val;
     }
     if (Array.isArray(val)) {
-      if (val.length === 0) return <span className="text-slate-400 italic">[آرایه خالی]</span>;
+      if (val.length === 0) return <span className="text-slate-500 italic">[آرایه خالی]</span>;
       return (
         <div className="flex flex-wrap gap-1">
           {val.map((item, idx) => (

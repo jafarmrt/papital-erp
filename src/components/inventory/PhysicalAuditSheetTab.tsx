@@ -169,7 +169,7 @@ export function PhysicalAuditSheetTab({
               />
             </div>
 
-            <select
+            <select aria-label="دسته‌بندی"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs outline-none font-medium"
@@ -232,7 +232,7 @@ export function PhysicalAuditSheetTab({
               ) : (
                 filteredItems.map((item, idx) => (
                   <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3 px-3 text-center font-mono text-slate-400">{formatPersianNumber((pager.page - 1) * pager.limit + idx + 1)}</td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-500">{formatPersianNumber((pager.page - 1) * pager.limit + idx + 1)}</td>
                     <td className="py-3 px-3 font-mono font-bold text-slate-800"><CodeText value={item.code} /></td>
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-900">{item.name}</div>

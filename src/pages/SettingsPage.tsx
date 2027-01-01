@@ -29,6 +29,8 @@ import {
 import { SettingsNavigationSidebar } from '../components/settings/SettingsNavigationSidebar';
 import { isSystemAdminViewer } from '../lib/permissions/pageAccess';
 import { canEditSettingKey } from '../lib/settings/settingKeyAccess';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 interface SettingsPageProps {
   currentUser: User;
@@ -73,53 +75,24 @@ export default function SettingsPage({ currentUser, userPermissions }: SettingsP
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 font-farsi text-right">
-      {/* Page Header */}
-      <div className="bg-white border-b border-slate-200/90 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shrink-0 shadow-2xs">
-        <div className="flex items-center gap-3.5">
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl border border-blue-100 shadow-2xs">
-            <Settings size={22} />
-          </div>
-          <div>
-            <div className="flex items-center flex-wrap gap-2">
-              <h1 className="text-lg font-black text-slate-800">تنظیمات سامانه</h1>
-              {activeGroupItem && (
-                <>
-                  <span className="text-slate-300">/</span>
-                  <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                    {activeGroupItem.title}
-                  </span>
-                </>
-              )}
-              {activeTabItem && (
-                <>
-                  <span className="text-slate-300">/</span>
-                  <span className="text-xs font-black text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-200">
-                    {activeTabItem.label}
-                  </span>
-                </>
-              )}
-            </div>
-            <p className="text-slate-500 text-xs mt-0.5">
-              {activeTabItem?.shortDesc || 'پیکربندی سامانه و مدیریت داده‌های پایه بر اساس بخش‌های مرتبط'}
-            </p>
-          </div>
-        </div>
-
-        {/* Mobile Toggle Button */}
-        <div className="md:hidden flex items-center gap-2">
-          <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
-          >
+    <div className="flex flex-col h-full gap-4 font-farsi text-right">
+      <PageHeader icon={Settings} title="تنظیمات سامانه"
+        badge={(activeGroupItem || activeTabItem) && (
+          <span className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
+            {activeGroupItem && <><span className="text-slate-400" aria-hidden="true">/</span><span>{activeGroupItem.title}</span></>}
+            {activeTabItem && <><span className="text-slate-400" aria-hidden="true">/</span><span className="text-blue-700">{activeTabItem.label}</span></>}
+          </span>
+        )}
+        description={activeTabItem?.shortDesc || 'پیکربندی سامانه و مدیریت داده‌های پایه بر اساس بخش‌های مرتبط'}
+        actions={(
+          <button type="button" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} aria-expanded={isMobileMenuOpen} className={`${HEADER_BUTTON} md:hidden`}>
             {isMobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
             <span>دسته‌بندی‌ها</span>
           </button>
-        </div>
-      </div>
+        )} />
 
       {/* Main Layout: Categorized Sidebar + Content Area */}
-      <div className="flex-1 flex flex-col md:flex-row gap-5 p-4 md:p-6 overflow-hidden min-h-0">
+      <div className="flex-1 flex flex-col md:flex-row gap-4 overflow-hidden min-h-0">
         {/* Navigation Sidebar (Desktop + Collapsible Mobile) */}
         <div className={cn(
           'shrink-0',

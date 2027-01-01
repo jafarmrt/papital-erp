@@ -249,11 +249,11 @@ export async function runStockPathsV11Tests(shouldRun: ShouldRun): Promise<TestC
         code: `REG_61J_ITEM_${Date.now()}`, title: 'تعریف کالا ۶.۱ج', entityType: 'item', description: 'v11 6.1j S13',
         states: [
           { stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial' },
-          { stateKey: 'approved', title: 'تایید', stateType: 'terminal' },
+          { stateKey: 'approved', title: 'تأیید', stateType: 'terminal' },
           { stateKey: 'rejected', title: 'رد', stateType: 'terminal' },
         ],
         transitions: [
-          { fromStateKey: 'draft', toStateKey: 'approved', actionKey: 'approve', title: 'تایید' },
+          { fromStateKey: 'draft', toStateKey: 'approved', actionKey: 'approve', title: 'تأیید' },
           { fromStateKey: 'draft', toStateKey: 'rejected', actionKey: 'reject', title: 'رد' },
         ],
       });

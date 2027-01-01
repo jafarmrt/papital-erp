@@ -87,10 +87,10 @@ export function AccountingAuditChecklistView() {
   });
 
   const getScoreColorClass = (score: number) => {
-    if (score >= 90) return 'text-emerald-600 dark:text-emerald-400 border-emerald-500/40 bg-emerald-500/10';
-    if (score >= 75) return 'text-sky-600 dark:text-sky-400 border-sky-500/40 bg-sky-500/10';
-    if (score >= 50) return 'text-amber-600 dark:text-amber-400 border-amber-500/40 bg-amber-500/10';
-    return 'text-rose-600 dark:text-rose-400 border-rose-500/40 bg-rose-500/10';
+    if (score >= 90) return 'text-emerald-700 dark:text-emerald-400 border-emerald-500/40 bg-emerald-500/10';
+    if (score >= 75) return 'text-sky-700 dark:text-sky-400 border-sky-500/40 bg-sky-500/10';
+    if (score >= 50) return 'text-amber-700 dark:text-amber-400 border-amber-500/40 bg-amber-500/10';
+    return 'text-rose-700 dark:text-rose-400 border-rose-500/40 bg-rose-500/10';
   };
 
   const getCategoryIcon = (cat: HealthCheckTestResult['category']) => {
@@ -160,7 +160,7 @@ export function AccountingAuditChecklistView() {
                 <span className="text-xl font-black">{toPersianDigits(report.overallScore)}٪</span>
               </div>
               <div className="min-w-0">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
                   امتیاز جامع سلامت دفاتر
                 </span>
                 <span className="text-sm font-bold truncate block mt-0.5 text-slate-900 dark:text-white">
@@ -173,18 +173,18 @@ export function AccountingAuditChecklistView() {
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-750/70 flex flex-col justify-center">
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">وضعیت آزمون‌های ممیزی</span>
               <div className="flex items-center gap-3 mt-1.5 text-xs font-bold">
-                <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   {toPersianDigits(report.summary.healthyTestsCount)} سالم
                 </span>
                 {report.summary.warningTestsCount > 0 && (
-                  <span className="text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                  <span className="text-amber-700 dark:text-amber-400 flex items-center gap-1">
                     <AlertTriangle className="w-3.5 h-3.5" />
                     {toPersianDigits(report.summary.warningTestsCount)} هشدار
                   </span>
                 )}
                 {report.summary.errorTestsCount > 0 && (
-                  <span className="text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                  <span className="text-rose-700 dark:text-rose-400 flex items-center gap-1">
                     <AlertOctagon className="w-3.5 h-3.5" />
                     {toPersianDigits(report.summary.errorTestsCount)} خطا
                   </span>
@@ -338,7 +338,7 @@ export function AccountingAuditChecklistView() {
                       </h4>
                       <PillBadge variants={HEALTH_STATUS_BADGES} value={test.status} />
                       {test.scoreImpact < 0 && (
-                        <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 px-1.5 py-0.5 rounded">
                           {toPersianDigits(test.scoreImpact)} امتیاز
                         </span>
                       )}
@@ -401,7 +401,7 @@ export function AccountingAuditChecklistView() {
                             </p>
                           )}
                           {item.details && (
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                            <p className="text-[10px] text-slate-500 dark:text-slate-500 mt-0.5">
                               {item.details}
                             </p>
                           )}
@@ -409,7 +409,7 @@ export function AccountingAuditChecklistView() {
 
                         {item.amount !== undefined && item.amount > 0 && (
                           <div className="text-left shrink-0">
-                            <span className="text-[10px] text-slate-400 block">مبلغ / اختلاف</span>
+                            <span className="text-[10px] text-slate-500 block">مبلغ / اختلاف</span>
                             <span className="font-bold text-xs text-slate-900 dark:text-white font-mono">
                               {formatPersianPrice(item.amount, item.currency || 'IRR')}
                             </span>
@@ -443,7 +443,7 @@ export function AccountingAuditChecklistView() {
             <div className="border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-3.5 bg-slate-50/50 dark:bg-slate-750/50 space-y-2">
               <div className="flex items-center justify-between font-bold text-xs text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-1.5">
                 <span>۱. کدینگ و اسناد حسابداری</span>
-                <span className="text-emerald-600 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
+                <span className="text-emerald-700 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
               </div>
               <ul className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
                 <li className="flex items-center gap-2">
@@ -464,7 +464,7 @@ export function AccountingAuditChecklistView() {
             <div className="border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-3.5 bg-slate-50/50 dark:bg-slate-750/50 space-y-2">
               <div className="flex items-center justify-between font-bold text-xs text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-1.5">
                 <span>۲. صورت‌های مالی و گزارشات ممیزی</span>
-                <span className="text-emerald-600 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
+                <span className="text-emerald-700 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
               </div>
               <ul className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
                 <li className="flex items-center gap-2">
@@ -485,7 +485,7 @@ export function AccountingAuditChecklistView() {
             <div className="border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-3.5 bg-slate-50/50 dark:bg-slate-750/50 space-y-2">
               <div className="flex items-center justify-between font-bold text-xs text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-1.5">
                 <span>۳. خزانه‌داری و مغایرت‌گیری بانکی</span>
-                <span className="text-emerald-600 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
+                <span className="text-emerald-700 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
               </div>
               <ul className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
                 <li className="flex items-center gap-2">
@@ -502,7 +502,7 @@ export function AccountingAuditChecklistView() {
             <div className="border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-3.5 bg-slate-50/50 dark:bg-slate-750/50 space-y-2">
               <div className="flex items-center justify-between font-bold text-xs text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-1.5">
                 <span>۴. بستن سال مالی و انتقال دوره‌ها</span>
-                <span className="text-emerald-600 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
+                <span className="text-emerald-700 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded text-[10px]">۱۰۰٪ استاندارد</span>
               </div>
               <ul className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
                 <li className="flex items-center gap-2">

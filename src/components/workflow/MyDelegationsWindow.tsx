@@ -10,6 +10,7 @@ import { formatPersianDate } from '../../utils';
 import { confirmAction } from '../ConfirmDialogHost';
 import { DelegationForm } from './DelegationForm';
 import { DialogLayer } from '../common/DialogLayer';
+import { HEADER_BUTTON } from '../common/pageHeaderStyles';
 import { useCloseOfForm } from '../../hooks/useAskBeforeClose';
 
 const STATUS_LABELS: Record<DelegationRow['status'], string> = {
@@ -63,7 +64,7 @@ function DelegationList({ title, rows, given, onRevoke, revoking }: {
     <section className="space-y-2">
       <h4 className="text-xs font-bold text-gray-700 dark:text-gray-300">{title}</h4>
       {rows.length === 0 ? (
-        <p className="text-xs text-gray-400">موردی نیست.</p>
+        <p className="text-xs text-gray-500">موردی نیست.</p>
       ) : (
         <ul className="space-y-2">
           {rows.map((row) => <DelegationLine key={row.id} row={row} given={given} onRevoke={onRevoke} revoking={revoking} />)}
@@ -87,7 +88,7 @@ export function MyDelegationsButton(): React.ReactElement | null {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors shadow-sm ${PHONE_TAP_TARGET}`}
+        className={HEADER_BUTTON}
       >
         <UserCheck className="w-3.5 h-3.5" />
         <span>تفویض کارهایم</span>

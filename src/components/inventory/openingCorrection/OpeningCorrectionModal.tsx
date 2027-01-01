@@ -100,7 +100,7 @@ function CorrectionForm({ sheet, correction, onClose, closeRef }: CorrectionForm
             <li key={line.transactionId} className={`grid gap-3 p-3 text-xs sm:grid-cols-[1.4fr_1fr] ${own !== line.unitPrice ? 'bg-amber-50/70' : ''}`}>
               <div className="leading-6">
                 <span className="font-bold text-slate-800">{formatPersianNumber(line.quantity)} {sheet.unit}</span>
-                <span className="text-slate-500"> در {place}</span>
+                <span className="text-slate-600"> در {place}</span>
                 <span className="block text-slate-600">
                   الان هر واحد {rial.number(line.unitPrice)} {rial.label}
                   {line.enteredUnitPrice !== line.unitPrice && ` (در آغاز ${rial.number(line.enteredUnitPrice)})`}

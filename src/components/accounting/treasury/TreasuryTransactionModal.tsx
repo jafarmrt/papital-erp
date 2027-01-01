@@ -424,7 +424,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                   نام طرف حساب *
                 </label>
                 {formData.partyType === 'customer' ? (
-                  <SearchableSelect
+                  <SearchableSelect ariaLabel="نام طرف حساب"
                     options={customerList.map(customerPartyOption)}
                     // v11 phase 6.1ch (C13): a party list cut at the cap also searches on the server; the chosen row comes as `raw`
                     serverSearchUrl={pickListServerSearchUrl(safeCustomers, `${PICK_LIST_URLS.customers}?partyType=customer`)}
@@ -441,7 +441,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                     className="w-full"
                   />
                 ) : formData.partyType === 'supplier' ? (
-                  <SearchableSelect
+                  <SearchableSelect ariaLabel="نام طرف حساب"
                     options={actualSupplierList.map(supplierPartyOption)}
                     serverSearchUrl={pickListServerSearchUrl(safeCustomers, `${PICK_LIST_URLS.customers}?partyType=supplier`)}
                     mapResultToOption={supplierPartyOption}
@@ -457,7 +457,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                     className="w-full"
                   />
                 ) : formData.partyType === 'personnel' ? (
-                  <SearchableSelect
+                  <SearchableSelect ariaLabel="نام طرف حساب"
                     options={safePersonnelList.map(personnelPartyOption)}
                     // 10.3 package 6 (TD-1362): a list cut at the cap also searches on the server; the chosen row comes as `raw`
                     serverSearchUrl={personnelServerSearchUrl(safePersonnelList)}
@@ -633,7 +633,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                     <ShieldCheck size={13} />
                     پیش‌نمایش سند حسابداری (همان چیزی که صادر می‌شود)
                   </span>
-                  {isPreviewLoading && <span className="text-[11px] text-slate-500">در حال محاسبه...</span>}
+                  {isPreviewLoading && <span className="text-[11px] text-slate-600">در حال محاسبه...</span>}
                 </div>
                 {voucherPreview?.debit && voucherPreview?.credit ? (
                   <table className="w-full text-[11px] border-collapse">
@@ -661,7 +661,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                     </tbody>
                   </table>
                 ) : !isPreviewLoading ? (
-                  <p className="text-[11px] font-bold text-slate-500">برای مشاهده پیش‌نمایش، مبلغ را وارد کنید.</p>
+                  <p className="text-[11px] font-bold text-slate-600">برای مشاهده پیش‌نمایش، مبلغ را وارد کنید.</p>
                 ) : null}
                 {voucherPreview?.debit && voucherPreview?.credit && (
                   <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-300">این سند پیش‌نویس ثبت می‌شود و باید در حسابداری تأیید شود.</p>

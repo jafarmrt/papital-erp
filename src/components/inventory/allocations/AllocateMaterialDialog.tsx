@@ -74,7 +74,7 @@ export function AllocateMaterialDialog({ list, onClose }: { list: BomAllocations
             <Boxes className="text-blue-600" size={20} />
             <span>تخصیص مواد اولیه به پروژه تولید</span>
           </div>
-          <button
+          <button aria-label="بستن"
             onClick={close}
             className="text-slate-400 hover:text-slate-600 p-1"
           >

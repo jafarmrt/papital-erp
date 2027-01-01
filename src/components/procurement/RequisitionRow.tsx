@@ -1,6 +1,6 @@
 import { Building2, Check, Eye, ShoppingCart, Trash2 } from 'lucide-react';
 import type { PurchaseRequisition } from '../../types';
-import { formatPersianDate, formatPersianNumber } from '../../utils';
+import { formatPersianCode, formatPersianDate, formatPersianNumber } from '../../utils';
 import { CodeText } from '../common/CodeText';
 import { PillBadge } from '../common/PillBadge';
 import { REQUISITION_PRIORITY_BADGES, REQUISITION_PRIORITY_FALLBACK, REQUISITION_STATUS_BADGES, REQUISITION_STATUS_FALLBACK } from './requisitionBadges';
@@ -35,7 +35,7 @@ export function RequisitionRow({ req, access, isSelected, onToggleSelect, onView
     <tr className={`hover:bg-slate-50/70 transition-colors ${isSelected ? 'bg-amber-50/40' : ''}`}>
       {access.canManage && (
         <td className="p-3 text-center" data-label="انتخاب">
-          <input
+          <input aria-label={`انتخاب درخواست ${formatPersianCode(req.code)}`}
             type="checkbox"
             checked={isSelected}
             disabled={!isSelected && !consolidatable}
@@ -51,7 +51,7 @@ export function RequisitionRow({ req, access, isSelected, onToggleSelect, onView
           <span className="font-mono font-black text-slate-900 text-sm"><CodeText value={req.code} /></span>
           <PillBadge variants={REQUISITION_PRIORITY_BADGES} value={req.priority} fallback={REQUISITION_PRIORITY_FALLBACK} />
         </div>
-        <span className="text-[11px] text-slate-400">ثبت: {req.requestedByName || 'نامشخص'}</span>
+        <span className="text-[11px] text-slate-500">ثبت: {req.requestedByName || 'نامشخص'}</span>
       </td>
 
       <td className="p-3" data-label="عنوان و پروژه">
@@ -62,7 +62,7 @@ export function RequisitionRow({ req, access, isSelected, onToggleSelect, onView
             <span>{req.projectName} (<CodeText value={req.projectCode} fallback="" />)</span>
           </div>
         ) : (
-          <span className="text-[11px] text-slate-400">خرید عمومی سازمان</span>
+          <span className="text-[11px] text-slate-500">خرید عمومی سازمان</span>
         )}
       </td>
 
@@ -106,7 +106,7 @@ export function RequisitionRow({ req, access, isSelected, onToggleSelect, onView
             )}
           </div>
         ) : (
-          <span className="text-slate-400 text-[11px]">بدون سفارش</span>
+          <span className="text-slate-500 text-[11px]">بدون سفارش</span>
         )}
       </td>
 
@@ -116,7 +116,7 @@ export function RequisitionRow({ req, access, isSelected, onToggleSelect, onView
             type="button"
             onClick={() => onView(req)}
             className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-            title="مشاهده جزئیات و تاییدات"
+            title="مشاهده جزئیات و تأییدها"
           >
             <Eye className="w-4 h-4" />
           </button>

@@ -109,13 +109,13 @@ export function VoucherItemsTable({
                   }`}
                 >
                   {/* Row Index */}
-                  <td className="py-2 px-3 text-center font-bold text-slate-400">
+                  <td className="py-2 px-3 text-center font-bold text-slate-500">
                     {formatPersianNumber(idx + 1)}
                   </td>
 
                   {/* Quick Account Selector */}
                   <td className="py-2 px-2">
-                    <AccountSearchSelect
+                    <AccountSearchSelect ariaLabel={`حساب ردیف ${formatPersianNumber(idx + 1)}`}
                       accounts={selectableAccounts}
                       value={it.accountId}
                       inputRef={itemRefs.current[idx]?.accountRef}
@@ -219,7 +219,7 @@ export function VoucherItemsTable({
                       />
                     </div>
                     {it.debit > 0 && (
-                      <span className="block text-[9px] text-emerald-600 dark:text-emerald-400 font-mono text-left px-1 mt-0.5 truncate">
+                      <span className="block text-[9px] text-emerald-700 dark:text-emerald-400 font-mono text-left px-1 mt-0.5 truncate">
                         {formatPersianPrice(it.debit, rowCurrency)}
                       </span>
                     )}

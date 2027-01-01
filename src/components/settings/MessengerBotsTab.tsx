@@ -131,7 +131,7 @@ export function MessengerBotsTab() {
               <tbody>
                 {linkRows.map(row => (
                   <tr key={`${row.userId}-${row.messenger}`} className="border-t border-slate-100">
-                    <td className="p-2">{row.userFullName} <span className="text-slate-400" dir="ltr">({row.username})</span></td>
+                    <td className="p-2">{row.userFullName} <span className="text-slate-500" dir="ltr">({row.username})</span></td>
                     <td className="p-2">{MESSENGER_LABELS[row.messenger]}</td>
                     <td className="p-2">{row.linkedAt ? formatPersianDateTime(row.linkedAt) : '—'}</td>
                   </tr>

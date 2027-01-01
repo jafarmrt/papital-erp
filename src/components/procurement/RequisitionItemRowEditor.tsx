@@ -38,8 +38,8 @@ interface RequisitionItemRowEditorProps {
   onRemove: (rowId: string) => void;
 }
 
-const inputClass = (invalid: boolean) =>
-  `p-1.5 bg-white border rounded text-slate-800 focus:ring-2 focus:ring-amber-400 focus:outline-none ${invalid ? 'border-rose-500' : 'border-slate-300'}`;
+const inputClass = (invalid: boolean, locked = false) =>
+  `p-1.5 ${locked ? 'bg-slate-100 text-slate-600' : 'bg-white text-slate-800'} border rounded focus:ring-2 focus:ring-amber-400 focus:outline-none ${invalid ? 'border-rose-500' : 'border-slate-300'}`;
 
 /** ردیف کالای فرم درخواست خرید؛ خطای Zod سرور یا بررسی فرم زیر همان فیلد ردیف می‌آید (کلید `items.<ردیف>.<فیلد>`) */
 export function RequisitionItemRowEditor({ row, index, errors, onSelectItem, onChange, onRemove }: RequisitionItemRowEditorProps) {
@@ -47,9 +47,9 @@ export function RequisitionItemRowEditor({ row, index, errors, onSelectItem, onC
   const errorId = (field: string) => `req-row-${row.id}-${field}-error`;
   return (
     <tr className="hover:bg-slate-50/50 align-top">
-      <td className="p-2.5 text-center text-slate-400">{formatPersianNumber(index + 1)}</td>
+      <td className="p-2.5 text-center text-slate-500">{formatPersianNumber(index + 1)}</td>
       <td className="p-2.5">
-        <SearchableSelect
+        <SearchableSelect ariaLabel={`کالای ردیف ${formatPersianNumber(index + 1)}`}
           value={row.itemId ?? ''}
           onChange={(_value, raw) => onSelectItem(row.id, raw as Item | undefined)}
           fetchUrl={PICK_LIST_URLS.items}
@@ -78,7 +78,7 @@ export function RequisitionItemRowEditor({ row, index, errors, onSelectItem, onC
           onChange={e => onChange(row.id, 'unit', e.target.value)}
           readOnly={row.itemId !== null}
           title={row.itemId !== null ? 'واحد کالای فهرست؛ مقدار را به همین واحد بنویسید' : undefined}
-          className={`w-16 text-center ${inputClass(false)} ${row.itemId !== null ? 'bg-slate-100 text-slate-500' : ''}`}
+          className={`w-16 text-center ${inputClass(false, row.itemId !== null)}`}
         />
       </td>
       <td className="p-2.5 text-center">

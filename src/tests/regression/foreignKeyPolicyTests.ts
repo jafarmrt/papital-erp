@@ -112,7 +112,7 @@ async function signatureScenario(): Promise<string> {
     currentStateId: step.id, status: 'COMPLETED', snapshotDsl: snapshot, version: 1,
   }).returning({ id: workflowInstances.id });
   await orm.insert(workflowHistoryLogs).values({
-    instanceId: inst.id, toStateId: step.id, performedByName: 'امضاکننده TD-612', actionKey: 'approve', actionTitle: 'تایید',
+    instanceId: inst.id, toStateId: step.id, performedByName: 'امضاکننده TD-612', actionKey: 'approve', actionTitle: 'تأیید',
   });
   const roleTitle = async () => {
     const res = await admin.get(`/api/accounting/doc-signatures?entityId=${encodeURIComponent(entityId)}`);

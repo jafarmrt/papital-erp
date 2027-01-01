@@ -96,7 +96,7 @@ export function CRMLeadModal({
             <Briefcase className="text-blue-600" size={20} />
             {editingLead ? 'ویرایش پرونده فروش' : 'ایجاد پرونده فروش جدید'}
           </h3>
-          <button
+          <button aria-label="بستن"
             onClick={close}
             disabled={busy}
             className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -288,7 +288,7 @@ export function CRMLeadModal({
                 mapResultToOption={personnelSellerOption}
               />
               {currentPersonnelId && String(leadForm.assignedPersonnelId || '') !== '' && !editingLead && (
-                <p className="text-[10px] text-emerald-600 mt-1">پیش‌فرض: پرسنل متصل به حساب کاربری شما</p>
+                <p className="text-[10px] text-emerald-700 mt-1">پیش‌فرض: پرسنل متصل به حساب کاربری شما</p>
               )}
             </div>
 

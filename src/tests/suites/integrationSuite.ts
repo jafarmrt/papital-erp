@@ -52,11 +52,11 @@ export async function runIntegrationTests(): Promise<TestCaseResult[]> {
       states: [
         { key: 'draft', title: 'پیش‌نویس', type: 'initial' },
         { key: 'review', title: 'در حال بررسی', type: 'intermediate' },
-        { key: 'approved', title: 'تایید شده', type: 'terminal' }
+        { key: 'approved', title: 'تأیید شده', type: 'terminal' }
       ],
       transitions: [
         { fromKey: 'draft', toKey: 'review', actionKey: 'submit', title: 'ارسال جهت بررسی' },
-        { fromKey: 'review', toKey: 'approved', actionKey: 'approve', title: 'تایید نهایی' }
+        { fromKey: 'review', toKey: 'approved', actionKey: 'approve', title: 'تأیید نهایی' }
       ]
     });
 
@@ -177,10 +177,10 @@ export async function runIntegrationTests(): Promise<TestCaseResult[]> {
       definition: { isActive: 0 },
       states: [
         { key: 'draft', title: 'پیش‌نویس', type: 'initial' },
-        { key: 'approved', title: 'تایید شده', type: 'terminal' }
+        { key: 'approved', title: 'تأیید شده', type: 'terminal' }
       ],
       transitions: [
-        { fromKey: 'draft', toKey: 'approved', actionKey: 'approve', title: 'تایید سند' }
+        { fromKey: 'draft', toKey: 'approved', actionKey: 'approve', title: 'تأیید سند' }
       ]
     });
 
@@ -583,7 +583,7 @@ export async function runIntegrationTests(): Promise<TestCaseResult[]> {
     // Invariant 4: correction of an approved (not yet permanent) voucher: a reversal and a new voucher, both linked
     const approvedVoucher = await AccountingService.createJournalVoucher({
       date: '1403/05/12',
-      description: 'سند تاییدشده جهت آزمون اصلاح',
+      description: 'سند تأییدشده جهت آزمون اصلاح',
       status: 'approved',
       items: [
         { accountId: accA.id, debit: 800000, credit: 0 },

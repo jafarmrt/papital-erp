@@ -165,7 +165,7 @@ export function CRMFollowupsView({
             <tbody className="divide-y divide-slate-100 text-slate-800">
               {paginatedActivities.length === 0 ? (
                 <ListStateRow colSpan={9} read={book.read} failedTitle="فهرست اقدام‌ها از سرور خوانده نشد" empty={(
-                  <div className="p-8 text-center text-slate-400">
+                  <div className="p-8 text-center text-slate-500">
                     {actSearch || actTypeFilter !== 'all'
                       ? 'هیچ اقدامی با این شرط‌ها یا عبارت جست‌وجو یافت نشد.'
                       : 'هنوز هیچ تماسی یا اقدامی ثبت نشده است.'}
@@ -179,7 +179,7 @@ export function CRMFollowupsView({
 
                   return (
                     <tr key={act.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="p-3 text-center text-slate-400 font-mono text-[11px]">{formatPersianNumber(rowNum)}</td>
+                      <td className="p-3 text-center text-slate-500 font-mono text-[11px]">{formatPersianNumber(rowNum)}</td>
                       <td className="p-3">
                         <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 w-fit border ${badge.class}`}>
                           <Icon size={12} />
@@ -200,7 +200,7 @@ export function CRMFollowupsView({
                       <td className="p-3">
                         {act.nextFollowUpDate ? (
                           <div className="flex items-center gap-1.5">
-                            <span className={`text-[11px] font-bold ${act.isFollowUpCompleted ? 'text-slate-400 line-through' : 'text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200'}`}>
+                            <span className={`text-[11px] font-bold ${act.isFollowUpCompleted ? 'text-slate-500 line-through' : 'text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200'}`}>
                               {formatPersianDate(act.nextFollowUpDate)}: {act.nextFollowUpTask || 'پیگیری'}
                             </span>
                             <button

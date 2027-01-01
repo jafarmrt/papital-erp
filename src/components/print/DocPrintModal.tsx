@@ -48,7 +48,7 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
             <Printer size={16} className="text-indigo-600" />
             پیش‌نمایش چاپ
           </h3>
-          <button
+          <button aria-label="بستن"
             onClick={onClose}
             className="w-7 h-7 text-slate-400 hover:text-slate-600 font-bold flex items-center justify-center rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
           >
@@ -63,7 +63,7 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
           <div className="text-center pb-3 border-b-2 border-dashed border-slate-300">
             <h2 className="text-base font-black text-slate-900">{title}</h2>
             {subtitle && <p className="text-xs text-slate-500 mt-1">{subtitle}</p>}
-            <p className="text-[10px] text-slate-400 mt-1.5">تاریخ چاپ: {formatPersianDate(new Date())}</p>
+            <p className="text-[10px] text-slate-500 mt-1.5">تاریخ چاپ: {formatPersianDate(new Date())}</p>
           </div>
 
           {meta.length > 0 && (
@@ -94,7 +94,7 @@ export function DocPrintModal({ isOpen, onClose, title, subtitle, meta = [], foo
               <div className="border-b border-dashed border-slate-400"></div>
             </div>
             <div className="flex flex-col justify-between h-20">
-              <span>تایید انبار</span>
+              <span>تأیید انبار</span>
               <div className="border-b border-dashed border-slate-400"></div>
             </div>
           </div>

@@ -13,9 +13,7 @@ export default function StorefrontSettingsPage() {
   const asked = params.get('section');
   const section: StorefrontSection = isStorefrontSection(asked) ? asked : 'products';
   return (
-    <div className="mx-auto max-w-6xl px-3 py-4 sm:px-6">
-      <StorefrontSettingsSections canManage={canManage} section={section}
-        onSection={(next) => setParams({ section: next }, { replace: true })} />
-    </div>
+    <StorefrontSettingsSections canManage={canManage} section={section}
+      onSection={(next) => setParams({ section: next }, { replace: true })} />
   );
 }

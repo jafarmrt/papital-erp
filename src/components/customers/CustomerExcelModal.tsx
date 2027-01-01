@@ -513,7 +513,7 @@ export function CustomerExcelModal({
                 ) : (
                   <>
                     <Check size={14} />
-                    <span>تایید و اعمال نهایی در سامانه ({formatPersianNumber(writing.length)} سطر)</span>
+                    <span>تأیید و اعمال نهایی در سامانه ({formatPersianNumber(writing.length)} سطر)</span>
                   </>
                 )}
               </button>

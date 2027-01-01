@@ -129,7 +129,7 @@ export const ShebaInput: React.FC<ShebaInputProps> = ({
       isComplete={numericDigits.length === 24}
       isValid={validation?.isValid ?? false}
       validationError={validation?.error}
-      validTitle="شماره شبا معتبر است (تایید ISO 7064)"
+      validTitle="شماره شبا معتبر است"
       invalidTitle="رقم‌های کنترلی شبا نامعتبر است"
       showValidationHint={showValidationHint}
     >

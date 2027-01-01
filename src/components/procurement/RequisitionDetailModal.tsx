@@ -199,7 +199,7 @@ export function RequisitionDetailModal({
                   ? 'bg-amber-100/70 border-amber-300 text-amber-950 font-black ring-2 ring-amber-400/30'
                   : (isOrderedStage || isReceivedStage)
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-white border-slate-200 text-slate-400'
+                    : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
                   isPendingStage
@@ -211,8 +211,8 @@ export function RequisitionDetailModal({
                   {(isOrderedStage || isReceivedStage) ? <Check className="w-3.5 h-3.5" /> : '۱'}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs truncate">۱. بررسی و تایید</div>
-                  <div className="text-[10px] text-slate-500 truncate">کنترل موجودی و تایید خرید</div>
+                  <div className="text-xs truncate">۱. بررسی و تأیید</div>
+                  <div className="text-[10px] text-slate-600 truncate">کنترل موجودی و تأیید خرید</div>
                 </div>
               </div>
 
@@ -222,7 +222,7 @@ export function RequisitionDetailModal({
                   ? 'bg-sky-100/70 border-sky-300 text-sky-950 font-black ring-2 ring-sky-400/30'
                   : isReceivedStage
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-white border-slate-200 text-slate-400'
+                    : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
                   isOrderedStage
@@ -234,8 +234,8 @@ export function RequisitionDetailModal({
                   {isReceivedStage ? <Check className="w-3.5 h-3.5" /> : '۲'}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs truncate">۲. تایید شده (در حال خرید)</div>
-                  <div className="text-[10px] text-slate-500 truncate">سفارش‌گذاری با تامین‌کننده</div>
+                  <div className="text-xs truncate">۲. تأیید شده (در حال خرید)</div>
+                  <div className="text-[10px] text-slate-600 truncate">سفارش‌گذاری با تامین‌کننده</div>
                 </div>
               </div>
 
@@ -243,7 +243,7 @@ export function RequisitionDetailModal({
               <div className={`p-2.5 rounded-xl border flex items-center gap-2 ${
                 isReceivedStage
                   ? 'bg-emerald-100/70 border-emerald-300 text-emerald-950 font-black ring-2 ring-emerald-400/30'
-                  : 'bg-white border-slate-200 text-slate-400'
+                  : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
                   isReceivedStage
@@ -254,7 +254,7 @@ export function RequisitionDetailModal({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs truncate">۳. تحویل و ورود انبار</div>
-                  <div className="text-[10px] text-slate-500 truncate">تکمیل خرید و ثبت در کاردکس</div>
+                  <div className="text-[10px] text-slate-600 truncate">تکمیل خرید و ثبت در کاردکس</div>
                 </div>
               </div>
             </div>
@@ -320,7 +320,7 @@ export function RequisitionDetailModal({
 
                     return (
                       <tr key={row.id || idx} className="hover:bg-slate-50/50">
-                        <td className="p-2.5 text-center font-mono text-slate-400">{formatPersianNumber(idx + 1)}</td>
+                        <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
                         <td className="p-2.5">
                           <div className="font-bold text-slate-900">{row.itemName}</div>
                           <div className="text-[11px] text-slate-500 font-mono"><CodeText value={row.itemCode} fallback="فاقد کد" /></div>
@@ -351,7 +351,7 @@ export function RequisitionDetailModal({
                               ))}
                             </div>
                           ) : (
-                            <span className="text-slate-400 text-[11px]">بدون سند</span>
+                            <span className="text-slate-500 text-[11px]">بدون سند</span>
                           )}
                         </td>
                       </tr>
@@ -430,7 +430,7 @@ export function RequisitionDetailModal({
                             تامین‌کننده: {order.supplierName}
                           </span>
                           {order.date && (
-                            <span className="text-[11px] text-slate-400 font-mono">
+                            <span className="text-[11px] text-slate-500 font-mono">
                               ({formatPersianDate(order.date)})
                             </span>
                           )}
@@ -468,7 +468,7 @@ export function RequisitionDetailModal({
                             ) : (
                               <PackageCheck className="w-3.5 h-3.5" />
                             )}
-                            تایید تحویل به انبار
+                            تأیید تحویل به انبار
                           </button>
                         )}
                       </div>
@@ -484,7 +484,7 @@ export function RequisitionDetailModal({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-amber-600" />
-                <span className="font-bold text-slate-900 text-xs">اقدامات گردش کار تدارکات و تاییدات</span>
+                <span className="font-bold text-slate-900 text-xs">اقدامات گردش کار تدارکات و تأییدها</span>
               </div>
               <span className="text-[11px] text-slate-500">بر اساس نقش و اختیارات سازمانی کاربر</span>
             </div>
@@ -494,7 +494,7 @@ export function RequisitionDetailModal({
               <input
                 id={`${fieldId}-comment`}
                 type="text"
-                placeholder="مثلاً: استعلام قیمت از بازار انجام شد، قیمت توافقی به تایید رسید"
+                placeholder="مثلاً: استعلام قیمت از بازار انجام شد، قیمت توافقی به تأیید رسید"
                 value={comment}
                 onChange={e => setComment(e.target.value)}
                 className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
@@ -554,7 +554,7 @@ export function RequisitionDetailModal({
                     ) : (
                       <CheckCircle2 className="w-4 h-4" />
                     )}
-                    تایید خرید و تحویل کلیه اقلام به انبار
+                    تأیید خرید و تحویل کلیه اقلام به انبار
                   </button>}
 
                   {canOrderThis && <button

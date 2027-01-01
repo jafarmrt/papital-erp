@@ -60,7 +60,7 @@ export function StorefrontRedirectEditor({ row, onClose }: { row: StorefrontRedi
             placeholder="/product/…" />
           {fromProblem
             ? <p className="mt-1 text-xs text-rose-700">{fromProblem}</p>
-            : key && <p className="mt-1 text-xs text-slate-500">نگه‌داشته می‌شود: <span dir="ltr" className="font-mono">{key}</span></p>}
+            : key && <p className="mt-1 text-xs text-slate-600">نگه‌داشته می‌شود: <span dir="ltr" className="font-mono">{key}</span></p>}
         </div>
         <div role="radiogroup" aria-label="مقصد" className="flex flex-wrap gap-2">
           {REDIRECT_TARGET_KINDS.map(kind => (
@@ -90,7 +90,7 @@ export function StorefrontRedirectEditor({ row, onClose }: { row: StorefrontRedi
                 {products.data && products.data.data.length === 0 && <li className="px-3 py-2 text-xs text-slate-500">کالایی پیدا نشد.</li>}
               </ul>
             )}
-            <p className="text-xs leading-6 text-slate-500">تا وقتی محصول روی سایت منتشر نشده، این انتقال منتظر می‌ماند و نشانی قدیمی به جست‌وجوی سایت می‌رود.</p>
+            <p className="text-xs leading-6 text-slate-600">تا وقتی محصول روی سایت منتشر نشده، این انتقال منتظر می‌ماند و نشانی قدیمی به جست‌وجوی سایت می‌رود.</p>
           </div>
         ) : (
           <div>

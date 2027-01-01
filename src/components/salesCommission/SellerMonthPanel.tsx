@@ -92,9 +92,9 @@ export function SellerMonthPanel({ detail, own = false }: { detail: SellerMonthD
 function Figure({ label, value, note, strong = false }: { label: string; value: ReactNode; note: string; strong?: boolean }) {
   return (
     <div className={`rounded-2xl border p-3 ${strong ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:border-emerald-800' : 'bg-white border-slate-200 dark:bg-slate-800 dark:border-slate-700'}`}>
-      <dt className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{label}</dt>
+      <dt className="text-[11px] font-bold text-slate-600 dark:text-slate-400">{label}</dt>
       <dd className="mt-1 text-sm font-black text-slate-900 dark:text-white">{value}</dd>
-      {note && <dd className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">{note}</dd>}
+      {note && <dd className="mt-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">{note}</dd>}
     </div>
   );
 }

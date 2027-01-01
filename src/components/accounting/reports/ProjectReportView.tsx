@@ -55,7 +55,7 @@ export const ProjectReportView: React.FC<{ includeDrafts?: boolean }> = ({ inclu
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <select
+          <select aria-label="پروژه"
             value={selectedProjectId === '' ? '' : String(selectedProjectId)}
             onChange={(e) => handleSelectProject(e.target.value === '' ? '' : Number(e.target.value))}
             className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500 min-w-[220px]"
@@ -94,7 +94,7 @@ export const ProjectReportView: React.FC<{ includeDrafts?: boolean }> = ({ inclu
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-bold">
             {loading ? (
-              <tr><td colSpan={7} className="p-8 text-center text-slate-400 animate-pulse">در حال محاسبه...</td></tr>
+              <tr><td colSpan={7} className="p-8 text-center text-slate-500 animate-pulse">در حال محاسبه...</td></tr>
             ) : summary.length === 0 ? (
               <ListStateRow colSpan={7} read={summaryRead} failedTitle="این گزارش از سرور خوانده نشد" empty={drafts && drafts.count > 0
                 ? 'هنوز سند تأییدشده‌ای با ردیف پروژه نیست؛ برای دیدن سندهای پیش‌نویس، «با پیش‌نویس‌ها» را بزنید.'
@@ -111,7 +111,7 @@ export const ProjectReportView: React.FC<{ includeDrafts?: boolean }> = ({ inclu
                   <td className="p-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatPersianNumber(s.entriesCount)}</td>
                   <td className="p-3 text-center font-mono text-slate-700 dark:text-slate-300">{rial.number(s.totalDebit)}</td>
                   <td className="p-3 text-center font-mono text-slate-700 dark:text-slate-300">{rial.number(s.totalCredit)}</td>
-                  <td className={`p-3 text-center font-mono font-black ${s.balance >= 0 ? 'text-blue-700 dark:text-blue-400' : 'text-rose-600'}`}>
+                  <td className={`p-3 text-center font-mono font-black ${s.balance >= 0 ? 'text-blue-700 dark:text-blue-400' : 'text-rose-700'}`}>
                     {rial.amount(s.balance)}
                   </td>
                   <td className="p-3 text-center no-print">
@@ -148,7 +148,7 @@ export const ProjectReportView: React.FC<{ includeDrafts?: boolean }> = ({ inclu
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-bold">
               {detailLoading ? (
-                <tr><td colSpan={8} className="p-8 text-center text-slate-400 animate-pulse">در حال دریافت ریز گردش...</td></tr>
+                <tr><td colSpan={8} className="p-8 text-center text-slate-500 animate-pulse">در حال دریافت ریز گردش...</td></tr>
               ) : detail.length === 0 ? (
                 <ListStateRow colSpan={8} read={detailRead} failedTitle="گردش این پروژه از سرور خوانده نشد" empty="گردشی برای این پروژه یافت نشد." />
               ) : (

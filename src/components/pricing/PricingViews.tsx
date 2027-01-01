@@ -57,6 +57,12 @@ export function PricingGridView(props: PricingViewsShared) {
                   <span>•</span>
                   <span>موجودی: {formatPersianNumber((item as any).current_stock || 0)} {item.unit}</span>
                 </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  میانگین موزون بها:{' '}
+                  <span className="font-bold text-slate-700">
+                    {(item as any).weighted_average_cost ? formatPersianPrice((item as any).weighted_average_cost, COST_CURRENCY) : 'تعریف‌نشده'}
+                  </span>
+                </div>
               </div>
 
               <button 
@@ -68,16 +74,8 @@ export function PricingGridView(props: PricingViewsShared) {
               </button>
             </div>
 
-            {/* Weighted Average Cost info */}
-            <div className="px-4 py-2 bg-slate-100/60 border-b flex justify-between items-center text-[11px]">
-               <span className="text-slate-500">میانگین موزون بها:</span>
-               <span className="font-bold font-mono text-slate-700">
-                 {(item as any).weighted_average_cost ? formatPersianPrice((item as any).weighted_average_cost, COST_CURRENCY) : 'تعریف‌نشده'}
-               </span>
-            </div>
-
             {/* Price Strategies List */}
-            <div className="flex-1 p-4 flex flex-col gap-3">
+            <div className="flex-1 px-4 py-3 flex flex-col gap-2.5">
               {strategies.map(st => {
                 const cleanTitle = formatStrategyDisplayTitle(st);
                 const canKey = getStrategyCanonicalKey(cleanTitle);
@@ -103,7 +101,7 @@ export function PricingGridView(props: PricingViewsShared) {
                             isFieldEditing ? "border-amber-400 bg-amber-50/40" : "border-slate-200 bg-white"
                           )}
                         />
-                        <select
+                        <select aria-label={`ارز ${cleanTitle} برای ${item.name}`}
                           disabled={!canEditPrices}
                           value={fieldVal.currency}
                           onChange={(e) => handleCurrencyChange(item.id, cleanTitle, e.target.value, fieldVal.price)}
@@ -142,23 +140,20 @@ export function PricingGridView(props: PricingViewsShared) {
               })}
             </div>
 
-            {/* Item Save Action */}
-            {canEditPrices && (
+            {/* The save button comes with a change: on an unchanged card it had nothing to save and made the page longer */}
+            {canEditPrices && isEdited && (
               <div className="p-3 bg-slate-50 border-t flex justify-end">
                 <button
                   onClick={() => handleSaveItemPrices(item.id)}
                   disabled={savingId === item.id}
-                  className={cn(
-                    "w-full py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer",
-                    isEdited ? "bg-amber-500 hover:bg-amber-600 text-white" : "bg-slate-900 hover:bg-slate-800 text-white"
-                  )}
+                  className="w-full py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all shadow-xs cursor-pointer bg-amber-700 hover:bg-amber-800 text-white"
                 >
                   {savingId === item.id ? (
                     <RefreshCw size={13} className="animate-spin" />
                   ) : (
                     <Save size={13} />
                   )}
-                  {isEdited ? 'ذخیره تغییرات این کالا' : 'به‌روزرسانی قیمت‌ها'}
+                  ذخیره تغییرات این کالا
                 </button>
               </div>
             )}
@@ -228,7 +223,7 @@ export function PricingTableView(props: PricingViewsShared) {
                               isFieldEditing ? "border-amber-400 bg-amber-50/40" : "border-slate-200 bg-white"
                             )}
                           />
-                          <select
+                          <select aria-label={`ارز ${cleanTitle} برای ${item.name}`}
                             disabled={!canEditPrices}
                             value={fieldVal.currency}
                             onChange={(e) => handleCurrencyChange(item.id, cleanTitle, e.target.value, fieldVal.price)}
@@ -256,7 +251,7 @@ export function PricingTableView(props: PricingViewsShared) {
                         disabled={savingId === item.id}
                         className={cn(
                           "p-1.5 rounded-lg text-white font-bold transition-all shadow-xs cursor-pointer",
-                          isEdited ? "bg-amber-500 hover:bg-amber-600" : "bg-slate-900 hover:bg-slate-800"
+                          isEdited ? "bg-amber-700 hover:bg-amber-800" : "bg-slate-900 hover:bg-slate-800"
                         )}
                         title="ذخیره قیمت‌های این کالا"
                       >

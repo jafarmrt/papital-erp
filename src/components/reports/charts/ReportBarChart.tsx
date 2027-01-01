@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   BarController, BarElement, CategoryScale, Chart, LinearScale, Tooltip, type ChartConfiguration,
 } from 'chart.js';
@@ -12,7 +12,7 @@ import { chartHeight } from './chartHeight';
  *
  * یک سری، یک رنگ (بی راهنما؛ عنوان نمودار نام سری است)، راست‌به‌چپ: در نمودار ستونی نخستین دوره در راست و محور مبلغ در
  * راست، در نمودار افقی برچسب‌ها در راست و میله‌ها رو به چپ. محور با عدد فارسی کوتاه («۱۲٫۵ میلیون») و راهنمای روی میله با
- * مبلغ کامل. رنگ‌ها برای سطح روشن و تیره جدا سنجیده شده‌اند و با تغییر حالت سامانه عوض می‌شوند.
+ * مبلغ کامل.
  */
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
@@ -34,27 +34,11 @@ export interface ReportBarChartProps {
   orientation: 'vertical' | 'horizontal';
 }
 
-/** رنگ‌های سنجیده نمودار (سری نخست آبی، خط شبکه و متن کم‌رنگ)؛ روشن و تیره */
-const THEMES = {
-  light: { bar: '#2a78d6', hover: '#1c5cab', grid: '#e2e8f0', text: '#52514e', tooltipBg: '#0f172a', tooltipText: '#f8fafc' },
-  dark: { bar: '#3987e5', hover: '#6da7ec', grid: '#334155', text: '#c3c2b7', tooltipBg: '#f8fafc', tooltipText: '#0f172a' },
-} as const;
+/** رنگ‌های سنجیده نمودار (سری نخست آبی، خط شبکه و متن کم‌رنگ)؛ برنامه یک ظاهر روشن دارد (docs/rules/ui.md، «One Look») */
+const THEME = { bar: '#2a78d6', hover: '#1c5cab', grid: '#e2e8f0', text: '#52514e', tooltipBg: '#0f172a', tooltipText: '#f8fafc' } as const;
 
-const DARK_QUERY = '(prefers-color-scheme: dark)';
 const FONT_FAMILY = 'Vazirmatn, Tahoma, sans-serif';
 const compact = new Intl.NumberFormat('fa-IR', { notation: 'compact', maximumFractionDigits: 1 });
-
-function useDarkScheme(): boolean {
-  const [dark, setDark] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const media = window.matchMedia(DARK_QUERY);
-    const onChange = () => setDark(media.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
-  return dark;
-}
 
 /** متن جایگزین نمودار برای صفحه‌خوان: هر میله با مبلغ کاملش */
 export function chartAltText(title: string, bars: ReportChartBar[]): string {
@@ -63,12 +47,11 @@ export function chartAltText(title: string, bars: ReportChartBar[]): string {
 
 export function ReportBarChart({ title, bars, orientation }: ReportBarChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dark = useDarkScheme();
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
-    const theme = dark ? THEMES.dark : THEMES.light;
+    const theme = THEME;
     const horizontal = orientation === 'horizontal';
     const valueAxis = {
       reverse: horizontal,
@@ -133,7 +116,7 @@ export function ReportBarChart({ title, bars, orientation }: ReportBarChartProps
     };
     const chart = new Chart(canvas, config);
     return () => chart.destroy();
-  }, [bars, dark, orientation, title]);
+  }, [bars, orientation, title]);
 
   return (
     <div style={{ height: chartHeight(orientation, bars.length) }} className="relative w-full">

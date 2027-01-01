@@ -107,7 +107,7 @@ export function MediaGallery({ assets, rights, onChanged, onDeleted, sectionId, 
 
       {groups.map(group => (
         <div key={group.type} className="space-y-2">
-          <h2 className="text-sm font-black text-slate-700">{MEDIA_SHOT_TYPE_LABELS[group.type]} <span className="text-slate-400 font-semibold">({formatPersianNumber(group.items.length)})</span></h2>
+          <h2 className="text-sm font-black text-slate-700">{MEDIA_SHOT_TYPE_LABELS[group.type]} <span className="text-slate-500 font-semibold">({formatPersianNumber(group.items.length)})</span></h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">
             {group.items.map((asset, index) => (
               <MediaAssetTile

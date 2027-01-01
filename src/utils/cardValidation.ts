@@ -366,7 +366,7 @@ export function validateIranianSheba(sheba: string | null | undefined): {
     if (remainder !== 1n) {
       return {
         isValid: false,
-        error: 'رقم‌های کنترلی شماره شبا نامعتبر است (خطای Mod 97-10)',
+        error: 'رقم‌های کنترلی شماره شبا نامعتبر است',
         bankName: bank?.name,
         shortName: bank?.shortName,
         bankCode: bank?.code

@@ -44,8 +44,8 @@ export const ALL_SHORTCUTS: ShortcutItemDef[] = [
   },
   {
     id: 'approval_inbox',
-    title: 'کارتابل تاییدات (گردش کار)',
-    description: 'بررسی اسناد و تاییدات معوقه',
+    title: 'کارتابل تأییدها (گردش کار)',
+    description: 'بررسی اسناد و تأییدهای معوق',
     path: '/approval-inbox',
     icon: CheckSquare,
     color: 'text-purple-600',
@@ -479,7 +479,7 @@ export function CustomizableShortcuts({ user, userPermissions }: CustomizableSho
                       </div>
                       <div className="truncate">
                         <p className="text-xs font-bold truncate">{s.title}</p>
-                        <p className="text-[11px] text-slate-500 truncate">{s.description}</p>
+                        <p className="text-[11px] text-slate-600 truncate">{s.description}</p>
                       </div>
                     </div>
 

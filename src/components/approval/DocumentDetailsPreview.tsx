@@ -60,7 +60,7 @@ interface DocumentDetailsPreviewProps {
 }
 
 /**
- * V9 Phase 5.2: پیش‌نمایش مشترک جزئیات سند داخل مودال‌های تایید کارتابل
+ * V9 Phase 5.2: پیش‌نمایش مشترک جزئیات سند داخل مودال‌های تأیید کارتابل
  * (نوار اطلاعات خریدار + جدول اقلام + یادداشت) — قبلاً دو بار تکرار شده بود.
  */
 export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDetailsPreviewProps) {
@@ -90,20 +90,20 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
       {/* Buyer & Doc Info Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-white dark:bg-gray-800 p-2.5 rounded-lg border border-gray-100 dark:border-gray-700">
         <div>
-          <div className="text-gray-400 text-[10px]">شماره سند:</div>
+          <div className="text-gray-500 text-[10px]">شماره سند:</div>
           <div className="font-mono font-bold text-gray-800 dark:text-gray-200">{formatPersianCode(docDetails.ref_number) || formatPersianCode(docDetails.refNumber) || '-'}</div>
         </div>
         <div>
-          <div className="text-gray-400 text-[10px]">خریدار:</div>
+          <div className="text-gray-500 text-[10px]">خریدار:</div>
           <div className="font-bold text-gray-800 dark:text-gray-200 truncate">{docDetails.buyer_name || docDetails.buyerName || '-'}</div>
         </div>
         <div>
-          <div className="text-gray-400 text-[10px]">شهر / مقصد:</div>
+          <div className="text-gray-500 text-[10px]">شهر / مقصد:</div>
           <div className="text-gray-700 dark:text-gray-300 truncate">{docDetails.buyer_city || docDetails.buyerCity || '-'}</div>
         </div>
         <div>
-          <div className="text-gray-400 text-[10px]">مبلغ قابل پرداخت:</div>
-          <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+          <div className="text-gray-500 text-[10px]">مبلغ قابل پرداخت:</div>
+          <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
             {showsAmounts ? <>{amounts.number(serverPayableOf(docDetails))} {amounts.label}</> : UNKNOWN_NUMBER}
           </div>
         </div>
@@ -134,9 +134,9 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
                 const stock = hasLineStock ? lineStockOf(docDetails.lineStock ?? [], it.item_id ?? it.itemId, it.location) : undefined;
                 return (
                   <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                    <td className="p-2 text-gray-400 font-mono">{formatPersianNumber(idx + 1)}</td>
+                    <td className="p-2 text-gray-500 font-mono">{formatPersianNumber(idx + 1)}</td>
                     <td className="p-2 font-medium text-gray-900 dark:text-gray-100">{it.item_name || it.itemName || codeInText(it.code) || 'کالا'}</td>
-                    <td className="p-2 text-center font-mono font-bold text-indigo-600 dark:text-indigo-400">{formatPersianNumber(lineQty)} <span className="text-[10px] text-gray-400 font-normal">{it.unit || 'عدد'}</span></td>
+                    <td className="p-2 text-center font-mono font-bold text-indigo-600 dark:text-indigo-400">{formatPersianNumber(lineQty)} <span className="text-[10px] text-gray-500 font-normal">{it.unit || 'عدد'}</span></td>
                     {hasLineStock && <td className="p-2 text-gray-700 dark:text-gray-200">{stock?.warehouseName ?? '—'}</td>}
                     {hasLineStock && (
                       <td className={`p-2 text-center font-mono ${stock && stock.requested > stock.sellable ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-700 dark:text-emerald-400'}`}

@@ -326,7 +326,7 @@ export function WebhookManagementSubTab() {
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {countOf(stats?.totalSubscriptions)}
           </div>
-          <p className="text-xs text-slate-400 mt-1">درگاه‌های بیرونی ثبت‌شده</p>
+          <p className="text-xs text-slate-500 mt-1">درگاه‌های بیرونی ثبت‌شده</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
@@ -339,7 +339,7 @@ export function WebhookManagementSubTab() {
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {countOf(stats?.activeSubscriptions)}
           </div>
-          <p className="text-xs text-slate-400 mt-1">دریافت‌کننده رویدادهای زنده</p>
+          <p className="text-xs text-slate-500 mt-1">دریافت‌کننده رویدادهای زنده</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
@@ -352,7 +352,7 @@ export function WebhookManagementSubTab() {
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {countOf(stats?.totalDeliveries)}
           </div>
-          <p className="text-xs text-slate-400 mt-1">بسته‌های رویداد تحویل داده‌شده</p>
+          <p className="text-xs text-slate-500 mt-1">بسته‌های رویداد تحویل داده‌شده</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
@@ -362,10 +362,10 @@ export function WebhookManagementSubTab() {
               <Shield className="w-5 h-5" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+          <div className="mt-2 text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {stats ? `${formatPersianNumber(stats.successRate)}٪` : '—'}
           </div>
-          <p className="text-xs text-slate-400 mt-1">همراه با امضای HMAC-SHA256</p>
+          <p className="text-xs text-slate-500 mt-1">همراه با امضای HMAC-SHA256</p>
         </div>
       </div>
 
@@ -378,7 +378,7 @@ export function WebhookManagementSubTab() {
             <Globe className="w-4 h-4 text-indigo-500" />
             <span>درگاه‌های وب‌هوک و اشتراک سامانه‌های بیرونی</span>
           </h3>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             ارسال رویدادهای سامانه به سامانه‌های بیرونی (ووکامرس، باربری، حسابداری ابری) با امضای HMAC-SHA256.
           </p>
         </div>
@@ -412,11 +412,11 @@ export function WebhookManagementSubTab() {
           </div>
         )}
         {isLoadingList ? (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-400">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-500">
             در حال دریافت درگاه‌های وب‌هوک…
           </div>
         ) : subscriptions.length === 0 && !listError ? (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-400">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-slate-500">
             <Globe className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
             هنوز هیچ درگاه وب‌هوکی تعریف نشده است. با کلیک بر روی "تعریف وب‌هوک جدید" اولین درگاه خود را بسازید.
           </div>
@@ -518,7 +518,7 @@ export function WebhookManagementSubTab() {
 
                   {/* Patterns */}
                   <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/60 flex items-center gap-1.5 overflow-x-auto">
-                    <span className="text-[11px] text-slate-400 shrink-0">رویدادها:</span>
+                    <span className="text-[11px] text-slate-500 shrink-0">رویدادها:</span>
                     {sub.eventPatterns.map((p, idx) => (
                       <span
                         key={idx}
@@ -532,7 +532,7 @@ export function WebhookManagementSubTab() {
 
                   {/* Delivery Status */}
                   <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400">آخرین تحویل:</span>
+                    <span className="text-[11px] text-slate-500">آخرین تحویل:</span>
                     <span className="font-medium text-slate-800 dark:text-slate-200 text-[11px]">
                       {sub.lastDeliveryAt ? formatPersianDate(sub.lastDeliveryAt) : 'بدون ارسال'}
                     </span>
@@ -584,13 +584,13 @@ export function WebhookManagementSubTab() {
                 </tr>
               ) : isLoadingDeliveries ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
+                  <td colSpan={7} className="p-8 text-center text-slate-500">
                     در حال دریافت گزارش‌های تحویل…
                   </td>
                 </tr>
               ) : deliveries.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
+                  <td colSpan={7} className="p-8 text-center text-slate-500">
                     هنوز تحویلی ثبت نشده است.
                   </td>
                 </tr>
@@ -603,7 +603,7 @@ export function WebhookManagementSubTab() {
                       <span
                         className={
                           deliv.statusCode >= 200 && deliv.statusCode < 300
-                            ? 'text-emerald-600 dark:text-emerald-400'
+                            ? 'text-emerald-700 dark:text-emerald-400'
                             : 'text-rose-600 dark:text-rose-400'
                         }
                       >
@@ -612,18 +612,18 @@ export function WebhookManagementSubTab() {
                     </td>
                     <td className="p-2.5">
                       {deliv.status === 'success' ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">موفق</span>
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">موفق</span>
                       ) : deliv.status === 'timeout' ? (
-                        <span className="text-amber-600 dark:text-amber-400 font-medium">پایان مهلت</span>
+                        <span className="text-amber-700 dark:text-amber-400 font-medium">پایان مهلت</span>
                       ) : (
                         <span className="text-rose-600 dark:text-rose-400 font-medium">ناموفق</span>
                       )}
                     </td>
                     <td className="p-2.5 text-slate-500">{formatPersianNumber(deliv.durationMs ?? 0)} میلی‌ثانیه</td>
-                    <td className="p-2.5 font-mono text-[10px] text-slate-400 max-w-[120px] truncate" title={deliv.signature}>
+                    <td className="p-2.5 font-mono text-[10px] text-slate-500 max-w-[120px] truncate" title={deliv.signature}>
                       {deliv.signature ? deliv.signature.substring(0, 16) + '...' : '-'}
                     </td>
-                    <td className="p-2.5 text-slate-400">{formatPersianDate(deliv.createdAt)}</td>
+                    <td className="p-2.5 text-slate-500">{formatPersianDate(deliv.createdAt)}</td>
                   </tr>
                 ))
               )}
@@ -643,11 +643,11 @@ export function WebhookManagementSubTab() {
                   <Globe className="w-4 h-4 text-indigo-500" />
                   {editingSub ? `ویرایش درگاه وب‌هوک "${editingSub.name}"` : 'تعریف درگاه جدید وب‌هوک'}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   پیکربندی نشانی مقصد، رویدادهای اشتراک و کلید امضا
                 </p>
               </div>
-              <button onClick={closeForm} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <button aria-label="بستن" onClick={closeForm} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 ✕
               </button>
             </div>

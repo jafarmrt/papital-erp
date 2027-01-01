@@ -79,7 +79,7 @@ export function WarehouseTransfersListTab({
           <tbody className="divide-y divide-slate-100">
             {transfersLoading ? (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-slate-400 font-medium">
+                <td colSpan={8} className="py-12 text-center text-slate-500 font-medium">
                   در حال بارگذاری سوابق حواله‌های جابه‌جایی انبار...
                 </td>
               </tr>
@@ -88,7 +88,7 @@ export function WarehouseTransfersListTab({
             ) : (
               transfers.map((t, idx) => (
                 <tr key={t.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="py-3 px-3 text-center font-mono text-slate-400">{formatPersianNumber(rowOffset + idx + 1)}</td>
+                  <td className="py-3 px-3 text-center font-mono text-slate-500">{formatPersianNumber(rowOffset + idx + 1)}</td>
                   <td className="py-3 px-3 font-mono font-bold text-blue-600">{formatPersianCode(t.refNumber) || `#${t.id}`}</td>
                   <td className="py-3 px-3 font-mono">{formatPersianDate(t.date)}</td>
                   <td className="py-3 px-3 font-bold text-slate-700">{t.sourceLocation || '-'}</td>

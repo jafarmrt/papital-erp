@@ -44,6 +44,8 @@ import { PHONE_TAP_TARGET } from '../lib/pwa/phoneLayout';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../components/common/PillBadge';
 import { ListState } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 type DocumentDetails = ApprovalDocumentDetails;
 
@@ -246,47 +248,28 @@ export function ApprovalInboxPage() {
 
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-indigo-100 dark:bg-indigo-900/40 rounded-xl text-indigo-600 dark:text-indigo-400">
-              <Inbox className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-                کارتابل تأییدها و کارها
-              </h1>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                کارهای تأیید، مهلت انجام و تفویض اختیار
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          {/* v10.1.16 (D-06 part C, OBS-R2-73): an approver gives a deputy from the inbox */}
-          <MyDelegationsButton />
-          <button
-            onClick={handleRefreshAll}
-            disabled={isFetching || isTasksLoading}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg transition-colors shadow-sm"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isFetching || isTasksLoading ? 'animate-spin' : ''}`} />
-            <span>به‌روزرسانی کارتابل</span>
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader icon={Inbox} title="کارتابل تأییدها و گردش کار"
+        description="کارهای تأیید، مهلت انجام و تفویض اختیار"
+        actions={(
+          <>
+            {/* v10.1.16 (D-06 part C, OBS-R2-73): an approver gives a deputy from the inbox */}
+            <MyDelegationsButton />
+            <button type="button" onClick={handleRefreshAll} disabled={isFetching || isTasksLoading} className={HEADER_BUTTON}>
+              <RefreshCw className={`w-3.5 h-3.5 ${isFetching || isTasksLoading ? 'animate-spin' : ''}`} />
+              <span>به‌روزرسانی کارتابل</span>
+            </button>
+          </>
+        )} />
 
       {linkedTaskGone && (
-        <div role="status" className="mb-4 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+        <div role="status" className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
           این کار دیگر در کارتابل شما نیست؛ کار دیگری آن را انجام داده یا فرایند بسته شده است.
         </div>
       )}
 
       {/* Task Summary KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => setTaskStatusFilter('pending')}
@@ -352,7 +335,7 @@ export function ApprovalInboxPage() {
         >
           <div>
             <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">تکمیل‌شده</span>
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{knownCount(statsRead, taskStats?.completedCount ?? 0)}</span>
+            <span className="text-2xl font-black text-emerald-700 dark:text-emerald-400">{knownCount(statsRead, taskStats?.completedCount ?? 0)}</span>
           </div>
           <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-xl">
             <CheckCircle2 className="w-5 h-5" />
@@ -361,7 +344,7 @@ export function ApprovalInboxPage() {
       </div>
 
       {/* Main Mode View Toggle */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 mb-6 shadow-sm">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           {/* Search Box */}
           <div className="relative w-full sm:w-64">
@@ -473,7 +456,7 @@ export function ApprovalInboxPage() {
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800' 
                                 : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
                             }`}>
-                              {t.status === 'approved' ? 'تکمیل شده (تایید)' : 'تکمیل شده (رد)'}
+                              {t.status === 'approved' ? 'تکمیل شده (تأیید)' : 'تکمیل شده (رد)'}
                             </span>
                           ) : (
                             <ApprovalPriorityBadge priority={t.priority || t.entityContext?.priority} />

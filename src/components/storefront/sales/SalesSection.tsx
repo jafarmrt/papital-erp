@@ -16,7 +16,7 @@ import { SaleEditor } from './SaleEditor';
  * rule of a discount code on an item on sale comes with phase 11b (§8.3 item 4), when the site starts to show them.
  */
 const TONES: Readonly<Record<SaleStatus, string>> = {
-  live: 'bg-emerald-50 text-emerald-700', scheduled: 'bg-amber-50 text-amber-700', ended: 'bg-slate-100 text-slate-500', off: 'bg-slate-100 text-slate-500',
+  live: 'bg-emerald-50 text-emerald-700', scheduled: 'bg-amber-50 text-amber-700', ended: 'bg-slate-100 text-slate-600', off: 'bg-slate-100 text-slate-600',
 };
 
 export function SalesSection({ canManage }: { canManage: boolean }) {

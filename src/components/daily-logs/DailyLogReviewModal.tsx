@@ -76,7 +76,7 @@ export function DailyLogReviewModal({
               maxLength={DAILY_LOG_MANAGER_NOTES_MAX}
               className="w-full p-2.5 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden"
             />
-            <p className="text-[10px] text-slate-400 mt-1">اعلان بازخورد فقط برای نویسنده گزارش فرستاده می‌شود.</p>
+            <p className="text-[10px] text-slate-500 mt-1">اعلان بازخورد فقط برای نویسنده گزارش فرستاده می‌شود.</p>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, Loader2 } from 'lucide-react';
 import { cn } from '../utils';
@@ -233,6 +233,9 @@ export function SearchableSelect({
   };
 
   // v11 phase 6.3b (U23): a letter typed on the button goes into the search, which takes the focus as the list opens
+  // a button that is named by its label says its chosen value as the description
+  const ownId = useId();
+  const valueId = `${id ?? ownId}-value`;
   const { searchRef, onButtonKeyDown } = usePickListButton({ isOpen, open: openList, setSearch, setActiveIndex, onEnter });
 
   return (
@@ -242,7 +245,7 @@ export function SearchableSelect({
         type="button"
         id={id}
         aria-label={ariaLabel}
-        aria-describedby={id ? `${id}-value` : undefined}
+        aria-describedby={id || ariaLabel ? valueId : undefined}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         disabled={disabled}
@@ -250,11 +253,11 @@ export function SearchableSelect({
         onKeyDown={onButtonKeyDown}
         className={cn(
           "w-full bg-white border border-slate-200 rounded-xl shadow-2xs text-xs px-3 py-2 flex items-center justify-between focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800",
-          disabled && "bg-slate-100 text-slate-400 cursor-not-allowed border-slate-200",
+          disabled && "bg-slate-100 text-slate-600 cursor-not-allowed border-slate-200",
           className
         )}
       >
-        <span id={id ? `${id}-value` : undefined} className="truncate text-right font-medium">{currentLabel}</span>
+        <span id={valueId} className="truncate text-right font-medium">{currentLabel}</span>
         <ChevronDown size={15} className="text-slate-400 shrink-0 mr-1.5" />
       </button>
 
@@ -325,12 +328,12 @@ export function SearchableSelect({
                 </li>
               ))
             ) : (
-              <li role="presentation" className="px-3 py-3 text-slate-400 text-center font-medium">
+              <li role="presentation" className="px-3 py-3 text-slate-500 text-center font-medium">
                 {loading || serverPending ? 'در حال جست‌وجو...' : serverFailed ? 'جست‌وجو در سرور انجام نشد؛ دوباره بنویسید.' : 'موردی یافت نشد'}
               </li>
             )}
             {displayOptions.length > 0 && propOptions.length > limit && (
-              <li role="presentation" className="px-3 py-1.5 text-[10px] font-medium text-slate-400 bg-slate-50 border-t border-slate-100 text-center select-none">
+              <li role="presentation" className="px-3 py-1.5 text-[10px] font-medium text-slate-500 bg-slate-50 border-t border-slate-100 text-center select-none">
                 برای مشاهده موارد بیشتر عبارت مورد نظر را جست‌وجو کنید
               </li>
             )}

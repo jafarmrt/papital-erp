@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { transfers } from '../../db/schema.js';
@@ -18,6 +18,7 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
   const name = 'v9.0.95: a deleted transfer design answers 404 and saving its code again revives the same row (TD-493)';
   const tStart = Date.now();
   const code = `T493${Date.now() % 1000000}`;
+  const storedInPersian = `${code}P`.replace(/[0-9]/g, d => String.fromCharCode(0x06F0 + Number(d)));
   try {
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const app = await getTestApp();
@@ -36,7 +37,9 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
     const read = await request(app).get(`/api/transfers/${code}`).set('Cookie', admin.cookie);
     if (read.status !== 404) wrong.push(`GET of the deleted design answered ${read.status} (image ${read.body?.data?.image})`);
 
-    const again = await save({ code, title: 'td493 again', version: null, notes: 'td493 again' });
+    // v12 evaluation: the code typed in Persian digits is the same code
+    const typedInPersian = code.replace(/[0-9]/g, d => String.fromCharCode(0x06F0 + Number(d)));
+    const again = await save({ code: typedInPersian, title: 'td493 again', version: null, notes: 'td493 again' });
     if (again.status !== 200) wrong.push(`saving the deleted code again answered ${again.status}: ${JSON.stringify(again.body).slice(0, 200)}`);
     const rows = await orm.select().from(transfers).where(eq(transfers.code, code));
     const live = rows.filter(r => r.isDeleted === 0);
@@ -45,6 +48,21 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
     }
     const reread = await request(app).get(`/api/transfers/${code}`).set('Cookie', admin.cookie);
     if (reread.status !== 200 || reread.body?.data?.title !== 'td493 again') wrong.push(`GET after reviving answered ${reread.status} ${reread.body?.data?.title}`);
+
+    // a design stored with Persian digits before is edited as the record it is, never copied to the Latin code
+    await orm.insert(transfers).values({ code: storedInPersian, title: 'stored before' });
+    const bothCodes = [storedInPersian, `${code}P`];
+    const edited = await save({ code: storedInPersian, title: 'edited', version: 1 });
+    const both = await orm.select().from(transfers).where(inArray(transfers.code, bothCodes));
+    if (edited.status !== 200 || both.length !== 1 || both[0].title !== 'edited') {
+      wrong.push(`editing a code stored in Persian digits answered ${edited.status}: ${JSON.stringify(both.map(r => ({ c: r.code, t: r.title })))}`);
+    }
+
+    // deleted after the form was opened: the edit is refused, and no design of the Latin code appears
+    await orm.update(transfers).set({ isDeleted: 1 }).where(eq(transfers.code, storedInPersian));
+    const late = await save({ code: storedInPersian, title: 'too late', version: both[0]?.version ?? 1 });
+    const stillLive = await orm.select().from(transfers).where(and(inArray(transfers.code, bothCodes), eq(transfers.isDeleted, 0)));
+    if (late.status !== 409 || stillLive.length !== 0) wrong.push(`editing a deleted design answered ${late.status} and left ${stillLive.length} live`);
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({
@@ -57,7 +75,7 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
       error: err instanceof Error ? err.message : String(err),
     }));
   } finally {
-    await orm.update(transfers).set({ isDeleted: 1 }).where(and(eq(transfers.code, code), eq(transfers.isDeleted, 0))).catch(() => undefined);
+    await orm.update(transfers).set({ isDeleted: 1 }).where(and(inArray(transfers.code, [code, storedInPersian]), eq(transfers.isDeleted, 0))).catch(() => undefined);
   }
   return results;
 }

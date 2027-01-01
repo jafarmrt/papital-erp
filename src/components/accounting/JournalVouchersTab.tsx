@@ -1,6 +1,6 @@
 import { COST_CENTER_TITLE } from '../../lib/accounting/costCenters';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { FileText, Plus, Printer, ChevronDown, ChevronRight, CheckCircle2, Clock, Lock, FileCheck, MoreVertical, CheckSquare, GitFork, X } from 'lucide-react';
+import { Plus, Printer, ChevronDown, ChevronRight, CheckCircle2, Clock, Lock, FileCheck, MoreVertical, CheckSquare, GitFork, X } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import { CodeText } from '../common/CodeText';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
@@ -33,6 +33,8 @@ import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { ListStateRow } from '../common/ListState';
 import { readStateOf } from '../../lib/readState';
+import { PageActions } from '../common/PageHeader';
+import { HEADER_PRIMARY_BUTTON } from '../common/pageHeaderStyles';
 
 interface JournalVouchersTabProps {
   accounts?: Account[];
@@ -120,7 +122,7 @@ export function JournalVouchersTab({
   const [isBatchOperating, setIsBatchOperating] = useState(false);
   const selectedVoucherIds = useMemo(() => Object.keys(selectedStatuses).map(Number), [selectedStatuses]);
   const clearSelection = () => setSelectedStatuses({});
-  // وضعیت سند انتخاب‌شده‌ای که در همین صفحه تغییر کرده (تایید یا قطعی تکی) از داده تازه سرور خوانده می‌شود
+  // وضعیت سند انتخاب‌شده‌ای که در همین صفحه تغییر کرده (تأیید یا قطعی تکی) از داده تازه سرور خوانده می‌شود
   useEffect(() => {
     setSelectedStatuses(prev => {
       let changed = false;
@@ -184,7 +186,7 @@ export function JournalVouchersTab({
     }
   };
 
-  // دیالوگ تایید یکدست — ConfirmModal استاندارد
+  // دیالوگ تأیید یکدست — ConfirmModal استاندارد
   type ConfirmAction = { kind: 'finalize' | 'approve' | 'revert_to_draft' | 'delete'; voucher: JournalVoucher } | null;
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const confirmBusy = useRef(false);
@@ -298,30 +300,13 @@ export function JournalVouchersTab({
   const filteredVouchers = safeVouchers;
 
   return (
-    <div className="space-y-6">
-      {/* Header Bar */}
-      {/* v11 phase 6.3b (U14): on a phone the page title above already names the list, so only the button stays */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-3 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
-        <div className="hidden sm:block">
-          <div className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            <h3 className="font-bold text-slate-900 dark:text-white text-lg">دفتر ثبت اسناد حسابداری</h3>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            مشاهده، ثبت دستی، تأیید حسابرسی، قطعی‌سازی دفاتر، و صدور اسناد برگشتی و اصلاحی
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onOpenNewVoucher}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-md shadow-indigo-900/20 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>ثبت سند حسابداری جدید</span>
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageActions>
+        <button type="button" onClick={onOpenNewVoucher} className={HEADER_PRIMARY_BUTTON}>
+          <Plus className="w-4 h-4" />
+          <span>ثبت سند حسابداری جدید</span>
+        </button>
+      </PageActions>
 
       <VoucherListToolbar filters={filters} statusCounts={vouchersRead.known ? statusCounts : null} onChange={changeFilters} />
 
@@ -382,7 +367,7 @@ export function JournalVouchersTab({
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs font-bold">
                 <th className="py-3.5 px-3 w-10 text-center">
-                  <input
+                  <input aria-label="انتخاب همه اسناد این صفحه"
                     type="checkbox"
                     checked={filteredVouchers.length > 0 && filteredVouchers.every(v => selectedVoucherIds.includes(v.id))}
                     onChange={(e) => handleSelectAllVisible(e.target.checked)}
@@ -417,7 +402,7 @@ export function JournalVouchersTab({
                     <React.Fragment key={voucher.id}>
                       <tr className={`hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition ${isPermanent ? 'bg-emerald-50/20 dark:bg-emerald-950/10' : ''} ${selectedVoucherIds.includes(voucher.id) ? 'bg-indigo-50/30 dark:bg-indigo-950/20' : ''}`}>
                         <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()} data-label="انتخاب">
-                          <input
+                          <input aria-label={`انتخاب سند ${formatPersianNumber(voucher.voucherNumber)}`}
                             type="checkbox"
                             checked={selectedVoucherIds.includes(voucher.id)}
                             onChange={() => handleToggleSelectOne(voucher)}
@@ -656,7 +641,7 @@ export function JournalVouchersTab({
         />
       )}
 
-      {/* دیالوگ تایید استاندارد برای قطعی‌سازی / تایید / بازگشت به پیش‌نویس / حذف سند */}
+      {/* دیالوگ تأیید استاندارد برای قطعی‌سازی / تأیید / بازگشت به پیش‌نویس / حذف سند */}
       <ConfirmModal
         isOpen={!!confirmAction}
         title={confirmTexts?.title ?? ''}
@@ -681,7 +666,7 @@ export function JournalVouchersTab({
         />
       )}
 
-      {/* مدال تعاملی چرخه تاییدات و گردش‌کار سند حسابداری */}
+      {/* مدال تعاملی چرخه تأییدها و گردش‌کار سند حسابداری */}
       {workflowTargetVoucher && (
         <div role="dialog" aria-modal="true" 
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in"
@@ -700,7 +685,7 @@ export function JournalVouchersTab({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                    گردش کار و چرخه تأییدات سند شماره #{formatPersianNumber(workflowTargetVoucher.voucherNumber)}
+                    گردش کار و چرخه تأییدهای سند شماره #{formatPersianNumber(workflowTargetVoucher.voucherNumber)}
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     {workflowTargetVoucher.description}

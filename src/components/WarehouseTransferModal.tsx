@@ -196,7 +196,7 @@ export default function WarehouseTransferModal({
               <h3 className="font-bold text-slate-800 text-lg">
                 {TITLES[mode].title}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 {TITLES[mode].hint}
               </p>
             </div>
@@ -311,7 +311,7 @@ export default function WarehouseTransferModal({
               ) : (
                 <>
                   <ArrowLeftRight size={14} />
-                  <span>تایید و صدور حواله انتقال</span>
+                  <span>تأیید و صدور حواله انتقال</span>
                 </>
               )}
             </button>

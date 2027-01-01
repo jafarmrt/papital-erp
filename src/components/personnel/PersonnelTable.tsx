@@ -130,7 +130,7 @@ export function PersonnelTable({
               type="button"
               onClick={onResetFilters}
               title="بازنشانی فیلترها"
-              className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center gap-1 shrink-0 transition-all cursor-pointer"
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center gap-1 shrink-0 transition-all cursor-pointer"
             >
               <RotateCcw size={13} />
               <span>بازنشانی</span>
@@ -187,7 +187,7 @@ export function PersonnelTable({
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-400 font-bold">
+                  <td colSpan={8} className="p-8 text-center text-slate-500 font-bold">
                     در حال بارگذاری مشخصات پرسنل...
                   </td>
                 </tr>
@@ -231,7 +231,7 @@ export function PersonnelTable({
                           </div>
                           <div>
                             <span className="font-black text-slate-900 block">{p.fullName}</span>
-                            <span className="text-[10px] text-slate-400 font-normal">
+                            <span className="text-[10px] text-slate-500 font-normal">
                               {p.gender || 'مشخص نشده'} | {p.nationality || 'ایرانی'}
                             </span>
                           </div>
@@ -278,7 +278,7 @@ export function PersonnelTable({
                             کاربر: {p.username || 'سیستم'}
                           </span>
                         ) : (
-                          <span className="text-[11px] text-slate-400 font-normal">غیرکاربر</span>
+                          <span className="text-[11px] text-slate-500 font-normal">غیرکاربر</span>
                         )}
                       </td>
                       <td className="p-3 text-center">
@@ -367,7 +367,7 @@ export function PersonnelTable({
 
               <div className="flex items-center gap-1.5 mr-auto sm:mr-0">
                 <span className="text-[11px] text-slate-500 font-medium">تعداد در صفحه:</span>
-                <select
+                <select aria-label="تعداد در صفحه"
                   value={pageSize}
                   onChange={(e) => {
                     onPageSizeChange(Number(e.target.value));

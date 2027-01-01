@@ -79,7 +79,7 @@ export function PieceworkRatesTab({
         </div>
 
         <div className="w-full sm:w-80">
-          <SearchableSelect
+          <SearchableSelect ariaLabel="پرسنل"
             options={personnelSelectOptions}
             value={selectedPersonnelForRates ? String(selectedPersonnelForRates) : ''}
             onChange={(val) => onSelectPersonnel(val ? Number(val) : '')}
@@ -169,7 +169,7 @@ export function PieceworkRatesTab({
           </div>
         </div>
       ) : (
-        <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-12 text-center text-slate-400 font-bold text-xs">
+        <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-12 text-center text-slate-500 font-bold text-xs">
           لطفاً از کادر بالا پرسنل مورد نظر را انتخاب کنید تا لیست عناوین کاری و نرخ‌های اختصاصی ایشان نمایش داده شود.
         </div>
       )}

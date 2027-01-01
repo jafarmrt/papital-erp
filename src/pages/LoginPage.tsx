@@ -156,7 +156,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
               <p className="mt-2 text-center font-mono font-black text-lg text-rose-900" dir="ltr" aria-live="polite" data-testid="lockout-countdown">
                 {formatLockoutCountdown(lockoutSecondsLeft)}
               </p>
-              <p className="text-center text-[10px] text-rose-600 mt-1">پس از پایان شمارش معکوس، فرم ورود دوباره باز می‌شود.</p>
+              <p className="text-center text-[10px] text-rose-700 mt-1">پس از پایان شمارش معکوس، فرم ورود دوباره باز می‌شود.</p>
             </div>
           </div>
         ) : error ? (
@@ -224,7 +224,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
               <button
                 type="button"
                 onClick={() => setShowPassword(prev => !prev)}
-                className="absolute left-2.5 top-2 p-0.5 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
+                className="absolute left-1 md:left-2.5 inset-y-0 my-auto h-fit p-0.5 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
                 title={showPassword ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور'}
                 tabIndex={-1}
               >
@@ -245,7 +245,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
       </div>
 
       {versionLabel && (
-        <div className="mt-4 text-center text-xs text-slate-400 select-none" aria-label="شماره نسخه سامانه">
+        <div className="mt-4 text-center text-xs text-slate-500 select-none" aria-label="شماره نسخه سامانه">
           {versionLabel}
         </div>
       )}

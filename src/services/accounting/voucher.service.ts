@@ -477,9 +477,9 @@ export class VoucherService {
       if (data.expectedVersion !== undefined) {
         checkOccVersion(existing, { entityType: 'journal_voucher', entityId: id, expectedVersion: data.expectedVersion });
       }
-      // P2-03: انجماد اسناد تاییدشده (approved) و دائم (permanent) — ویرایش مستقیم منحصراً برای اسناد با وضعیت پیش‌نویس (draft) مجاز است
+      // P2-03: انجماد اسناد تأییدشده (approved) و دائم (permanent) — ویرایش مستقیم منحصراً برای اسناد با وضعیت پیش‌نویس (draft) مجاز است
       if (existing.status !== 'draft') {
-        const statusLabel = existing.status === 'approved' ? 'تاییدشده' : existing.status === 'permanent' ? 'دائم و قطعی' : existing.status;
+        const statusLabel = existing.status === 'approved' ? 'تأییدشده' : existing.status === 'permanent' ? 'دائم و قطعی' : existing.status;
         throw new BusinessLogicError(
           `اسناد با وضعیت «${statusLabel}» به دلیل رعایت الزامات تغییرناپذیری دفتر روزنامه قابل ویرایش مستقیم نیستند. برای اعمال هرگونه تغییر، منحصراً از فرایند استاندارد «صدور سند اصلاحی» یا «ابطال سند» استفاده کنید.`
         );
@@ -584,7 +584,7 @@ export class VoucherService {
         throw new BusinessLogicError('اسناد دائم و قطعی‌شده حسابداری قابل حذف مستقیم نیستند. برای بی‌اثر کردن سند، از گزینه «صدور سند برگشتی (ابطال سند)» استفاده کنید.');
       }
       if (existing.status === 'approved') {
-        throw new BusinessLogicError('اسناد تاییدشده حسابداری به دلیل اثرگذاری در دفاتر و گزارش‌ها قابل حذف مستقیم نیستند. برای حذف، ابتدا سند را به وضعیت «پیش‌نویس» برگردانید یا در صورت نیاز از «صدور سند برگشتی (ابطال سند)» استفاده کنید.');
+        throw new BusinessLogicError('اسناد تأییدشده حسابداری به دلیل اثرگذاری در دفاتر و گزارش‌ها قابل حذف مستقیم نیستند. برای حذف، ابتدا سند را به وضعیت «پیش‌نویس» برگردانید یا در صورت نیاز از «صدور سند برگشتی (ابطال سند)» استفاده کنید.');
       }
       // v12: without its replacement a correction is a plain reversal of an approved voucher, so it needs the approval key too
       if (options.mayApprove === false && existing.referenceNumber?.startsWith('CORR-V')) {
@@ -1115,7 +1115,7 @@ export class VoucherService {
 
   /**
    * Batch Approve Vouchers (draft -> approved)
-   * تایید حسابداری گروهی اسناد پیش‌نویس جهت اثرگذاری در تراز آزمایشی و دفاتر رسمی
+   * تأیید حسابداری گروهی اسناد پیش‌نویس جهت اثرگذاری در تراز آزمایشی و دفاتر رسمی
    */
   static async approveJournalVouchers(
     ids: number[], userId?: number, username?: string,
@@ -1191,7 +1191,7 @@ export class VoucherService {
       }
     }
     if (existing.status === 'permanent' && status !== 'permanent') {
-      throw new BusinessLogicError('اسناد دائم و قطعی‌شده قابل تغییر وضعیت به پیش‌نویس یا تایید نشده نیستند. لطفاً از گزینه «صدور سند برگشتی (ابطال سند)» یا «سند اصلاحی» استفاده فرمایید.');
+      throw new BusinessLogicError('اسناد دائم و قطعی‌شده قابل تغییر وضعیت به پیش‌نویس یا تأیید نشده نیستند. لطفاً از گزینه «صدور سند برگشتی (ابطال سند)» یا «سند اصلاحی» استفاده فرمایید.');
     }
 
     await assertNotApprovedByMaker(tx, existing, status, userId); // v10.0.27 (TD-965)

@@ -92,7 +92,7 @@ describe('the split form and the order list', () => {
   const renderList = (o: ProcurementOrder, onApprovePrice?: (order: ProcurementOrder) => void) => render(
     <ProcurementOrderList orders={[o]} total={1} page={1} pageSize={20} onPageChange={() => undefined} search="" onSearchChange={() => undefined} isLoading={false}
       type="active" onDeliverOrder={() => undefined} onApprovePrice={onApprovePrice} />);
-  const deliver = () => screen.getByText('تایید و تحویل به انبار').closest('button') as HTMLButtonElement;
+  const deliver = () => screen.getByText('تأیید و تحویل به انبار').closest('button') as HTMLButtonElement;
 
   it('a waiting order is not delivered; the approver gets the button, the user who set the price the reason', () => {
     const onApprove = vi.fn();

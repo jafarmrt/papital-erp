@@ -88,7 +88,7 @@ export function ConditionalConstraintsCard() {
             <li key={entry.name} className={`border rounded-xl p-3 text-sm ${entry.state === 'blocked' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
               <div className="font-bold text-slate-800">{entry.label}</div>
               <div className="text-xs text-slate-600 mt-1">{conditionalConstraintCause(entry)}</div>
-              <div className="text-[11px] text-slate-400 mt-1" dir="ltr">{entry.name}</div>
+              <div className="text-[11px] text-slate-600 mt-1" dir="ltr">{entry.name}</div>
             </li>
           ))}
         </ul>

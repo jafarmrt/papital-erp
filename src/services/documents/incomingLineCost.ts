@@ -104,7 +104,7 @@ export async function assertIncomingLinesHaveCost(tx: DbExecutor, docType: strin
     if (unsaid.length === 0) return;
     throw new ValidationError(
       purchaseOrder
-        ? `بهای ${namesOf(unsaid)} در سفارش «${purchaseOrder}» صفر است. اگر رایگان دریافت شده است، سفارش را در «خرید و تدارکات» با «تایید و تحویل به انبار» تحویل بگیرید و آنجا «کالای اهدایی» را بزنید؛ وگرنه سفارش را ابطال و با قیمت خرید دوباره صادر کنید.`
+        ? `بهای ${namesOf(unsaid)} در سفارش «${purchaseOrder}» صفر است. اگر رایگان دریافت شده است، سفارش را در «خرید و تدارکات» با «تأیید و تحویل به انبار» تحویل بگیرید و آنجا «کالای اهدایی» را بزنید؛ وگرنه سفارش را ابطال و با قیمت خرید دوباره صادر کنید.`
         : `بهای ${namesOf(unsaid)} صفر است. اگر رایگان دریافت شده است، گزینه «کالای اهدایی» را برای آن بزنید؛ وگرنه بهای خرید آن را وارد کنید.`,
       detailsOf(unsaid), 'ZERO_PRICE_NOT_DONATED',
     );

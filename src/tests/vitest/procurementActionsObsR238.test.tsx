@@ -27,7 +27,7 @@ import { RequisitionDetailModal } from '../../components/procurement/Requisition
 // nothing when every order was delivered, and its order button promised a proforma while it records a draft order.
 
 const SEND_TO_MANAGER = 'ارسال برای تأیید مدیر';
-const APPROVE_LABEL = /تایید و صدور دستور خرید/;
+const APPROVE_LABEL = /تأیید و صدور دستور خرید/;
 const ORDER_REF = 'R-1405-0031';
 
 const order: ProcurementOrder = {

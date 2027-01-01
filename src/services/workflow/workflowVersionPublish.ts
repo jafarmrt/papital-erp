@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 import { and, desc, eq } from 'drizzle-orm';
 import type { Request } from 'express';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
@@ -81,9 +82,9 @@ export async function publishWorkflowDraft(params: { id: number; draftVersion: n
   return orm.transaction(async (tx) => {
     const def = await lockDefinition(tx, params.id);
     const draft = await draftRow(tx, def.id);
-    if (!draft) throw new ConflictError(`گردش کار «${def.title}» پیش‌نویس منتشرنشده‌ای ندارد.`, undefined, 'WF_NO_DRAFT');
+    if (!draft) throw new ConflictError(`گردش کار «${approvalSpelling(def.title)}» پیش‌نویس منتشرنشده‌ای ندارد.`, undefined, 'WF_NO_DRAFT');
     if (draft.version !== params.draftVersion) {
-      throw new ConflictError(`پیش‌نویس «${def.title}» پس از باز شدن این پنجره دوباره ذخیره شده (نسخه ${n(draft.version)})؛ دوباره باز کنید.`, undefined, 'WF_DRAFT_CHANGED');
+      throw new ConflictError(`پیش‌نویس «${approvalSpelling(def.title)}» پس از باز شدن این پنجره دوباره ذخیره شده (نسخه ${n(draft.version)})؛ دوباره باز کنید.`, undefined, 'WF_DRAFT_CHANGED');
     }
     const design = draft.dslJson as WorkflowSnapshotDsl;
     if (!isUsableSnapshot(design)) throw new ValidationError('پیش‌نویس تصویر قابل اجرا ندارد؛ طرح را دوباره ذخیره کنید.', undefined, 'WF_VERSION_DESIGN_INVALID');

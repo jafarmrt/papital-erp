@@ -90,7 +90,7 @@ function TopList({ title, icon, entries, money, withQuantity }: {
           {entries.map((entry, index) => (
             <li key={entry.key} className="flex items-center justify-between gap-3 text-xs py-1 border-b border-slate-100 dark:border-slate-700 last:border-0">
               <span className="flex items-center gap-2 min-w-0">
-                <span className="w-5 text-center font-black text-slate-400">{formatPersianNumber(index + 1)}</span>
+                <span className="w-5 text-center font-black text-slate-500">{formatPersianNumber(index + 1)}</span>
                 <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{entry.label}</span>
                 {entry.code && <span className="text-[11px] text-slate-500 font-mono"><CodeText value={entry.code} /></span>}
               </span>

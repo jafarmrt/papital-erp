@@ -76,7 +76,7 @@ export function ProcurementOrderList({
           </div>
           <p className="leading-relaxed opacity-90">
             {type === 'active'
-              ? 'این اسناد مربوط به سفارش‌هایی است که از درخواست‌های خرید تفکیک شده و برای تامین‌کنندگان صادر گردیده‌اند. پس از وصول فیزیکی اقلام، با کلیک بر روی دکمه «تایید و تحویل به انبار»، رسید قطعی صادر شده و موجودی کاردکس انبار به صورت رسمی افزایش می‌یابد.'
+              ? 'این اسناد مربوط به سفارش‌هایی است که از درخواست‌های خرید تفکیک شده و برای تامین‌کنندگان صادر گردیده‌اند. پس از وصول فیزیکی اقلام، با کلیک بر روی دکمه «تأیید و تحویل به انبار»، رسید قطعی صادر شده و موجودی کاردکس انبار به صورت رسمی افزایش می‌یابد.'
               : 'این اقلام با موفقیت تحویل انباردار گردیده، در موجودی کاردکس ثبت رسمی شده و سند حسابداری آنها صادر گردیده است.'}
           </p>
         </div>
@@ -116,7 +116,7 @@ export function ProcurementOrderList({
             سفارش‌های خرید بارگذاری نشد: {error}
           </div>
         ) : filteredOrders.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-xs">
+          <div className="p-12 text-center text-slate-500 text-xs">
             {searchTerm ? 'هیچ سندی با عبارت جست‌وجو یافت نشد.' : (
               type === 'active' 
                 ? 'هیچ سفارش خریدی در انتظار تحویل به انبار وجود ندارد. از تب درخواست‌های خرید می‌توانید درخواست‌ها را تفکیک و به سفارش خرید تبدیل کنید.'
@@ -147,7 +147,7 @@ export function ProcurementOrderList({
                   return (
                     <React.Fragment key={order.id}>
                       <tr className={`hover:bg-slate-50/70 transition-colors ${isExpanded ? 'bg-amber-50/30' : ''}`}>
-                        <td className="p-3 text-center font-mono text-slate-400" data-phone="hide">
+                        <td className="p-3 text-center font-mono text-slate-500" data-phone="hide">
                           {formatPersianNumber((page - 1) * pageSize + idx + 1)}
                         </td>
 
@@ -156,7 +156,7 @@ export function ProcurementOrderList({
                             <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                             <span>سفارش #{formatPersianCode(order.refNumber)}</span>
                           </div>
-                          <span className="text-[11px] text-slate-400 font-mono block mt-0.5">
+                          <span className="text-[11px] text-slate-500 font-mono block mt-0.5">
                             {order.date ? formatPersianDate(order.date) : '---'}
                           </span>
                         </td>
@@ -167,7 +167,7 @@ export function ProcurementOrderList({
                             <span>{order.supplierName}</span>
                           </div>
                           {order.notes && (
-                            <span className="text-[11px] text-slate-400 line-clamp-1 mt-0.5" title={order.notes}>
+                            <span className="text-[11px] text-slate-500 line-clamp-1 mt-0.5" title={order.notes}>
                               {order.notes}
                             </span>
                           )}
@@ -184,7 +184,7 @@ export function ProcurementOrderList({
                               <CodeText value={order.requisitionCode} />
                             </button>
                           ) : (
-                            <span className="text-slate-400 text-[11px]">مستقل</span>
+                            <span className="text-slate-500 text-[11px]">مستقل</span>
                           )}
                         </td>
 
@@ -234,10 +234,10 @@ export function ProcurementOrderList({
                               disabled={isDelivering || order.priceApproval?.pending === true}
                               onClick={() => onDeliverOrder(order.id)}
                               className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer mx-auto disabled:opacity-50"
-                              title={order.priceApproval?.pending ? 'تا کاربر دیگری قیمت را تأیید نکند، سفارش تحویل نمی‌شود' : 'تایید رسید کالا و ثبت در کاردکس انبار'}
+                              title={order.priceApproval?.pending ? 'تا کاربر دیگری قیمت را تأیید نکند، سفارش تحویل نمی‌شود' : 'تأیید رسید کالا و ثبت در کاردکس انبار'}
                             >
                               <PackageCheck className="w-4 h-4" />
-                              <span>{isDelivering ? 'در حال تحویل...' : 'تایید و تحویل به انبار'}</span>
+                              <span>{isDelivering ? 'در حال تحویل...' : 'تأیید و تحویل به انبار'}</span>
                             </button>
                           ) : order.status === 'final' ? (
                             <span className="text-emerald-700 font-bold text-[11px] flex items-center justify-center gap-1">

@@ -178,7 +178,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
             onNoteChange={setNote}
             entityType="document"
             entityId={selectedDocDetails.id}
-            title={`چرخه تاییدات و گردش‌کار سند شماره ${formatPersianCode(selectedDocDetails.ref_number)}`}
+            title={`چرخه تأییدها و گردش‌کار سند شماره ${formatPersianCode(selectedDocDetails.ref_number)}`}
             onStateChange={() => {
               loadData();
             }}

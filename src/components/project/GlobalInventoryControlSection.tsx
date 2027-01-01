@@ -158,7 +158,7 @@ export function GlobalInventoryControlSection({
                         )}
                       </div>
                       {sec.description && (
-                        <p className="text-xs text-slate-400 mt-0.5">{sec.description}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{sec.description}</p>
                       )}
                     </div>
                   </div>
@@ -204,13 +204,13 @@ export function GlobalInventoryControlSection({
 
                 {/* Items Table or Empty State */}
                 {items.length === 0 ? (
-                  <div className="py-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                  <div className="py-6 text-center text-slate-500 text-xs border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
                     <span>ماده مصرفی عمومی برای این بخش ثبت نشده است.</span>
                     {handleOpenAddMaterialModal && (
                       <button
                         type="button"
                         onClick={() => handleOpenAddMaterialModal(originalIdx)}
-                        className="text-amber-600 font-bold hover:underline mr-2 cursor-pointer inline-flex items-center gap-1"
+                        className="text-amber-700 font-bold hover:underline mr-2 cursor-pointer inline-flex items-center gap-1"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         افزودن اولین قلم
@@ -273,7 +273,7 @@ export function GlobalInventoryControlSection({
                               <td className="p-2.5 text-center border-l border-slate-100 align-middle min-w-[140px]">
                                 <div className="flex flex-col items-center gap-1">
                                   <div className="flex items-center justify-center gap-1">
-                                    <DecimalInput
+                                    <DecimalInput aria-label="مقدار مورد نیاز کل سفارش"
                                       min="0"
                                       step="any"
                                       value={item.requiredQty || 1}
@@ -281,7 +281,7 @@ export function GlobalInventoryControlSection({
                                       className="w-16 text-center font-mono font-bold bg-white border border-slate-300 rounded-lg py-1 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
                                       title="مقدار مورد نیاز کل سفارش"
                                     />
-                                    <select
+                                    <select aria-label="واحد"
                                       value={reqUnit}
                                       onChange={(e) => handleUpdateGlobalItem(originalIdx, gIdx, 'unit', e.target.value)}
                                       className="bg-slate-50 border border-slate-200 rounded-lg py-1 px-1 text-[11px] font-bold text-slate-700 focus:outline-none cursor-pointer"

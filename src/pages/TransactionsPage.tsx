@@ -11,6 +11,9 @@ import { useTransactionsQuery } from '../hooks/queries';
 import { useTransactionsExport } from '../hooks/transactions/useTransactionsExport';
 import { ListStateRow } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
+import { ArrowLeftRight } from 'lucide-react';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 export default function TransactionsPage() {
   const { searchQuery: search, debouncedSearchQuery, setSearchQuery: setSearch, clearSearch } = useSearch();
@@ -55,38 +58,33 @@ export default function TransactionsPage() {
   const safeTxs = Array.isArray(txs) ? txs : [];
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col min-h-[500px]">
-        <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-white flex-wrap gap-4">
-          <div className="flex items-center gap-2">
-            <h3 className="font-bold text-slate-800 flex items-center gap-2">📊 گزارش تراکنش‌ها و گردش کالا</h3>
-            <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">
-              {knownCount(txsRead, totalItems)} تراکنش
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 text-xs text-slate-500 font-medium">
+    <div className="space-y-4">
+      <PageHeader icon={ArrowLeftRight} title="گزارش تراکنش‌ها" description="ورود، خروج و گردش هر کالا در انبارها، سند به سند"
+        badge={(
+          <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full font-bold border border-slate-200">
+            {knownCount(txsRead, totalItems)} تراکنش
+          </span>
+        )}
+        actions={(
+          <>
+            <label className="flex items-center gap-2 text-xs text-slate-600 font-medium">
               <span>تعداد در صفحه:</span>
               <select
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value))}
-                className="text-xs border border-slate-300 rounded px-2 py-1 bg-white outline-none focus:ring-1 focus:ring-blue-500"
+                className="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value={25}>۲۵</option>
                 <option value={50}>۵۰</option>
                 <option value={100}>۱۰۰</option>
               </select>
-            </div>
-            <button
-              onClick={handleExport}
-              disabled={exportMutation.isPending}
-              className="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded hover:bg-slate-50 transition-colors flex items-center gap-1 text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
+            </label>
+            <button type="button" onClick={handleExport} disabled={exportMutation.isPending} className={HEADER_BUTTON}>
               <Download size={14} /> خروجی اکسل
             </button>
-          </div>
-        </div>
+          </>
+        )} />
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col min-h-[500px]">
 
         <div className="p-3 bg-slate-50/80 border-b border-slate-200 flex flex-wrap gap-3 items-center">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -100,7 +98,7 @@ export default function TransactionsPage() {
             />
           </div>
 
-          <select
+          <select aria-label="نوع تراکنش"
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
             className="text-xs border border-slate-300 rounded px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 font-medium"
@@ -113,7 +111,7 @@ export default function TransactionsPage() {
           <div className="flex gap-2 items-center flex-wrap">
              <div className="flex items-center gap-1 text-xs">
                <span className="text-slate-500">از:</span>
-               <JalaliDateInput
+               <JalaliDateInput ariaLabel="از تاریخ"
                  value={startDate}
                  onChange={iso => setStartDate(isoToJalaliDate(iso))}
                  className="p-1.5 border border-slate-300 rounded text-xs focus:ring-2 focus:ring-blue-500 outline-none w-28 bg-white"
@@ -122,7 +120,7 @@ export default function TransactionsPage() {
              </div>
              <div className="flex items-center gap-1 text-xs">
                <span className="text-slate-500">تا:</span>
-               <JalaliDateInput
+               <JalaliDateInput ariaLabel="تا تاریخ"
                  value={endDate}
                  onChange={iso => setEndDate(isoToJalaliDate(iso))}
                  className="p-1.5 border border-slate-300 rounded text-xs focus:ring-2 focus:ring-blue-500 outline-none w-28 bg-white"
@@ -132,7 +130,7 @@ export default function TransactionsPage() {
              {(startDate || endDate || search || filterType !== 'all') && (
                 <button 
                   onClick={() => { setStartDate(''); setEndDate(''); clearSearch(); setFilterType('all'); }} 
-                  className="text-xs text-rose-600 hover:text-rose-800 font-medium px-2 py-1 cursor-pointer"
+                  className="text-xs text-rose-700 hover:text-rose-800 font-medium px-2 py-1 cursor-pointer"
                 >
                   پاک کردن پالایش
                 </button>
@@ -167,7 +165,7 @@ export default function TransactionsPage() {
                     <KardexMoveBadge type={t.type} />
                   </td>
                   <td className="p-3">
-                    <div className="font-bold text-slate-800">{t.item_name} <span className="text-xs text-slate-400 font-normal bg-slate-100 px-1.5 py-0.5 rounded">{t.item_type === 'product' ? 'محصول' : 'ماده اولیه'}</span></div>
+                    <div className="font-bold text-slate-800">{t.item_name} <span className="text-xs text-slate-600 font-normal bg-slate-100 px-1.5 py-0.5 rounded">{t.item_type === 'product' ? 'محصول' : 'ماده اولیه'}</span></div>
                     <div className="font-mono text-xs text-slate-500 mt-1"><CodeText value={t.item_code} /></div>
                   </td>
                   <td className="p-3 font-bold">

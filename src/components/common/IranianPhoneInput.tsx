@@ -70,7 +70,7 @@ export const IranianPhoneInput: React.FC<IranianPhoneInputProps> = ({
       };
     }
     if (phoneInfo.isValid) {
-      return { status: 'valid' as const, message: phoneInfo.operatorName ? `تایید (${phoneInfo.operatorName})` : 'شماره معتبر' };
+      return { status: 'valid' as const, message: phoneInfo.operatorName ? `تأیید (${phoneInfo.operatorName})` : 'شماره معتبر' };
     }
     return { status: 'invalid' as const, message: phoneInfo.error || 'پیش‌شماره نامعتبر است' };
   }, [cleanDigits, phoneInfo]);
@@ -173,10 +173,10 @@ export const IranianPhoneInput: React.FC<IranianPhoneInputProps> = ({
             <span
               className={`text-[10px] font-medium flex items-center gap-1 transition-colors ${
                 validationState.status === 'valid'
-                  ? 'text-emerald-600 font-bold'
+                  ? 'text-emerald-700 font-bold'
                   : validationState.status === 'invalid'
-                  ? 'text-rose-500 font-bold'
-                  : 'text-slate-400'
+                  ? 'text-rose-600 font-bold'
+                  : 'text-slate-500'
               }`}
             >
               {validationState.status === 'valid' && <Check size={11} className="stroke-[2.5]" />}

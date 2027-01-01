@@ -114,7 +114,7 @@ export function ErrorStateView({
           <button
             type="button"
             onClick={() => setShowDetails(!showDetails)}
-            className="flex items-center justify-between w-full text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 py-1.5 border-t border-slate-100 dark:border-slate-800 transition cursor-pointer"
+            className="flex items-center justify-between w-full text-[11px] text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 py-1.5 border-t border-slate-100 dark:border-slate-800 transition cursor-pointer"
           >
             <span>مشاهده جزئیات فنی خطا (ویژه پشتیبانی)</span>
             {showDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}

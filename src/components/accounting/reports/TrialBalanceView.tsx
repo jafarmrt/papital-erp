@@ -155,15 +155,15 @@ export function TrialBalanceView({
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700">
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <JalaliDateInput
+              <JalaliDateInput ariaLabel="از تاریخ"
                 value={startDate}
                 onChange={setStartDate}
                 placeholder="از تاریخ..."
                 className="w-28 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white font-mono focus:ring-2 focus:ring-indigo-500 outline-none"
                 containerClassName="inline-block"
               />
-              <span className="text-xs text-slate-400">تا</span>
-              <JalaliDateInput
+              <span className="text-xs text-slate-500">تا</span>
+              <JalaliDateInput ariaLabel="تا تاریخ"
                 value={endDate}
                 onChange={setEndDate}
                 placeholder="تا تاریخ..."
@@ -173,7 +173,7 @@ export function TrialBalanceView({
               {(startDate || endDate) && (
                 <button
                   onClick={() => { setStartDate(''); setEndDate(''); onFetchTrialBalance(trialLevel); }}
-                  className="text-xs text-rose-500 hover:text-rose-700 font-medium px-1"
+                  className="text-xs text-rose-600 hover:text-rose-700 font-medium px-1"
                 >
                   حذف فیلتر
                 </button>
@@ -233,7 +233,7 @@ export function TrialBalanceView({
               </span>
             )}
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-slate-500">
             تعداد ردیف‌های نمایشی: {knownCount(read, filteredTrialRows.length)} ردیف
           </span>
         </div>
@@ -303,7 +303,7 @@ export function TrialBalanceView({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
               {filteredTrialRows.length === 0 ? (
                 <ListStateRow colSpan={12} read={read} failedTitle="تراز آزمایشی از سرور خوانده نشد" empty={(
-                  <div className="text-center py-12 text-slate-400">
+                  <div className="text-center py-12 text-slate-500">
                     اطلاعاتی برای نمایش یافت نشد
                   </div>
                 )} />
@@ -329,7 +329,7 @@ export function TrialBalanceView({
                           : 'text-slate-500 dark:text-slate-400 text-[11px] bg-slate-50/30'
                       }`}
                     >
-                      <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-slate-400 font-mono">
+                      <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-slate-600 font-mono">
                         {formatPersianNumber(idx + 1)}
                       </td>
                       <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono font-bold">
@@ -391,10 +391,10 @@ export function TrialBalanceView({
                       )}
 
                       {/* Closing Balances */}
-                      <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-emerald-700 dark:text-emerald-400">
                         {r.debitBalance ? formatPersianPrice(r.debitBalance) : '-'}
                       </td>
-                      <td className="py-2 px-3 text-left font-mono font-bold text-rose-600 dark:text-rose-400">
+                      <td className="py-2 px-3 text-left font-mono font-bold text-rose-700 dark:text-rose-400">
                         {r.creditBalance ? formatPersianPrice(r.creditBalance) : '-'}
                       </td>
                     </tr>

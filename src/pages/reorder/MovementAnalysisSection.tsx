@@ -54,10 +54,10 @@ export default function MovementAnalysisSection() {
             نمودار گردش کالا (ورود و خروج ماه‌های اخیر)
           </h3>
           <div className="flex gap-4 text-xs font-semibold">
-            <span className="flex items-center gap-1.5 text-emerald-600">
+            <span className="flex items-center gap-1.5 text-emerald-700">
               <span className="w-3 h-3 bg-emerald-500 rounded-full inline-block"></span> ورود به انبار
             </span>
-            <span className="flex items-center gap-1.5 text-amber-500">
+            <span className="flex items-center gap-1.5 text-amber-700">
               <span className="w-3 h-3 bg-amber-500 rounded-full inline-block"></span> خروج از انبار
             </span>
           </div>
@@ -65,7 +65,7 @@ export default function MovementAnalysisSection() {
 
         <div className="flex-1 min-h-[220px] flex items-end justify-between px-4 pb-2 pt-6 border-b border-r border-slate-200 relative mt-2">
           {isLoading ? (
-            <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-xs animate-pulse">در حال محاسبه گردش ماهانه...</div>
+            <div className="absolute inset-0 flex items-center justify-center text-slate-500 text-xs animate-pulse">در حال محاسبه گردش ماهانه...</div>
           ) : chartData.labels.length > 0 ? (
             chartData.labels.map((lbl, idx) => {
               const inVal = chartData.ins[idx] || 0;
@@ -99,7 +99,7 @@ export default function MovementAnalysisSection() {
           ) : (
             <div className="w-full self-center">
             <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" className="w-full self-center text-center" empty={(
-              <div className="w-full self-center text-center text-slate-400 text-xs">
+              <div className="w-full self-center text-center text-slate-500 text-xs">
                 داده‌ای برای نمایش نمودار گردش کالا ثبت نشده است.
               </div>
             )} />
@@ -118,7 +118,7 @@ export default function MovementAnalysisSection() {
               <Flame className="text-rose-500 shrink-0" size={18} />
               کالاهای تند گردش
             </h3>
-            <span className="text-[10px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full font-bold">کمتر از {formatPersianNumber(biStats?.fastDays ?? 30)} روز</span>
+            <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full font-bold">کمتر از {formatPersianNumber(biStats?.fastDays ?? 30)} روز</span>
           </div>
 
           {biStats && biStats.fastMoving.length > 0 ? (
@@ -126,23 +126,23 @@ export default function MovementAnalysisSection() {
               {biStats.fastMoving.map((item, idx) => (
                 <div key={item.id} className="py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors rounded-xl px-2">
                   <div className="flex items-center gap-2 overflow-hidden">
-                    <span className="w-5 h-5 bg-rose-100 text-rose-600 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
+                    <span className="w-5 h-5 bg-rose-100 text-rose-700 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
                       {formatPersianNumber(idx + 1)}
                     </span>
                     <div className="truncate">
                       <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
-                      <span className="text-[10px] text-slate-400 font-mono block">کد: <CodeText value={item.code} /></span>
+                      <span className="text-[10px] text-slate-500 font-mono block">کد: <CodeText value={item.code} /></span>
                     </div>
                   </div>
                   <div className="text-left shrink-0">
                     <p className="text-xs font-bold text-slate-700">{formatPersianNumber(item.total_qty)} {item.unit}</p>
-                    <span className="text-[9px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full font-bold">پرمصرف</span>
+                    <span className="text-[9px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full font-bold">پرمصرف</span>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-400 text-xs text-center py-6 font-medium">کالای پرگردشی ثبت نشده است.</div>} />
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-500 text-xs text-center py-6 font-medium">کالای پرگردشی ثبت نشده است.</div>} />
           )}
         </div>
 
@@ -153,7 +153,7 @@ export default function MovementAnalysisSection() {
               <RefreshCw className="text-amber-500 shrink-0" size={18} />
               کالاهای کند گردش
             </h3>
-            <span className="text-[10px] bg-amber-50 text-amber-600 px-2 py-0.5 rounded-full font-bold">بین {formatPersianNumber(biStats?.slowDays ?? 90)} تا {formatPersianNumber(biStats?.deadDays ?? 180)} روز</span>
+            <span className="text-[10px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-bold">بین {formatPersianNumber(biStats?.slowDays ?? 90)} تا {formatPersianNumber(biStats?.deadDays ?? 180)} روز</span>
           </div>
 
           {biStats && biStats.slowMoving && biStats.slowMoving.length > 0 ? (
@@ -161,23 +161,23 @@ export default function MovementAnalysisSection() {
               {biStats.slowMoving.map((item, idx) => (
                 <div key={item.id} className="py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors rounded-xl px-2">
                   <div className="flex items-center gap-2 overflow-hidden">
-                    <span className="w-5 h-5 bg-amber-100 text-amber-600 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
+                    <span className="w-5 h-5 bg-amber-100 text-amber-700 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
                       {formatPersianNumber(idx + 1)}
                     </span>
                     <div className="truncate">
                       <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
-                      <span className="text-[10px] text-slate-400 font-mono block">کد: <CodeText value={item.code} /></span>
+                      <span className="text-[10px] text-slate-500 font-mono block">کد: <CodeText value={item.code} /></span>
                     </div>
                   </div>
                   <div className="text-left shrink-0">
                     <p className="text-xs font-bold text-slate-700">{formatPersianNumber(item.current_stock)} {item.unit}</p>
-                    <span className="text-[9px] text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full font-bold">کم‌گردش</span>
+                    <span className="text-[9px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full font-bold">کم‌گردش</span>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-400 text-xs text-center py-6 font-medium">کالای کند گردش یافت نشد.</div>} />
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-500 text-xs text-center py-6 font-medium">کالای کند گردش یافت نشد.</div>} />
           )}
         </div>
 
@@ -188,7 +188,7 @@ export default function MovementAnalysisSection() {
               <AlertCircle className="text-rose-500 shrink-0" size={18} />
               کالاهای راکد
             </h3>
-            <span className="text-[10px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full font-bold">بیشتر از {formatPersianNumber(biStats?.deadDays ?? 180)} روز</span>
+            <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full font-bold">بیشتر از {formatPersianNumber(biStats?.deadDays ?? 180)} روز</span>
           </div>
 
           {biStats && biStats.deadStock.length > 0 ? (
@@ -196,23 +196,23 @@ export default function MovementAnalysisSection() {
               {biStats.deadStock.map((item, idx) => (
                 <div key={item.id} className="py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors rounded-xl px-2">
                   <div className="flex items-center gap-2 overflow-hidden">
-                    <span className="w-5 h-5 bg-rose-100 text-rose-600 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
+                    <span className="w-5 h-5 bg-rose-100 text-rose-700 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
                       {formatPersianNumber(idx + 1)}
                     </span>
                     <div className="truncate">
                       <p className="text-xs font-bold text-slate-700 truncate">{item.name}</p>
-                      <span className="text-[10px] text-slate-400 font-mono block">کد: <CodeText value={item.code} /></span>
+                      <span className="text-[10px] text-slate-500 font-mono block">کد: <CodeText value={item.code} /></span>
                     </div>
                   </div>
                   <div className="text-left shrink-0">
                     <p className="text-xs font-bold text-rose-600">{formatPersianNumber(item.current_stock)} {item.unit}</p>
-                    <span className="text-[9px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full font-bold">راکد</span>
+                    <span className="text-[9px] text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-full font-bold">راکد</span>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-400 text-xs text-center py-6 font-medium">کالای راکد با موجودی مثبت یافت نشد.</div>} />
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-500 text-xs text-center py-6 font-medium">کالای راکد با موجودی مثبت یافت نشد.</div>} />
           )}
         </div>
       </div>

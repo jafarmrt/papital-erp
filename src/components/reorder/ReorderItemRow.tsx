@@ -26,7 +26,7 @@ export function ReorderItemRow({ item, theme, isSelected, onToggle, onAction, on
       className={`${theme.rowHover} transition-colors ${isSelected ? theme.rowSelected : item.is_zero_stock ? 'bg-rose-50/20' : ''}`}
     >
       <td className="p-3 text-center print:hidden">
-        <button
+        <button aria-pressed={isSelected} aria-label={`انتخاب ${item.name}`}
           type="button"
           onClick={() => onToggle(item.id)}
           className="p-1 cursor-pointer"
@@ -53,7 +53,7 @@ export function ReorderItemRow({ item, theme, isSelected, onToggle, onAction, on
 
       <td className="p-3">
         <span className="font-bold text-slate-900 block">{item.name}</span>
-        <span className="text-[10px] text-slate-400 font-normal">واحد: {item.unit || 'عدد'}</span>
+        <span className="text-[10px] text-slate-500 font-normal">واحد: {item.unit || 'عدد'}</span>
       </td>
 
       <td className="p-3 text-slate-600">{item.category || '-'}</td>

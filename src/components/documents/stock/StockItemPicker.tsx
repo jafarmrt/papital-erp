@@ -72,7 +72,7 @@ export function StockItemPicker({ form, reservedRead, onItemSelect, onUnitSelect
                 </button>
               )}
             </div>
-            <SearchableSelect
+            <SearchableSelect ariaLabel="کالا"
               className="w-full shadow-2xs rounded-xl"
               fetchUrl={production ? `${PICK_LIST_URLS.items}?type=product` : PICK_LIST_URLS.items}
               mapResultToOption={(it: Item) => {

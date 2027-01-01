@@ -104,10 +104,10 @@ export const NationalIdInput: React.FC<NationalIdInputProps> = ({
             <span
               className={`text-[10px] font-medium flex items-center gap-1 transition-colors ${
                 validation.status === 'valid'
-                  ? 'text-emerald-600 font-bold'
+                  ? 'text-emerald-700 font-bold'
                   : validation.status === 'invalid'
-                  ? 'text-rose-500 font-bold'
-                  : 'text-slate-400'
+                  ? 'text-rose-600 font-bold'
+                  : 'text-slate-500'
               }`}
             >
               {validation.status === 'valid' && <Check size={11} className="stroke-[2.5]" />}

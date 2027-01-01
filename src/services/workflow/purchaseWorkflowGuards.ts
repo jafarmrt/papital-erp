@@ -23,5 +23,5 @@ export const PURCHASE_REQUISITION_GUARD_UPGRADE: SeedGuardUpgrade = {
   stateKeys: ['pending', 'ordered', 'received', 'rejected'],
   legacy: LEGACY_PURCHASE_REQUISITION_STEP_GUARDS,
   next: PURCHASE_REQUISITION_STEP_GUARDS,
-  versionDescription: 'تأیید، رد و لغو با «تایید کارتابلی درخواست‌های خرید» و بی آغازکننده؛ تحویل با «ورود کالا به انبار»؛ بازگشایی با «ثبت درخواست خرید جدید»',
+  versionDescription: 'تأیید، رد و لغو با «تأیید کارتابلی درخواست‌های خرید» و بی آغازکننده؛ تحویل با «ورود کالا به انبار»؛ بازگشایی با «ثبت درخواست خرید جدید»',
 };

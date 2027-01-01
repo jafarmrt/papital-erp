@@ -36,6 +36,8 @@ import { DialogLayer } from '../components/common/DialogLayer';
 import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { ListState } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 
 export default function PendingMaterialsPage({ user }: { user: User }) {
@@ -157,30 +159,10 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
   const closeApproveForm = useAskBeforeClose(() => setIsApproveModalOpen(false), { approveForm, workflowNote }, { open: isApproveModalOpen });
   const closeRejectForm = useAskBeforeClose(() => setIsRejectModalOpen(false), rejectionReason, { open: isRejectModalOpen });
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-500/10 via-transparent to-transparent pointer-events-none" />
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative z-10">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-amber-500/20 border border-amber-500/30 text-amber-300 rounded-full text-xs font-bold mb-2">
-              <Clock className="w-3.5 h-3.5 text-amber-400" />
-              مرور و تأیید انباردار
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black">کالاهای در انتظار تأیید انبار</h1>
-            <p className="text-xs sm:text-sm text-slate-300">
-              مواد اولیه که از فرم‌های کنترل پروژه به صورت خارج از انبار ثبت شده‌اند، پس از مرور و تأیید شما در انبار رسمیت می‌یابند.
-            </p>
-          </div>
-
-          <button
-            onClick={loadData}
-            className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-all backdrop-blur-xs flex items-center gap-2 border border-white/10"
-          >
-            به‌روزرسانی لیست
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader icon={Clock} title="تأیید مواد اولیه جدید"
+        description="مواد اولیه‌ای که در فرم‌های کنترل پروژه بیرون از انبار ثبت شده‌اند، پس از مرور و تأیید انباردار کالای انبار می‌شوند."
+        actions={<button type="button" onClick={loadData} className={HEADER_BUTTON}>به‌روزرسانی فهرست</button>} />
 
       {/* Summary Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -193,14 +175,14 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">در انتظار مرور و تأیید</span>
+            <span className="text-xs font-bold text-slate-600">در انتظار مرور و تأیید</span>
             <div className="p-2 bg-amber-100 text-amber-800 rounded-xl">
               <Clock className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-amber-900 font-mono">
             {knownCount(queueRead, pendingCount)}
-            <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
+            <span className="text-xs font-normal text-slate-600 mr-1">مورد</span>
           </div>
         </div>
 
@@ -213,14 +195,14 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">تأیید شده و موجود در انبار</span>
+            <span className="text-xs font-bold text-slate-600">تأیید شده و موجود در انبار</span>
             <div className="p-2 bg-emerald-100 text-emerald-800 rounded-xl">
               <CheckCircle2 className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-emerald-900 font-mono">
             {knownCount(queueRead, approvedCount)}
-            <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
+            <span className="text-xs font-normal text-slate-600 mr-1">مورد</span>
           </div>
         </div>
 
@@ -233,14 +215,14 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">رد شده (صرفاً در پروژه)</span>
+            <span className="text-xs font-bold text-slate-600">رد شده (صرفاً در پروژه)</span>
             <div className="p-2 bg-rose-100 text-rose-800 rounded-xl">
               <XCircle className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-rose-900 font-mono">
             {knownCount(queueRead, rejectedCount)}
-            <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
+            <span className="text-xs font-normal text-slate-600 mr-1">مورد</span>
           </div>
         </div>
       </div>
@@ -294,7 +276,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
 
           {/* Category & Search */}
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <select
+            <select aria-label="دسته‌بندی"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none"
@@ -331,7 +313,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
             <div className="p-12 text-center text-slate-500 space-y-3">
               <Box className="w-12 h-12 text-slate-300 mx-auto" />
               <p className="font-bold text-sm text-slate-700">هیچ کالا یا ماده اولیه با مشخصات مورد نظر یافت نشد.</p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 مادامی که در فرم‌های کنترل پروژه ماده اولیه خارج از انبار اضافه شود، لیست آن در این صفحه قرار می‌گیرد.
               </p>
             </div>
@@ -362,7 +344,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
                         isPending ? 'bg-amber-50/20' : ''
                       }`}
                     >
-                      <td className="p-3.5 text-center font-bold text-slate-400">{formatPersianNumber(index + 1)}</td>
+                      <td className="p-3.5 text-center font-bold text-slate-500">{formatPersianNumber(index + 1)}</td>
                       <td className="p-3.5 font-bold text-slate-900">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">

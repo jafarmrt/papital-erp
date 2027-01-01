@@ -28,6 +28,8 @@ import { ReservationSourceLink } from '../components/reservedItems/ReservationSo
 import { useReservedItemsReportQuery } from '../hooks/queries/useStockWindowQueries';
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
 import { normalizeSearchText } from '../lib/search/searchText';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 const SOURCE_LABELS = {
   all: 'تمام منابع (پیش‌فاکتور + پروژه)',
@@ -142,7 +144,7 @@ export default function ReservedItemsReportPage() {
 
   if (loadError && !loading) {
     return (
-      <div className="p-6 max-w-7xl mx-auto">
+      <div>
         <ErrorStateView
           title="گزارش اقلام رزروی ساخته نشد"
           description="رزروها خوانده نشد و هیچ عددی نشان داده نمی‌شود تا رزرو صفر به جای خطا دیده نشود. دوباره تلاش کنید؛ اگر خطا ماند، به مدیر سامانه خبر دهید."
@@ -154,7 +156,7 @@ export default function ReservedItemsReportPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="space-y-4">
       <ReportPrintHeader
         wide
         title="گزارش اقلام رزروی انبار"
@@ -165,46 +167,24 @@ export default function ReservedItemsReportPage() {
           ...(searchQuery.trim() ? [['فقط ردیف‌های', `«${searchQuery.trim()}»`] as [string, string]] : []),
         ]}
       />
-      {/* Header Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm print:hidden">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200 shadow-sm shrink-0">
-            <Lock size={26} />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-slate-900">گزارش اقلام رزروی انبار</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              مدیریت و نظارت یکپارچه بر کالاهای رزرو شده در پیش‌فاکتورها و کنترل پروژه‌های فعال
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 print:hidden">
-          <button
-            onClick={() => loadReport()}
-            disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
-            title="به‌روزرسانی اطلاعات"
-          >
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            <span>به‌روزرسانی</span>
-          </button>
-          <button
-            onClick={() => void handleExportExcel()}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
-          >
-            <Download size={15} />
-            <span>خروجی اکسل</span>
-          </button>
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
-          >
-            <Printer size={15} />
-            <span>چاپ گزارش</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader icon={Lock} title="گزارش اقلام رزروی"
+        description="کالاهای رزروشده در پیش‌فاکتورها و پروژه‌های فعال، یکجا"
+        actions={(
+          <>
+            <button type="button" onClick={() => loadReport()} disabled={loading} className={HEADER_BUTTON} title="به‌روزرسانی اطلاعات">
+              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              <span>به‌روزرسانی</span>
+            </button>
+            <button type="button" onClick={() => void handleExportExcel()} className={HEADER_BUTTON}>
+              <Download size={15} />
+              <span>خروجی اکسل</span>
+            </button>
+            <button type="button" onClick={handlePrint} className={HEADER_BUTTON}>
+              <Printer size={15} />
+              <span>چاپ گزارش</span>
+            </button>
+          </>
+        )} />
 
       {/* KPI Cards Summary */}
       <div className={`grid grid-cols-1 sm:grid-cols-2 ${showCost ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-4`}>
@@ -219,7 +199,7 @@ export default function ReservedItemsReportPage() {
             <div className="text-2xl font-black text-slate-900">
               {data ? formatPersianNumber(data.summaryMetrics.totalReservedItemsCount) : '۰'}
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 inline-block">کالای دارای رزرو فعال</span>
+            <span className="text-[11px] text-slate-500 mt-1 inline-block">کالای دارای رزرو فعال</span>
           </div>
         </div>
 
@@ -234,7 +214,7 @@ export default function ReservedItemsReportPage() {
             <div className="text-2xl font-black text-slate-900">
               {data ? formatPersianNumber(data.summaryMetrics.totalReservedQty) : '۰'}
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 inline-block">مجموع تعداد واحد اقلام</span>
+            <span className="text-[11px] text-slate-500 mt-1 inline-block">مجموع تعداد واحد اقلام</span>
           </div>
         </div>
 
@@ -250,7 +230,7 @@ export default function ReservedItemsReportPage() {
             <div className="text-lg font-black text-slate-900 truncate" title={data ? rial.amount(data.summaryMetrics.totalReservedCost ?? 0) : '۰'}>
               {data ? rial.amount(data.summaryMetrics.totalReservedCost ?? 0) : '۰'}
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 inline-block">مقدار رزرو × میانگین موزون بها</span>
+            <span className="text-[11px] text-slate-500 mt-1 inline-block">مقدار رزرو × میانگین موزون بها</span>
           </div>
         </div>
         )}
@@ -266,7 +246,7 @@ export default function ReservedItemsReportPage() {
             <div className="text-2xl font-black text-purple-700">
               {data ? formatPersianNumber(data.summaryMetrics.proformaReservationsCount) : '۰'}
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 inline-block">مورد در پیش‌فاکتورهای باز</span>
+            <span className="text-[11px] text-slate-500 mt-1 inline-block">مورد در پیش‌فاکتورهای باز</span>
           </div>
         </div>
 
@@ -281,7 +261,7 @@ export default function ReservedItemsReportPage() {
             <div className="text-2xl font-black text-cyan-700">
               {data ? formatPersianNumber(data.summaryMetrics.projectReservationsCount) : '۰'}
             </div>
-            <span className="text-[11px] text-slate-400 mt-1 inline-block">مورد در پروژه‌های فعال</span>
+            <span className="text-[11px] text-slate-500 mt-1 inline-block">مورد در پروژه‌های فعال</span>
           </div>
         </div>
       </div>
@@ -334,7 +314,7 @@ export default function ReservedItemsReportPage() {
           </div>
 
           {/* Source Filter */}
-          <select
+          <select aria-label="منبع رزرو"
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value as any)}
             className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
@@ -343,7 +323,7 @@ export default function ReservedItemsReportPage() {
           </select>
 
           {/* Category Filter */}
-          <select
+          <select aria-label="دسته‌بندی"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
@@ -397,7 +377,7 @@ export default function ReservedItemsReportPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {filteredItemSummaries.length === 0 ? (
                   <tr>
-                    <td colSpan={columnCount} className="p-8 text-center text-slate-400">
+                    <td colSpan={columnCount} className="p-8 text-center text-slate-500">
                       هیچ کالای رزرو شده‌ای متناسب با شرط‌های انتخابی یافت نشد.
                     </td>
                   </tr>
@@ -554,7 +534,7 @@ export default function ReservedItemsReportPage() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {filteredLedgerEntries.length === 0 ? (
                   <tr>
-                    <td colSpan={columnCount} className="p-8 text-center text-slate-400">
+                    <td colSpan={columnCount} className="p-8 text-center text-slate-500">
                       هیچ پرونده رزروی متناسب با شرط‌ها یافت نشد.
                     </td>
                   </tr>

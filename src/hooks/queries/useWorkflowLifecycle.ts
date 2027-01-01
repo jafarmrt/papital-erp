@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { WorkflowVersionDiff } from '../../lib/workflow/workflowVersionDiff';
-import { fetchJson } from '../../api';
+import { fetchWorkflow } from '../../lib/workflow/fetchWorkflow';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 
 /** v10.1.7 (TD-1229, D-06 part A): one workflow definition as the definitions list sends it */
@@ -32,7 +32,7 @@ export function useWorkflowLifecycleMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, action, replaceActive }: { id: number; action: WorkflowLifecycleAction; replaceActive?: boolean }): Promise<WorkflowLifecycleAnswer> =>
-      fetchJson(`/workflow/definitions/${id}/${action}`, {
+      fetchWorkflow(`/workflow/definitions/${id}/${action}`, {
         method: 'POST',
         body: JSON.stringify(action === 'activate' && replaceActive ? { replaceActive: true } : {}),
       }),
@@ -53,7 +53,7 @@ export interface WorkflowDraftState {
 export function useWorkflowDraftQuery(id: number) {
   return useQuery({
     queryKey: QUERY_KEYS.workflow.definitionDraft(id),
-    queryFn: (): Promise<WorkflowDraftState> => fetchJson(`/workflow/definitions/${id}/draft`),
+    queryFn: (): Promise<WorkflowDraftState> => fetchWorkflow(`/workflow/definitions/${id}/draft`),
     enabled: id > 0,
   });
 }
@@ -69,8 +69,8 @@ export function useWorkflowPublishMutation() {
   return useMutation({
     mutationFn: ({ id, draftVersion, revertTo }: { id: number; draftVersion?: number; revertTo?: number }): Promise<WorkflowPublishAnswer> =>
       revertTo
-        ? fetchJson(`/workflow/definitions/${id}/revert`, { method: 'POST', body: JSON.stringify({ version: revertTo }) })
-        : fetchJson(`/workflow/definitions/${id}/publish`, { method: 'POST', body: JSON.stringify({ draftVersion }) }),
+        ? fetchWorkflow(`/workflow/definitions/${id}/revert`, { method: 'POST', body: JSON.stringify({ version: revertTo }) })
+        : fetchWorkflow(`/workflow/definitions/${id}/publish`, { method: 'POST', body: JSON.stringify({ draftVersion }) }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workflow.definitions() });
     },

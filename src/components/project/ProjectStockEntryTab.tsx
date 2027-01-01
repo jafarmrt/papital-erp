@@ -117,7 +117,7 @@ export default function ProjectStockEntryTab({ project, itemsList = [], onUpdate
       {/* Products List */}
       <div className="space-y-2.5">
         {filteredProducts.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-400">
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-500">
             هیچ محصولی با معیارهای جست‌وجوی فعلی یافت نشد.
           </div>
         ) : (

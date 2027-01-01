@@ -260,6 +260,7 @@ describe('AccountingPage — reads are abortable and race-free', () => {
       url.startsWith('/accounting/reports/cash-flow') ? new Promise(() => undefined) : Promise.resolve(baseResponse(url, init))
     ));
     renderAccountingPage(newClient(), 'treasury');
+    fireEvent.click(await screen.findByRole('button', { name: 'کارهای دیگر خزانه' }));
     fireEvent.click(await screen.findByRole('button', { name: /گزارش جریان نقدینگی/ }));
     await waitFor(() => expect(getCalls(u => u.startsWith('/accounting/reports/cash-flow'))).toHaveLength(1));
     const signal = signalOf(u => u.startsWith('/accounting/reports/cash-flow'));

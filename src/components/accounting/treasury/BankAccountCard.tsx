@@ -92,7 +92,7 @@ export const BankAccountCard: React.FC<BankAccountCardProps> = React.memo(({
                 <h4 className="font-bold text-slate-900 dark:text-white text-sm">
                   {bank.title}
                 </h4>
-                <span className="text-[11px] font-mono text-slate-500 bg-slate-100 dark:bg-slate-700/60 px-1.5 py-0.5 rounded">
+                <span className="text-[11px] font-mono text-slate-600 bg-slate-100 dark:bg-slate-700/60 px-1.5 py-0.5 rounded">
                   <CodeText value={bank.code} />
                 </span>
               </div>
@@ -224,7 +224,7 @@ export const BankAccountCard: React.FC<BankAccountCardProps> = React.memo(({
 
         {/* Turnover Details */}
         <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 py-1 border-t border-slate-100 dark:border-slate-700/60">
-          <span>گردش بدهکار اسناد: <strong className="text-emerald-600 font-mono">{bankNumber(bank.totalDebit || 0)}</strong></span>
+          <span>گردش بدهکار اسناد: <strong className="text-emerald-700 font-mono">{bankNumber(bank.totalDebit || 0)}</strong></span>
           <span>گردش بستانکار اسناد: <strong className="text-rose-600 font-mono">{bankNumber(bank.totalCredit || 0)}</strong></span>
         </div>
 

@@ -57,7 +57,7 @@ export function LeadPartyDialog({ question, differences, onAnswer }: Omit<OpenLe
               <input type="radio" name="lead-party" value={option.value} checked={choice === option.value} onChange={() => setChoice(option.value)} className="mt-0.5" />
               <span className="space-y-0.5">
                 <span className="block text-xs font-bold text-slate-800">{option.title}</span>
-                <span className="block text-[11px] text-slate-500">{option.detail}</span>
+                <span className="block text-[11px] text-slate-600">{option.detail}</span>
               </span>
             </label>
           ))}

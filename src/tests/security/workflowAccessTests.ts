@@ -3,7 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { draftSalesDocument, runCase, type Row, type Session, type ShouldRun } from './workflowTestHarness.js';
 
 /**
- * بسته ۱۴ (گردش کار و تأییدات) — دسترسی و یکپارچگی موتور گردش‌کار در مسیرهای واقعی Express، با ورود واقعی (کوکی و CSRF)
+ * بسته ۱۴ (گردش کار و تأییدها) — دسترسی و یکپارچگی موتور گردش‌کار در مسیرهای واقعی Express، با ورود واقعی (کوکی و CSRF)
  * و مجوزهایی که خود سرور از نقش می‌خواند؛ هیچ مجوزی دستی به سرویس داده نمی‌شود (درس TD-444: آزمون V8 همین را پنهان کرد).
  */
 

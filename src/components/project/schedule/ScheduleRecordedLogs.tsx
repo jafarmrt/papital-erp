@@ -32,7 +32,7 @@ export function ScheduleRecordedLogs({ recordedLogs, loadingLogs, onReload, tota
               </span>
             </h4>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              مقایسه برآورد اولیه بودجه با کارکردهای واقعی تایید و ثبت‌شده در سامانه
+              مقایسه برآورد اولیه بودجه با کارکردهای واقعی تأیید و ثبت‌شده در سامانه
             </p>
           </div>
         </div>
@@ -66,7 +66,7 @@ export function ScheduleRecordedLogs({ recordedLogs, loadingLogs, onReload, tota
 
         <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200">
           <span className="text-amber-800 block text-[11px]">انحراف از برآورد اولیه:</span>
-          <span className={`font-bold font-mono text-sm mt-0.5 block ${totalActualRecordedCost > totalLaborBudget ? 'text-rose-600' : 'text-slate-700'}`}>
+          <span className={`font-bold font-mono text-sm mt-0.5 block ${totalActualRecordedCost > totalLaborBudget ? 'text-rose-700' : 'text-slate-700'}`}>
             {rial.amount(Math.abs(totalActualRecordedCost - totalLaborBudget))}
             <span className="text-[10px] font-sans mr-1">
               {totalActualRecordedCost > totalLaborBudget ? '(مازاد بر بودجه)' : '(باقی‌مانده تا سقف بودجه)'}
@@ -114,7 +114,7 @@ export function ScheduleRecordedLogs({ recordedLogs, loadingLogs, onReload, tota
           </table>
         </div>
       ) : (
-        <div className="p-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs">
+        <div className="p-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-slate-500 text-xs">
           هنوز رکوردی در ماژول کارمزد برای این پروژه ثبت نشده است. می‌توانید از دکمه‌های «ثبت کارمزد» یا «ثبت گروهی کارکرد مرحله» برای ثبت فوری کارکردها استفاده کنید.
         </div>
       )}

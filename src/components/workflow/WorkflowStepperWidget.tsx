@@ -20,10 +20,10 @@ import { WorkflowInstanceTerminate } from './WorkflowInstanceTerminate';
 import { stepperStepStatus, stepperVisibleSteps, workflowTakesActions, type StepperStepStatus } from '../../lib/workflow/stepperStepStatus';
 
 const STEP_STATUS_VIEW: Record<Exclude<StepperStepStatus, 'current'>, { label: string; className: string }> = {
-  pending: { label: 'در انتظار', className: 'bg-gray-50 text-gray-400 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700 opacity-70' },
-  unreached: { label: 'نرسیده', className: 'bg-gray-50 text-gray-400 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700 opacity-60' },
+  pending: { label: 'در انتظار', className: 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700' },
+  unreached: { label: 'نرسیده', className: 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700' },
   rejected: { label: 'ردشده', className: 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-800 font-bold' },
-  skipped: { label: 'عبورکرده', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 opacity-80' },
+  skipped: { label: 'عبورکرده', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' },
   completed: { label: 'تکمیل‌شده', className: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-800 font-medium' },
 };
 
@@ -193,7 +193,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
                         )}
                         <span className="font-semibold">{st.title}</span>
                       </div>
-                      <span className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">
+                      <span className="text-[10px] text-gray-500 dark:text-gray-500 font-medium">
                         {statusLabel}
                       </span>
                     </div>
@@ -250,7 +250,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
                           <div key={sIdx} className="flex items-center gap-1 bg-white/80 dark:bg-gray-800/80 px-2 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-700/50 text-[10px] text-gray-700 dark:text-gray-300 shadow-2xs">
                             <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                             <span className="font-semibold">{s.userName || 'کاربر'}</span>
-                            {s.comment && <span className="text-gray-400">({s.comment})</span>}
+                            {s.comment && <span className="text-gray-500">({s.comment})</span>}
                           </div>
                         ))}
                       </div>
@@ -317,7 +317,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
                 </span>
                 <button
                   onClick={() => { setSelectedTransition(null); setComment(''); }}
-                  className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  className="text-xs text-gray-500 hover:text-gray-600 dark:hover:text-gray-200"
                 >
                   انصراف
                 </button>
@@ -329,26 +329,26 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
               {entityType === 'document' && wfData?.entityContext && (
                 <div className="mb-3 p-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg text-xs grid grid-cols-2 gap-2 border border-gray-200 dark:border-gray-600">
                   <div>
-                    <span className="text-gray-400 text-[10px]">شماره سند: </span>
+                    <span className="text-gray-500 text-[10px]">شماره سند: </span>
                     <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{formatPersianCode(wfData.entityContext.refNumber) || entityId}</span>
                   </div>
                   <div>
-                    <span className="text-gray-400 text-[10px]">خریدار: </span>
+                    <span className="text-gray-500 text-[10px]">خریدار: </span>
                     <span className="font-bold text-gray-800 dark:text-gray-200 truncate">{wfData.entityContext.buyerName || '-'}</span>
                   </div>
                   {/* TD-466 (یافته B14-24): مبلغ زمینه ریالی است (workflowDocumentAmount)؛ پیش‌تر با واحد ارز سند نشان داده می‌شد */}
                   {Number(wfData.entityContext.amount) > 0 ? (
                     <div className="col-span-2">
-                      <span className="text-gray-400 text-[10px]">مبلغ سند: </span>
+                      <span className="text-gray-500 text-[10px]">مبلغ سند: </span>
                       {wfData.entityContext.currency && wfData.entityContext.currency !== 'IRR' && Number(wfData.entityContext.amountInCurrency) > 0 ? (
                         <>
-                          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                             {formatPersianPrice(Number(wfData.entityContext.amountInCurrency), wfData.entityContext.currency)}
                           </span>
-                          <span className="text-gray-400 text-[10px]"> برابر </span>
+                          <span className="text-gray-500 text-[10px]"> برابر </span>
                         </>
                       ) : null}
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                         {formatPersianPrice(Number(wfData.entityContext.amount), 'IRR')}
                       </span>
                     </div>
@@ -398,7 +398,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
               </h4>
 
               {history.length === 0 ? (
-                <p className="text-xs text-gray-400 italic">هیچ اقدام قبلی ثبت نشده است.</p>
+                <p className="text-xs text-gray-500 italic">هیچ اقدام قبلی ثبت نشده است.</p>
               ) : (
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {history.map((log) => (
@@ -410,7 +410,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
                         <span className="font-semibold text-gray-800 dark:text-gray-200">
                           {log.actionTitle || 'اقدام'}
                         </span>
-                        <span className="text-[10px] text-gray-400">
+                        <span className="text-[10px] text-gray-500">
                           {log.createdAt ? formatPersianDate(log.createdAt) : ''}
                         </span>
                       </div>

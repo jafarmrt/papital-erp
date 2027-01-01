@@ -107,7 +107,7 @@ export default function CRMPage({ user }: { user: any }) {
   if (printedDoc) return <InvoicePrintScreen printedDoc={printedDoc} setPrintedDoc={setPrintedDoc} backLabel="بازگشت به پرونده فروش" />;
 
   return (
-    <div className="p-4 md:p-6 max-w-[1700px] mx-auto space-y-6 text-right font-farsi">
+    <div className="space-y-4 text-right font-farsi">
       {/* Header & Stats Cards */}
       <CRMStatsCards
         stats={crm.stats}
@@ -132,7 +132,7 @@ export default function CRMPage({ user }: { user: any }) {
           }}
         />
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <CrmTabs
             active={crm.activeTab}
             ownOpenFollowups={knownCount({ known: crm.statsKnown }, crm.stats.openFollowupsCount ?? 0)}
@@ -156,7 +156,7 @@ export default function CRMPage({ user }: { user: any }) {
             </div>
 
             {/* v10.2 package 7 (OBS-R2-32): the seller is picked with search, like the party */}
-            <SearchableSelect
+            <SearchableSelect ariaLabel="فروشنده"
               value={crm.filterSeller}
               onChange={(val) => crm.setFilterSeller(val)}
               className="max-w-[200px]"
@@ -171,7 +171,7 @@ export default function CRMPage({ user }: { user: any }) {
             />
 
             <div className="flex items-center gap-1">
-              <SearchableSelect
+              <SearchableSelect ariaLabel="مشتری"
                 value={crm.filterCustomer}
                 onChange={(val) => crm.setFilterCustomer(val)}
                 className="max-w-[200px]"

@@ -156,7 +156,7 @@ describe('personnel Excel import (OBS-R2-53)', () => {
       { 'نام و نام خانوادگی': '', 'کد پرسنلی': 'P-2' },
       { 'نام و نام خانوادگی': 'کد تکراری', 'کد پرسنلی': 'P-1' },
     ])] } });
-    const confirm = await screen.findByRole('button', { name: /تایید و ثبت نهایی/ });
+    const confirm = await screen.findByRole('button', { name: /تأیید و ثبت نهایی/ });
     fireEvent.click(confirm);
     await waitFor(() => expect(posted).toHaveLength(1));
     const sent = posted[0].rows;

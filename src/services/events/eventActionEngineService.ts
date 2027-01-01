@@ -507,7 +507,7 @@ export class EventActionEngineService {
         },
         {
           name: 'اعلان تغییر وضعیت گردش کار به مدیران',
-          description: 'ارسال اعلان فوری به مدیران در صورت ورود سند به مرحله تایید',
+          description: 'ارسال اعلان فوری به مدیران در صورت ورود سند به مرحله تأیید',
           eventType: DomainEventType.WORKFLOW_TRANSITIONED,
           conditionsJson: [
             { field: 'payload.toStateKey', operator: 'contains', value: 'PENDING' }
@@ -515,8 +515,8 @@ export class EventActionEngineService {
           actionType: 'in_app_notification',
           actionConfigJson: {
             targetRole: SYSTEM_ADMIN_ROLE,
-            titleTemplate: 'درخواست تایید فرآیند جدید',
-            messageTemplate: 'فرآیند {{payload.workflowCode}} برای {{payload.entityType}} شماره {{payload.entityId}} وارد مرحله تایید شد.',
+            titleTemplate: 'درخواست تأیید فرآیند جدید',
+            messageTemplate: 'فرآیند {{payload.workflowCode}} برای {{payload.entityType}} شماره {{payload.entityId}} وارد مرحله تأیید شد.',
             linkTemplate: '/approval-inbox',
             notifType: 'system'
           },
@@ -524,7 +524,7 @@ export class EventActionEngineService {
         },
         // v9.0.357 (TD-715): the echo simulator answers only in test / development (TD-704), so only there is its rule seeded
         ...(isEchoSimulatorEnvironment() ? [{
-          name: 'وب‌هوک تایید فاکتور فروش (شبیه‌ساز یکپارچگی)',
+          name: 'وب‌هوک تأیید فاکتور فروش (شبیه‌ساز یکپارچگی)',
           // v10.0.226 (OBS-R2-88): واژه‌نامه رویدادها («خودکارسازی»)؛ v10.3.6: «سرور» به قاعدهٔ مالک محصول
           description: 'ارسال وب‌هوک به سرور بیرونی یا خودکارسازی سازمانی هنگام تأیید نهایی فاکتور فروش',
           eventType: DomainEventType.INVOICE_APPROVED,

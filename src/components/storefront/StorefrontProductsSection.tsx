@@ -86,7 +86,7 @@ export function StorefrontProductsSection({ canManage }: { canManage: boolean })
                     </p>
                   </td>
                   <td className="p-2">
-                    {row.retailPrice ? rial.number(row.retailPrice) : <span className="text-slate-400">ندارد</span>}
+                    {row.retailPrice ? rial.number(row.retailPrice) : <span className="text-slate-500">ندارد</span>}
                     {/* v12 phase 10h: the price before and its «٪» as the site shows them, or why the site does not */}
                     {row.compareAtPrice && (row.discountPercent !== null
                       ? <p className="text-xs text-slate-500">پیش از تخفیف <s>{rial.number(row.compareAtPrice)}</s> ({formatPersianNumber(row.discountPercent)}٪)</p>
@@ -99,7 +99,7 @@ export function StorefrontProductsSection({ canManage }: { canManage: boolean })
                   <td className="p-2">
                     {row.published
                       ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">روی سایت</span>
-                      : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">منتشرنشده</span>}
+                      : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">منتشرنشده</span>}
                     {row.blocker && <p className="mt-1 text-xs text-amber-700">{PUBLISH_BLOCKER_MESSAGES[row.blocker]}</p>}
                   </td>
                   <td className="p-2 text-end">

@@ -131,7 +131,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
       : `مبلغ ${payAmount.toLocaleString('fa-IR')} ریال بابت پرداخت مرحله‌ای فیش ${formatPersianCode(payroll.payrollNumber)} از حساب «${selectedBank?.title || ''}» پرداخت می‌شود (مانده پس از پرداخت: ${remainingAfterThis.toLocaleString('fa-IR')} ریال). ادامه می‌دهید؟`;
 
     const ok = await confirmAction({
-      title: isFullSettlement ? 'تایید تسویه کامل حقوق' : 'تایید پرداخت مرحله‌ای حقوق',
+      title: isFullSettlement ? 'تأیید تسویه کامل حقوق' : 'تأیید پرداخت مرحله‌ای حقوق',
       message: confirmMsg,
       confirmText: 'بله، ثبت پرداخت'
     });
@@ -170,7 +170,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
             <BanknoteArrowUp size={16} className="text-emerald-600" />
             پرداخت فیش حقوقی {formatPersianCode(payroll.payrollNumber)}
           </h3>
-          <button
+          <button aria-label="بستن"
             type="button"
             onClick={close}
             className="w-7 h-7 text-slate-400 hover:text-slate-600 font-bold flex items-center justify-center rounded-lg hover:bg-slate-200 cursor-pointer"
@@ -279,7 +279,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
                     ))}
                   </select>
                   {!loadingBanks && bankAccounts.length === 0 && (
-                    <p className="text-[10px] text-rose-500 mt-1">هیچ حساب خزانه‌ای یافت نشد؛ ابتدا در بخش حسابداری ← خزانه یک حساب تعریف کنید.</p>
+                    <p className="text-[10px] text-rose-600 mt-1">هیچ حساب خزانه‌ای یافت نشد؛ ابتدا در بخش حسابداری ← خزانه یک حساب تعریف کنید.</p>
                   )}
                 </div>
 
@@ -333,7 +333,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
                   />
                 </div>
 
-                <p className="text-[10px] leading-relaxed text-slate-400 flex items-start gap-1.5">
+                <p className="text-[10px] leading-relaxed text-slate-500 flex items-start gap-1.5">
                   <Landmark size={12} className="shrink-0 mt-0.5" />
                   با ثبت پرداخت، تراکنش خزانه و سند حسابداری تسویه به‌صورت اتمیک صادر شده و موجودی بانک و مانده قابل پرداخت فیش به‌روزرسانی می‌گردند.
                 </p>

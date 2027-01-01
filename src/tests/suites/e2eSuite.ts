@@ -195,10 +195,10 @@ export async function runE2eTests(): Promise<TestCaseResult[]> {
     const wf = await createTestWorkflow({
       states: [
         { key: 'draft', title: 'پیش‌نویس', type: 'initial' },
-        { key: 'approved', title: 'تایید شده', type: 'terminal' }
+        { key: 'approved', title: 'تأیید شده', type: 'terminal' }
       ],
       transitions: [
-        { fromKey: 'draft', toKey: 'approved', actionKey: 'approve_sales', title: 'تایید فاکتور فروش' }
+        { fromKey: 'draft', toKey: 'approved', actionKey: 'approve_sales', title: 'تأیید فاکتور فروش' }
       ]
     });
 
@@ -315,11 +315,11 @@ export async function runE2eTests(): Promise<TestCaseResult[]> {
       definition: { entityType: 'test_document' },
       states: [
         { key: 'review', title: 'در حال بررسی', type: 'initial' },
-        { key: 'approved', title: 'تایید شده', type: 'terminal' },
+        { key: 'approved', title: 'تأیید شده', type: 'terminal' },
         { key: 'rejected', title: 'رد شده', type: 'terminal' }
       ],
       transitions: [
-        { fromKey: 'review', toKey: 'approved', actionKey: 'approve_parallel', title: 'تایید موازی' },
+        { fromKey: 'review', toKey: 'approved', actionKey: 'approve_parallel', title: 'تأیید موازی' },
         { fromKey: 'review', toKey: 'rejected', actionKey: 'reject_doc', title: 'رد درخواست' }
       ]
     });

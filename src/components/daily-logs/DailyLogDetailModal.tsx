@@ -60,7 +60,7 @@ export function DailyLogDetailModal({ log, onClose }: DailyLogDetailModalProps) 
             </div>
           )}
 
-          <p className="text-[10px] text-slate-400">ثبت شده: {formatPersianDateTime(log.created_at || log.createdAt)}</p>
+          <p className="text-[10px] text-slate-500">ثبت شده: {formatPersianDateTime(log.created_at || log.createdAt)}</p>
         </div>
       </div>
     </div>

@@ -5,7 +5,7 @@
 export function WcListEmptyRow({ colSpan, error, emptyText }: { colSpan: number; error?: string; emptyText: string }) {
   return (
     <tr>
-      <td colSpan={colSpan} role={error ? 'alert' : undefined} className={`p-6 text-center ${error ? 'text-rose-600' : 'text-slate-400'}`}>
+      <td colSpan={colSpan} role={error ? 'alert' : undefined} className={`p-6 text-center ${error ? 'text-rose-600' : 'text-slate-500'}`}>
         {error ? `این فهرست خوانده نشد: ${error}` : emptyText}
       </td>
     </tr>

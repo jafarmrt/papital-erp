@@ -12,7 +12,7 @@ export function AllocationKpiCards({ counts }: { counts: BomAllocationStatusCoun
           <div className="text-2xl font-black text-slate-800 font-mono mt-1">
             {formatPersianNumber(counts.all)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">ثبت شده در زنجیره تولید</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">ثبت شده در زنجیره تولید</div>
         </div>
         <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
           <Boxes size={24} />
@@ -22,10 +22,10 @@ export function AllocationKpiCards({ counts }: { counts: BomAllocationStatusCoun
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
         <div>
           <div className="text-xs text-slate-500 font-medium">در جریان مصرف تولید (رزرو قطعی)</div>
-          <div className="text-2xl font-black text-amber-600 font-mono mt-1">
+          <div className="text-2xl font-black text-amber-700 font-mono mt-1">
             {formatPersianNumber(counts.allocated)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">کسر شده از موجودی آزاد انبار</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">کسر شده از موجودی آزاد انبار</div>
         </div>
         <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
           <Clock size={24} />
@@ -35,10 +35,10 @@ export function AllocationKpiCards({ counts }: { counts: BomAllocationStatusCoun
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
         <div>
           <div className="text-xs text-slate-500 font-medium">مصرف قطعی در محصول</div>
-          <div className="text-2xl font-black text-emerald-600 font-mono mt-1">
+          <div className="text-2xl font-black text-emerald-700 font-mono mt-1">
             {formatPersianNumber(counts.consumed)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">تکمیل شده در خط تولید</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">تکمیل شده در خط تولید</div>
         </div>
         <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
           <CheckCircle2 size={24} />
@@ -51,7 +51,7 @@ export function AllocationKpiCards({ counts }: { counts: BomAllocationStatusCoun
           <div className="text-2xl font-black text-slate-600 font-mono mt-1">
             {formatPersianNumber(counts.released)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">برگشت داده شده با سند اصلاحی</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">برگشت داده شده با سند اصلاحی</div>
         </div>
         <div className="p-3 bg-slate-100 text-slate-600 rounded-xl">
           <RotateCcw size={24} />

@@ -76,7 +76,7 @@ describe('users and roles page by permission (TD-525)', () => {
 
   it('hides user actions from a holder of roles.manage alone', async () => {
     renderPage(['roles.manage', 'customers.view']);
-    fireEvent.click(await screen.findByRole('button', { name: /لیست کاربران/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /فهرست کاربران/ }));
     expect(await screen.findByText('کاربر فروش')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /ثبت کاربر جدید/ })).toBeNull();
     expect(screen.queryAllByTitle('ویرایش اطلاعات کاربر')).toHaveLength(0);

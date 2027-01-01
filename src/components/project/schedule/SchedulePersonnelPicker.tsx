@@ -90,14 +90,14 @@ export function SchedulePersonnelPicker({ personnelList, onPick, onClose }: Sche
                     <div>
                       <div className="font-bold text-slate-800 text-xs group-hover:text-amber-950 flex items-center gap-2">
                         <span>{fullName}</span>
-                        <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">
+                        <span className="text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded">
                           کد: <CodeText value={code} />
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
                         <span className="font-medium text-slate-600">{jobTitle}</span>
                         {person.phone && (
-                          <span className="text-[10px] font-mono text-slate-400">| {person.phone}</span>
+                          <span className="text-[10px] font-mono text-slate-500">| {person.phone}</span>
                         )}
                       </div>
                     </div>
@@ -110,14 +110,14 @@ export function SchedulePersonnelPicker({ personnelList, onPick, onClose }: Sche
               );
             })
           ) : (
-            <div className="p-8 text-center text-slate-400 text-xs">
+            <div className="p-8 text-center text-slate-500 text-xs">
               هیچ پرسنلی با عبارت جست‌وجو شده پیدا نشد.
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-slate-500 text-[11px]">
+        <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-slate-600 text-[11px]">
           <span>مجموع پرسنل فعال: {toPersianDigits(personnelList.length)} نفر</span>
           <button
             type="button"

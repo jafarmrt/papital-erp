@@ -2,7 +2,7 @@ import { formatPersianNumber } from '../../utils';
 import type { AuditSummary } from '../../lib/inventoryAudit/auditSheet';
 import { DialogLayer } from '../common/DialogLayer';
 
-/** V10-3.4: مودال خلاصه تایید پیش از ثبت نهایی انبارگردانی */
+/** V10-3.4: مودال خلاصه تأیید پیش از ثبت نهایی انبارگردانی */
 
 interface AuditConfirmSummaryModalProps {
   summary: AuditSummary;
@@ -20,7 +20,7 @@ export function AuditConfirmSummaryModal({ summary, nextRef, selectedLocation, n
       <DialogLayer onClose={onCancel} disabled={submitting} />
       <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 space-y-4 p-6 animate-in zoom-in-95 duration-150 max-h-[85vh] overflow-y-auto" dir="rtl">
         <div>
-          <h3 className="text-base font-bold text-slate-900">تایید و ثبت نهایی انبارگردانی</h3>
+          <h3 className="text-base font-bold text-slate-900">تأیید و ثبت نهایی انبارگردانی</h3>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             پیش از صدور سند «{nextRef}» در موقعیت «{selectedLocation}»، خلاصه شمارش را بازبینی کنید. پس از ثبت، موجودی انبار بر اساس شمارش به‌روزرسانی خواهد شد.
           </p>
@@ -36,13 +36,13 @@ export function AuditConfirmSummaryModal({ summary, nextRef, selectedLocation, n
             <strong className="text-emerald-800 text-base font-mono">{formatPersianNumber(summary.matched)}</strong>
           </div>
           <div className={`p-3 rounded-xl border ${summary.surplus > 0 ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
-            <span className={summary.surplus > 0 ? 'block text-amber-700' : 'block text-slate-500'}>اقلام اضافی (+)</span>
+            <span className={summary.surplus > 0 ? 'block text-amber-700' : 'block text-slate-600'}>اقلام اضافی (+)</span>
             <strong className={`${summary.surplus > 0 ? 'text-amber-800' : 'text-slate-800'} text-base font-mono`}>
               {formatPersianNumber(summary.surplus)} مورد / {formatPersianNumber(summary.surplusQty)}
             </strong>
           </div>
           <div className={`p-3 rounded-xl border ${summary.shortage > 0 ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50'}`}>
-            <span className={summary.shortage > 0 ? 'block text-rose-700' : 'block text-slate-500'}>اقلام کسری (−)</span>
+            <span className={summary.shortage > 0 ? 'block text-rose-700' : 'block text-slate-600'}>اقلام کسری (−)</span>
             <strong className={`${summary.shortage > 0 ? 'text-rose-800' : 'text-slate-800'} text-base font-mono`}>
               {formatPersianNumber(summary.shortage)} مورد / {formatPersianNumber(summary.shortageQty)}
             </strong>

@@ -160,7 +160,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Top Banner / Parameters */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-6 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -169,7 +169,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
               <span className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
                 <Lock className="w-5 h-5" />
               </span>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 بستن سال مالی و صدور اسناد اختتامیه و افتتاحیه
               </h2>
             </div>
@@ -293,10 +293,10 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
           <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs flex items-center justify-between">
             <div className="space-y-1">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">جمع کل درآمدها</span>
-              <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+              <div className="text-lg font-black text-emerald-700 dark:text-emerald-400">
                 {rial.amount(safeTotalRevenue)}
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500">
                 {toPersianDigits(revenuesList.length)} حساب درآمدی
               </span>
             </div>
@@ -311,7 +311,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
               <div className="text-lg font-black text-rose-600 dark:text-rose-400">
                 {rial.amount(safeTotalExpenses)}
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500">
                 {toPersianDigits(expensesList.length)} حساب هزینه‌ای
               </span>
             </div>
@@ -325,10 +325,10 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 {isNetProfitPositive ? 'سود خالص سال' : 'زیان خالص سال'}
               </span>
-              <div className={`text-lg font-black ${isNetProfitPositive ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-600 dark:text-amber-400'}`}>
+              <div className={`text-lg font-black ${isNetProfitPositive ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-700 dark:text-amber-400'}`}>
                 {rial.amount(Math.abs(safeNetProfit))}
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500">
                 قابل انتقال به سود (زیان) انباشته
               </span>
             </div>
@@ -343,7 +343,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
               <div className="text-lg font-black text-slate-800 dark:text-slate-200">
                 {toPersianDigits(assetsList.length + liabilitiesAndEquityList.length)} <span className="text-xs font-normal">حساب مانده‌دار</span>
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500">
                 آماده انتقال به سند افتتاحیه {toPersianDigits(Number(selectedYear) + 1)}
               </span>
             </div>
@@ -470,7 +470,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                             </span>
                           </td>
                           <td className="p-3 text-center text-slate-500">بدهکار</td>
-                          <td className="p-3 text-center font-bold text-amber-600 dark:text-amber-400">بستانکار در سند</td>
+                          <td className="p-3 text-center font-bold text-amber-700 dark:text-amber-400">بستانکار در سند</td>
                           <td className="p-3 text-left font-bold text-slate-800 dark:text-slate-200">
                             {rial.number(exp.balance || exp.amount || 0)}
                           </td>
@@ -479,7 +479,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
 
                       {revenuesList.length === 0 && expensesList.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="p-6 text-center text-slate-400">
+                          <td colSpan={6} className="p-6 text-center text-slate-500">
                             حساب موقت با مانده باز در این سال مالی یافت نشد (احتمالاً قبلاً بسته شده است).
                           </td>
                         </tr>
@@ -511,7 +511,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <span className={`text-xs font-black ${isNetProfitPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
+                <span className={`text-xs font-black ${isNetProfitPositive ? 'text-emerald-700' : 'text-rose-700'}`}>
                   {rial.amount(Math.abs(safeNetProfit))}
                 </span>
                 {expandedSections.step2 ? <ChevronUp className="w-5 h-5 text-slate-400" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}
@@ -529,14 +529,14 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                     <div className="p-3 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
-                      <span className="text-slate-400 block mb-1">حساب بدهکار:</span>
+                      <span className="text-slate-500 block mb-1">حساب بدهکار:</span>
                       <span className="font-bold text-indigo-600 dark:text-indigo-400">
                         {isNetProfitPositive ? '۴۳۰۱ - خلاصه سود و زیان' : '۴۲۰۱ - سود (زیان) انباشته'}
                       </span>
                     </div>
                     <div className="p-3 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
-                      <span className="text-slate-400 block mb-1">حساب بستانکار:</span>
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      <span className="text-slate-500 block mb-1">حساب بستانکار:</span>
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
                         {isNetProfitPositive ? '۴۲۰۱ - سود (زیان) انباشته' : '۴۳۰۱ - خلاصه سود و زیان'}
                       </span>
                     </div>
@@ -597,7 +597,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                               دارایی (بدهکار)
                             </span>
                           </td>
-                          <td className="p-3 text-center font-bold text-amber-600 dark:text-amber-400">بستانکار در اختتامیه</td>
+                          <td className="p-3 text-center font-bold text-amber-700 dark:text-amber-400">بستانکار در اختتامیه</td>
                           <td className="p-3 text-left font-bold text-slate-800 dark:text-slate-200">
                             {rial.number(asset.balance || asset.amount || 0)}
                           </td>
@@ -623,7 +623,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
 
                       {assetsList.length === 0 && liabilitiesAndEquityList.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="p-6 text-center text-slate-400">
+                          <td colSpan={5} className="p-6 text-center text-slate-500">
                             حساب دائمی با مانده در این سال مالی ثبت نشده است.
                           </td>
                         </tr>

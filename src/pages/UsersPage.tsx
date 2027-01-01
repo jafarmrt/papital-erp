@@ -28,6 +28,8 @@ import { isSystemAdminRole } from '../lib/permissions/permissionCatalog';
 import { canGrantPermission, grantorPermissionsOf, type GrantorPermissions } from '../lib/permissions/grantBoundary';
 import { DELETE_USER_CONFIRM_MESSAGE } from '../lib/users/userRestore';
 import { knownCount, readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_SWITCH, headerSwitchButton } from '../components/common/pageHeaderStyles';
 
 interface UsersPageProps {
   currentUser: User;
@@ -119,45 +121,22 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header & Overview Stats */}
-      <div className="bg-white border rounded-xl p-5 shadow-sm space-y-4">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b pb-4">
-          <div>
-            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <Users className="text-blue-600" size={24} />
-              مدیریت کاربران و سطح دسترسی
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              تعریف کاربران، تخصیص نقش‌ها و تعیین مجوزهای هر نقش در همه بخش‌های سامانه
-            </p>
-          </div>
-
-          <div className="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-medium self-stretch md:self-auto">
-            <button
-              onClick={() => setActiveTab('users')}
-              className={`flex-1 md:flex-none px-4 py-2 rounded-md transition-all flex items-center justify-center gap-2 ${
-                activeTab === 'users'
-                  ? 'bg-white text-blue-700 shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
+      <PageHeader icon={Users} title="مدیریت کاربران و نقش‌ها"
+        description="تعریف کاربران، تخصیص نقش‌ها و تعیین مجوزهای هر نقش در همه بخش‌های سامانه"
+        actions={(
+          <div className={HEADER_SWITCH}>
+            <button type="button" onClick={() => setActiveTab('users')} aria-pressed={activeTab === 'users'} className={headerSwitchButton(activeTab === 'users')}>
               <Users size={16} />
-              لیست کاربران ({knownCount(usersRead, users.length)})
+              فهرست کاربران ({knownCount(usersRead, users.length)})
             </button>
-            <button
-              onClick={() => setActiveTab('roles')}
-              className={`flex-1 md:flex-none px-4 py-2 rounded-md transition-all flex items-center justify-center gap-2 ${
-                activeTab === 'roles'
-                  ? 'bg-white text-blue-700 shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
+            <button type="button" onClick={() => setActiveTab('roles')} aria-pressed={activeTab === 'roles'} className={headerSwitchButton(activeTab === 'roles')}>
               <ShieldCheck size={16} />
               ماتریس نقش‌ها و مجوزها ({knownCount(rolesRead, rolesList.length)})
             </button>
           </div>
-        </div>
+        )}>
 
         {/* Stats Summary Widgets */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -166,7 +145,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
               <Users size={20} />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">کل کاربران سیستم</span>
+              <span className="text-[11px] text-slate-600 font-medium block">کل کاربران سیستم</span>
               <strong className="text-base text-slate-800 font-bold">{knownCount(usersRead, users.length)} نفر</strong>
             </div>
           </div>
@@ -176,7 +155,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
               <ShieldCheck size={20} />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">نقش‌های تعریف‌شده</span>
+              <span className="text-[11px] text-slate-600 font-medium block">نقش‌های تعریف‌شده</span>
               <strong className="text-base text-slate-800 font-bold">{knownCount(rolesRead, rolesList.length)} نقش</strong>
             </div>
           </div>
@@ -186,7 +165,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
               <KeyRound size={20} />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">مجوزهای سیستم</span>
+              <span className="text-[11px] text-slate-600 font-medium block">مجوزهای سیستم</span>
               <strong className="text-base text-slate-800 font-bold">
                 {knownCount(readStateOf(permQuery), totalCatalogPermsCount)} کلید
               </strong>
@@ -198,7 +177,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
               <UserCheck size={20} />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">
+              <span className="text-[11px] text-slate-600 font-medium block">
                 مدیران سیستم
               </span>
               <strong className="text-base text-slate-800 font-bold">
@@ -207,7 +186,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
             </div>
           </div>
         </div>
-      </div>
+      </PageHeader>
 
       {/* TAB 1: USERS LIST */}
       {activeTab === 'users' && (

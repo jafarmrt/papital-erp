@@ -5,6 +5,8 @@ import { SectionErrorBoundary } from '../components/common';
 import { useViewerAccess } from '../contexts/AuthContext';
 import { canOpenPage } from '../lib/permissions/pageAccess';
 import { MANAGEMENT_REPORT_TABS, managementReportPath, type ManagementReportTabId } from '../lib/reports/managementReportTabs';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_SWITCH, headerSwitchButton } from '../components/common/pageHeaderStyles';
 
 const SalesReportTab = lazy(() => import('../components/reports/sales/SalesReportTab').then(m => ({ default: m.SalesReportTab })));
 const AgingReportTab = lazy(() => import('../components/reports/aging/AgingReportTab').then(m => ({ default: m.AgingReportTab })));
@@ -56,28 +58,16 @@ export default function ManagementReportsPage() {
   const Content = current ? TAB_CONTENT[current.id] : null;
   return (
     <div className="space-y-4" dir="rtl">
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <h1 className="flex items-center gap-2 text-xl font-black text-slate-900 dark:text-white">
-          <BarChart3 className="w-6 h-6 text-indigo-600" />
-          گزارش‌های مدیریتی
-        </h1>
-        <div className="flex flex-wrap gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl" role="tablist">
+      <PageHeader icon={BarChart3} title="گزارش‌های مدیریتی" description={current?.title}>
+        <div className={HEADER_SWITCH} role="tablist" aria-label="گزارش‌ها">
           {tabs.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={current?.id === t.id}
-              onClick={() => void navigate(managementReportPath(t.id))}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${current?.id === t.id
-                ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}
-            >
+            <button key={t.id} type="button" role="tab" aria-selected={current?.id === t.id} onClick={() => void navigate(managementReportPath(t.id))}
+              className={headerSwitchButton(current?.id === t.id)}>
               {t.title}
             </button>
           ))}
         </div>
-      </div>
+      </PageHeader>
       {Content && (
         <SectionErrorBoundary>
           <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-indigo-500" /></div>}>

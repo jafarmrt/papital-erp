@@ -104,7 +104,7 @@ export function UserSessionsPanel({ userId = null, userName, onBusyChange }: {
                 <p className="text-xs text-slate-500">
                   آخرین استفاده: {formatPersianDateTime(session.lastSeenAt)} · ورود: {formatPersianDateTime(session.signedInAt)}
                 </p>
-                {session.ipAddress && <p className="text-xs text-slate-400">نشانی IP: <span dir="ltr">{session.ipAddress}</span></p>}
+                {session.ipAddress && <p className="text-xs text-slate-500">نشانی IP: <span dir="ltr">{session.ipAddress}</span></p>}
               </div>
               {!session.isCurrent && (
                 <button

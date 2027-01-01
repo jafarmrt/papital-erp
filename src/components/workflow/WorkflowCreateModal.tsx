@@ -146,7 +146,7 @@ export function WorkflowCreateModal({ onClose, onCreated }: { onClose: () => voi
                         {workflowEntityTypeLabel(template.entityType)}
                       </span>
                       <span className="block text-xs text-gray-700 dark:text-gray-300">{template.title}</span>
-                      <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                      <span className="block text-[11px] text-gray-600 dark:text-gray-400">
                         {`${toPersianDigits(template.states.length)} گام و ${toPersianDigits(template.transitions.length)} اقدام؛ ${template.description}`}
                       </span>
                     </span>

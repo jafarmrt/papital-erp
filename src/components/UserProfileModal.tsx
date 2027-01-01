@@ -375,7 +375,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400">{PROFILE_IMAGE_HINT}</p>
+                <p className="text-[11px] text-slate-500">{PROFILE_IMAGE_HINT}</p>
               </div>
 
               {/* Form Inputs */}
@@ -478,10 +478,10 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                     placeholder="رمز عبور فعلی خود را وارد کنید..."
                     className="w-full pr-3.5 pl-10 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-left ltr"
                   />
-                  <button
+                  <button aria-label={showCurrentPassword ? 'مخفی کردن رمز کنونی' : 'نمایش رمز کنونی'}
                     type="button"
                     onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute left-1 md:left-3 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-400 hover:text-slate-600"
                   >
                     {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -499,10 +499,10 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                     placeholder={PASSWORD_HINT}
                     className="w-full pr-3.5 pl-10 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-left ltr"
                   />
-                  <button
+                  <button aria-label={showNewPassword ? 'مخفی کردن رمز تازه' : 'نمایش رمز تازه'}
                     type="button"
                     onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute left-1 md:left-3 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-400 hover:text-slate-600"
                   >
                     {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>

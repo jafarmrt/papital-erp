@@ -162,7 +162,7 @@ export function AccountingSettingsTab({ currentUser, canSeedDefaults = true }: {
         </p>
 
         {loading ? (
-          <div className="py-10 text-center text-slate-400 text-sm">در حال بارگذاری...</div>
+          <div className="py-10 text-center text-slate-500 text-sm">در حال بارگذاری...</div>
         ) : (
           <div className="space-y-2.5">
             {ACCOUNT_MAPPING_CONCEPTS.map(row => {
@@ -178,13 +178,13 @@ export function AccountingSettingsTab({ currentUser, canSeedDefaults = true }: {
                           <span className="text-[10px] font-mono font-bold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/40 px-1.5 py-0.5 rounded"><CodeText value={currentCode} /></span>
                         )}
                         {isDisabled && (
-                          <span className="text-[10px] font-bold text-slate-500 bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5 rounded">کدینگ پیش‌فرض</span>
+                          <span className="text-[10px] font-bold text-slate-600 bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5 rounded">کدینگ پیش‌فرض</span>
                         )}
                       </div>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-5">{row.description} (نوع حساب: {conceptAccountTypesText(row)})</p>
                       {!isDisabled && (
                         <div className="mt-2">
-                          <AccountSearchSelect
+                          <AccountSearchSelect ariaLabel={`حساب ${row.label}`}
                             accounts={mappingAccountsFor(row, postingAccounts)}
                             value={(() => {
                               const acc = accounts.find(a => a.code === currentCode);
@@ -203,6 +203,10 @@ export function AccountingSettingsTab({ currentUser, canSeedDefaults = true }: {
                     </div>
                     {/* سوییچ فعال/غیرفعال سفارشی‌سازی */}
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!isDisabled}
+                      aria-label={`حساب سفارشی ${row.label}`}
                       onClick={() => toggleDisabled(row.key)}
                       title={isDisabled ? 'سفارشی‌سازی خاموش — استفاده از کدینگ پیش‌فرض' : 'سفارشی‌سازی روشن'}
                       className={`relative w-11 h-6 rounded-full transition-colors shrink-0 cursor-pointer ${isDisabled ? 'bg-slate-300 dark:bg-slate-600' : 'bg-blue-600'}`}

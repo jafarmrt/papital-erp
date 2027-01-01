@@ -79,6 +79,35 @@
 @import "@fontsource/jetbrains-mono/500.css";
 @import "tailwindcss";
 
+/* v12 evaluation: the app has one look, the light one. Only some of the screens carry `dark:` classes, so a device set to dark
+   mixed dark cards with white ones and left headings white on white. The classes wait for a `data-theme="dark"` that nothing
+   sets yet, until every screen has them (docs/rules/ui.md, «One Look»). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  /* a `border` without a colour is the grey of the cards on screen; on paper it stays the black of the text */
+  @media screen {
+    *,
+    ::before,
+    ::after {
+      border-color: var(--color-slate-200);
+    }
+  }
+  /* v12 evaluation: on a phone whatever is pressed is at least 40 px; `data-compact` is for the few that stand in a tight row */
+  @media (max-width: 767px) {
+    :where(button, [role="tab"], select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):where(:not([role="switch"], [data-compact], .rmdp-wrapper *)) {
+      min-height: 2.5rem;
+    }
+    /* only a button of an icon alone (it has its name in an attribute): a wider one keeps the width of its words in a row that scrolls */
+    :where(button:is([aria-label], [title]):has(> svg:only-child)):where(:not([role="switch"], [data-compact], .rmdp-wrapper *)) {
+      min-width: 2.5rem;
+    }
+  }
+}
+
 @theme {
   --font-sans: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Vazirmatn", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;

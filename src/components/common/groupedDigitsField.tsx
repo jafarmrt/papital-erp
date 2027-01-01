@@ -147,7 +147,7 @@ export const GroupedDigitsField: React.FC<GroupedDigitsFieldProps> = ({
       </div>
 
       {showValidationHint && hasValue && !isValid && isComplete && (
-        <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+        <p className="text-[10px] text-amber-700 dark:text-amber-400 font-medium">
           {validationError}
         </p>
       )}

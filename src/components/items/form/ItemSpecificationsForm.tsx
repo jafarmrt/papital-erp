@@ -38,7 +38,7 @@ export const ItemSpecificationsForm: React.FC<ItemSpecificationsFormProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200"
                   >
                     {c}
-                    <button
+                    <button data-compact aria-label={`برداشتن رنگ ${c}`}
                       type="button"
                       onClick={() => {
                         const current = parseMultiValue(form.color);
@@ -52,11 +52,11 @@ export const ItemSpecificationsForm: React.FC<ItemSpecificationsFormProps> = ({
                   </span>
                 ))}
                 {parseMultiValue(form.color).length === 0 && (
-                  <span className="text-xs text-slate-400">رنگی انتخاب نشده است</span>
+                  <span className="text-xs text-slate-500">رنگی انتخاب نشده است</span>
                 )}
               </div>
               <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-100">
-                <select
+                <select aria-label="افزودن رنگ"
                   value=""
                   onChange={e => {
                     if (!e.target.value) return;
@@ -109,7 +109,7 @@ export const ItemSpecificationsForm: React.FC<ItemSpecificationsFormProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"
                   >
                     {m}
-                    <button
+                    <button data-compact aria-label={`برداشتن جنس ${m}`}
                       type="button"
                       onClick={() => {
                         const current = parseMultiValue(form.material);
@@ -123,11 +123,11 @@ export const ItemSpecificationsForm: React.FC<ItemSpecificationsFormProps> = ({
                   </span>
                 ))}
                 {parseMultiValue(form.material).length === 0 && (
-                  <span className="text-xs text-slate-400">جنسی انتخاب نشده است</span>
+                  <span className="text-xs text-slate-500">جنسی انتخاب نشده است</span>
                 )}
               </div>
               <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-100">
-                <select
+                <select aria-label="افزودن جنس"
                   value=""
                   onChange={e => {
                     if (!e.target.value) return;
@@ -192,7 +192,7 @@ export const ItemSpecificationsForm: React.FC<ItemSpecificationsFormProps> = ({
               onChange={e => setForm({ ...form, size: e.target.value })}
               className="w-full border border-slate-300/80 rounded-xl px-3 py-1.5 text-sm font-mono text-left bg-white outline-none focus:ring-1 focus:ring-blue-500"
               dir="ltr"
-              placeholder="مثال: 10x20"
+              placeholder="10x20"
             />
           </div>
         </div>

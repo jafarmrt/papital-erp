@@ -122,8 +122,8 @@ describe('procurement_one_data_layer_td_1363', () => {
     render(<Provider client={client}><ProcurementDesk /></Provider>);
     await screen.findAllByText(/درخواست آزمون/);
     fireEvent.click(screen.getByText('۲. سفارش‌های خرید (در انتظار تحویل انبار)'));
-    fireEvent.click((await screen.findAllByText('تایید و تحویل به انبار'))[0]);
-    fireEvent.click(await screen.findByText('تایید و صدور رسید قطعی انبار'));
+    fireEvent.click((await screen.findAllByText('تأیید و تحویل به انبار'))[0]);
+    fireEvent.click(await screen.findByText('تأیید و صدور رسید قطعی انبار'));
     await waitFor(() => expect(deliveries).toEqual([41]));
     await waitFor(() => expect(invalidated(client)).toEqual([true, true, true, true]));
   });
@@ -134,9 +134,9 @@ describe('procurement_one_data_layer_td_1363', () => {
     render(<Provider client={client}><ProcurementDesk /></Provider>);
     await screen.findAllByText(/درخواست آزمون/);
     fireEvent.click(screen.getByText('۲. سفارش‌های خرید (در انتظار تحویل انبار)'));
-    fireEvent.click((await screen.findAllByText('تایید و تحویل به انبار'))[0]);
+    fireEvent.click((await screen.findAllByText('تأیید و تحویل به انبار'))[0]);
     vi.spyOn(toast, 'success').mockImplementationOnce(() => { throw new Error('toast failed'); });
-    fireEvent.click(await screen.findByText('تایید و صدور رسید قطعی انبار'));
+    fireEvent.click(await screen.findByText('تأیید و صدور رسید قطعی انبار'));
     await waitFor(() => expect(deliveries).toEqual([41]));
     await waitFor(() => expect(invalidated(client)).toEqual([true, true, true, true]));
   });
@@ -168,7 +168,7 @@ describe('procurement_one_data_layer_td_1363', () => {
     const bulk = (await screen.findByText(/تحویل کلیه اقلام به انبار/)).closest('button') as HTMLButtonElement;
     await waitFor(() => expect(bulk.disabled).toBe(false));
     fireEvent.click(bulk);
-    fireEvent.click(await screen.findByText('تایید و صدور رسید قطعی انبار'));
+    fireEvent.click(await screen.findByText('تأیید و صدور رسید قطعی انبار'));
     await waitFor(() => expect(deliveries).toEqual([41]));
     await waitFor(() => expect(invalidated(client)).toEqual([true, true, true, true]));
     // the window shows the delivered order as delivered
@@ -180,12 +180,12 @@ describe('procurement_one_data_layer_td_1363', () => {
     render(<Provider client={client}>
       <RequisitionDetailModal isOpen requisition={requisitionWith('ordered')} onClose={() => undefined} onOpenSplitOrder={() => undefined} />
     </Provider>);
-    const single = (await screen.findAllByText('تایید تحویل به انبار'))[0];
+    const single = (await screen.findAllByText('تأیید تحویل به انبار'))[0];
     // the last order delivered: the server moves the requisition to «received»
     server.orders = [order(42, 'final')];
     server.requisitions = [requisitionWith('received')];
     fireEvent.click(single);
-    fireEvent.click(await screen.findByText('تایید و صدور رسید قطعی انبار'));
+    fireEvent.click(await screen.findByText('تأیید و صدور رسید قطعی انبار'));
     await waitFor(() => expect(deliveries).toEqual([41]));
     expect(await screen.findByText('خرید و تحویل انبار شده')).not.toBeNull();
   });

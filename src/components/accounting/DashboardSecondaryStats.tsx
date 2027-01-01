@@ -21,10 +21,10 @@ export function DashboardSecondaryStats({ stats }: { stats: FinancialSummaryStat
   const drafts = stats?.drafts?.count ?? 0;
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <StatCard label="چک‌های در جریان وصول" valueClassName="text-slate-800 dark:text-slate-200" iconClassName="bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400" icon={<CreditCard className="w-5 h-5" />}>
+      <StatCard label="چک‌های در جریان وصول" valueClassName="text-slate-800 dark:text-slate-200" iconClassName="bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400" icon={<CreditCard className="w-5 h-5" />}>
         {formatPersianPrice(stats?.totalChequesInCollection || 0)}
       </StatCard>
-      <StatCard label={`مجموع درآمدهای شناسایی شده${isDraftPreview(stats?.drafts) ? ' (پیش‌نمایش)' : ''}`} valueClassName="text-emerald-600 dark:text-emerald-400" iconClassName="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400" icon={<TrendingUp className="w-5 h-5" />}>
+      <StatCard label={`مجموع درآمدهای شناسایی شده${isDraftPreview(stats?.drafts) ? ' (پیش‌نمایش)' : ''}`} valueClassName="text-emerald-700 dark:text-emerald-400" iconClassName="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400" icon={<TrendingUp className="w-5 h-5" />}>
         {formatPersianPrice(stats?.totalRevenues || 0)}
       </StatCard>
       <StatCard label="کل اسناد ثبت‌شده در سامانه" valueClassName="text-slate-800 dark:text-slate-200" iconClassName="bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400" icon={<FileText className="w-5 h-5" />}>

@@ -70,7 +70,7 @@ export function BuyerGroupEditor({ group, priceLists, collections, onClose }: {
             <option value="">انتخاب نشده</option>
             {priceLists.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
-          {!mayPrice && <p id={`${id}-list-hint`} className="mt-1 text-xs text-slate-500">تعیین لیست قیمت گروه مجوز ویرایش قیمت کالا را هم می‌خواهد.</p>}
+          {!mayPrice && <p id={`${id}-list-hint`} className="mt-1 text-xs text-slate-600">تعیین لیست قیمت گروه مجوز ویرایش قیمت کالا را هم می‌خواهد.</p>}
         </div>
         <div>
           <label htmlFor={`${id}-min-order`} className={label}>حداقل مبلغ سفارش (ریال، ۰ یعنی ندارد)</label>
@@ -108,7 +108,7 @@ export function BuyerGroupEditor({ group, priceLists, collections, onClose }: {
         {form.catalogScope === 'collections' && (
           <fieldset className="md:col-span-2">
             <legend className={label}>کالکشن‌ها</legend>
-            {collectionChoices.length === 0 && <p className="text-xs text-slate-500">هنوز کالایی کالکشن ندارد؛ کالکشن را روی کارت کالا بنویسید.</p>}
+            {collectionChoices.length === 0 && <p className="text-xs text-slate-600">هنوز کالایی کالکشن ندارد؛ کالکشن را روی کارت کالا بنویسید.</p>}
             <div className="flex flex-wrap gap-2">
               {collectionChoices.map(c => (
                 <button key={c} type="button" aria-pressed={form.collections.includes(c)} onClick={() => toggleCollection(c)}

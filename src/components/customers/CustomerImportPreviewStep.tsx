@@ -167,7 +167,7 @@ export function CustomerImportPreviewStep({ rows, onDecide, onDecideAll }: {
                     <td className="py-2 px-3">
                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap ${badge.tone}`}>{badge.icon} {badge.label}</span>
                     </td>
-                    <td className="py-2 px-3 font-bold text-slate-800">{r.row.name || <span className="text-rose-500 font-normal">نامشخص</span>}</td>
+                    <td className="py-2 px-3 font-bold text-slate-800">{r.row.name || <span className="text-rose-600 font-normal">نامشخص</span>}</td>
                     <td className="py-2 px-3 text-slate-600"><PartyTypeBadge row={r} /></td>
                     <td className="py-2 px-3 text-slate-600 text-[11px] dir-ltr text-right whitespace-nowrap">{formatPersianPhone(r.row.phone) || '—'}</td>
                     <td className="py-2 px-3 min-w-56"><RowEffect row={r} onDecide={onDecide} /></td>

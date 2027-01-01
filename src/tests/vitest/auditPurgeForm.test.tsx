@@ -39,7 +39,7 @@ describe('audit purge form (TD-522)', () => {
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '365' } });
     fireEvent.click(screen.getByRole('button', { name: /اجرای پاکسازی ایمن ممیزی/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'تایید و اجرا' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید و اجرا' }));
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/activity-logs/purge', expect.anything()));
     const call = fetchJson.mock.calls.find(c => c[0] === '/activity-logs/purge');
     expect(JSON.parse(String((call?.[1] as { body?: unknown })?.body))).toEqual({ retentionDays: 365 });

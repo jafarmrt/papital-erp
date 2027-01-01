@@ -19,8 +19,8 @@ import { StorefrontCampaignEditor } from './StorefrontCampaignEditor';
 const STATUS_TONES: Readonly<Record<CampaignStatus, string>> = {
   live: 'bg-emerald-50 text-emerald-700',
   scheduled: 'bg-sky-50 text-sky-700',
-  ended: 'bg-slate-100 text-slate-500',
-  off: 'bg-slate-100 text-slate-500',
+  ended: 'bg-slate-100 text-slate-600',
+  off: 'bg-slate-100 text-slate-600',
 };
 
 export function StorefrontCampaignsSection({ canManage }: { canManage: boolean }) {

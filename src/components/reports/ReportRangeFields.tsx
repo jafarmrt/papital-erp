@@ -32,9 +32,9 @@ export function ReportRangeFields({ range, todayIso, onChange }: ReportRangeFiel
     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
       <Calendar className="w-3.5 h-3.5 text-slate-400" aria-hidden />
       <span>از:</span>
-      <JalaliDateInput value={range.from} onChange={iso => iso && onChange({ from: iso, to: range.to })} className={INPUT_CLASS} containerClassName="inline-block" />
+      <JalaliDateInput ariaLabel="از تاریخ" value={range.from} onChange={iso => iso && onChange({ from: iso, to: range.to })} className={INPUT_CLASS} containerClassName="inline-block" />
       <span>تا:</span>
-      <JalaliDateInput value={range.to} onChange={iso => iso && onChange({ from: range.from, to: iso })} className={INPUT_CLASS} containerClassName="inline-block" />
+      <JalaliDateInput ariaLabel="تا تاریخ" value={range.to} onChange={iso => iso && onChange({ from: range.from, to: iso })} className={INPUT_CLASS} containerClassName="inline-block" />
       <div className="flex flex-wrap gap-1" role="group" aria-label="میان‌بر بازه">
         {REPORT_RANGE_PRESETS.map(preset => (
           <button

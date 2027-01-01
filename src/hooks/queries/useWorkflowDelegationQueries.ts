@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
-import { fetchJson } from '../../api';
+import { fetchWorkflow } from '../../lib/workflow/fetchWorkflow';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { invalidatePreset } from '../../lib/queryInvalidation';
 import { errorMessageOf } from '../../utils';
@@ -36,7 +36,7 @@ const listOf = <T,>(res: unknown): T[] => {
 export function useDelegationScopesQuery(enabled = true) {
   return useQuery({
     queryKey: ['workflow', 'delegation-scopes'],
-    queryFn: async () => listOf<DelegationScope>(await fetchJson('/workflow/delegation-scopes')),
+    queryFn: async () => listOf<DelegationScope>(await fetchWorkflow('/workflow/delegation-scopes')),
     staleTime: 60000,
     enabled,
   });
@@ -45,7 +45,7 @@ export function useDelegationScopesQuery(enabled = true) {
 export function useDelegationUsersQuery(enabled = true) {
   return useQuery({
     queryKey: ['users', 'list-simple'],
-    queryFn: async () => listOf<DelegationUser>(await fetchJson('/users/list-simple')),
+    queryFn: async () => listOf<DelegationUser>(await fetchWorkflow('/users/list-simple')),
     staleTime: 60000,
     enabled,
   });
@@ -54,7 +54,7 @@ export function useDelegationUsersQuery(enabled = true) {
 export function useMyDelegationsQuery(enabled = true) {
   return useQuery({
     queryKey: ['workflow', 'delegations', 'mine'],
-    queryFn: async () => listOf<DelegationRow>(await fetchJson('/workflow/delegations?mine=1')),
+    queryFn: async () => listOf<DelegationRow>(await fetchWorkflow('/workflow/delegations?mine=1')),
     staleTime: 30000,
     enabled,
   });
@@ -70,7 +70,7 @@ export function useTerminateInstanceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { instanceId: number; reason: string; entityType: string; entityId: string | number }) =>
-      fetchJson(`/workflow/instances/${payload.instanceId}/terminate`, {
+      fetchWorkflow(`/workflow/instances/${payload.instanceId}/terminate`, {
         method: 'POST',
         body: JSON.stringify({ reason: payload.reason }),
       }),

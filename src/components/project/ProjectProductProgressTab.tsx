@@ -103,7 +103,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
 
   if (!ticks.data) {
     return (
-      <div className="flex flex-col items-center justify-center py-10 text-slate-400 gap-2">
+      <div className="flex flex-col items-center justify-center py-10 text-slate-500 gap-2">
         <RefreshCw className="w-6 h-6 animate-spin text-amber-500" />
         <span>در حال محاسبه پیشرفت تفکیکی کد کالاها...</span>
       </div>
@@ -112,7 +112,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
 
   if (products.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-10 text-slate-400 gap-2 text-center">
+      <div className="flex flex-col items-center justify-center py-10 text-slate-500 gap-2 text-center">
         <Package className="w-8 h-8 text-slate-300" />
         <p className="font-bold text-slate-600">هیچ کد کالایی به این پروژه پیوند نخورده است</p>
         <p className="text-[11px]">در فرم ویرایش پروژه، ردیف‌های «کد کالا» را با کالای انبار و تیراژ هدف تعریف کنید تا پیشرفت تفکیکی فعال شود.</p>
@@ -162,14 +162,14 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
                 {baseStages.map(s => (
                   <th key={`b-${s.stage_order}`} className="p-1.5 text-center min-w-[70px]">
                     <div className="flex flex-col items-center gap-0.5">
-                      <span className="text-[9px] text-slate-400 font-mono">{toPersianDigits(s.stage_order)}</span>
+                      <span className="text-[9px] text-slate-600 font-mono">{toPersianDigits(s.stage_order)}</span>
                       <span className="truncate max-w-[80px]" title={s.title}>{s.title}</span>
                       {canEdit && (
                         <button
                           type="button"
                           onClick={() => setStageForAllSkus(s.stage_order, 'completed')}
                           disabled={saving}
-                          className="text-[9px] text-emerald-600 hover:text-emerald-800 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                          className="text-[9px] text-emerald-700 hover:text-emerald-800 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
                           title={`تکمیل مرحله «${s.title}» برای همه کالاها`}
                         >
                           ✓ همه
@@ -181,14 +181,14 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
                 {optionalStages.map(s => (
                   <th key={`o-${s.stage_order}`} className="p-1.5 text-center min-w-[70px] bg-amber-50/50">
                     <div className="flex flex-col items-center gap-0.5">
-                      <span className="text-[9px] text-amber-600 font-mono">{toPersianDigits(s.stage_order)} ◇</span>
+                      <span className="text-[9px] text-amber-700 font-mono">{toPersianDigits(s.stage_order)} ◇</span>
                       <span className="truncate max-w-[80px] text-amber-800" title={`${s.title} (اختیاری — برای برخی اقلام)`}>{s.title}</span>
                       {canEdit && (
                         <button
                           type="button"
                           onClick={() => setStageForAllSkus(s.stage_order, 'completed')}
                           disabled={saving}
-                          className="text-[9px] text-emerald-600 hover:text-emerald-800 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                          className="text-[9px] text-emerald-700 hover:text-emerald-800 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
                           title={`تکمیل مرحله اختیاری «${s.title}» برای همه کالاها`}
                         >
                           ✓ همه
@@ -203,7 +203,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
             <tbody className="divide-y divide-slate-100">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={4 + baseStages.length + optionalStages.length + 1} className="py-8 text-center text-slate-400">
+                  <td colSpan={4 + baseStages.length + optionalStages.length + 1} className="py-8 text-center text-slate-500">
                     هیچ محصولی با شرط‌های جست‌وجوی فعلی یافت نشد.
                   </td>
                 </tr>
@@ -223,7 +223,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
                       }`}
                     >
                       <td className="p-2 text-center">
-                        <button
+                        <button aria-pressed={isSelected} aria-label={`انتخاب ${p.item_name}`}
                           type="button"
                           onClick={() => toggleSelectSku(p.item_id)}
                           className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
@@ -239,7 +239,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
                         <div className="flex items-center gap-1.5">
                           <span><CodeText value={p.item_code} fallback={<span className="text-red-600 font-bold">بدون کد!</span>} /></span>
                           {p.customer_code && (
-                            <span className="text-[9px] font-mono text-slate-500 bg-slate-100 px-1 py-0.2 rounded border border-slate-200" title="کد مشتری">
+                            <span className="text-[9px] font-mono text-slate-600 bg-slate-100 px-1 py-0.2 rounded border border-slate-200" title="کد مشتری">
                               <CodeText value={p.customer_code} />
                             </span>
                           )}

@@ -252,7 +252,7 @@ export function TaskTitlesSettingsTab() {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Category Filter */}
-            <select
+            <select aria-label="دسته‌بندی"
               value={selectedCatFilter}
               onChange={(e) => setSelectedCatFilter(e.target.value)}
               className="px-3 py-1.5 border border-slate-300 rounded-xl text-xs bg-white text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/50"
@@ -320,14 +320,14 @@ export function TaskTitlesSettingsTab() {
                 </tr>
               ) : filteredTasks.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
+                  <td colSpan={7} className="p-8 text-center text-slate-500">
                     هیچ عنوان کاری یافت نشد.
                   </td>
                 </tr>
               ) : (
                 filteredTasks.map((task, idx) => (
                   <tr key={task.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="p-3.5 text-slate-400 font-mono">{formatPersianNumber(idx + 1)}</td>
+                    <td className="p-3.5 text-slate-500 font-mono">{formatPersianNumber(idx + 1)}</td>
                     <td className="p-3.5 font-mono text-slate-700 font-bold"><CodeText value={task.code} /></td>
                     <td className="p-3.5 font-bold text-slate-900">{task.title}</td>
                     <td className="p-3.5">
@@ -442,7 +442,7 @@ export function TaskTitlesSettingsTab() {
                   id={`${fieldId}-title`}
                   type="text"
                   required
-                  placeholder="مثلا: ساخت کاشی 20*20"
+                  placeholder="مثلا: ساخت کاشی ۲۰×۲۰"
                   value={taskForm.title}
                   onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/50 outline-none font-bold"

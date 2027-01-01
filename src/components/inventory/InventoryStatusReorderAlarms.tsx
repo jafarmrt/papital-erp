@@ -35,7 +35,7 @@ export function ReorderAlarmCard({ alarms, known, onOpen }: AlarmProps & { known
         </div>
       </div>
       <div className="mt-4 pt-3 border-t flex justify-between items-center text-xs">
-        <span className="text-slate-400">موجودی آزاد زیر نقطه سفارش</span>
+        <span className="text-slate-500">موجودی آزاد زیر نقطه سفارش</span>
         <button onClick={onOpen} className="text-rose-600 font-bold hover:underline flex items-center gap-1 text-xs">
           مشاهده فهرست <ArrowLeft size={12} />
         </button>
@@ -74,9 +74,9 @@ export function ReorderAlarmBanner({ alarms, onOpen }: AlarmProps) {
       </div>
 
       <div className="p-4 bg-rose-50/20 divide-y divide-rose-100">
-        <div className="text-xs font-bold text-slate-500 mb-2 flex justify-between items-center">
+        <div className="text-xs font-bold text-slate-600 mb-2 flex justify-between items-center">
           <span>پیش‌نمایش مهم‌ترین اقلام دارای کسری ({formatPersianNumber(Math.min(3, alarms.length))} مورد از {count} مورد):</span>
-          <button onClick={onOpen} className="text-rose-600 hover:underline font-bold text-xs">
+          <button onClick={onOpen} className="text-rose-700 hover:underline font-bold text-xs">
             مشاهده همه موارد ←
           </button>
         </div>
@@ -91,11 +91,11 @@ export function ReorderAlarmBanner({ alarms, onOpen }: AlarmProps) {
             </div>
             <div className="flex items-center gap-4 text-xs font-mono shrink-0">
               <div>
-                <span className="text-slate-400 text-[10px] block font-sans">موجودی آزاد:</span>
-                <span className="font-bold text-rose-600">{formatPersianNumber(item.freeStock)} {item.unit}</span>
+                <span className="text-slate-600 text-[10px] block font-sans">موجودی آزاد:</span>
+                <span className="font-bold text-rose-700">{formatPersianNumber(item.freeStock)} {item.unit}</span>
               </div>
               <div>
-                <span className="text-slate-400 text-[10px] block font-sans">نقطه سفارش:</span>
+                <span className="text-slate-600 text-[10px] block font-sans">نقطه سفارش:</span>
                 <span className="font-bold text-slate-700">{formatPersianNumber(item.reorderPoint)} {item.unit}</span>
               </div>
             </div>

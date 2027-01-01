@@ -75,7 +75,7 @@ export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoute
     <Suspense fallback={<PageLoader />}>
       {/* V10-1.3: ساعت توافقی واحد — همه فرمتورها از display_timezone تنظیمات تغذیه می‌شوند */}
       <TimezoneProvider>
-      {/* V10-3.1: هاست تایید استاندارد — همه confirm های Promise-based از اینجا رندر می‌شوند */}
+      {/* V10-3.1: هاست تأیید استاندارد — همه confirm های Promise-based از اینجا رندر می‌شوند */}
       <ConfirmDialogHost />
       <ErrorBoundary resetKey={pathname}>
         <Routes>

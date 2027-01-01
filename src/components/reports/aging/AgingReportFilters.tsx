@@ -45,7 +45,7 @@ export function AgingReportFilters({ params, partyLabel, onChange }: AgingReport
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
           <Calendar className="w-3.5 h-3.5 text-slate-400" aria-hidden />
           <span>تاریخ گزارش:</span>
-          <JalaliDateInput
+          <JalaliDateInput ariaLabel="تاریخ گزارش"
             value={params.asOf}
             onChange={iso => iso && onChange({ asOf: iso })}
             className={REPORT_DATE_INPUT_CLASS}

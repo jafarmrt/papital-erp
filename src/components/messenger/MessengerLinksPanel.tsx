@@ -32,7 +32,7 @@ function LinkCodeBox({ issued }: { issued: LinkCodeIssued }) {
         <li>دکمه «شروع» را بزنید. اگر کد خودکار فرستاده نشد، همین کد را برای ربات بفرستید.</li>
         <li>چند لحظه بعد همین‌جا «وصل» نشان داده می‌شود.</li>
       </ol>
-      <p className="text-slate-500">این کد {formatPersianNumber(LINK_CODE_TTL_MINUTES)} دقیقه اعتبار دارد و یک بار به کار می‌رود.</p>
+      <p className="text-slate-600">این کد {formatPersianNumber(LINK_CODE_TTL_MINUTES)} دقیقه اعتبار دارد و یک بار به کار می‌رود.</p>
       {issued.startLink && (
         <a
           href={issued.startLink}

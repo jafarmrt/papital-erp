@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 import { and, desc, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { workflowInstances, workflowTransitions } from '../../db/schema.js';
@@ -6,7 +7,7 @@ import { snapshotTransitionsOf } from '../workflow/workflowSnapshot.js';
 import { currentStepOf } from './documentReviewLock.js';
 
 /** The menu name of the approval inbox, where a document under approval is finalized */
-export const APPROVAL_INBOX_TITLE = 'کارتابل تاییدات و گردش کار';
+export const APPROVAL_INBOX_TITLE = 'کارتابل تأییدها و گردش کار';
 
 export const DOCUMENT_IN_WORKFLOW = 'DOCUMENT_IN_WORKFLOW';
 
@@ -50,7 +51,7 @@ export async function assertDocumentWorkflowClosed(tx: DbExecutor, documentId: n
   const open = instances.find(i => i.status === 'IN_PROGRESS')
     ?? (latest?.status === 'REJECTED' && await canSendAgain(tx, latest) ? latest : undefined);
   if (!open) return;
-  const title = (await currentStepOf(tx, open.snapshotDsl, open.currentStateId))?.title.trim() ?? '';
+  const title = approvalSpelling((await currentStepOf(tx, open.snapshotDsl, open.currentStateId))?.title.trim() ?? '');
   const step = title ? ` (گام «${title}»)` : '';
   const message = open.status === 'REJECTED'
     ? `${documentLabel} در گردش کار تأیید رد شده است${step}؛ آن را اصلاح کنید و از «${APPROVAL_INBOX_TITLE}» دوباره بفرستید تا با گام تأیید قطعی شود.`

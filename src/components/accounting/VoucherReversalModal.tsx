@@ -127,7 +127,7 @@ export function VoucherReversalModal({
                 <FileText className="w-3.5 h-3.5 text-indigo-500" />
                 <span>علت ابطال و صدور سند برگشتی (الزامی)</span>
               </label>
-              <span className="text-[11px] text-slate-400 flex items-center gap-1">
+              <span className="text-[11px] text-slate-500 flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-500" />
                 <span>انتخاب سریع با یک کلیک:</span>
               </span>
@@ -168,7 +168,7 @@ export function VoucherReversalModal({
                 <ArrowRightLeft className="w-3.5 h-3.5 text-amber-600" />
                 <span>پیش‌نمایش جابجایی ردیف‌های بدهکار و بستانکار در سند جدید:</span>
               </span>
-              <span className="text-[11px] text-slate-400 font-normal">
+              <span className="text-[11px] text-slate-500 font-normal">
                 ({formatPersianNumber(safeItems.length)} ردیف)
               </span>
             </div>
@@ -176,10 +176,10 @@ export function VoucherReversalModal({
             <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden text-xs">
               <table className="w-full text-right border-collapse">
                 <thead>
-                  <tr className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] border-b border-slate-200 dark:border-slate-700">
+                  <tr className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] border-b border-slate-200 dark:border-slate-700">
                     <th className="py-2 px-2.5">عنوان حساب</th>
-                    <th className="py-2 px-2.5 text-left text-rose-600 dark:text-rose-400">بدهکار قبلی ← بستانکار جدید</th>
-                    <th className="py-2 px-2.5 text-left text-emerald-600 dark:text-emerald-400">بستانکار قبلی ← بدهکار جدید</th>
+                    <th className="py-2 px-2.5 text-left text-rose-700 dark:text-rose-400">بدهکار قبلی ← بستانکار جدید</th>
+                    <th className="py-2 px-2.5 text-left text-emerald-700 dark:text-emerald-400">بستانکار قبلی ← بدهکار جدید</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -190,19 +190,19 @@ export function VoucherReversalModal({
                           {item.accountName || <CodeText value={item.accountCode} />}
                         </div>
                         {item.detailedName && (
-                          <div className="text-[10px] text-slate-400">{item.detailedName}</div>
+                          <div className="text-[10px] text-slate-500">{item.detailedName}</div>
                         )}
                       </td>
                       <td className="py-2 px-2.5 text-left font-mono text-slate-600 dark:text-slate-300">
                         {item.debit > 0 ? (
-                          <span className="font-bold text-amber-600 dark:text-amber-400">
+                          <span className="font-bold text-amber-700 dark:text-amber-400">
                             {rial.money(item.debit, item.currency || voucher.currency)} (بستانکار)
                           </span>
                         ) : '-'}
                       </td>
                       <td className="py-2 px-2.5 text-left font-mono text-slate-600 dark:text-slate-300">
                         {item.credit > 0 ? (
-                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
                             {rial.money(item.credit, item.currency || voucher.currency)} (بدهکار)
                           </span>
                         ) : '-'}

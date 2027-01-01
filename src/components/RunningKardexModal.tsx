@@ -120,7 +120,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 ردیابی جریان مقداری و ریالی، مانده متوالی بعد از هر تراکنش و میانگین موزون بها
               </p>
             </div>
@@ -174,7 +174,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                     <span>مجموع خروج از انبار:</span>
                     <strong className="text-rose-900 text-sm font-mono">{formatPersianNumber(data.summary?.totalOut ?? 0)} {data.item?.unit || ''}</strong>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>تعداد کل تراکنش‌ها:</span>
                     <span className="text-slate-700 font-mono">{formatPersianNumber(data.summary?.transactionCount ?? 0)} سند</span>
                   </div>
@@ -188,18 +188,18 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                       {formatPersianNumber(data.summary?.netBalance ?? 0)} {data.item?.unit || ''}
                     </strong>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>موجودی ثبت‌شده کالا:</span>
                     <span className="text-slate-700 font-mono font-medium">{formatPersianNumber(data.item?.currentStock ?? 0)} {data.item?.unit || ''}</span>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>وضعیت انطباق:</span>
                     {Math.abs((data.summary?.netBalance ?? 0) - (data.item?.currentStock ?? 0)) < 0.0001 ? (
                       <span className="text-emerald-700 font-bold flex items-center gap-1">
                         <ShieldCheck size={13} /> کاملاً منطبق
                       </span>
                     ) : (
-                      <span className="text-rose-600 font-bold">مغایرت موجودی!</span>
+                      <span className="text-rose-700 font-bold">مغایرت موجودی!</span>
                     )}
                   </div>
                 </div>
@@ -210,11 +210,11 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                     <span>میانگین موزون بها:</span>
                     <strong className="text-amber-950 font-mono">{rial.amount(data.item?.weightedAverageCost)}</strong>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>ارزش موجودی:</span>
                     <strong className="text-slate-800 font-mono text-sm">{rial.amount(data.summary?.valuation)}</strong>
                   </div>
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-[10px] text-slate-600">
                     محاسبه شده بر مبنای آخرین گردش‌های ورود
                   </div>
                 </div>
@@ -261,7 +261,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                   {uniqueLocations.length > 1 && (
                     <div className="flex items-center gap-1.5 text-xs text-slate-600">
                       <span>انبار:</span>
-                      <select
+                      <select aria-label="انبار"
                         value={selectedLocation}
                         onChange={(e) => setSelectedLocation(e.target.value)}
                         className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs outline-none focus:ring-1 focus:ring-blue-500"
@@ -276,9 +276,9 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
 
                   {/* v11 phase 6.1ch (S11): the range of days, on the server */}
                   <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <JalaliDateInput value={fromDate} onChange={setFromDate} placeholder="از تاریخ..." containerClassName="inline-block"
+                    <JalaliDateInput ariaLabel="از تاریخ" value={fromDate} onChange={setFromDate} placeholder="از تاریخ..." containerClassName="inline-block"
                       className="w-28 px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs text-center outline-none" />
-                    <JalaliDateInput value={toDate} onChange={setToDate} placeholder="تا تاریخ..." containerClassName="inline-block"
+                    <JalaliDateInput ariaLabel="تا تاریخ" value={toDate} onChange={setToDate} placeholder="تا تاریخ..." containerClassName="inline-block"
                       className="w-28 px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs text-center outline-none" />
                   </div>
                 </div>
@@ -338,7 +338,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                     )}
                     {pageEntries.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="p-8 text-center text-slate-400">
+                        <td colSpan={11} className="p-8 text-center text-slate-500">
                           هیچ تراکنشی با پالایش انتخابی یافت نشد.
                         </td>
                       </tr>
@@ -347,8 +347,8 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                         const isValue = kardexMoveKind(entry.type) === 'value';
                         const label = runningKardexEntryLabel(entry);
                         return (
-                          <tr key={entry.transactionId || idx} className={`hover:bg-slate-50/60 transition-colors ${entry.isVoided ? 'text-slate-400 bg-slate-50' : ''}`}>
-                            <td className="p-3 text-slate-400 font-mono">{formatPersianNumber(firstRowNumber + idx)}</td>
+                          <tr key={entry.transactionId || idx} className={`hover:bg-slate-50/60 transition-colors ${entry.isVoided ? 'text-slate-500 bg-slate-50' : ''}`}>
+                            <td className="p-3 text-slate-500 font-mono">{formatPersianNumber(firstRowNumber + idx)}</td>
                             <td className="p-3 text-slate-700 font-mono">{formatPersianDate(entry.date)}</td>
                             <td className="p-3">
                               <KardexMoveBadge type={entry.type} short />
@@ -377,12 +377,12 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                             </td>
                             <td className="p-3">
                               <div className="font-mono text-slate-800 font-medium">{entry.documentRef || '-'}</div>
-                              <div className="text-[10px] text-slate-400">{kardexDocumentTypeLabel(entry.documentType, entry.documentRef)}</div>
+                              <div className="text-[10px] text-slate-500">{kardexDocumentTypeLabel(entry.documentType, entry.documentRef)}</div>
                               {label && <span className="inline-block mt-0.5 bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded text-[10px] font-bold">{label}</span>}
                             </td>
                             <td className="p-3">
                               <div className="text-slate-700 max-w-[200px] truncate" title={entry.notes}>{entry.notes || '-'}</div>
-                              <div className="text-[10px] text-slate-400">{entry.createdBy}</div>
+                              <div className="text-[10px] text-slate-500">{entry.createdBy}</div>
                             </td>
                           </tr>
                         );

@@ -55,7 +55,7 @@ export function CRMFunnelReport({ personnelList = [] }: { personnelList?: Person
     <div className="space-y-4" data-testid="crm-funnel-report">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200">
         <ReportRangeFields range={range} todayIso={todayIso} onChange={setRange} />
-        <SearchableSelect
+        <SearchableSelect ariaLabel="فروشنده"
           value={seller}
           onChange={(value) => setSeller(value || 'all')}
           className="min-w-[180px]"
@@ -88,7 +88,7 @@ export function CRMFunnelReport({ personnelList = [] }: { personnelList?: Person
                 </div>
               </div>
             ))}
-            <p className="text-[10px] text-slate-400" data-testid="funnel-backfill-note">
+            <p className="text-[10px] text-slate-500" data-testid="funnel-backfill-note">
               تغییر مرحله‌های پیش از نسخه ۱۰.۱.۱۸ از دفترچه تماس‌ها و اقدامات پرونده‌ها بازسازی شده‌اند.
               {(data?.estimatedEntries ?? 0) > 0 && <> مرحله یا تاریخ {formatPersianNumber(data?.estimatedEntries ?? 0)} ورود این بازه تخمینی است.</>}
             </p>
@@ -98,7 +98,7 @@ export function CRMFunnelReport({ personnelList = [] }: { personnelList?: Person
               <TrendingDown size={14} className="text-rose-600" /> دلیل‌های از دست رفتن ({formatPersianNumber(data?.lost?.count ?? 0)})
             </h4>
             {reasons.length === 0 ? (
-              <p className="text-[11px] text-slate-400">در این بازه پرونده‌ای از دست نرفته است.</p>
+              <p className="text-[11px] text-slate-500">در این بازه پرونده‌ای از دست نرفته است.</p>
             ) : reasons.map(r => (
               <div key={r.reason || 'none'} className="flex items-center justify-between text-[11px]">
                 <span className="text-slate-700">{isLostReason(r.reason) ? CRM_LOST_REASON_LABELS[r.reason] : 'بی دلیل ثبت‌شده'}</span>

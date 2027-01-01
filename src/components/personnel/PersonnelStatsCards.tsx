@@ -30,7 +30,7 @@ export function PersonnelStatsCards({ stats, read }: PersonnelStatsCardsProps) {
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
         <div>
           <span className="text-xs text-slate-500 font-bold block">همکاری فعال</span>
-          <span className="text-xl font-black text-emerald-600 mt-1 block">
+          <span className="text-xl font-black text-emerald-700 mt-1 block">
             {knownCount(read, stats.active)} نفر
           </span>
         </div>

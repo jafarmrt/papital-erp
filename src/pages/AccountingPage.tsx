@@ -1,4 +1,4 @@
-import { useEffect, lazy, Suspense } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccounting } from '../hooks/useAccounting';
 import { AccountingDashboard } from '../components/accounting/AccountingDashboard';
@@ -18,6 +18,8 @@ import { voucherFiltersFromAddress } from '../lib/accounting/voucherList';
 import { chequeFiltersFromAddress } from '../lib/treasury/chequeList';
 import { ReadNotice } from '../components/common/ListState';
 import { readsTogether } from '../lib/readState';
+import { PageActionsSlot, PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 // v4.0.30: تفکیک chunk تب‌های سنگین حسابداری — هر تب هنگام کلیک بارگذاری می‌شود
 const ChartOfAccountsTab = lazy(() => import('../components/accounting/ChartOfAccountsTab').then(m => ({ default: m.ChartOfAccountsTab })));
@@ -31,6 +33,20 @@ const AccountingLockPanel = lazy(() => import('../components/accounting/Accounti
 const AccountExplorerTab = lazy(() => import('../components/accounting/AccountExplorerTab').then(m => ({ default: m.AccountExplorerTab })));
 const NewVoucherModal = lazy(() => import('../components/accounting/NewVoucherModal').then(m => ({ default: m.NewVoucherModal })));
 const VoucherPrintModal = lazy(() => import('../components/accounting/VoucherPrintModal').then(m => ({ default: m.VoucherPrintModal })));
+
+/** the heading of each tab: its name in the side menu, and a line on what it is for */
+const TAB_HEADINGS = {
+  dashboard: { title: 'پیشخوان مالی', description: 'مانده نقد و بانک، درآمد و هزینه، سندهای تازه و چک‌های نزدیک' },
+  coa: { title: 'کدینگ و درخت حساب‌ها', description: 'در تنظیمات سامانه باز می‌شود' },
+  vouchers: { title: 'اسناد حسابداری', description: 'مشاهده، ثبت دستی، تأیید حسابرسی، قطعی‌سازی دفاتر و صدور اسناد برگشتی و اصلاحی' },
+  explorer: { title: 'مرور حساب‌ها (درخت و کاردکس)', description: 'از گروه و کل تا معین، تفصیلی و ریز ردیف‌های اسناد حسابداری' },
+  treasury: { title: 'خزانه‌داری و حساب‌های بانکی', description: 'حساب‌های بانکی، صندوق نقد کارگاه، دستگاه‌های کارتخوان و تطبیق آن‌ها با دفاتر حسابداری' },
+  cheques: { title: 'مدیریت چک‌های صیادی', description: 'سررسید، وضعیت صیادی، خواباندن به حساب و وصول چک‌های دریافتی و پرداختی، با سند خودکار' },
+  'fixed-assets': { title: 'دارایی‌های ثابت', description: 'فهرست دارایی‌ها، استهلاک ماهانه و عمر مفید هر گروه' },
+  reports: { title: 'صورت‌ها و گزارش‌های مالی', description: 'تراز آزمایشی، دفاتر روزنامه و کل، صورت سود و زیان، ترازنامه و شاخص‌های مالی' },
+  'fiscal-closing': { title: 'قفل و بستن سال مالی', description: 'قفل کردن روزهای گزارش‌شده، بستن حساب‌های سال و سندهای اختتامیه و افتتاحیه' },
+} as const;
+type TabType = keyof typeof TAB_HEADINGS;
 
 interface AccountingPageProps {
   userPermissions?: { role?: string; roleName?: string; permissions: string[]; isAdmin: boolean };
@@ -51,10 +67,9 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
   };
   const canApproveVoucher = hasPerm('accounting.vouchers_approve');
 
-  const validTabs = ['dashboard', 'coa', 'vouchers', 'explorer', 'treasury', 'cheques', 'fixed-assets', 'reports', 'fiscal-closing'] as const;
-  type TabType = typeof validTabs[number];
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
 
-  const currentTab: TabType = (tab && (validTabs as readonly string[]).includes(tab)) ? (tab as TabType) : 'dashboard';
+  const currentTab: TabType = tab && Object.hasOwn(TAB_HEADINGS, tab) ? (tab as TabType) : 'dashboard';
 
   // v9.0.131 (TD-668): هر زبانه همان دسترسی پیوند منوی خودش در جدول یکتای pageAccess را دارد؛ «کدینگ» به تنظیمات می‌رود
   const tabRule = pageAccessRule(`/accounting/${currentTab}`);
@@ -136,58 +151,25 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
   };
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* Page Header; package 9: a printed report has its own heading */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-5 sm:p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-600/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-            <Calculator className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-              {currentTab === 'dashboard' && 'پیشخوان جامع مالی'}
-              {currentTab === 'coa' && 'کدینگ و درخت حساب‌ها'}
-              {currentTab === 'vouchers' && 'اسناد حسابداری'}
-              {currentTab === 'explorer' && 'مرور حساب‌ها (درخت و کاردکس)'}
-              {currentTab === 'treasury' && 'خزانه‌داری و حساب‌های بانکی'}
-              {currentTab === 'cheques' && 'مدیریت چک‌های صیادی'}
-              {currentTab === 'fixed-assets' && 'دارایی‌های ثابت'}
-              {currentTab === 'reports' && 'صورت‌ها و گزارش‌های مالی'}
-              {currentTab === 'fiscal-closing' && 'بستن سال مالی و اسناد اختتامیه/افتتاحیه'}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              {currentTab === 'fiscal-closing'
-                ? 'فرایند بستن حساب‌های موقت، انتقال سود/زیان ویژه، صدور سند اختتامیه و افتتاحیه سال مالی جدید'
-                : 'سامانه حسابداری دوطرفه بر پایه استاندارد ایران، دفاتر مالی، خزانه‌داری، چک‌های صیادی و تراز آزمایشی'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => refreshAll()}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition cursor-pointer"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>به‌روزرسانی</span>
-          </button>
-
-          {/* v11 phase 6.3b (U14): the vouchers tab has its own «ثبت سند حسابداری جدید» in its header */}
-          {hasPerm('accounting.vouchers') && currentTab !== 'vouchers' && (
-            <button
-              onClick={() => {
-                setEditingVoucher(null);
-                setIsNewVoucherModalOpen(true);
-              }}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-md shadow-indigo-900/20 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>ثبت سند جدید</span>
+    <div className="space-y-4">
+      {/* The one header of every tab; a tab puts its own buttons in it (`PageActions`), so no tab has a second title */}
+      <PageHeader icon={Calculator} title={TAB_HEADINGS[currentTab].title} description={TAB_HEADINGS[currentTab].description}
+        actionsRef={setActionsSlot}
+        actions={(
+          <>
+            {/* v11 phase 6.3b (U14): the vouchers tab and the dashboard have their own button for a new voucher */}
+            {hasPerm('accounting.vouchers') && currentTab !== 'vouchers' && (currentTab !== 'dashboard' || !isTabAllowed) && (
+              <button type="button" onClick={() => { setEditingVoucher(null); setIsNewVoucherModalOpen(true); }} className={HEADER_BUTTON}>
+                <Plus className="w-4 h-4" />
+                <span>ثبت سند جدید</span>
+              </button>
+            )}
+            <button type="button" onClick={() => refreshAll()} disabled={loading} className={HEADER_BUTTON}>
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <span>به‌روزرسانی</span>
             </button>
-          )}
-        </div>
-      </div>
+          </>
+        )} />
 
       {/* Permission Check Fallback */}
       {!isTabAllowed ? (
@@ -208,6 +190,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
           description="در پردازش یا نمایش اطلاعات این بخش خطایی رخ داده است. می‌توانید با استفاده از دکمه زیر مجدداً تلاش کنید."
         >
           {/* Main Content Area */}
+          <PageActionsSlot.Provider value={actionsSlot}>
           <Suspense
             fallback={
               <div className="flex items-center justify-center gap-2 py-16 text-slate-500 text-sm">
@@ -366,6 +349,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
             </div>
           )}
           </Suspense>
+          </PageActionsSlot.Provider>
         </SectionErrorBoundary>
       )}
 

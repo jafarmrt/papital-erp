@@ -21,7 +21,7 @@ export function CrmTabs({ active, ownOpenFollowups, onOpen }: { active: CrmTab; 
         <button
           key={key}
           onClick={() => onOpen(key)}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${active === key ? on : idle}`}
+          className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${active === key ? on : idle}`}
         >
           <Icon size={15} />
           {key === 'followups' ? `${label} (${ownOpenFollowups})` : label}

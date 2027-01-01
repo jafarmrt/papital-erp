@@ -212,7 +212,7 @@ export const WooCommerceTab: React.FC<WooCommerceTabProps> = ({
           </p>
 
           <div className="flex items-center gap-2 bg-white border border-blue-200 rounded-lg p-2">
-            <input
+            <input aria-label="نشانی وب‌هوک"
               type="text"
               readOnly
               value={webhookUrl}

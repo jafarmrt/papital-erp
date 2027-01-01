@@ -80,11 +80,11 @@ export function Inventory3WayIntegrityTab({
             <span className="text-2xl font-black text-slate-900 font-mono">
               {knownCount(read, integrityReport?.summary?.totalItems || 0)}
             </span>
-            <span className="text-xs text-emerald-600 font-bold">
+            <span className="text-xs text-emerald-700 font-bold">
               {knownCount(read, integrityReport?.summary?.synchronizedItems || 0)} منطبق
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">تطبیق داده شده در ۳ لایه</p>
+          <p className="text-[11px] text-slate-500 mt-1">تطبیق داده شده در ۳ لایه</p>
         </div>
 
         {/* Discrepancies Alert */}
@@ -94,12 +94,12 @@ export function Inventory3WayIntegrityTab({
             <AlertTriangle className={(integrityReport?.summary?.discrepancyItems ?? 0) > 0 ? "text-amber-500" : "text-slate-400"} size={18} />
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className={`text-2xl font-black font-mono ${(integrityReport?.summary?.discrepancyItems ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+            <span className={`text-2xl font-black font-mono ${(integrityReport?.summary?.discrepancyItems ?? 0) > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
               {knownCount(read, integrityReport?.summary?.discrepancyItems || 0)}
             </span>
             <span className="text-xs text-slate-500">قلم کالا</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">اختلاف موجودی کالا با گردش فاکتورها یا انبارها</p>
+          <p className="text-[11px] text-slate-500 mt-1">اختلاف موجودی کالا با گردش فاکتورها یا انبارها</p>
         </div>
 
         {/* Negative Stocks Alert */}
@@ -114,7 +114,7 @@ export function Inventory3WayIntegrityTab({
             </span>
             <span className="text-xs text-slate-500">قلم بحرانی</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">نیاز به تسویه و اصلاح کاردکس</p>
+          <p className="text-[11px] text-slate-500 mt-1">نیاز به تسویه و اصلاح کاردکس</p>
         </div>
 
         {/* Inventory Valuation */}
@@ -127,7 +127,7 @@ export function Inventory3WayIntegrityTab({
             <div className="text-lg font-black text-slate-900 font-mono truncate">
               {read.known ? rial.number(integrityReport?.summary?.totalInventoryValuationStored || 0) : UNKNOWN_NUMBER}
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">{`${curLbl} (بر پایه میانگین موزون بها)`}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{`${curLbl} (بر پایه میانگین موزون بها)`}</div>
           </div>
         </div>
       </div>
@@ -260,7 +260,7 @@ export function Inventory3WayIntegrityTab({
             <tbody className="divide-y divide-slate-100">
               {integrityLoading ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={11} className="py-12 text-center text-slate-500 font-medium">
                     <RefreshCw className="animate-spin inline-block mr-2" size={16} />
                     در حال ممیزی و محاسبات تطبیقی انبار و کاردکس...
                   </td>
@@ -277,7 +277,7 @@ export function Inventory3WayIntegrityTab({
                         </p>
                       </div>
                     ) : (
-                      <span className="text-slate-400 font-medium">هیچ کالایی با پالایش انتخابی یافت نشد.</span>
+                      <span className="text-slate-500 font-medium">هیچ کالایی با پالایش انتخابی یافت نشد.</span>
                     )}
                   </div>
                 )} />
@@ -298,7 +298,7 @@ export function Inventory3WayIntegrityTab({
                         hasDiscrepancy ? 'bg-amber-50/30' : ''
                       } ${isNegative ? 'bg-rose-50/30' : ''}`}
                     >
-                      <td className="py-3 px-3 text-center font-mono text-slate-400">{formatPersianNumber(idx + 1)}</td>
+                      <td className="py-3 px-3 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
                       <td className="py-3 px-3 font-mono font-bold text-slate-800"><CodeText value={item.itemCode} /></td>
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">{item.itemName}</div>
@@ -319,13 +319,13 @@ export function Inventory3WayIntegrityTab({
                       {/* Ledger Stock */}
                       <td className="py-3 px-3 text-center font-mono font-bold bg-amber-50/30 border-x border-amber-100 text-amber-900">
                         {formatPersianNumber(item.kardexNetBalance)}
-                        <div className="text-[10px] text-slate-400 font-normal">(ورود {formatPersianNumber(item.kardexTotalIn)}، خروج {formatPersianNumber(item.kardexTotalOut)})</div>
+                        <div className="text-[10px] text-slate-600 font-normal">(ورود {formatPersianNumber(item.kardexTotalIn)}، خروج {formatPersianNumber(item.kardexTotalOut)})</div>
                       </td>
 
                       {/* Variance */}
                       <td className="py-3 px-3 text-center font-mono font-bold">
                         {variance === 0 ? (
-                          <span className="text-slate-400">۰</span>
+                          <span className="text-slate-500">۰</span>
                         ) : (
                           <span className="text-rose-600 dir-ltr inline-block">
                             {variance > 0 ? `+${formatPersianNumber(variance)}` : formatPersianNumber(variance)}
@@ -337,7 +337,7 @@ export function Inventory3WayIntegrityTab({
                       <td className="py-3 px-3 text-center font-mono text-slate-700">
                         <div>{rial.number(item.recordedWac)}</div>
                         {wacMismatch && (
-                          <div className="text-[10px] text-amber-600" title="بازپخش کاردکس">
+                          <div className="text-[10px] text-amber-700" title="بازپخش کاردکس">
                             بازپخش کاردکس: {rial.number(item.computedWac)}
                           </div>
                         )}

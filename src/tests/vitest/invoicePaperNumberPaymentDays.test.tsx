@@ -225,7 +225,7 @@ describe('the account of a quick settlement', () => {
     rerender(settlement(null));
     rerender(settlement({ id: 10 }));
     await screen.findByDisplayValue(/دستگاه/);
-    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    fireEvent.click(screen.getByText('تأیید و ثبت تسویه'));
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/accounting/treasury', expect.anything()));
     const [, init] = fetchJson.mock.calls.find(([u]) => u === '/accounting/treasury') as [string, { body: string }];
     expect(JSON.parse(init.body)).toMatchObject({ documentId: 10, method: 'pos', bankAccountId: 3 });

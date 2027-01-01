@@ -179,7 +179,7 @@ export function DailyLogModal({
                 کارکرد: {formatPersianNumber(currentFormHours)} ساعت
               </span>
             </div>
-            {timeError && <p role="alert" className="text-[11px] font-bold text-rose-600">{timeError}</p>}
+            {timeError && <p role="alert" className="text-[11px] font-bold text-rose-700">{timeError}</p>}
 
             <div className="grid grid-cols-2 gap-2">
               <TimeOfDayInput label="ساعت شروع" value={formStartTime} onChange={setFormStartTime} />
@@ -210,7 +210,7 @@ export function DailyLogModal({
                 <AtSign className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
                 <div>
                   <p className="text-[11px] font-bold">اشاره‌شده‌ها و خودم</p>
-                  <p className="text-[9px] font-normal text-slate-500">فقط اشاره‌شده‌ها + مدیر</p>
+                  <p className="text-[9px] font-normal text-slate-600">فقط اشاره‌شده‌ها + مدیر</p>
                 </div>
               </button>
 
@@ -226,7 +226,7 @@ export function DailyLogModal({
                 <Lock className="w-3.5 h-3.5 text-rose-600 mt-0.5 shrink-0" />
                 <div>
                   <p className="text-[11px] font-bold">🔒 شخصی</p>
-                  <p className="text-[9px] font-normal text-slate-500">فقط خودم و مدیریت</p>
+                  <p className="text-[9px] font-normal text-slate-600">فقط خودم و مدیریت</p>
                 </div>
               </button>
             </div>

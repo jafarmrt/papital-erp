@@ -112,7 +112,7 @@ export function OutboxSubTab({ canManage, onNotice }: { canManage: boolean; onNo
         <KpiCard label="کل رویدادهای صف ارسال" value={countOf(!!stats, stats?.total || 0)} valueClass="text-slate-800 dark:text-white">
           {/* v9.0.441 (TD-733): a stopped background processor is shown as stopped, never with the green pulse */}
           {stats && (
-            <div className={`text-[11px] mt-1 flex items-center gap-1 ${stats.workerRunning ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+            <div className={`text-[11px] mt-1 flex items-center gap-1 ${stats.workerRunning ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
               <span className={`w-2 h-2 rounded-full ${stats.workerRunning ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`}></span>
               <span>{stats.workerRunning ? 'پردازشگر پس‌زمینه فعال است' : 'پردازشگر پس‌زمینه متوقف است'}</span>
             </div>
@@ -133,7 +133,7 @@ export function OutboxSubTab({ canManage, onNotice }: { canManage: boolean; onNo
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <div className="flex items-center gap-1.5">
             <Filter className="w-4 h-4 text-slate-400" />
-            <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className={FILTER_SELECT_CLASS}>
+            <select aria-label="وضعیت ارسال" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className={FILTER_SELECT_CLASS}>
               <option value="ALL">همه وضعیت‌ها</option>
               <option value="pending">در صف انتظار پردازش</option>
               <option value="processing">در حال ارسال و پردازش</option>
@@ -191,7 +191,7 @@ export function OutboxSubTab({ canManage, onNotice }: { canManage: boolean; onNo
           <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
             رویدادهای ذخیره‌شده در صف ارسال ({pageRead.data ? formatPersianNumber(total) : '—'} مورد)
           </span>
-          <span className="text-[11px] text-slate-400 flex items-center gap-1">
+          <span className="text-[11px] text-slate-500 flex items-center gap-1">
             <Clock className="w-3 h-3" />
             <span>پایش دوره‌ای هر ۳ ثانیه با پردازشگر پس‌زمینه</span>
           </span>
@@ -249,10 +249,10 @@ export function OutboxSubTab({ canManage, onNotice }: { canManage: boolean; onNo
                           {retryingEventId === evt.eventId ? 'در حال ارسال…' : 'تلاش مجدد'}
                         </button>
                       )}
-                      <div className="text-left dir-ltr text-[11px] text-slate-400">
+                      <div className="text-left dir-ltr text-[11px] text-slate-500">
                         <div>ثبت: {evt.occurredAt ? formatPersianDate(evt.occurredAt) : '-'}</div>
                         {evt.processedAt && (
-                          <div className="text-emerald-600 dark:text-emerald-400">پردازش: {formatPersianDate(evt.processedAt)}</div>
+                          <div className="text-emerald-700 dark:text-emerald-400">پردازش: {formatPersianDate(evt.processedAt)}</div>
                         )}
                       </div>
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}

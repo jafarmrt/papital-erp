@@ -72,7 +72,7 @@ describe('voucher in its workflow (TD-1263)', () => {
   it('shows a workflow button that opens the voucher workflow', () => {
     const onOpenWorkflow = vi.fn();
     render(<VoucherPrimaryActionCell status="draft" inWorkflow onApprove={() => undefined} onOpenWorkflow={onOpenWorkflow} />);
-    expect(screen.queryByText('تایید سند')).toBeNull();
+    expect(screen.queryByText('تأیید سند')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'در گردش کار' }));
     expect(onOpenWorkflow).toHaveBeenCalled();
   });

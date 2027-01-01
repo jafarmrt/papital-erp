@@ -91,7 +91,7 @@ export function PieceworkTaskModal({
             <div>
               <label htmlFor={`${fieldId}-category`} className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
                 <span>دسته‌بندی کاری</span>
-                {loadingCategories && <span className="text-[10px] text-blue-500 font-normal">در حال دریافت...</span>}
+                {loadingCategories && <span className="text-[10px] text-blue-600 font-normal">در حال دریافت...</span>}
               </label>
               <select
                 id={`${fieldId}-category`}

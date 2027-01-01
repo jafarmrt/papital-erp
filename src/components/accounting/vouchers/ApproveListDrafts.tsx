@@ -88,11 +88,11 @@ function PreviewReport({ answer, filters, read }: { answer: VoucherApprovalPrevi
       {answer.vouchers.length > 0 ? (
         <dl className="grid grid-cols-2 gap-3 text-center">
           <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40">
-            <dt className="text-xs text-slate-500 dark:text-slate-400">تأیید می‌شود</dt>
+            <dt className="text-xs text-slate-600 dark:text-slate-400">تأیید می‌شود</dt>
             <dd className="font-black text-slate-900 dark:text-white">{formatPersianNumber(answer.vouchers.length)} سند</dd>
           </div>
           <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40">
-            <dt className="text-xs text-slate-500 dark:text-slate-400">جمع مبلغ آن‌ها</dt>
+            <dt className="text-xs text-slate-600 dark:text-slate-400">جمع مبلغ آن‌ها</dt>
             <dd className="font-black text-slate-900 dark:text-white break-words">{rial.money(answer.amount, answer.currency)}</dd>
           </div>
         </dl>

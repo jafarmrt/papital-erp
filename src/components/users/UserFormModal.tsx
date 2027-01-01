@@ -149,7 +149,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           <button
             type="button"
             onClick={close}
-            className="text-slate-400 hover:text-slate-600 text-lg"
+            className="text-slate-500 hover:text-slate-600 text-lg"
           >
             &times;
           </button>

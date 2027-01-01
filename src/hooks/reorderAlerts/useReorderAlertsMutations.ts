@@ -24,7 +24,7 @@ export async function invalidateAfterReorderPointChange(queryClient: QueryClient
   await invalidatePreset(queryClient, 'inventoryChange');
 }
 
-/** ثبت درخواست خرید: کارتابل تدارکات، صندوق گردش‌کار (درخواست، فرایند تایید را آغاز می‌کند) و فهرست هشدار همین صفحه */
+/** ثبت درخواست خرید: کارتابل تدارکات، صندوق گردش‌کار (درخواست، فرایند تأیید را آغاز می‌کند) و فهرست هشدار همین صفحه */
 export async function invalidateAfterRequisitionCreated(queryClient: QueryClient): Promise<void> {
   await Promise.all([
     invalidateDomains(queryClient, ['procurement', 'workflow']),

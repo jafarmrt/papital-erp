@@ -36,7 +36,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
   }, [dl.activeTab, canViewSummary]);
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-12 font-farsi text-right">
+    <div className="space-y-4 font-farsi text-right">
       <DailyLogPrintHeader dl={dl} />
 
       {/* Header & Stats Cards */}
@@ -58,7 +58,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 dl.activeTab === 'all'
                   ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  : 'text-slate-600 hover:text-slate-800'
               }`}
             >
               همه گزارش‌های مجاز ({knownCount(dl.statsRead, dl.stats.total_logs)})
@@ -68,7 +68,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 dl.activeTab === 'mine'
                   ? 'bg-white text-blue-600 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  : 'text-slate-600 hover:text-slate-800'
               }`}
             >
               گزارش‌های من ({knownCount(dl.statsRead, dl.stats.my_total_logs)})
@@ -77,8 +77,8 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
               onClick={() => dl.setActiveTab('mentioned')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 dl.activeTab === 'mentioned'
-                  ? 'bg-white text-amber-600 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'bg-white text-amber-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-800'
               }`}
             >
               اشاره‌شده به من ({knownCount(dl.statsRead, dl.stats.my_mentions_count)})
@@ -105,7 +105,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
               <CalendarIcon className="w-3.5 h-3.5 text-blue-600" />
               فیلتر تاریخ شمسی:
             </span>
-            <JalaliDateInput
+            <JalaliDateInput ariaLabel="تاریخ گزارش‌ها"
               value={dl.selectedDateFilter ?? ''}
               onChange={iso => dl.setSelectedDateFilter(isoToJalaliDate(iso))}
               placeholder="انتخاب تاریخ شمسی..."
@@ -115,7 +115,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
             {dl.selectedDateFilter && (
               <button
                 onClick={() => dl.setSelectedDateFilter(null)}
-                className="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
               >
                 پاکسازی
               </button>
@@ -137,14 +137,14 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
             {dl.searchQuery && (
               <button aria-label="پاک کردن جست‌وجو"
                 onClick={() => dl.setSearchQuery('')}
-                className="absolute left-3 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="absolute left-1 md:left-3 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <select
+          <select aria-label="حالت کار"
             value={dl.selectedWorkMode}
             onChange={(e) => dl.setSelectedWorkMode(e.target.value)}
             className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-white cursor-pointer"

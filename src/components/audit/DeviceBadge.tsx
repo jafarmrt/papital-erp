@@ -42,7 +42,7 @@ export const DeviceBadge: React.FC<DeviceBadgeProps> = ({ userAgent, ipAddress }
       <span className="font-medium text-slate-700 font-sans hidden sm:inline">
         {parsed.deviceLabel.split(' ')[0]}
       </span>
-      <span className="text-slate-400 text-3xs font-mono border-r border-slate-300 pr-1.5 mr-0.5">
+      <span className="text-slate-600 text-3xs font-mono border-r border-slate-300 pr-1.5 mr-0.5">
         {parsed.browser}
       </span>
     </div>

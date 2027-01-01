@@ -48,7 +48,7 @@ export function PastAuditReportsTab({
           <tbody className="divide-y divide-slate-100">
             {auditDocsLoading ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-slate-400 font-medium">
+                <td colSpan={7} className="py-12 text-center text-slate-500 font-medium">
                   در حال بارگذاری سوابق اسناد انبارگردانی...
                 </td>
               </tr>
@@ -57,7 +57,7 @@ export function PastAuditReportsTab({
             ) : (
               auditDocs.map((doc, idx) => (
                 <tr key={doc.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="py-3 px-3 text-center font-mono text-slate-400">{formatPersianNumber(rowOffset + idx + 1)}</td>
+                  <td className="py-3 px-3 text-center font-mono text-slate-500">{formatPersianNumber(rowOffset + idx + 1)}</td>
                   <td className="py-3 px-3 font-mono font-bold text-blue-600">{formatPersianCode(doc.refNumber) || `#${doc.id}`}</td>
                   <td className="py-3 px-3 font-mono">{formatPersianDate(doc.date)}</td>
                   <td className="py-3 px-3 font-bold text-slate-700">{doc.location || 'انبار مرکزی'}</td>

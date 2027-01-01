@@ -39,7 +39,7 @@ describe('ShebaInput', () => {
     expect((container.querySelector('input') as HTMLInputElement).value).toBe('82 0540 1026 8002 0817 9090 02');
     expect(screen.getByText('IR')).toBeTruthy();
     expect(screen.getByText('بانک پارسیان')).toBeTruthy();
-    expect(screen.getByTitle('شماره شبا معتبر است (تایید ISO 7064)')).toBeTruthy();
+    expect(screen.getByTitle('شماره شبا معتبر است')).toBeTruthy();
   });
 
   it('returns IR + digits on change (pasted IR stripped) and handles backspace over a space', () => {

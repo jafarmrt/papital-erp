@@ -9,6 +9,7 @@ import type { CollectionRenameResult } from '../lib/storefront/storefrontCollect
 import { lookalikeCollection, typedCollections } from '../lib/media/collectionNames';
 import { errorMessageOf } from '../utils';
 import { formatPersianNumber } from '../utils/persianNumber';
+import { PageHeader } from '../components/common/PageHeader';
 
 /**
  * v12 phase 10e (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2): «کالکشن‌های سایت» of the sidebar's «فروشگاه سایت»: each
@@ -76,105 +77,103 @@ export default function StorefrontCollectionsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-6">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-black text-slate-800">
-          <LayoutGrid className="h-5 w-5 text-violet-600" />
-          کالکشن‌های سایت
-        </h1>
-        <p className="text-xs leading-6 text-slate-500">
+    <div className="space-y-4">
+      <PageHeader icon={LayoutGrid} title="کالکشن‌های سایت" description={(
+        <>
           برای هر کالکشن می‌توانید متن معرفی، یک تصویر و پیوند «آشنایی بیشتر» بنویسید؛ این‌ها بالای صفحهٔ همان کالکشن روی سایت می‌آیند. با «نمایش در سایت» کالکشنی را از سایت پنهان می‌کنید و با «ترتیب نمایش» جای آن را در فهرست کالکشن‌های سایت می‌گذارید. خود کالکشن‌ها از محصولات می‌آیند: هر کالکشنی که محصولی دارد این‌جا هست، و صفحهٔ سایتش وقتی پیدا می‌شود که دست‌کم یکی از محصولاتش روی سایت باشد.
           {canChangeProducts ? ' از «محصولات این کالکشن» می‌توانید چند محصول را با هم به کالکشن بیفزایید یا از آن بردارید.' : ''}
           {!canManage && ' شما متن و تصویر را فقط می‌توانید ببینید.'}
-        </p>
-      </header>
-      {canChangeProducts && (
-        <form onSubmit={start} className="flex flex-wrap items-end gap-2 rounded-2xl border border-dashed border-violet-200 bg-white p-3" aria-label="کالکشن تازه">
-          <label className="min-w-0 flex-1 text-xs font-bold text-slate-700">
-            <span className="mb-1 block">کالکشن تازه</span>
-            <input className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" value={newName} placeholder="نام کالکشن"
-              onChange={(e) => { setNewName(e.target.value); setNewProblem(null); }} />
-          </label>
-          <button type="submit" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white">
-            <Plus size={14} aria-hidden /> شروع
-          </button>
-          {newProblem && <p role="alert" className="basis-full text-xs leading-6 text-amber-800">{newProblem}</p>}
-        </form>
-      )}
-      {freshShown && (
-        <section className="space-y-3 rounded-2xl border border-violet-200 bg-white p-4" aria-label={`کالکشن تازه ${freshShown}`}>
-          <p className="text-sm font-bold text-slate-800">{freshShown} <span className="text-xs font-normal text-slate-500">(تازه؛ با افزودن نخستین محصول ساخته می‌شود)</span></p>
-          <CollectionProductsPanel name={freshShown} canChange startAdding onChanged={() => {
-            // its first products made it a collection of the list: it is shown there, open, with its products
-            setOpen(freshShown);
-            setOpened(list => (list.includes(freshShown) ? list : [...list, freshShown]));
-            showProducts(freshShown);
-          }} />
-        </section>
-      )}
-      {renamed && (
-        <section className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3" aria-label="تغییر نام کالکشن">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold text-emerald-800">{doneText(renamed)}</p>
-            <button type="button" className="text-xs font-bold text-emerald-900 underline" onClick={() => setRenamed(null)}>بستن</button>
-          </div>
-          <PagesLeft pages={renamed.pages} />
-        </section>
-      )}
-      {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-      {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
-      {list.data && rows.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز هیچ محصولی کالکشن ندارد.</p>}
-      {rows.length > 0 && (
-        <ul aria-label="کالکشن‌ها" className="space-y-3">
-          {rows.map((row) => {
-            const shown = open === row.name;
-            // what a visitor would see: a text, or an image the library still has
-            const shows = row.intro !== '' || (row.imageAssetId !== null && row.imageUsable);
-            const total = row.total;
-            return (
-              <li key={row.name} className="rounded-2xl border border-slate-200 bg-white">
-                <button type="button" aria-expanded={shown} onClick={() => toggle(row.name)} className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-start">
-                  <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{row.name}</span>
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.count > 0 ? 'bg-slate-100 text-slate-700' : 'bg-amber-50 text-amber-800'}`}>
-                    {row.count > 0 ? `${formatPersianNumber(row.count)} کالا روی سایت` : 'اکنون کالایی روی سایت ندارد'}
-                  </span>
-                  {row.showOnSite === false && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">پنهان از سایت</span>}
-                  {(row.sortOrder ?? 0) > 0 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{`ترتیب ${formatPersianNumber(row.sortOrder)}`}</span>}
-                  {total > row.count && (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{`${formatPersianNumber(total)} محصول در ERP`}</span>
-                  )}
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${shows ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                    {shows ? 'متن یا تصویر دارد' : 'بی متن و تصویر'}
-                  </span>
-                  {unsaved.includes(row.name) && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">تغییر ذخیره‌نشده</span>}
-                  <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${shown ? 'rotate-180' : ''}`} aria-hidden />
-                </button>
-                {opened.includes(row.name) && (
-                  <div hidden={!shown} className="space-y-4 border-t border-slate-100 p-4">
-                    <CollectionTextEditor row={row} pages={pages} blocks={blocks} canManage={canManage} onDirty={dirty => markUnsaved(row.name, dirty)} />
-                    <div className="border-t border-slate-100 pt-4">
-                      {withProducts.includes(row.name) ? <CollectionProductsPanel name={row.name} canChange={canChangeProducts} /> : (
-                        <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700"
-                          onClick={() => showProducts(row.name)}>
-                          {`محصولات این کالکشن (${formatPersianNumber(total)})`}
-                        </button>
+        </>
+      )} />
+      <div className="mx-auto max-w-5xl space-y-4">
+        {canChangeProducts && (
+          <form onSubmit={start} className="flex flex-wrap items-end gap-2 rounded-2xl border border-dashed border-violet-200 bg-white p-3" aria-label="کالکشن تازه">
+            <label className="min-w-0 flex-1 text-xs font-bold text-slate-700">
+              <span className="mb-1 block">کالکشن تازه</span>
+              <input className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" value={newName} placeholder="نام کالکشن"
+                onChange={(e) => { setNewName(e.target.value); setNewProblem(null); }} />
+            </label>
+            <button type="submit" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white">
+              <Plus size={14} aria-hidden /> شروع
+            </button>
+            {newProblem && <p role="alert" className="basis-full text-xs leading-6 text-amber-800">{newProblem}</p>}
+          </form>
+        )}
+        {freshShown && (
+          <section className="space-y-3 rounded-2xl border border-violet-200 bg-white p-4" aria-label={`کالکشن تازه ${freshShown}`}>
+            <p className="text-sm font-bold text-slate-800">{freshShown} <span className="text-xs font-normal text-slate-500">(تازه؛ با افزودن نخستین محصول ساخته می‌شود)</span></p>
+            <CollectionProductsPanel name={freshShown} canChange startAdding onChanged={() => {
+              // its first products made it a collection of the list: it is shown there, open, with its products
+              setOpen(freshShown);
+              setOpened(list => (list.includes(freshShown) ? list : [...list, freshShown]));
+              showProducts(freshShown);
+            }} />
+          </section>
+        )}
+        {renamed && (
+          <section className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3" aria-label="تغییر نام کالکشن">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-emerald-800">{doneText(renamed)}</p>
+              <button type="button" className="text-xs font-bold text-emerald-900 underline" onClick={() => setRenamed(null)}>بستن</button>
+            </div>
+            <PagesLeft pages={renamed.pages} />
+          </section>
+        )}
+        {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+        {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
+        {list.data && rows.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز هیچ محصولی کالکشن ندارد.</p>}
+        {rows.length > 0 && (
+          <ul aria-label="کالکشن‌ها" className="space-y-3">
+            {rows.map((row) => {
+              const shown = open === row.name;
+              // what a visitor would see: a text, or an image the library still has
+              const shows = row.intro !== '' || (row.imageAssetId !== null && row.imageUsable);
+              const total = row.total;
+              return (
+                <li key={row.name} className="rounded-2xl border border-slate-200 bg-white">
+                  <button type="button" aria-expanded={shown} onClick={() => toggle(row.name)} className="flex w-full flex-wrap items-center gap-2 px-4 py-3 text-start">
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{row.name}</span>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.count > 0 ? 'bg-slate-100 text-slate-700' : 'bg-amber-50 text-amber-800'}`}>
+                      {row.count > 0 ? `${formatPersianNumber(row.count)} کالا روی سایت` : 'اکنون کالایی روی سایت ندارد'}
+                    </span>
+                    {row.showOnSite === false && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">پنهان از سایت</span>}
+                    {(row.sortOrder ?? 0) > 0 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{`ترتیب ${formatPersianNumber(row.sortOrder)}`}</span>}
+                    {total > row.count && (
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{`${formatPersianNumber(total)} محصول در ERP`}</span>
+                    )}
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${shows ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
+                      {shows ? 'متن یا تصویر دارد' : 'بی متن و تصویر'}
+                    </span>
+                    {unsaved.includes(row.name) && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">تغییر ذخیره‌نشده</span>}
+                    <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${shown ? 'rotate-180' : ''}`} aria-hidden />
+                  </button>
+                  {opened.includes(row.name) && (
+                    <div hidden={!shown} className="space-y-4 border-t border-slate-100 p-4">
+                      <CollectionTextEditor row={row} pages={pages} blocks={blocks} canManage={canManage} onDirty={dirty => markUnsaved(row.name, dirty)} />
+                      <div className="border-t border-slate-100 pt-4">
+                        {withProducts.includes(row.name) ? <CollectionProductsPanel name={row.name} canChange={canChangeProducts} /> : (
+                          <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700"
+                            onClick={() => showProducts(row.name)}>
+                            {`محصولات این کالکشن (${formatPersianNumber(total)})`}
+                          </button>
+                        )}
+                      </div>
+                      {canManage && canChangeProducts && total > 0 && (
+                        <div className="border-t border-slate-100 pt-4">
+                          <CollectionRenamePanel name={row.name} names={names} unsaved={unsaved.includes(row.name)} onDone={(result) => {
+                            setRenamed(result);
+                            setUnsaved(list => list.filter(n => n !== result.from));
+                          }} />
+                        </div>
                       )}
                     </div>
-                    {canManage && canChangeProducts && total > 0 && (
-                      <div className="border-t border-slate-100 pt-4">
-                        <CollectionRenamePanel name={row.name} names={names} unsaved={unsaved.includes(row.name)} onDone={(result) => {
-                          setRenamed(result);
-                          setUnsaved(list => list.filter(n => n !== result.from));
-                        }} />
-                      </div>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

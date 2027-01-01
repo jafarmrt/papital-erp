@@ -86,7 +86,7 @@ describe('a sales return from the stock page (TD-788)', () => {
     );
     await screen.findByDisplayValue('RECEIPT-1');
     fireEvent.change(screen.getByDisplayValue('رسید خرید مواد اولیه / کالا (فاکتور خرید)'), { target: { value: 'return' } });
-    fireEvent.change(screen.getByPlaceholderText('مثال: 1005'), { target: { value: 'INV-USD-1' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: ۱۰۰۵'), { target: { value: 'INV-USD-1' } });
     fireEvent.click(screen.getByText('جست‌وجو'));
     expect(await screen.findByText('گردنبند نقره')).toBeTruthy();
 
@@ -116,7 +116,7 @@ describe('the VAT of a sales return from the stock page (TD-774)', () => {
     );
     await screen.findByDisplayValue('RECEIPT-1');
     fireEvent.change(screen.getByDisplayValue('رسید خرید مواد اولیه / کالا (فاکتور خرید)'), { target: { value: 'return' } });
-    fireEvent.change(screen.getByPlaceholderText('مثال: 1005'), { target: { value: ref } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: ۱۰۰۵'), { target: { value: ref } });
     fireEvent.click(screen.getByText('جست‌وجو'));
     expect(await screen.findByText('گوشواره میخی')).toBeTruthy();
   }
@@ -139,7 +139,7 @@ describe('the VAT of a sales return from the stock page (TD-774)', () => {
   it('asks the VAT percent of a return without an invoice and sends it', async () => {
     await openReturnOf('INV-IRR-1');
     // the reference is changed by hand: the invoice is no longer linked, the lines stay
-    fireEvent.change(screen.getByPlaceholderText('مثال: 1005'), { target: { value: 'INV-IRR-2' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: ۱۰۰۵'), { target: { value: 'INV-IRR-2' } });
     fireEvent.change(screen.getByLabelText('درصد مالیات بر ارزش افزوده'), { target: { value: '10' } });
     await submit();
     expect(postedDocument().returnOfDocumentId).toBeUndefined();

@@ -1,4 +1,4 @@
-import { ArrowDownLeft, Wallet, Building2, CreditCard, FileText, TrendingUp, TrendingDown, PlusCircle } from 'lucide-react';
+import { ArrowDownLeft, Building2, CreditCard, FileText, TrendingUp, TrendingDown, PlusCircle } from 'lucide-react';
 import { formatPersianPrice, formatPersianNumber, formatPersianDate, toPersianDigits } from '../../utils';
 import type { FinancialSummaryStats, JournalVoucher, Cheque } from '../../types';
 import { voucherMakerName } from '../../lib/accounting/voucherListViewer';
@@ -12,6 +12,8 @@ import { UncountedDraftsNotice } from './reports/UncountedDraftsNotice';
 import { isDraftPreview } from '../../lib/accounting/uncountedDrafts';
 import { ListState, ReadGate } from '../common/ListState';
 import type { ReadState } from '../../lib/readState';
+import { PageActions } from '../common/PageHeader';
+import { HEADER_BUTTON, HEADER_PRIMARY_BUTTON } from '../common/pageHeaderStyles';
 
 interface AccountingDashboardProps {
   stats: FinancialSummaryStats | null;
@@ -68,49 +70,27 @@ export function AccountingDashboard({
   const shownVoucherTotal = (voucher: JournalVoucher) => { const total = voucherShownTotal(voucher); return formatPersianPrice(total.amount, total.currency === 'IRR' ? undefined : total.currency); };
 
   return (
-    <div className="space-y-6">
-      {/* Quick Action Banner */}
-      <div className="bg-gradient-to-l from-indigo-900 via-indigo-800 to-slate-900 text-white rounded-2xl p-6 shadow-xl border border-indigo-700/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Wallet className="w-6 h-6 text-indigo-300" />
-            <h2 className="text-xl font-bold text-white">پیشخوان یکپارچه مالی و حسابداری</h2>
-          </div>
-          <p className="text-sm text-indigo-200">
-            مدیریت اسناد حسابداری، تراز لحظه‌ای دارایی‌ها و بدهی‌ها، خزانه‌داری، چک‌های صیادی و صورت‌های مالی
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {canRecordVoucher && (
-            <button
-              onClick={onOpenNewVoucher}
-              className="flex items-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-semibold rounded-xl transition shadow-lg shadow-emerald-900/30"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>ثبت سند حسابداری جدید</span>
-            </button>
-          )}
-          {canRecordTreasury && (
-            <button
-              onClick={onOpenNewTreasury}
-              className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl transition shadow-lg shadow-blue-900/30"
-            >
-              <ArrowDownLeft className="w-4 h-4" />
-              <span>دریافت / پرداخت نقد و بانک</span>
-            </button>
-          )}
-          {canRecordCheque && (
-            <button
-              onClick={onOpenNewCheque}
-              className="flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-xl transition shadow-lg shadow-amber-900/30"
-            >
-              <CreditCard className="w-4 h-4" />
-              <span>ثبت چک جدید</span>
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageActions>
+        {canRecordVoucher && (
+          <button type="button" onClick={onOpenNewVoucher} className={HEADER_PRIMARY_BUTTON}>
+            <PlusCircle className="w-4 h-4" />
+            <span>ثبت سند حسابداری جدید</span>
+          </button>
+        )}
+        {canRecordTreasury && (
+          <button type="button" onClick={onOpenNewTreasury} className={HEADER_BUTTON}>
+            <ArrowDownLeft className="w-4 h-4" />
+            <span>دریافت / پرداخت نقد و بانک</span>
+          </button>
+        )}
+        {canRecordCheque && (
+          <button type="button" onClick={onOpenNewCheque} className={HEADER_BUTTON}>
+            <CreditCard className="w-4 h-4" />
+            <span>ثبت چک جدید</span>
+          </button>
+        )}
+      </PageActions>
 
       {/* cash and cheques come from the treasury, and the receivables and payables count the drafts and say so themselves */}
       <UncountedDraftsNotice drafts={stats?.drafts} missingFrom="در درآمد و سود این صفحه" />
@@ -152,10 +132,10 @@ export function AccountingDashboard({
               {isNetProfitPositive ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
             </div>
           </div>
-          <div className={`text-xl font-black ${isNetProfitPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+          <div className={`text-xl font-black ${isNetProfitPositive ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
             {formatPersianPrice(stats?.netProfit || 0)}
           </div>
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">درآمدها منهای بهای تمام‌شده و هزینه‌ها</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">درآمدها منهای بهای تمام‌شده و هزینه‌ها</p>
         </div>
       </div>
 
@@ -182,7 +162,7 @@ export function AccountingDashboard({
           </div>
 
           {safeRecentVouchers.length === 0 ? (
-            <ListState read={reads.vouchers} failedTitle="آخرین اسناد از سرور خوانده نشد" empty={<div className="text-center py-8 text-slate-400 text-sm">هنوز سندی ثبت نشده است</div>} />
+            <ListState read={reads.vouchers} failedTitle="آخرین اسناد از سرور خوانده نشد" empty={<div className="text-center py-8 text-slate-500 text-sm">هنوز سندی ثبت نشده است</div>} />
           ) : (
             <div className="space-y-2.5">
               {safeRecentVouchers.slice(0, 5).map(v => (
@@ -198,7 +178,7 @@ export function AccountingDashboard({
                       <div className="text-xs font-bold text-slate-800 dark:text-slate-200 line-clamp-1">
                         {v.description}
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="text-[11px] text-slate-500 mt-0.5">
                         {formatPersianDate(v.date)} • {voucherMakerName(v, 'سامانه')}
                       </div>
                     </div>
@@ -222,7 +202,7 @@ export function AccountingDashboard({
             {canRecordCheque && (
               <button
                 onClick={() => onTabChange('cheques')}
-                className="text-xs text-amber-600 hover:text-amber-700 dark:text-amber-400 font-semibold"
+                className="text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400 font-semibold"
               >
                 مدیریت چک‌ها
               </button>
@@ -230,7 +210,7 @@ export function AccountingDashboard({
           </div>
 
           {safeUpcomingCheques.length === 0 ? (
-            <ListState read={reads.cheques} failedTitle="چک‌ها از سرور خوانده نشد" empty={<div className="text-center py-8 text-slate-400 text-sm">چک فعالی برای پیگیری وجود ندارد</div>} />
+            <ListState read={reads.cheques} failedTitle="چک‌ها از سرور خوانده نشد" empty={<div className="text-center py-8 text-slate-500 text-sm">چک فعالی برای پیگیری وجود ندارد</div>} />
           ) : (
             <div className="space-y-2.5">
               {safeUpcomingCheques.slice(0, 5).map(c => (
@@ -250,7 +230,7 @@ export function AccountingDashboard({
                       <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
                         {c.bankName} - {c.partyName}
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="text-[11px] text-slate-500 mt-0.5">
                         سررسید: {formatPersianDate(c.dueDate)} • شماره: {toPersianDigits(c.chequeNumber)}
                       </div>
                     </div>

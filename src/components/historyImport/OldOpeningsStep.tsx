@@ -60,7 +60,7 @@ export function OldOpeningsStep() {
     <section className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 p-3 space-y-2 text-xs text-slate-700 dark:text-slate-200">
       <h3 className="font-bold">گام اول: برداشتن موجودی اولیهٔ قبلی</h3>
       <p>موجودی اولیه‌ای که پیش‌تر هنگام تعریف کالا ثبت شده، تاریخ همان روز را دارد و جلوی ثبت گردش‌های فروردین به بعد را می‌گیرد. پیش از ورود ماه اول، این موجودی‌ها را بردارید: ردیف‌های کاردکسشان در همان روز برگشت می‌خورد و سند افتتاحیهٔ پیش‌نویسشان حذف می‌شود. کالایی که گردش دیگری دارد یا سند افتتاحیه‌اش تأیید شده دست نمی‌خورد.</p>
-      {error && <p role="alert" className="font-bold text-rose-600 whitespace-pre-line">{error}</p>}
+      {error && <p role="alert" className="font-bold text-rose-700 whitespace-pre-line">{error}</p>}
       {done && <p className="font-bold text-emerald-700">موجودی اولیهٔ {formatPersianNumber(done.items)} کالا برداشته شد و {formatPersianNumber(done.vouchers)} سند افتتاحیهٔ پیش‌نویس حذف شد.</p>}
       {!list && (
         <button type="button" className="rounded-lg border border-amber-300 px-3 py-1 font-bold" disabled={busy} onClick={() => { void load(); }}>
@@ -71,7 +71,7 @@ export function OldOpeningsStep() {
       {withdrawable.length > 0 && (
         <div className="max-h-56 overflow-auto">
           <table className="w-full text-[11px]">
-            <thead><tr className="text-slate-500"><th className="w-6"></th><th className="text-right">کالا</th><th className="text-right">مقدار</th><th className="text-right">ارزش (ریال)</th><th className="text-right">تاریخ</th><th className="text-right">سند</th></tr></thead>
+            <thead><tr className="text-slate-600"><th className="w-6"></th><th className="text-right">کالا</th><th className="text-right">مقدار</th><th className="text-right">ارزش (ریال)</th><th className="text-right">تاریخ</th><th className="text-right">سند</th></tr></thead>
             <tbody>
               {withdrawable.map(i => (
                 <tr key={i.itemId}>

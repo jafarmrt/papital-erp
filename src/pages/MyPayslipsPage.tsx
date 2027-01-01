@@ -12,6 +12,8 @@ import { useSellerMonthQuery } from '../hooks/queries/useSalesCommissionQueries'
 import { isSeller } from '../lib/salesCommission/commissionReport';
 import { ListState } from '../components/common/ListState';
 import { readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 const NO_PAYSLIPS: PieceworkPayroll[] = [];
 
@@ -42,43 +44,26 @@ export default function MyPayslipsPage() {
   const pendingCount = payslips.filter(p => isPayablePayrollStatus(p.status)).length;
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-12 font-farsi text-right">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white rounded-2xl p-6 shadow-lg relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex items-center gap-3 relative z-10">
-          <div className="w-12 h-12 bg-emerald-600/30 border border-emerald-400/30 rounded-2xl flex items-center justify-center text-emerald-400 shadow-inner shrink-0">
-            <Wallet size={26} />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-white flex items-center gap-2">
-              فیش‌های حقوقی من
-            </h1>
-            <p className="text-xs text-slate-300 mt-1">
-              مشاهده و چاپ فیش‌های حقوقی صادرشده برای شما (حقوق ثابت، کارمزدی یا ترکیبی)
-            </p>
-          </div>
-          {seller && (
-            <Link to="/my-commission" className="ms-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0">
-              <BadgePercent size={15} aria-hidden="true" />پورسانت فروش من
-            </Link>
-          )}
-        </div>
-      </div>
+    <div className="space-y-4 font-farsi text-right">
+      <PageHeader icon={Wallet} title="فیش‌های حقوقی من"
+        description="مشاهده و چاپ فیش‌های حقوقی صادرشده برای شما (حقوق ثابت، کارمزدی یا ترکیبی)"
+        actions={seller && (
+          <Link to="/my-commission" className={HEADER_BUTTON}><BadgePercent size={15} aria-hidden="true" />پورسانت فروش من</Link>
+        )} />
 
       {/* Stats */}
       {payslips.length > 0 && (
         <div className="grid grid-cols-3 gap-3">
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-            <p className="text-[10px] text-slate-400 font-bold">کل فیش‌ها</p>
+            <p className="text-[10px] text-slate-500 font-bold">کل فیش‌ها</p>
             <p className="text-lg font-black text-slate-900">{formatPersianNumber(payslips.length)}</p>
           </div>
           <div className="bg-white rounded-xl border border-amber-200 p-4 shadow-2xs">
-            <p className="text-[10px] text-amber-500 font-bold">در انتظار پرداخت</p>
+            <p className="text-[10px] text-amber-700 font-bold">در انتظار پرداخت</p>
             <p className="text-lg font-black text-amber-700">{formatPersianNumber(pendingCount)}</p>
           </div>
           <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-2xs">
-            <p className="text-[10px] text-emerald-500 font-bold">پرداخت شده</p>
+            <p className="text-[10px] text-emerald-700 font-bold">پرداخت شده</p>
             <p className="text-lg font-black text-emerald-700">{formatPersianNumber(paidCount)}</p>
           </div>
         </div>
@@ -104,7 +89,7 @@ export default function MyPayslipsPage() {
               <div className="p-12 text-center text-slate-500 flex flex-col items-center gap-3">
                 <Info size={36} className="text-slate-300" />
                 <div className="text-sm font-bold">هنوز فیش حقوقی برای شما صادر نشده است.</div>
-                <div className="text-xs text-slate-400 max-w-md leading-6">
+                <div className="text-xs text-slate-500 max-w-md leading-6">
                   فیش حقوقی شما توسط واحد مدیریت پس از ثبت کارکرد یا حقوق ماهانه صادر و در همین بخش نمایش داده می‌شود.
                   اگر فکر می‌کنید باید فیشی برای شما صادر شده باشد، با مدیر سیستم تماس بگیرید.
                 </div>
@@ -145,7 +130,7 @@ export default function MyPayslipsPage() {
                           {payrollStatusLabel(p.status)}
                         </span>
                         {p.status === 'paid' && p.paymentDate && (
-                          <div className="text-[10px] text-slate-400 mt-1">پرداخت: {formatPersianDate(p.paymentDate)}</div>
+                          <div className="text-[10px] text-slate-500 mt-1">پرداخت: {formatPersianDate(p.paymentDate)}</div>
                         )}
                       </td>
                       <td className="p-3 text-center">

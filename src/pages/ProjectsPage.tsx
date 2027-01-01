@@ -28,6 +28,8 @@ import { useProjectPermissions } from '../hooks/useProjectPermissions';
 import { PROJECT_PRIORITIES, PROJECT_PRIORITY_LABELS, PROJECT_STATUSES, PROJECT_STATUS_LABELS, groupProjectsForKanban } from '../lib/projects/projectStatus';
 import { ListState } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_PRIMARY_BUTTON } from '../components/common/pageHeaderStyles';
 
 // v7.0.86 (TD-108): نشان اولویت و وضعیت پروژه
 const PROJECT_PRIORITY_BASE = 'px-2 py-0.5 rounded font-bold text-[10px]';
@@ -165,31 +167,15 @@ export default function ProjectsPage() {
   const filteredByStatus = useMemo(() => groupProjectsForKanban(projects), [projects]);
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6 text-xs animate-fadeIn">
-      {/* Top Title Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-slate-900 text-amber-400 font-bold flex items-center justify-center shadow-md shrink-0">
-            <Layers className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">کنترل پروژه‌های تولید</h1>
-            <p className="text-slate-500 text-xs mt-0.5">
-              مدیریت سفارشات، تخصیص منابع، زمان‌بندی و پایش پیشرفت مراحل تولید (کاشی، ترنسفر، مونتاژ)
-            </p>
-          </div>
-        </div>
-
-        {canCreate && (
-          <button
-            onClick={handleOpenCreateModal}
-            className="px-5 py-2.5 bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold rounded-2xl transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-2 text-xs"
-          >
+    <div className="space-y-4 text-xs animate-fadeIn">
+      <PageHeader icon={Layers} title="کنترل پروژه‌های تولید"
+        description="مدیریت سفارش‌ها، تخصیص منابع، زمان‌بندی و پایش پیشرفت مراحل تولید (کاشی، ترنسفر، مونتاژ)"
+        actions={canCreate && (
+          <button type="button" onClick={handleOpenCreateModal} className={HEADER_PRIMARY_BUTTON}>
             <Plus className="w-4 h-4" />
             تعریف پروژه جدید
           </button>
-        )}
-      </div>
+        )} />
 
       {/* Stats Bar */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -226,7 +212,7 @@ export default function ProjectsPage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-slate-500 font-bold text-[11px]">تکمیل شده</p>
-            <p className="text-xl font-black text-emerald-600 font-mono mt-1">{knownCount(projectsRead, completedCount)}</p>
+            <p className="text-xl font-black text-emerald-700 font-mono mt-1">{knownCount(projectsRead, completedCount)}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 font-bold flex items-center justify-center">
             <CheckCircle2 className="w-5 h-5" />
@@ -250,7 +236,7 @@ export default function ProjectsPage() {
           </div>
 
           {/* Status Filter */}
-          <select
+          <select aria-label="وضعیت پروژه"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50/50 font-bold text-slate-700 text-xs focus:outline-none"
@@ -262,7 +248,7 @@ export default function ProjectsPage() {
           </select>
 
           {/* Priority Filter */}
-          <select
+          <select aria-label="اولویت پروژه"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
             className="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50/50 font-bold text-slate-700 text-xs focus:outline-none"
@@ -534,7 +520,7 @@ export default function ProjectsPage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-slate-400 italic text-[11px]">مراحل تعیین نشده است.</p>
+                  <p className="text-slate-500 italic text-[11px]">مراحل تعیین نشده است.</p>
                 )}
               </div>
             ))}

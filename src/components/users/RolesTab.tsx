@@ -149,7 +149,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400 mb-2">
+                <p className="text-xs text-slate-500 mb-2">
                   کد نقش: <span className="font-mono" dir="ltr"><CodeText value={r.code} /></span>
                 </p>
                 <p className="text-xs text-slate-600 line-clamp-2 min-h-[32px]">

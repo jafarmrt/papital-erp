@@ -118,6 +118,7 @@ const PRODUCTION_COST = { materials: 600_000, workshop: 150_000, spent: 750_000,
 const TEXT = {
   apply: { income: 'به‌روزرسانی', balance: 'به‌روزرسانی ترازنامه', cashFlow: 'نمایش گزارش' },
   subsidiaryLevel: 'سطح ۳: معین',
+  treasuryMenu: 'کارهای دیگر خزانه',
   cashFlowButton: 'گزارش جریان نقدینگی',
   receivables: 'مطالبات از مشتریان',
   payables: 'بدهی به تأمین‌کنندگان',
@@ -458,6 +459,7 @@ test('both dashboards show what customers owe and what is owed to suppliers as o
 test('the cash flow report shows the money in and out of the bank account', async ({ page }) => {
   await signIn(page);
   await page.goto('/accounting/treasury');
+  await page.getByRole('button', { name: TEXT.treasuryMenu }).click();
   await page.getByRole('button', { name: TEXT.cashFlowButton }).click();
   const dialog = page.getByRole('dialog');
   await pickDay(dialog.locator('input').nth(0), day.jalali);

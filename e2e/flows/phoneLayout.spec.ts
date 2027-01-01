@@ -15,14 +15,11 @@ test('the price list names stay inside their card on a phone', async ({ page }) 
     await route.fulfill({ response: answer, json: { ...await answer.json(), strategies: LISTS } });
   });
   await page.goto('/pricing');
-  const label = page.getByText('سیاست‌های قیمتی فعال:');
-  const names = label.locator('xpath=following-sibling::strong');
-  await expect(names).toContainText('همکاری_عمده‌فروشی_نمایندگی‌ها');
-  const [card, text] = await names.evaluate(element => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return [element.parentElement!.getBoundingClientRect(), range.getBoundingClientRect()].map(box => ({ left: box.left, right: box.right }));
-  });
-  expect(text.left).toBeGreaterThanOrEqual(card.left);
-  expect(text.right).toBeLessThanOrEqual(card.right);
+  const name = page.getByTitle('همکاری_عمده‌فروشی_نمایندگی‌ها').first();
+  await expect(name).toBeVisible();
+  const [card, box] = await name.evaluate(element =>
+    [element.parentElement!, element].map(part => part.getBoundingClientRect()).map(part => ({ left: part.left, right: part.right })));
+  expect(box.left).toBeGreaterThanOrEqual(card.left);
+  expect(box.right).toBeLessThanOrEqual(card.right);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

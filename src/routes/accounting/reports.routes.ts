@@ -218,7 +218,7 @@ router.get('/accounting/reports/project-detail', authorizePermission('accounting
   res.json({ projectId, detail });
 }));
 
-// V10-6.2: تاییدکنندگان سند از تاریخچه ورکفلو — برای بخش امضای چاپ
+// V10-6.2: تأییدکنندگان سند از تاریخچه ورکفلو — برای بخش امضای چاپ
 router.get('/accounting/doc-signatures', authorizePermission('accounting.reports', 'accounting.view', 'documents.view'), validate(docSignaturesQuerySchema), asyncHandler(async (req, res) => {
   const entityId = String(req.query.entityId || '').trim();
 
@@ -259,7 +259,7 @@ router.get('/accounting/doc-signatures', authorizePermission('accounting.reports
     .filter(l => (l.name || '').trim() !== '')
     .map(l => ({
       name: l.name,
-      roleTitle: (l.toStateId ? snapshotTitles.get(l.toStateId) : undefined) || l.stateTitle || l.actionTitle || 'تایید کننده',
+      roleTitle: (l.toStateId ? snapshotTitles.get(l.toStateId) : undefined) || l.stateTitle || l.actionTitle || 'تأیید کننده',
       date: l.createdAt
     }))
     .slice(0, 3);

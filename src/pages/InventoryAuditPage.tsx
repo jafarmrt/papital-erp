@@ -245,7 +245,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
         />
       )}
 
-      {/* V10-3.4: مودال خلاصه تایید پیش از ثبت نهایی انبارگردانی */}
+      {/* V10-3.4: مودال خلاصه تأیید پیش از ثبت نهایی انبارگردانی */}
       {sheet.pendingAuditSummary && (
         <AuditConfirmSummaryModal
           summary={sheet.pendingAuditSummary}

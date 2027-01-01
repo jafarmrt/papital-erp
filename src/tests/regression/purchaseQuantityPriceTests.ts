@@ -210,7 +210,7 @@ async function donatedCase(h: Harness, wrong: string[]): Promise<string> {
   if (listed.data?.[0]?.items[0]?.donated !== false) wrong.push(`the order list reads ${JSON.stringify(listed.data?.[0]?.items[0])}`);
   const before = await f.stock(bead.id);
   refused(wrong, 'deliver an older order', await f.deliver(older.docId), 'ZERO_PRICE_NOT_DONATED', [bead.name]);
-  refused(wrong, 'receive action on an older order', await f.action(older.reqId, 'receive_items').then(r => ({ status: r.status, body: r })), 'ZERO_PRICE_NOT_DONATED', ['تایید و تحویل به انبار']);
+  refused(wrong, 'receive action on an older order', await f.action(older.reqId, 'receive_items').then(r => ({ status: r.status, body: r })), 'ZERO_PRICE_NOT_DONATED', ['تأیید و تحویل به انبار']);
   refused(wrong, 'confirm another item', await h.post(`/api/procurement/orders/${older.docId}/deliver`, { donatedItemIds: [uncosted.id] }), 'ZERO_PRICE_NOT_DONATED');
   answered(wrong, 'an order id beyond the range', await h.post('/api/procurement/orders/99999999999/deliver', {}), 400);
   if (await f.docStatus(older.docId) !== 'draft' || await f.stock(bead.id) !== before) wrong.push('a refused delivery changed the order or the stock');

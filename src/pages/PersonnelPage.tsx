@@ -13,6 +13,8 @@ import { PersonnelExcelModal } from '../components/personnel/PersonnelExcelModal
 import { PERSONNEL_USER_LINK_PERMISSION, usersLinkedToOtherPersonnel } from '../lib/personnel/personnelUserLinks';
 import { PERSONNEL_MANAGE_PERMISSION } from '../lib/permissions/personnelPermissions';
 import { useAuth, useHasPermission } from '../contexts/AuthContext';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON, HEADER_PRIMARY_BUTTON } from '../components/common/pageHeaderStyles';
 
 export function PersonnelPage() {
   const [showExcelModal, setShowExcelModal] = useState<boolean>(false);
@@ -71,43 +73,21 @@ export function PersonnelPage() {
   } = usePersonnel({ fullListOpen: canManage && showExcelModal, mayCloseAccounts: canLinkUser, ownUserId: user?.id });
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto font-farsi text-slate-800 dir-rtl">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
-              <Users size={24} />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-slate-900">مدیریت پرسنل و منابع انسانی</h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                ثبت، ویرایش و مشاهده شناسنامه کامل پرسنل، حساب‌های مالی، مهارت‌ها و وضعیت همکاری
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {canManage && (
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <button
-            onClick={() => setShowExcelModal(true)}
-            className="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <FileSpreadsheet size={18} className="text-emerald-600" />
-            <span>ورود و خروجی اکسل</span>
-          </button>
-
-          <button
-            onClick={handleOpenAddModal}
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer shrink-0"
-          >
-            <UserPlus size={18} />
-            <span>ثبت پرسنل جدید</span>
-          </button>
-        </div>
-        )}
-      </div>
+    <div className="space-y-4 font-farsi text-slate-800 dir-rtl">
+      <PageHeader icon={Users} title="مشخصات پرسنل"
+        description="ثبت، ویرایش و مشاهده شناسنامه کامل پرسنل، حساب‌های مالی، مهارت‌ها و وضعیت همکاری"
+        actions={canManage && (
+          <>
+            <button type="button" onClick={handleOpenAddModal} className={HEADER_PRIMARY_BUTTON}>
+              <UserPlus size={16} />
+              <span>ثبت پرسنل جدید</span>
+            </button>
+            <button type="button" onClick={() => setShowExcelModal(true)} className={HEADER_BUTTON}>
+              <FileSpreadsheet size={16} className="text-emerald-600" />
+              <span>ورود و خروجی اکسل</span>
+            </button>
+          </>
+        )} />
 
       {/* Stats Cards */}
       <PersonnelStatsCards stats={stats} read={listRead} />

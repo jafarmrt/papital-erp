@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 import { orm } from '../../db/drizzle';
 import { 
   workflowDefinitions, 
@@ -297,9 +298,9 @@ export class WorkflowTransitionExecutor {
       }
     }
     if (ownRole) {
-      throw new ForbiddenError(`اقدام «${transition.title}» مجوز «${requiredPermissionTitle(transition)}» را می‌خواهد.`, { permission: requiredPermissionKey(transition) }, 'WF_PERMISSION_REQUIRED');
+      throw new ForbiddenError(`اقدام «${approvalSpelling(transition.title)}» مجوز «${requiredPermissionTitle(transition)}» را می‌خواهد.`, { permission: requiredPermissionKey(transition) }, 'WF_PERMISSION_REQUIRED');
     }
-    throw new ForbiddenError(`نقش شما اجازه اقدام «${transition.title}» را ندارد؛ از دارنده نقش این گام بخواهید آن را انجام دهد.`);
+    throw new ForbiddenError(`نقش شما اجازه اقدام «${approvalSpelling(transition.title)}» را ندارد؛ از دارنده نقش این گام بخواهید آن را انجام دهد.`);
   }
 
   /**
@@ -390,7 +391,7 @@ export class WorkflowTransitionExecutor {
         candidateRoles: tr.requiredRole ? [tr.requiredRole] : ['ALL'],
         candidateUsers: [],
         status: 'pending',
-        title: tr.title || 'بررسی و تایید مرحله فرآیند',
+        title: tr.title || 'بررسی و تأیید مرحله فرآیند',
         description: `وظیفه جهت اقدام «${tr.title}» در فرآیند شماره #${instanceId}`,
         dueAt,
         createdAt: new Date().toISOString()
@@ -458,10 +459,10 @@ export class WorkflowTransitionExecutor {
       // گردش‌کاری روی هر نوع موجودیتی شروع می‌شد و اقدام دامنه نوع موجودیت را از نمونه برمی‌داشت: گردش‌کار بی‌نقش اسناد
       // روی سند حسابداری، آن را بی مجوز حسابداری تأیید می‌کرد.
       if (def.entityType !== params.entityType) {
-        throw new ValidationError(`گردش کار «${def.title}» برای «${workflowEntityTypeLabel(def.entityType)}» است و روی «${workflowEntityTypeLabel(params.entityType)}» آغاز نمی‌شود.`, undefined, 'WF_ENTITY_TYPE_MISMATCH');
+        throw new ValidationError(`گردش کار «${approvalSpelling(def.title)}» برای «${workflowEntityTypeLabel(def.entityType)}» است و روی «${workflowEntityTypeLabel(params.entityType)}» آغاز نمی‌شود.`, undefined, 'WF_ENTITY_TYPE_MISMATCH');
       }
       if (Number(def.isActive) !== 1) {
-        throw new ValidationError(`گردش کار «${def.title}» فعال نیست`);
+        throw new ValidationError(`گردش کار «${approvalSpelling(def.title)}» فعال نیست`);
       }
       if (!(await workflowEntityExists(tx, params.entityType, String(params.entityId)))) {
         throw new NotFoundError(`موجودیت «${params.entityType}» با شناسه ${params.entityId} یافت نشد`);
@@ -499,7 +500,7 @@ export class WorkflowTransitionExecutor {
         snapshotDsl = storedSnapshot;
       } else if (targetVersionNumber !== (Number(def.version) || targetVersionNumber)) {
         // the step tables hold another version (a draft); building the snapshot from them would start the draft
-        throw new ConflictError(`نسخه ${targetVersionNumber} گردش کار «${def.title}» تصویر قابل اجرا ندارد؛ پیش‌نویس را منتشر کنید یا به نسخه دیگری برگردانید.`, undefined, 'WF_PUBLISHED_VERSION_UNUSABLE');
+        throw new ConflictError(`نسخه ${targetVersionNumber} گردش کار «${approvalSpelling(def.title)}» تصویر قابل اجرا ندارد؛ پیش‌نویس را منتشر کنید یا به نسخه دیگری برگردانید.`, undefined, 'WF_PUBLISHED_VERSION_UNUSABLE');
       } else {
         // v7.0.87 (TD-112): بدون نسخه، یا نسخه قدیمی که payload خام طراح را (بدون شناسه پایگاه‌داده) نگه می‌داشت:
         // تصویر از جدول‌های جاری ساخته می‌شود؛ ردیف نسخه فقط وقتی نبود ثبت می‌شود (نسخه ثبت‌شده هرگز بازنویسی نمی‌شود)
@@ -673,25 +674,25 @@ export class WorkflowTransitionExecutor {
         ? { role: actingFor.fromRole, ownPermissions: false }
         : { role: params.userRole, permissions: userPermissions, ownPermissions: true }, tx);
       if (!signerHoldsPermission) {
-        throw new ForbiddenError(`اقدام «${transition.title}» مجوز «${requiredPermissionTitle(transition)}» را می‌خواهد.`, { permission: requiredPermissionKey(transition) }, 'WF_PERMISSION_REQUIRED');
+        throw new ForbiddenError(`اقدام «${approvalSpelling(transition.title)}» مجوز «${requiredPermissionTitle(transition)}» را می‌خواهد.`, { permission: requiredPermissionKey(transition) }, 'WF_PERMISSION_REQUIRED');
       }
       if (WorkflowTransitionExecutor.initiatorExcluded(transition, instance.startedBy, {
         userId: actingFor ? actingFor.fromUserId : params.userId, actorId: params.userId, role: params.userRole,
       })) {
-        throw new ForbiddenError(`آغازکننده فرایند گام «${transition.title}» را برای سند خودش اجرا نمی‌کند.`, undefined, 'WF_INITIATOR_EXCLUDED');
+        throw new ForbiddenError(`آغازکننده فرایند گام «${approvalSpelling(transition.title)}» را برای سند خودش اجرا نمی‌کند.`, undefined, 'WF_INITIATOR_EXCLUDED');
       }
       const editorId = Number(transition.isInitiatorExcluded) === 1 ? (await workflowContentEditors(tx, [instance]))(instance) : null;
       if (editorId !== null) {
         if (WorkflowTransitionExecutor.initiatorExcluded(transition, editorId, {
           userId: actingFor ? actingFor.fromUserId : params.userId, actorId: params.userId, role: params.userRole,
         })) {
-          throw new ForbiddenError(`آخرین ویرایش این مورد با شما بوده است؛ گام «${transition.title}» را کس دیگری اجرا می‌کند.`, undefined, 'WF_EDITOR_EXCLUDED');
+          throw new ForbiddenError(`آخرین ویرایش این مورد با شما بوده است؛ گام «${approvalSpelling(transition.title)}» را کس دیگری اجرا می‌کند.`, undefined, 'WF_EDITOR_EXCLUDED');
         }
       }
       if (WorkflowTransitionExecutor.initiatorOnlyRefused(transition, instance.startedBy, {
         userId: actingFor ? actingFor.fromUserId : params.userId, actorId: params.userId, role: params.userRole,
       })) {
-        throw new ForbiddenError(`اقدام «${transition.title}» را فقط آغازکننده فرایند اجرا می‌کند.`, undefined, 'WF_INITIATOR_ONLY');
+        throw new ForbiddenError(`اقدام «${approvalSpelling(transition.title)}» را فقط آغازکننده فرایند اجرا می‌کند.`, undefined, 'WF_INITIATOR_ONLY');
       }
       // v9.0.35 (TD-445، تصمیم مالک محصول ت۳ الف): گامی که اقدام دامنه دارد مجوز همان موجودیت را از امضاکننده (یا نقش
       // تفویض‌کننده) می‌خواهد؛ پیش‌تر نقش گام بس بود و خزانه‌دار بی مجوز قطعی‌سازی، سند را از گردش‌کار قطعی می‌کرد
@@ -702,7 +703,7 @@ export class WorkflowTransitionExecutor {
         if (!isSystemAdminRole(signerRole) && !entityPermissions.some(p => signerHeld.includes(p))) {
           // v9.0.455 (TD-904): نام فارسی مجوز در پیام، کلید آن در جزئیات
           const titles = entityPermissions.map(p => permissionDefinition(p)?.title ?? p);
-          throw new ForbiddenError(`اقدام «${transition.title}» یکی از مجوزهای «${titles.join('، ')}» را می‌خواهد.`, { permissions: entityPermissions }, 'WF_ENTITY_PERMISSION_REQUIRED');
+          throw new ForbiddenError(`اقدام «${approvalSpelling(transition.title)}» یکی از مجوزهای «${titles.join('، ')}» را می‌خواهد.`, { permissions: entityPermissions }, 'WF_ENTITY_PERMISSION_REQUIRED');
         }
       }
       // v9.0.456 (TD-928، یافته P5-S-04، تصمیم ت۳ الف فاز ۵): مجوز تاریخ گذشته اقدام دامنه (قطعی‌سازی سند، دریافت کالا)

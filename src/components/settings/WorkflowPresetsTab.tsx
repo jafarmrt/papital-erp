@@ -185,7 +185,7 @@ export function WorkflowPresetsTab({
                             </span>
                           )}
                         </div>
-                        <input
+                        <input aria-label="نام الگو"
                           type="text"
                           value={p.title}
                           onChange={(e) => {
@@ -335,7 +335,7 @@ export function WorkflowPresetsTab({
                                 />
                                 <span className="font-semibold text-slate-700">مرحله انتخابی برای هر کالا</span>
                               </label>
-                              <span className="text-slate-400 text-[10px]">
+                              <span className="text-slate-500 text-[10px]">
                                 (امکان فعال/غیرفعال‌سازی مجزا برای هر کالا در پروژه)
                               </span>
                             </div>
@@ -357,7 +357,7 @@ export function WorkflowPresetsTab({
                               <div className="flex items-center gap-2 bg-white p-2 rounded-lg border border-amber-200">
                                 <span className="text-xs font-semibold text-slate-600 shrink-0">افزودن عنوان کاری:</span>
                                 {/* v9.0.423 (TD-767): فهرست جست‌وجوپذیر به جای select بومی روی همه عناوین کاری */}
-                                <SearchableSelect
+                                <SearchableSelect ariaLabel="افزودن عنوان کاری"
                                   className="flex-1"
                                   value=""
                                   onChange={(value) => {
@@ -407,7 +407,7 @@ export function WorkflowPresetsTab({
                                           <div className="min-w-0">
                                             <div className="font-bold text-slate-800 truncate">{dt.taskTitle}</div>
                                             {masterTask?.category && (
-                                              <div className="text-[10px] text-slate-400">دسته‌بندی: {masterTask.category}</div>
+                                              <div className="text-[10px] text-slate-500">دسته‌بندی: {masterTask.category}</div>
                                             )}
                                           </div>
                                         </div>
@@ -436,7 +436,7 @@ export function WorkflowPresetsTab({
                                   })}
                                 </div>
                               ) : (
-                                <div className="text-[11px] text-slate-500 italic py-1 px-2 bg-amber-50/30 rounded border border-dashed border-amber-200">
+                                <div className="text-[11px] text-slate-600 italic py-1 px-2 bg-amber-50/30 rounded border border-dashed border-amber-200">
                                   عنوان کاری برای این مرحله انتخاب نشده است. برای تخصیص خودکار کارمزد در پروژه، از منوی بالا عنوان کاری مورد نظر را انتخاب کنید.
                                 </div>
                               )}

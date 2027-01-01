@@ -49,7 +49,7 @@ export function StorefrontProductEditor({ row, onClose }: { row: StorefrontProdu
   return (
     <form aria-label={`انتشار ${row.name}`} className="rounded-2xl border border-violet-200 bg-violet-50/40 p-5 space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-black text-slate-800">{row.name} <span dir="ltr" className="text-xs font-bold text-slate-500"><CodeText value={row.code} /></span></h4>
+        <h4 className="text-sm font-black text-slate-800">{row.name} <span dir="ltr" className="text-xs font-bold text-slate-600"><CodeText value={row.code} /></span></h4>
         <button type="button" onClick={onClose} aria-label="بستن" className="rounded-lg p-1 text-slate-500 hover:bg-white"><X className="w-4 h-4" /></button>
       </div>
       {row.blocker && <p className="text-xs font-bold text-amber-700">{PUBLISH_BLOCKER_MESSAGES[row.blocker]}</p>}
@@ -61,9 +61,9 @@ export function StorefrontProductEditor({ row, onClose }: { row: StorefrontProdu
         <div>
           <label htmlFor={`${id}-slug`} className={label}>نشانی لاتین</label>
           <input id={`${id}-slug`} dir="ltr" className={field} value={form.slug} onChange={e => set('slug', e.target.value.toLowerCase())} />
-          <p className="mt-1 text-xs text-slate-500" dir="ltr">papitalgallery.com/product/{form.slug || '…'}</p>
+          <p className="mt-1 text-xs text-slate-600" dir="ltr">papitalgallery.com/product/{form.slug || '…'}</p>
           {slugProblem && <p className="mt-1 text-xs text-rose-700">{slugProblem}</p>}
-          {row.published && <p className="mt-1 text-xs text-slate-500">تغییر نشانی کالای منتشرشده، پیوندهای پیشین را می‌شکند.</p>}
+          {row.published && <p className="mt-1 text-xs text-slate-600">تغییر نشانی کالای منتشرشده، پیوندهای پیشین را می‌شکند.</p>}
         </div>
         <div>
           <label htmlFor={`${id}-sort`} className={label}>ترتیب در فروشگاه (کوچک‌تر، جلوتر)</label>
@@ -74,7 +74,7 @@ export function StorefrontProductEditor({ row, onClose }: { row: StorefrontProdu
           <DecimalInput id={`${id}-compare-at`} className={field} value={compareAt} min={0} step={1} disabled={!mayPrice}
             aria-describedby={`${id}-compare-at-hint`} onValueChange={setCompareAt} />
           <RialEquivalent value={compareAt} />
-          <p id={`${id}-compare-at-hint`} className="mt-1 text-xs text-slate-500">
+          <p id={`${id}-compare-at-hint`} className="mt-1 text-xs text-slate-600">
             {mayPrice
               ? 'سایت آن را خط‌خورده کنار قیمت تکی با برچسب درصد نشان می‌دهد، فقط اگر از قیمت تکی بیشتر باشد. فقط قیمتی را بنویسید که کالا واقعاً به آن فروخته شده است؛ مبلغ سفارش همان قیمت تکی می‌ماند.'
               : 'تغییر قیمت پیش از تخفیف مجوز ویرایش قیمت کالا را هم می‌خواهد.'}

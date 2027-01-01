@@ -32,7 +32,7 @@ export function PriceCorrectionLines({ sheet, lines, amounts, disabled, onChange
           <li key={line.documentItemId} className={`grid gap-3 p-3 text-xs sm:grid-cols-[1.4fr_1fr_1fr] ${changed ? 'bg-amber-50/70' : ''}`}>
             <div className="leading-6">
               <span className="font-bold text-slate-800">{line.itemName}</span>{' '}
-              <span className="text-[11px] text-slate-500" dir="ltr"><CodeText value={line.itemCode} /></span>
+              <span className="text-[11px] text-slate-600" dir="ltr"><CodeText value={line.itemCode} /></span>
               <span className="block text-slate-600">
                 {formatPersianNumber(line.enteredQuantity ?? line.quantity)} {line.enteredUnit ?? line.unit}{line.enteredUnit && ` (${formatPersianNumber(line.quantity, 4)} ${line.unit})`}، {line.donated ? 'کالای اهدایی' : `الان هر ${line.enteredUnit ?? 'واحد'} ${amounts.number(line.unitPrice)} ${amounts.label}`}
                 {line.discount > 0 && `، تخفیف ${amounts.number(line.discount)}`}

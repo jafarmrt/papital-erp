@@ -11,7 +11,7 @@ export function EventFieldChips({ fields, onInsert }: { fields: EventFieldOption
         const content = (
           <>
             <span>{f.label}</span>
-            <span className="font-mono text-indigo-400">{`{{${f.path}}}`}</span>
+            <span className="font-mono text-indigo-600">{`{{${f.path}}}`}</span>
           </>
         );
         const className = 'inline-flex items-center gap-1 px-1.5 py-0.5 bg-white dark:bg-slate-900 rounded border border-indigo-200 dark:border-indigo-800';

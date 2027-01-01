@@ -138,7 +138,7 @@ export function PieceworkTasksTab({
               onClick={() => onTaskStatusFilterChange('archived')}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 taskStatusFilter === 'archived'
-                  ? 'bg-white dark:bg-gray-800 text-rose-600 dark:text-rose-400 shadow-xs'
+                  ? 'bg-white dark:bg-gray-800 text-rose-700 dark:text-rose-400 shadow-xs'
                   : 'text-slate-600 dark:text-gray-400 hover:text-slate-900'
               }`}
             >
@@ -161,7 +161,7 @@ export function PieceworkTasksTab({
           {/* Category Filters Bar */}
           {categoriesList.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-              <span className="text-[11px] font-bold text-slate-400 dark:text-gray-500 shrink-0 ml-1">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-gray-500 shrink-0 ml-1">
                 دسته:
               </span>
               <button
@@ -268,7 +268,7 @@ export function PieceworkTasksTab({
                     <tr
                       key={task.id}
                       className={`hover:bg-slate-50/80 dark:hover:bg-gray-700/40 transition-all ${
-                        isDeleted ? 'bg-rose-50/30 dark:bg-rose-950/10 text-slate-400 dark:text-gray-500' : 'text-slate-700 dark:text-gray-200'
+                        isDeleted ? 'bg-rose-50/30 dark:bg-rose-950/10 text-slate-500 dark:text-gray-500' : 'text-slate-700 dark:text-gray-200'
                       }`}
                     >
                       <td className="p-3 text-center font-mono text-[11px] text-slate-500 dark:text-gray-400">
@@ -326,7 +326,7 @@ export function PieceworkTasksTab({
                             <button
                               onClick={() => onRestoreTask(task)}
                               title="بازیابی عنوان به لیست فعال"
-                              className="p-1.5 text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-bold text-xs"
+                              className="p-1.5 text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/40 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-bold text-xs"
                             >
                               <RotateCcw size={14} />
                               <span>بازیابی</span>

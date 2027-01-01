@@ -120,7 +120,7 @@ describe('lists refreshed after a document change (TD-796)', () => {
     renderList(client);
     fireEvent.click(within((await screen.findByText('INV-۱')).closest('tr') as HTMLElement).getByText('تسویه سریع'));
     await waitFor(() => expect(screen.getByDisplayValue(/بانک ملت/)).toBeTruthy());
-    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    fireEvent.click(screen.getByText('تأیید و ثبت تسویه'));
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/accounting/treasury', expect.objectContaining({ method: 'POST' })));
     await waitFor(() => expect(stale(client, SETTLEMENT_PAGES)).toEqual([]));
   });
@@ -135,7 +135,7 @@ describe('lists refreshed after a document change (TD-796)', () => {
       </QueryClientProvider>,
     );
     fireEvent.change(await screen.findByDisplayValue('رسید خرید مواد اولیه / کالا (فاکتور خرید)'), { target: { value: 'return' } });
-    fireEvent.change(screen.getByPlaceholderText('مثال: 1005'), { target: { value: 'INV-1' } });
+    fireEvent.change(screen.getByPlaceholderText('مثال: ۱۰۰۵'), { target: { value: 'INV-1' } });
     fireEvent.click(screen.getByText('جست‌وجو'));
     expect(await screen.findByText('گردنبند نقره')).toBeTruthy();
     const submit = screen.getAllByRole('button').find(b => b.textContent?.includes('ثبت نهایی'))!;

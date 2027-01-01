@@ -21,7 +21,7 @@ export function ReorderStatsCards({ totalAlarms, zeroStockCount, materialsCount,
         <div>
           <p className="text-xs text-slate-500 font-medium">کل اقلام در نقطه سفارش</p>
           <p className="text-2xl font-extrabold text-slate-800 mt-1">
-            {formatPersianNumber(totalAlarms)} <span className="text-xs font-normal text-slate-400">قلم</span>
+            {formatPersianNumber(totalAlarms)} <span className="text-xs font-normal text-slate-500">قلم</span>
           </p>
         </div>
         <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
@@ -34,7 +34,7 @@ export function ReorderStatsCards({ totalAlarms, zeroStockCount, materialsCount,
         <div>
           <p className="text-xs text-slate-500 font-medium">اقلام کاملاً ناموجود (صفر)</p>
           <p className="text-2xl font-extrabold text-rose-600 mt-1">
-            {formatPersianNumber(zeroStockCount)} <span className="text-xs font-normal text-rose-400">قلم</span>
+            {formatPersianNumber(zeroStockCount)} <span className="text-xs font-normal text-rose-600">قلم</span>
           </p>
         </div>
         <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold">

@@ -131,7 +131,7 @@ export function EventSourcingReplaySubTab() {
       )}
 
       {/* Top Banner / Explanation */}
-      <div className="bg-gradient-to-r from-indigo-900/20 via-slate-900/30 to-purple-900/20 border border-indigo-200 dark:border-indigo-800/40 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-indigo-50 border border-indigo-200 dark:border-indigo-800/40 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="p-3 bg-indigo-600 text-white rounded-2xl shadow-md">
             <History className="w-6 h-6" />
@@ -175,7 +175,7 @@ export function EventSourcingReplaySubTab() {
                 <span className="text-xs font-bold">{t.title.split(' ')[0]}</span>
                 {getAggregateIcon(t.type)}
               </div>
-              <span className="text-[10px] text-slate-400 line-clamp-1">{t.description}</span>
+              <span className="text-[10px] text-slate-600 line-clamp-1">{t.description}</span>
             </button>
           ))}
         </div>
@@ -226,7 +226,7 @@ export function EventSourcingReplaySubTab() {
               خط زمان رویدادها: {selectedType} #{formatPersianCode(selectedAggregateId) || '...'}
             </h4>
           </div>
-          <span className="text-xs text-slate-400 font-mono">
+          <span className="text-xs text-slate-500 font-mono">
             {timeline.length.toLocaleString('fa-IR')} رخداد ثبت‌شده
           </span>
         </div>
@@ -238,7 +238,7 @@ export function EventSourcingReplaySubTab() {
         )}
 
         {isLoadingTimeline ? (
-          <div className="p-12 text-center text-slate-400">
+          <div className="p-12 text-center text-slate-500">
             <RotateCcw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
             در حال بازخوانی خط زمان رویدادهای موجودیت…
           </div>
@@ -247,7 +247,7 @@ export function EventSourcingReplaySubTab() {
             {timelineError}
           </div>
         ) : !selectedAggregateId ? (
-          <div className="p-12 text-center text-slate-400">
+          <div className="p-12 text-center text-slate-500">
             {isSearching
               ? 'در حال جست‌وجوی موجودیت‌ها…'
               : searchError
@@ -255,7 +255,7 @@ export function EventSourcingReplaySubTab() {
                 : 'لطفاً از کادر بالا یک موجودیت را انتخاب کنید تا تاریخچه رویدادهای آن بارگذاری شود.'}
           </div>
         ) : timeline.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
+          <div className="p-12 text-center text-slate-500">
             هیچ رویدادی برای این موجودیت در گذرگاه ثبت نشده است.
           </div>
         ) : (
@@ -294,11 +294,11 @@ export function EventSourcingReplaySubTab() {
                         <span className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/50">
                           {item.eventType}
                         </span>
-                        <span className="text-[10px] text-slate-400">توسط: {item.actor}</span>
+                        <span className="text-[10px] text-slate-500">توسط: {item.actor}</span>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-[11px] text-slate-500 font-mono">
                           {formatPersianDate(item.occurredAt)}
                         </span>
 
@@ -316,7 +316,7 @@ export function EventSourcingReplaySubTab() {
                           </button>
                         )}
 
-                        <button
+                        <button aria-expanded={isExpanded} aria-label="جزئیات رویداد"
                           onClick={() => setExpandedTimelineId(isExpanded ? null : item.id)}
                           className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-md"
                         >
@@ -388,11 +388,11 @@ export function EventSourcingReplaySubTab() {
                   <Play className="w-4 h-4 text-indigo-500" />
                   موتور بازپخش و شبیه‌سازی رویداد
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  رویداد <span className="font-mono text-indigo-400">{selectedEventForReplay.eventType}</span> برای {selectedType}#{formatPersianCode(selectedAggregateId)}
+                <p className="text-xs text-slate-500 mt-0.5">
+                  رویداد <span className="font-mono text-indigo-600">{selectedEventForReplay.eventType}</span> برای {selectedType}#{formatPersianCode(selectedAggregateId)}
                 </p>
               </div>
-              <button
+              <button aria-label="بستن"
                 onClick={() => {
                   setSelectedEventForReplay(null);
                   setSimulationResult(null);
@@ -430,7 +430,7 @@ export function EventSourcingReplaySubTab() {
                       <div>
                         <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                           <span>{rb.ruleName}</span>
-                          <span className="text-[10px] font-mono text-slate-400">[{rb.actionType}]</span>
+                          <span className="text-[10px] font-mono text-slate-500">[{rb.actionType}]</span>
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{rb.simulatedOutcome}</p>
                       </div>

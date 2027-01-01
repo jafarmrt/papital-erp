@@ -9,6 +9,7 @@ import { PAGE_STATUS_TITLES } from '../lib/storefront/storefrontPageContracts';
 import { BLOCK_KIND_TITLE, BLOCK_SLUG_PREFIX, PAGE_SLUG_MAX, PAGE_TEMPLATES, PAGE_TITLE_MAX, checkedPage, fixedPageOf, isPageTemplateKey, type PageTemplateKey } from '../lib/storefront/storefrontPageRules';
 import { PageEditor } from '../components/storefront/pages/PageEditor';
 import { errorMessageOf } from '../utils';
+import { PageHeader } from '../components/common/PageHeader';
 
 /**
  * v12 phase 10b (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2): «صفحه‌های سایت» of the sidebar's «فروشگاه سایت»: the five
@@ -83,60 +84,57 @@ export default function StorefrontPagesPage() {
   const open = (id: number | null) => setParams(id === null ? {} : { page: String(id) }, { replace: false });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-6">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-black text-slate-800">
-          <FileText className="h-5 w-5 text-violet-600" />
-          صفحه‌های سایت
-        </h1>
-        <p className="text-xs leading-6 text-slate-500">
+    <div className="space-y-4">
+      <PageHeader icon={FileText} title="صفحه‌های سایت" description={(
+        <>
           هر صفحه از بخش‌های آماده ساخته می‌شود. ذخیرهٔ پیش‌نویس سایت را عوض نمی‌کند؛ صفحه با «انتشار» روی سایت می‌رود. صفحه‌های پایه تا منتشر نشده‌اند، سایت متن ثابت پیشین خودش را برای آن‌ها نشان می‌دهد.
           {' صفحه‌های ثابت (مانند «سبد خرید») کارشان در خود سایت است؛ این‌جا فقط عنوان، متن بالای صفحه و عنوان و توضیح جست‌وجوی آن‌ها نوشته می‌شود.'}
           {!canManage && ' شما فقط می‌توانید ببینید.'}
-        </p>
-      </header>
-
-      {openId === null ? (
-        <>
-          {pages.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-          {pages.isError && <p className="text-xs text-rose-700">{errorMessageOf(pages.error)}</p>}
-          <ul aria-label="صفحه‌ها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-            {rows.map(row => (
-              <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
-                  <p dir="ltr" className="truncate text-end text-xs text-slate-500">{row.kind === 'home' ? '/' : row.kind === 'base' ? `/${row.slug}` : row.kind === 'fixed' ? (fixedPageOf(row.slug)?.path ?? '') : row.kind === 'block' ? '' : `/pages/${row.slug}`}</p>
-                  {row.kind === 'block' && <p className="truncate text-xs text-slate-500">{row.usedBy?.length ? `به کار رفته در ${row.usedBy.map(title => `«${title}»`).join('، ')}` : 'هنوز در هیچ صفحهٔ ویژه یا کالکشنی به کار نرفته'}</p>}
-                </div>
-                {row.kind === 'home' && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">صفحهٔ اصلی سایت</span>}
-                {row.kind === 'base' && <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-800">صفحهٔ پایه</span>}
-                {row.kind === 'block' && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">{BLOCK_KIND_TITLE}</span>}
-                {row.kind === 'fixed' && <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800">صفحهٔ ثابت</span>}
-                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.status === 'published' ? 'bg-emerald-50 text-emerald-800' : row.status === 'changed' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
-                  {PAGE_STATUS_TITLES[row.status]}
-                </span>
-                <button type="button" onClick={() => open(row.id)} aria-label={`${canManage ? 'ویرایش' : 'دیدن'} ${row.title}`}
-                  className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700">
-                  {canManage ? 'ویرایش' : 'دیدن'}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {canManage && <NewPageForm onCreated={open} />}
         </>
-      ) : (
-        <>
-          {detail.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
-          {detail.isError && (
-            <div className="space-y-2">
-              <p className="text-xs text-rose-700">{errorMessageOf(detail.error)}</p>
-              <button type="button" onClick={() => open(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ صفحه‌ها</button>
-            </div>
-          )}
-          {options.isError && <p className="text-xs text-amber-800">{`فهرست محصولات و کالکشن‌ها خوانده نشد: ${errorMessageOf(options.error)}`}</p>}
-          {detail.data && <PageEditor key={detail.data.id} detail={detail.data} canManage={canManage} options={options.data} onBack={() => open(null)} onDeleted={() => open(null)} />}
-        </>
-      )}
+      )} />
+      <div className="mx-auto max-w-5xl space-y-4">
+        {openId === null ? (
+          <>
+            {pages.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+            {pages.isError && <p className="text-xs text-rose-700">{errorMessageOf(pages.error)}</p>}
+            <ul aria-label="صفحه‌ها" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+              {rows.map(row => (
+                <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
+                    <p dir="ltr" className="truncate text-end text-xs text-slate-500">{row.kind === 'home' ? '/' : row.kind === 'base' ? `/${row.slug}` : row.kind === 'fixed' ? (fixedPageOf(row.slug)?.path ?? '') : row.kind === 'block' ? '' : `/pages/${row.slug}`}</p>
+                    {row.kind === 'block' && <p className="truncate text-xs text-slate-500">{row.usedBy?.length ? `به کار رفته در ${row.usedBy.map(title => `«${title}»`).join('، ')}` : 'هنوز در هیچ صفحهٔ ویژه یا کالکشنی به کار نرفته'}</p>}
+                  </div>
+                  {row.kind === 'home' && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">صفحهٔ اصلی سایت</span>}
+                  {row.kind === 'base' && <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-800">صفحهٔ پایه</span>}
+                  {row.kind === 'block' && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">{BLOCK_KIND_TITLE}</span>}
+                  {row.kind === 'fixed' && <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800">صفحهٔ ثابت</span>}
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.status === 'published' ? 'bg-emerald-50 text-emerald-800' : row.status === 'changed' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
+                    {PAGE_STATUS_TITLES[row.status]}
+                  </span>
+                  <button type="button" onClick={() => open(row.id)} aria-label={`${canManage ? 'ویرایش' : 'دیدن'} ${row.title}`}
+                    className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700">
+                    {canManage ? 'ویرایش' : 'دیدن'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {canManage && <NewPageForm onCreated={open} />}
+          </>
+        ) : (
+          <>
+            {detail.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
+            {detail.isError && (
+              <div className="space-y-2">
+                <p className="text-xs text-rose-700">{errorMessageOf(detail.error)}</p>
+                <button type="button" onClick={() => open(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">همهٔ صفحه‌ها</button>
+              </div>
+            )}
+            {options.isError && <p className="text-xs text-amber-800">{`فهرست محصولات و کالکشن‌ها خوانده نشد: ${errorMessageOf(options.error)}`}</p>}
+            {detail.data && <PageEditor key={detail.data.id} detail={detail.data} canManage={canManage} options={options.data} onBack={() => open(null)} onDeleted={() => open(null)} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }

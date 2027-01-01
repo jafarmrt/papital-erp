@@ -6,7 +6,7 @@ import { getStrategyCanonicalKey } from '../../utils/formatters.js';
  * صفحه‌بندی در مرورگر بود. پالایش «قیمت کامل / ناقص» بر قیمت‌های ذخیره‌شده است: کالایی کامل است که هر فهرست قیمت
  * تنظیم‌شده یک قیمت بزرگ‌تر از صفر دارد. این فایل مشترک سرور و صفحه است.
  */
-export const PRICING_PAGE_SIZE = 50;
+export const PRICING_PAGE_SIZE = 24;
 export const PRICING_PAGE_MAX_LIMIT = 200;
 export const PRICING_PRICE_FILTERS = ['all', 'missing_price', 'has_price'] as const;
 export type PricingPriceFilter = typeof PRICING_PRICE_FILTERS[number];

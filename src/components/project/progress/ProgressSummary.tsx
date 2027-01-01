@@ -80,7 +80,7 @@ export function ProgressSummary({ ticks, canEdit }: { ticks: ProductProgressTick
               <Layers className="w-3.5 h-3.5 text-slate-400" />
               وضعیت هر مرحله در کل اقلام
             </h4>
-            <span className="text-[10px] text-slate-400">تعداد اقلام تکمیل‌شده در هر مرحله / کل اقلام مرتبط</span>
+            <span className="text-[10px] text-slate-500">تعداد اقلام تکمیل‌شده در هر مرحله / کل اقلام مرتبط</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             {stages.map(s => {
@@ -97,12 +97,12 @@ export function ProgressSummary({ ticks, canEdit }: { ticks: ProductProgressTick
                   <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
                     <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
                   </div>
-                  <div className="flex items-center justify-between mt-1 text-[9px] text-slate-400">
+                  <div className="flex items-center justify-between mt-1 text-[9px] text-slate-500">
                     {canEdit ? (
                       <button
                         onClick={() => setStageForAllSkus(s.stage_order, 'completed')}
                         disabled={saving}
-                        className="text-emerald-600 hover:text-emerald-800 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                        className="text-emerald-700 hover:text-emerald-800 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
                         title="تمام کردن این مرحله برای همه اقلام اعمال‌شده"
                       >
                         تمام همه

@@ -264,7 +264,7 @@ export const documentUpdateSchema = z.object({
     buyerAddress: z.string().max(500).nullable().optional(),
     status: z.string().optional().refine(
       (v) => v === undefined || v === 'draft' || v === 'proforma',
-      { message: 'گذار وضعیت سند به «نهایی» از مسیر ویرایش مجاز نیست؛ برای نهایی‌سازی از عملیات «نهایی‌سازی و تایید» استفاده کنید.' }
+      { message: 'گذار وضعیت سند به «نهایی» از مسیر ویرایش مجاز نیست؛ برای نهایی‌سازی از عملیات «نهایی‌سازی و تأیید» استفاده کنید.' }
     ),
     currency: z.string().max(10).nullable().optional(),
     notes: z.string().max(2000).nullable().optional(),

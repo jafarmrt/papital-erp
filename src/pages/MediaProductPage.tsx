@@ -73,7 +73,7 @@ export default function MediaProductPage({ user }: { user?: User | null }) {
         <ArrowRight size={14} /> بازگشت به کتابخانه تصاویر و فیلم‌ها
       </Link>
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
-      {!detail && !error && <div className="py-16 text-center text-sm text-slate-400">در حال بارگذاری...</div>}
+      {!detail && !error && <div className="py-16 text-center text-sm text-slate-500">در حال بارگذاری...</div>}
       {detail && (
         <>
           <MediaProductInfoCard item={detail.item} canEdit={canEditInfo} onSaved={item => setDetail(prev => (prev ? { ...prev, item } : prev))} />

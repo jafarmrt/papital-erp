@@ -53,6 +53,7 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { SYSTEM_ADMIN_ROLE } from '../lib/permissions/permissionCatalog';
 import { SALES_FINALIZE_PERMISSION } from '../lib/permissions/documentPermissions';
 import { scrollAppToTop } from '../components/layout/appScroll';
+import { PageHeader } from '../components/common/PageHeader';
 
 // v10.2.4 (گزینه «ج»): فرم در بخش‌های سرتیتردار components/invoices/create؛ این صفحه وضعیت فرم و ثبت را نگه می‌دارد
 export default function CreateInvoicePage({ user: currentUser }: { user: User }) {
@@ -561,16 +562,12 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const priceOptions = pricesForCurrency(itemPrices, currency);
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto print:hidden">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col">
-        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-2">
-          <ReceiptText size={20} className="text-blue-600 shrink-0" aria-hidden="true" />
-          <h2 className="font-bold text-slate-800">ثبت فاکتور فروش</h2>
-          <span className="text-xs text-slate-500">فاکتور نهایی یا پیش‌فاکتور</span>
-          {draftStatusText && (
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border">{draftStatusText}</span>
-          )}
-        </div>
+    <div className="space-y-4 print:hidden">
+      <PageHeader icon={ReceiptText} title="صدور فاکتور و پیش‌فاکتور" description="ثبت فاکتور نهایی یا پیش‌فاکتور فروش"
+        badge={draftStatusText && (
+          <span className="text-[11px] px-2 py-0.5 rounded-full border border-slate-200 bg-slate-100 text-slate-600">{draftStatusText}</span>
+        )} />
+      <div className="mx-auto max-w-5xl bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col">
 
         {/* پیش‌نویس ذخیره‌شده در سامانه */}
         {hasServerDraft && (

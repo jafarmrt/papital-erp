@@ -93,7 +93,7 @@ export function PayrollStatutoryFields({ personnelId, payrollId, startDate, endD
           </div>
         ))}
       </div>
-      <p className="text-[10px] text-slate-500 font-bold leading-5">
+      <p className="text-[10px] text-slate-600 font-bold leading-5">
         کادر خالی یعنی مبلغ محاسبه‌شده از نرخ‌های سال پایان دوره
         {shown ? `: کارگر ${formatPersianPrice(Number(shown.employeeInsurance))}، کارفرما ${formatPersianPrice(Number(shown.employerInsurance))}، مالیات ${formatPersianPrice(Number(shown.incomeTax))}.` : '.'}
       </p>

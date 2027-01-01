@@ -221,7 +221,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
           <button
             type="button"
             onClick={close}
-            className="text-slate-400 hover:text-slate-600 text-xl"
+            className="text-slate-500 hover:text-slate-600 text-xl"
           >
             &times;
           </button>
@@ -291,7 +291,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
                 />
               </div>
 
-              <select
+              <select aria-label="بخش مجوزها"
                 value={permCategoryFilter}
                 onChange={(e) => setPermCategoryFilter(e.target.value)}
                 className="text-xs border rounded-lg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
@@ -356,7 +356,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
               </div>
             )}
             {filteredCatalog.length === 0 ? (
-              <div className="text-center py-10 text-slate-400 text-xs">
+              <div className="text-center py-10 text-slate-500 text-xs">
                 هیچ مجوزی مطابق با عبارت جست‌وجویافته پیدا نشد.
               </div>
             ) : (
@@ -421,11 +421,11 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
                               <div>
                                 <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
                                   {p.title}
-                                  <span className="text-[10px] font-mono text-slate-400 font-normal">
+                                  <span className="text-[10px] font-mono text-slate-600 font-normal">
                                     ({p.key})
                                   </span>
                                 </div>
-                                <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
                                   {p.description}
                                 </div>
                                 {p.requires && p.requires.length > 0 && (

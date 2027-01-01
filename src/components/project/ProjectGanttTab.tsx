@@ -180,7 +180,7 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
           {/* Planned Dates Summary */}
           <div className="flex items-center gap-2.5 font-mono text-xs">
             <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-              <span className="text-slate-400 text-[10px] block font-sans">تاریخ شروع پروژه:</span>
+              <span className="text-slate-500 text-[10px] block font-sans">تاریخ شروع پروژه:</span>
               <span className="font-bold text-slate-800">{project.start_date ? formatPersianDate(project.start_date) : 'تعیین‌نشده'}</span>
             </div>
             <div className="bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200">
@@ -404,7 +404,7 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
                         {toPersianDigits(stg.stage_order || stg.id)}
                       </span>
                       <span className="font-bold text-slate-800">{stg.title}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">
+                      <span className="text-[10px] text-slate-500 font-mono">
                         ({stg.start_date ? formatPersianDate(stg.start_date) : 'شروع نامشخص'} تا {stg.end_date ? formatPersianDate(stg.end_date) : 'پایان نامشخص'})
                       </span>
                     </div>
@@ -448,7 +448,7 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
             <h4 className="font-bold text-slate-900 text-xs">
               مراحل فرآیند تولید و تفکیک وضعیت محصولات
             </h4>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-slate-500">
               نمایش {toPersianDigits(filteredStages.length)} از {toPersianDigits(stages.length)} مرحله
             </span>
           </div>
@@ -513,7 +513,7 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
                           key={p.id}
                           className={`px-2.5 py-1 rounded-xl text-[10px] font-mono border flex items-center gap-1.5 transition-all ${
                             isSkippedAssembly
-                              ? 'bg-slate-50 text-slate-400 border-slate-200 line-through'
+                              ? 'bg-slate-50 text-slate-500 border-slate-200 line-through'
                               : 'bg-amber-50/70 text-amber-950 border-amber-200/90 font-semibold'
                           }`}
                         >
@@ -524,9 +524,9 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
                             </span>
                           )}
                           {isSkippedAssembly ? (
-                            <span className="text-slate-400 font-sans">(بدون مونتاژ)</span>
+                            <span className="text-slate-600 font-sans">(بدون مونتاژ)</span>
                           ) : hasSpecificDates ? (
-                            <span className="text-slate-500 text-[9px]">
+                            <span className="text-slate-600 text-[9px]">
                               [{pSched.startDate ? formatPersianDate(pSched.startDate) : '...'} تا {pSched.endDate ? formatPersianDate(pSched.endDate) : '...'}]
                             </span>
                           ) : null}

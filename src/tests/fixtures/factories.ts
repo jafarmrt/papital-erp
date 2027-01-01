@@ -322,7 +322,7 @@ export async function createTestWorkflow(overrides: {
   const stateDefs = overrides.states || [
     { key: 'draft', title: 'پیش‌نویس', type: 'initial' },
     { key: 'review', title: 'در حال بررسی', type: 'intermediate' },
-    { key: 'approved', title: 'تایید شده', type: 'terminal' }
+    { key: 'approved', title: 'تأیید شده', type: 'terminal' }
   ];
 
   const stateMap: Record<string, typeof workflowStates.$inferSelect> = {};
@@ -344,7 +344,7 @@ export async function createTestWorkflow(overrides: {
   // Create transitions if provided
   const transDefs = overrides.transitions || [
     { fromKey: 'draft', toKey: 'review', actionKey: 'submit', title: 'ارسال جهت بررسی' },
-    { fromKey: 'review', toKey: 'approved', actionKey: 'approve', title: 'تایید نهایی' }
+    { fromKey: 'review', toKey: 'approved', actionKey: 'approve', title: 'تأیید نهایی' }
   ];
 
   const createdTransitions: any[] = [];

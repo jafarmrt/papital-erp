@@ -143,7 +143,7 @@ export function CrmAttachmentsPanel({ owner, ownerId, initial, onBusyChange, onC
         {canManage && (
           <>
             <label htmlFor={inputId} title={!online ? OFFLINE_SUBMIT_TITLE : full ? 'سقف پیوست‌ها پر است' : undefined}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border ${blocked || !online || full ? 'opacity-50 pointer-events-none border-slate-200 text-slate-400' : 'cursor-pointer border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100'}`}>
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border ${blocked || !online || full ? 'opacity-50 pointer-events-none border-slate-200 text-slate-500' : 'cursor-pointer border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100'}`}>
               افزودن عکس یا PDF
             </label>
             <input id={inputId} type="file" multiple accept={CRM_ATTACHMENT_ACCEPT} className="sr-only"
@@ -162,7 +162,7 @@ export function CrmAttachmentsPanel({ owner, ownerId, initial, onBusyChange, onC
       {loading ? (
         <p className="text-xs text-slate-500 flex items-center gap-1" role="status"><Loader2 size={12} className="animate-spin" /> در حال دریافت پیوست‌ها…</p>
       ) : loadError && !fetched ? null : files.length === 0 ? (
-        <p className="text-xs text-slate-400">پیوستی ندارد.</p>
+        <p className="text-xs text-slate-500">پیوستی ندارد.</p>
       ) : (
         <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {files.map((file) => (
@@ -177,7 +177,7 @@ export function CrmAttachmentsPanel({ owner, ownerId, initial, onBusyChange, onC
               <div className="px-2 py-1.5 flex items-center gap-1">
                 <span className="flex-1 min-w-0">
                   <span className="block text-[11px] font-bold text-slate-700 truncate" title={file.name}>{file.name}</span>
-                  <span className="block text-[10px] text-slate-400">{crmAttachmentSizeText(file.size)}</span>
+                  <span className="block text-[10px] text-slate-500">{crmAttachmentSizeText(file.size)}</span>
                 </span>
                 <button type="button" onClick={() => download(file)} aria-label={`دریافت ${file.name}`} title="دریافت"
                   className="p-1 rounded-md text-slate-500 hover:text-blue-700 cursor-pointer"><Download size={13} /></button>

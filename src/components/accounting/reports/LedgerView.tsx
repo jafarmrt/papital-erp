@@ -53,7 +53,7 @@ export function LedgerView({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm no-print">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs font-bold text-slate-600 dark:text-slate-300">انتخاب حساب معین:</span>
-          <select
+          <select aria-label="حساب معین"
             value={selectedLedgerAccountId}
             onChange={e => {
               const val = Number(e.target.value);
@@ -110,7 +110,7 @@ export function LedgerView({
                 <>
                   {safeLedgerItems.map((item, idx) => (
                     <tr key={idx} className={`hover:bg-slate-50/70 dark:hover:bg-slate-750 ${item.isOpening ? 'bg-indigo-50/40 dark:bg-indigo-900/20 font-bold' : ''}`}>
-                      <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono text-slate-400">
+                      <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono text-slate-500">
                         {item.isOpening ? '—' : formatPersianNumber(item.rowNumber ?? idx + 1 - openingRows)}
                       </td>
                       <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono">
@@ -123,13 +123,13 @@ export function LedgerView({
                         {item.description}
                         {item.isDraft && <DraftRowMark />}
                         {rollsUp && !item.isOpening && item.accountCode && (
-                          <div className="text-[10px] text-slate-400 mt-0.5"><CodeText value={item.accountCode} /> - {item.accountName}</div>
+                          <div className="text-[10px] text-slate-500 mt-0.5"><CodeText value={item.accountCode} /> - {item.accountName}</div>
                         )}
                       </td>
                       <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-purple-600">
                         {item.detailedName || '-'}
                       </td>
-                      <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-emerald-600">
+                      <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-emerald-700">
                         {item.debit ? formatPersianPrice(item.debit) : '-'}
                       </td>
                       <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-rose-600">

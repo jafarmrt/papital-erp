@@ -76,7 +76,7 @@ export default function NotificationBell() {
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 bg-rose-500 text-white font-bold text-[10px] w-5 h-5 rounded-full flex items-center justify-center animate-pulse border-2 border-white shadow-xs">
+          <span className="absolute -top-1 -right-1 bg-rose-600 text-white font-bold text-[10px] w-5 h-5 rounded-full flex items-center justify-center animate-pulse border-2 border-white shadow-xs">
             {unreadCount > 9 ? '+۹' : formatPersianNumber(unreadCount)}
           </span>
         )}
@@ -108,9 +108,9 @@ export default function NotificationBell() {
 
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 custom-scrollbar">
             {loading ? (
-              <div className="p-8 text-center text-xs text-slate-400">در حال دریافت اعلان‌ها...</div>
+              <div className="p-8 text-center text-xs text-slate-500">در حال دریافت اعلان‌ها...</div>
             ) : notifications.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+              <div className="p-8 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
                 <Bell className="w-8 h-8 text-slate-300 stroke-1" />
                 <p>هیچ اعلانی یافت نشد</p>
               </div>
@@ -133,7 +133,7 @@ export default function NotificationBell() {
                         <span className={`font-bold truncate ${isUnread ? 'text-slate-900' : 'text-slate-700'}`}>
                           {notif.title}
                         </span>
-                        <span className="text-[10px] text-slate-400 shrink-0 mr-1">
+                        <span className="text-[10px] text-slate-600 shrink-0 mr-1">
                           {formatRelativeTime(notif.created_at || notif.createdAt)}
                         </span>
                       </div>
@@ -141,7 +141,7 @@ export default function NotificationBell() {
                         {notif.message}
                       </p>
                       {notif.sender_name && (
-                        <span className="text-[10px] text-slate-400 mt-1 inline-block">
+                        <span className="text-[10px] text-slate-600 mt-1 inline-block">
                           ارسال از: {notif.sender_name}
                         </span>
                       )}

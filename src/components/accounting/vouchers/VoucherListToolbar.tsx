@@ -92,7 +92,7 @@ export function VoucherListToolbar({ filters, statusCounts, onChange }: VoucherL
 
   return (
     <>
-      {/* برگه‌های وضعیت (پیش‌نویس، تایید شده، دائم) با شمار سرور */}
+      {/* برگه‌های وضعیت (پیش‌نویس، تأیید شده، دائم) با شمار سرور */}
       <div className="flex flex-wrap items-center gap-2 bg-slate-100/80 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200/70 dark:border-slate-700/70">
         {STATUS_TABS.map(tab => {
           const isActive = filters.status === tab.key;
@@ -146,16 +146,16 @@ export function VoucherListToolbar({ filters, statusCounts, onChange }: VoucherL
         <div className="flex items-center gap-1.5 flex-wrap">
           <div className="flex items-center gap-1">
             <span className="text-xs text-slate-500">از:</span>
-            <JalaliDateInput value={filters.startDate} onChange={iso => onChange({ startDate: iso })} className={inputClass} containerClassName="inline-block" />
+            <JalaliDateInput ariaLabel="از تاریخ" value={filters.startDate} onChange={iso => onChange({ startDate: iso })} className={inputClass} containerClassName="inline-block" />
           </div>
           <div className="flex items-center gap-1">
             <span className="text-xs text-slate-500">تا:</span>
-            <JalaliDateInput value={filters.endDate} onChange={iso => onChange({ endDate: iso })} className={inputClass} containerClassName="inline-block" />
+            <JalaliDateInput ariaLabel="تا تاریخ" value={filters.endDate} onChange={iso => onChange({ endDate: iso })} className={inputClass} containerClassName="inline-block" />
           </div>
           {(filters.startDate || filters.endDate) && (
             <button
               onClick={() => onChange({ startDate: '', endDate: '' })}
-              className="text-xs text-rose-500 hover:text-rose-700 font-medium px-1.5 py-1 cursor-pointer"
+              className="text-xs text-rose-700 hover:text-rose-800 font-medium px-1.5 py-1 cursor-pointer"
             >
               پاک‌کردن تاریخ
             </button>

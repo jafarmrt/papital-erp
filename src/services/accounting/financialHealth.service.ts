@@ -750,7 +750,7 @@ export class FinancialHealthService {
       id: 'legacy_mdy_date_repairs',
       category: 'vouchers',
       title: 'اصلاح تاریخ‌های قدیمی با قالب ماه-روز-سال',
-      description: 'تا v7.0.73 برخی اسناد افتتاحیه، اسناد و تراکنش‌های پرداخت حقوق تاریخ «07-10-1405» گرفته بودند؛ این تاریخ‌ها به قالب درست برگردانده شدند و مقدار قبلی نگه داشته شد',
+      description: 'تا v7.0.73 برخی اسناد افتتاحیه، اسناد و تراکنش‌های پرداخت حقوق تاریخ «۰۷-۱۰-۱۴۰۵» گرفته بودند؛ این تاریخ‌ها به قالب درست برگردانده شدند و مقدار قبلی نگه داشته شد',
       status: refusedDateRepairs.length > 0 ? 'warning' : 'healthy',
       scoreImpact: 0,
       count: refusedDateRepairs.length,

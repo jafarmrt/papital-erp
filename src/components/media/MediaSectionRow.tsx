@@ -83,7 +83,7 @@ export function MediaSectionRow({ section, isFirst, isLast, busy, onMove, onSave
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="text-sm font-bold text-slate-800 truncate">{section.title}</span>
-          {fixed && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold px-2 py-0.5"><Lock size={10} />{SECTION_FIXED_TEXT}</span>}
+          {fixed && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5"><Lock size={10} />{SECTION_FIXED_TEXT}</span>}
           <span className="text-[11px] text-slate-500">{formatPersianNumber(section.assetCount)} فایل</span>
         </div>
         {section.description && <p className="text-[11px] text-slate-500 truncate">{section.description}</p>}

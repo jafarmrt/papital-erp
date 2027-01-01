@@ -18,6 +18,7 @@ import { StorefrontShopInfoSection } from './StorefrontShopInfoForm';
 import { StorefrontRedirectsSection } from './StorefrontRedirectsSection';
 import { StorefrontCampaignsSection } from './StorefrontCampaignsSection';
 import { StockAlertsSection } from './StockAlertsSection';
+import { PageHeader } from '../common/PageHeader';
 
 /**
  * v11 phase 8.1 (docs/roadmap/V11_STOREFRONT_START_PLAN.md): the sections of «فروشگاه سایت» of the new papitalgallery.com,
@@ -58,17 +59,8 @@ export function StorefrontSettingsSections({ canManage, section, onSection }: {
   const setSection = onSection;
 
   return (
-    <div className="space-y-5">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-black text-slate-800">
-          <Store className="w-5 h-5 text-violet-600" />
-          کالاها و تنظیمات سایت
-        </h1>
-        <p className="text-xs leading-6 text-slate-500">
-          سایت تازه papitalgallery.com جدا از ERP بالا می‌آید و کالا، قیمت و موجودی را از همین‌جا می‌خواند.
-          {!canManage && ' شما فقط می‌توانید ببینید.'}
-        </p>
-      </header>
+    <div className="space-y-4">
+      <PageHeader icon={Store} title="کالاها و تنظیمات سایت" description={`سایت papitalgallery.com جدا از ERP کار می‌کند و کالا، قیمت و موجودی را از همین‌جا می‌خواند.${canManage ? '' : ' شما فقط می‌توانید ببینید.'}`} />
       <div role="tablist" aria-label="بخش‌های فروشگاه سایت" className="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white p-1">
         {SECTIONS.map(s => (
           <button key={s.id} type="button" role="tab" aria-selected={section === s.id} onClick={() => setSection(s.id)}

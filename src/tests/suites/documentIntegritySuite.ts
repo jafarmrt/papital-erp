@@ -506,7 +506,7 @@ export async function runDocumentIntegrityTests(): Promise<TestCaseResult[]> {
   try {
     const { documentCreateSchema, documentUpdateSchema, documentsQuerySchema } = await import('../../routes/documents.routes.js');
 
-    // Case 1: تایید سند معتبر با ساختار استاندارد
+    // Case 1: تأیید سند معتبر با ساختار استاندارد
     const validDocPayload = {
       body: {
         docType: 'invoice',

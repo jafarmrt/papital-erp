@@ -37,7 +37,7 @@ export function AllocationTable({ list, canConsumeAllocation, canReleaseAllocati
           <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={9} className="py-8 text-center text-slate-400">
+                <td colSpan={9} className="py-8 text-center text-slate-500">
                   <RefreshCw className="animate-spin inline-block mr-2" size={16} />
                   در حال بارگذاری تخصیص‌های مواد اولیه…
                 </td>
@@ -50,7 +50,7 @@ export function AllocationTable({ list, canConsumeAllocation, canReleaseAllocati
               </tr>
             ) : allocations.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-8 text-center text-slate-400">
+                <td colSpan={9} className="py-8 text-center text-slate-500">
                   هیچ تخصیصی با پالایش جاری یافت نشد.
                 </td>
               </tr>
@@ -66,7 +66,7 @@ export function AllocationTable({ list, canConsumeAllocation, canReleaseAllocati
                   </td>
                   <td className="py-3 px-4">
                     <div className="font-bold text-slate-900">{alloc.itemName}</div>
-                    <div className="text-[11px] text-slate-400 font-mono"><CodeText value={alloc.itemCode} /></div>
+                    <div className="text-[11px] text-slate-500 font-mono"><CodeText value={alloc.itemCode} /></div>
                   </td>
                   <td className="py-3 px-3 text-center">
                     <span className="font-bold text-slate-800 font-mono text-sm">
@@ -114,7 +114,7 @@ export function AllocationTable({ list, canConsumeAllocation, canReleaseAllocati
                       <User size={12} className="text-slate-400" />
                       <span>{alloc.username || 'سامانه'}</span>
                     </div>
-                    <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                    <div className="text-[11px] text-slate-500 font-mono mt-0.5">
                       {alloc.allocatedAt ? formatPersianDate(alloc.allocatedAt) : '-'}
                     </div>
                   </td>

@@ -137,7 +137,7 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, ware
                 type="text" 
                 value={returnInvoiceRef} 
                 onChange={e => changeReturnInvoiceRef(e.target.value)} 
-                placeholder="مثال: 1005" 
+                placeholder="مثال: ۱۰۰۵" 
                 className="w-full border border-slate-200 bg-slate-50/50 rounded-xl text-sm px-3 py-2 text-left font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" 
                 dir="ltr" 
               />
@@ -182,7 +182,7 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, ware
             <span>{actionType === 'in' ? 'انبار مقصد (ورود)' : 'انبار مبدا (خروج)'}</span>
           </label>
           {warehouses.length > 0 ? (
-            <select 
+            <select aria-label="انبار" 
               className="w-full border border-slate-200 bg-slate-50/50 rounded-xl text-sm px-3 py-2 font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" 
               value={location} 
               onChange={e => setLocation(e.target.value)}

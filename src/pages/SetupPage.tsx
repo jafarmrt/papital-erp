@@ -250,9 +250,9 @@ export default function SetupPage({ onLogin }: SetupPageProps) {
                   />
                 </div>
                 {tokenError && (
-                  <p id="setup-token-error" role="alert" className="text-xs text-red-600 font-medium mt-1">{tokenError}</p>
+                  <p id="setup-token-error" role="alert" className="text-xs text-red-700 font-medium mt-1">{tokenError}</p>
                 )}
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-600 mt-1">
                   برای حفاظت از راه‌اندازی اولیه، رمزی را که در سرور تعیین شده است وارد کنید. این رمز مقدار{' '}
                   <code dir="ltr" className="font-mono bg-slate-100 px-1 rounded">ERP_SETUP_TOKEN</code> در پرونده{' '}
                   <code dir="ltr" className="font-mono bg-slate-100 px-1 rounded">.env</code> سرور است.
@@ -313,10 +313,10 @@ export default function SetupPage({ onLogin }: SetupPageProps) {
                       placeholder="••••••••"
                       className="w-full pr-10 pl-10 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-mono text-left focus:outline-none focus:ring-2 focus:ring-blue-500/50"
                     />
-                    <button
+                    <button aria-label={showPassword ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور'}
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute left-3 top-3 text-slate-400 hover:text-slate-600"
+                      className="absolute left-1 md:left-3 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-400 hover:text-slate-600"
                     >
                       {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
@@ -466,7 +466,7 @@ export default function SetupPage({ onLogin }: SetupPageProps) {
                     {logoPreview ? (
                       <div className="relative w-16 h-16 border rounded-xl overflow-hidden bg-white p-1 shrink-0 flex items-center justify-center">
                         <img src={logoPreview} alt="پیش‌نمایش لوگو" className="max-w-full max-h-full object-contain" />
-                        <button
+                        <button aria-label="برداشتن لوگو" data-compact
                           type="button"
                           onClick={() => setLogoPreview('')}
                           className="absolute top-0 right-0 bg-red-600 text-white rounded-bl p-0.5 text-[10px]"

@@ -273,7 +273,7 @@ export function DeadLetterQueueSubTab() {
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {countOf(stats?.quarantined)}
           </div>
-          <p className="text-xs text-slate-400 mt-1">رویدادهای نیازمند بازبینی و بازپخش</p>
+          <p className="text-xs text-slate-500 mt-1">رویدادهای نیازمند بازبینی و بازپخش</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
@@ -286,7 +286,7 @@ export function DeadLetterQueueSubTab() {
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {countOf(stats?.replayed)}
           </div>
-          <p className="text-xs text-slate-400 mt-1">رویدادهای بازیابی‌شده در گذرگاه</p>
+          <p className="text-xs text-slate-500 mt-1">رویدادهای بازیابی‌شده در گذرگاه</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
@@ -299,7 +299,7 @@ export function DeadLetterQueueSubTab() {
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {countOf(stats?.dismissed)}
           </div>
-          <p className="text-xs text-slate-400 mt-1">رویدادهای نادیده‌گرفته توسط مدیر</p>
+          <p className="text-xs text-slate-500 mt-1">رویدادهای نادیده‌گرفته توسط مدیر</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
@@ -312,7 +312,7 @@ export function DeadLetterQueueSubTab() {
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {countOf(stats?.total)}
           </div>
-          <p className="text-xs text-slate-400 mt-1">نرخ بقا و ذخیره امن رویدادها</p>
+          <p className="text-xs text-slate-500 mt-1">نرخ بقا و ذخیره امن رویدادها</p>
         </div>
       </div>
 
@@ -322,7 +322,7 @@ export function DeadLetterQueueSubTab() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/60">
             <Filter className="w-4 h-4 text-slate-400" />
-            <select
+            <select aria-label="وضعیت خطا"
               value={statusFilter}
               onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
               className="bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 outline-none"
@@ -335,8 +335,8 @@ export function DeadLetterQueueSubTab() {
           </div>
 
           <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/60">
-            <span className="text-xs text-slate-400">منبع:</span>
-            <select
+            <span className="text-xs text-slate-500">منبع:</span>
+            <select aria-label="منبع خطا"
               value={sourceFilter}
               onChange={e => { setSourceFilter(e.target.value); setPage(1); }}
               className="bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 outline-none"
@@ -410,7 +410,7 @@ export function DeadLetterQueueSubTab() {
             <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="p-3 w-10 text-center">
-                  {canManage && <button onClick={toggleSelectAll} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                  {canManage && <button aria-label="انتخاب همه" onClick={toggleSelectAll} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                     {selectedIds.length === items.length && items.length > 0 ? (
                       <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     ) : (
@@ -430,14 +430,14 @@ export function DeadLetterQueueSubTab() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="p-12 text-center text-slate-400">
+                  <td colSpan={8} className="p-12 text-center text-slate-500">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
                     در حال بارگذاری صف خطا…
                   </td>
                 </tr>
               ) : items.length === 0 && !listError ? (
                 <tr>
-                  <td colSpan={8} className="p-12 text-center text-slate-400">
+                  <td colSpan={8} className="p-12 text-center text-slate-500">
                     <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
                     هیچ رویدادی در صف قرنطینه وجود ندارد. تمام جریان‌های دامنه‌ای پایدار و سلامت هستند.
                   </td>
@@ -456,7 +456,7 @@ export function DeadLetterQueueSubTab() {
                         }`}
                       >
                         <td className="p-3 text-center">
-                          {canManage && <button onClick={() => toggleSelectOne(item.id)}>
+                          {canManage && <button aria-pressed={isSelected} aria-label={`انتخاب ردیف ${formatPersianNumber(item.id)}`} onClick={() => toggleSelectOne(item.id)}>
                             {isSelected ? (
                               <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                             ) : (
@@ -469,7 +469,7 @@ export function DeadLetterQueueSubTab() {
                           <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                             <span className="text-[11px] text-indigo-600 dark:text-indigo-400" title={item.eventType}>{eventTypeLabel(item.eventType)}</span>
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono mt-0.5" title={item.originalEventId}>
+                          <div className="text-[10px] text-slate-500 font-mono mt-0.5" title={item.originalEventId}>
                             {item.originalEventId.substring(0, 18)}...
                           </div>
                         </td>
@@ -492,7 +492,7 @@ export function DeadLetterQueueSubTab() {
                               ? 'پیام‌رسان همکاران'
                               : item.source}
                           </div>
-                          <div className="text-[10px] text-slate-400 mt-0.5">تعداد تلاش: {formatPersianNumber(item.retryCount ?? 0)} بار</div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">تعداد تلاش: {formatPersianNumber(item.retryCount ?? 0)} بار</div>
                         </td>
 
                         <td className="p-3 max-w-xs">
@@ -593,14 +593,14 @@ export function DeadLetterQueueSubTab() {
 
                               <div>
                                 <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">ردیابی خطا:</div>
-                                <div className="text-[11px] font-mono bg-rose-950/20 border border-rose-900/40 text-rose-300 p-3 rounded-xl overflow-x-auto max-h-56 dir-ltr text-left">
+                                <div className="text-[11px] font-mono bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl overflow-x-auto max-h-56 dir-ltr text-left">
                                   {item.errorStack || item.failureReason || 'ردیابی ذخیره نشده است.'}
                                 </div>
                               </div>
                             </div>
 
                             {item.resolvedAt && (
-                              <div className="mt-3 text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                              <div className="mt-3 text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>حل‌شده در تاریخ {formatPersianDate(item.resolvedAt)}: {item.resolutionNotes}</span>
                               </div>
@@ -631,11 +631,11 @@ export function DeadLetterQueueSubTab() {
                   <Edit3 className="w-4 h-4 text-indigo-500" />
                   اصلاح داده رویداد #{toPersianDigits(editingItem.id)} ({eventTypeLabel(editingItem.eventType)})
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   مقادیر معیوب را اصلاح کنید و سپس رویداد را در گذرگاه دامنه‌ای بازپخش کنید.
                 </p>
               </div>
-              <button onClick={closeEditor} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <button aria-label="بستن" onClick={closeEditor} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 ✕
               </button>
             </div>

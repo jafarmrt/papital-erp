@@ -28,6 +28,8 @@ import { auditActionLabel, auditActionOptions } from '../lib/audit/auditActionLa
 import { DialogLayer } from '../components/common/DialogLayer';
 import { auditEntityTitle } from '../lib/audit/auditEntityTitles';
 import { knownCount, readStateOf } from '../lib/readState';
+import { PageHeader } from '../components/common/PageHeader';
+import { HEADER_BUTTON } from '../components/common/pageHeaderStyles';
 
 /** v9.0.214 (TD-537): خطای خواندن سجل، با پیام فارسی ۴۰۳ به‌جای «هیچ رکوردی یافت نشد» */
 function logsLoadErrorMessage(error: unknown): string {
@@ -171,48 +173,25 @@ export default function ActivityLogsPage() {
   ];
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center shadow-md">
-            <ShieldAlert className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">سجل تغییرات و رویدادهای کاربران</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              ثبت جامع و ممیزی امنیتی از تمامی ورود و خروج‌ها، تغییرات اسناد مالی، انبار و تنظیمات مالکیتی
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => { void filterOptionsQuery.refetch(); void logsQuery.refetch(); }}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-            title="به‌روزرسانی داده‌ها"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            به‌روزرسانی
-          </button>
-          <button
-            onClick={() => { void handleExportExcel(); }}
-            disabled={preparingReport !== null || logs.length === 0}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50"
-            title="دریافت فایل اکسل"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            {preparingReport === 'excel' ? 'در حال آماده‌سازی…' : 'خروجی اکسل'}
-          </button>
-          <button
-            onClick={() => { void handlePrintPreview(); }}
-            disabled={preparingReport !== null || logs.length === 0}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors shadow-xs disabled:opacity-50"
-          >
-            <Printer className="w-4 h-4" />
-            {preparingReport === 'print' ? 'در حال آماده‌سازی…' : 'پیش‌نمایش چاپ امنیتی'}
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader icon={ShieldAlert} title="سجل تغییرات"
+        description="همه ورودها، خروج‌ها و تغییرهای کاربران در اسناد مالی، انبار و تنظیمات"
+        actions={(
+          <>
+            <button type="button" onClick={() => { void filterOptionsQuery.refetch(); void logsQuery.refetch(); }} className={HEADER_BUTTON} title="به‌روزرسانی داده‌ها">
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              به‌روزرسانی
+            </button>
+            <button type="button" onClick={() => { void handleExportExcel(); }} disabled={preparingReport !== null || logs.length === 0} className={HEADER_BUTTON} title="دریافت فایل اکسل">
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              {preparingReport === 'excel' ? 'در حال آماده‌سازی…' : 'خروجی اکسل'}
+            </button>
+            <button type="button" onClick={() => { void handlePrintPreview(); }} disabled={preparingReport !== null || logs.length === 0} className={HEADER_BUTTON}>
+              <Printer className="w-4 h-4" />
+              {preparingReport === 'print' ? 'در حال آماده‌سازی…' : 'پیش‌نمایش چاپ امنیتی'}
+            </button>
+          </>
+        )} />
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -229,7 +208,7 @@ export default function ActivityLogsPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">کاربران دارای رویداد</p>
-            <p className="text-2xl font-black text-emerald-600 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, accountCount(filterOptions.users))}</p>
+            <p className="text-2xl font-black text-emerald-700 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, accountCount(filterOptions.users))}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <UserCheck className="w-5 h-5" />
@@ -249,7 +228,7 @@ export default function ActivityLogsPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">پایش بلادرنگ و فعال</p>
-            <p className="text-sm font-bold text-emerald-600 mt-2 flex items-center gap-1.5">
+            <p className="text-sm font-bold text-emerald-700 mt-2 flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse inline-block"></span>
               سامانه در حال ثبت فعال
             </p>
@@ -303,7 +282,7 @@ export default function ActivityLogsPage() {
           </div>
 
           <div className="md:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <select
+            <select aria-label="کاربر"
               value={userFilter}
               onChange={(e) => { setUserFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
@@ -312,7 +291,7 @@ export default function ActivityLogsPage() {
               <AuditUserOptions users={filterOptions.users} />
             </select>
 
-            <select
+            <select aria-label="نوع اقدام"
               value={actionFilter}
               onChange={(e) => { setActionFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
@@ -323,7 +302,7 @@ export default function ActivityLogsPage() {
               ))}
             </select>
 
-            <select
+            <select aria-label="بخش"
               value={entityFilter}
               onChange={(e) => { setEntityFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
@@ -349,14 +328,14 @@ export default function ActivityLogsPage() {
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-slate-400" />
             <span className="text-slate-500 font-medium">بازه زمانی:</span>
-            <JalaliDateInput
+            <JalaliDateInput ariaLabel="از تاریخ"
               value={startDate}
               onChange={iso => { setStartDate(isoToJalaliDate(iso)); setPage(1); }}
               className="px-2 py-1 border border-slate-200 rounded text-xs outline-none focus:ring-1 focus:ring-blue-500 w-28"
               containerClassName="inline-block"
             />
-            <span className="text-slate-400">تا</span>
-            <JalaliDateInput
+            <span className="text-slate-500">تا</span>
+            <JalaliDateInput ariaLabel="تا تاریخ"
               value={endDate}
               onChange={iso => { setEndDate(isoToJalaliDate(iso)); setPage(1); }}
               className="px-2 py-1 border border-slate-200 rounded text-xs outline-none focus:ring-1 focus:ring-blue-500 w-28"
@@ -396,7 +375,7 @@ export default function ActivityLogsPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-500">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-blue-600" />
                     در حال بارگذاری رویدادهای سجل…
                   </td>
@@ -409,14 +388,14 @@ export default function ActivityLogsPage() {
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-500">
                     هیچ رکوردی مطابق با فیلترهای انتخابی یافت نشد.
                   </td>
                 </tr>
               ) : (
                 logs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3.5 px-4 font-mono text-slate-400 text-2xs">
+                    <td className="py-3.5 px-4 font-mono text-slate-500 text-2xs">
                       #{formatPersianCode(log.id)}
                     </td>
                     <td className="py-3.5 px-4 font-medium text-slate-700 whitespace-nowrap">
@@ -429,7 +408,7 @@ export default function ActivityLogsPage() {
                         </div>
                         <div>
                           <p className="font-bold text-slate-900">{log.userFullName || log.username}</p>
-                          <p className="text-2xs text-slate-400 font-mono">@{log.username}</p>
+                          <p className="text-2xs text-slate-500 font-mono">@{log.username}</p>
                         </div>
                       </div>
                     </td>
@@ -447,7 +426,7 @@ export default function ActivityLogsPage() {
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <div className="flex flex-col items-center gap-1">
                         <DeviceBadge userAgent={log.details?.userAgent} ipAddress={log.ipAddress} />
-                        <span className="font-mono text-3xs text-slate-400">
+                        <span className="font-mono text-3xs text-slate-500">
                           {log.ipAddress || '—'}
                         </span>
                       </div>
@@ -523,20 +502,20 @@ export default function ActivityLogsPage() {
               {/* Summary Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                 <div>
-                  <span className="text-slate-400 block mb-0.5">کاربر مجری:</span>
+                  <span className="text-slate-500 block mb-0.5">کاربر مجری:</span>
                   <span className="font-bold text-slate-900">{selectedLog.userFullName || selectedLog.username}</span>
                   <span className="text-slate-500 block text-2xs font-mono">@{selectedLog.username}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block mb-0.5">نوع اقدام:</span>
+                  <span className="text-slate-500 block mb-0.5">نوع اقدام:</span>
                   <div>{getActionBadge(selectedLog.action)}</div>
                 </div>
                 <div>
-                  <span className="text-slate-400 block mb-0.5">بخش / موجودیت:</span>
+                  <span className="text-slate-500 block mb-0.5">بخش / موجودیت:</span>
                   <span className="font-bold text-slate-800">{auditEntityTitle(selectedLog.entity)} {selectedLog.entityId ? `(#${formatPersianCode(selectedLog.entityId)})` : ''}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block mb-0.5">نشانی IP:</span>
+                  <span className="text-slate-500 block mb-0.5">نشانی IP:</span>
                   <span className="font-mono font-bold text-slate-700 bg-slate-200/60 px-2 py-0.5 rounded text-2xs inline-block">
                     {selectedLog.ipAddress || 'ثبت نشده'}
                   </span>
@@ -562,19 +541,19 @@ export default function ActivityLogsPage() {
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-2xs">
                       <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                        <span className="text-slate-400 block mb-0.5">نوع دستگاه:</span>
+                        <span className="text-slate-500 block mb-0.5">نوع دستگاه:</span>
                         <span className="font-bold text-slate-800">{ua.deviceLabel}</span>
                       </div>
                       <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                        <span className="text-slate-400 block mb-0.5">سیستم‌عامل:</span>
+                        <span className="text-slate-500 block mb-0.5">سیستم‌عامل:</span>
                         <span className="font-bold text-slate-800">{ua.os}</span>
                       </div>
                       <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                        <span className="text-slate-400 block mb-0.5">مرورگر وب:</span>
+                        <span className="text-slate-500 block mb-0.5">مرورگر وب:</span>
                         <span className="font-bold text-slate-800">{ua.browser}</span>
                       </div>
                       <div className="bg-white p-2.5 rounded-lg border border-slate-200 sm:col-span-3">
-                        <span className="text-slate-400 block mb-1">شناسه خام مرورگر:</span>
+                        <span className="text-slate-500 block mb-1">شناسه خام مرورگر:</span>
                         <span className="font-mono text-3xs text-slate-600 break-all block ltr text-left bg-slate-50 p-2 rounded border border-slate-100">
                           {selectedLog.details.userAgent}
                         </span>
@@ -628,7 +607,7 @@ export default function ActivityLogsPage() {
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                             <div className="bg-white p-3 rounded-lg border border-slate-200">
-                              <span className="text-slate-400 block mb-0.5 text-2xs">وضعیت رویداد:</span>
+                              <span className="text-slate-500 block mb-0.5 text-2xs">وضعیت رویداد:</span>
                               <span className={`font-bold ${
                                 selectedLog.action === 'LOGIN' ? 'text-emerald-700' :
                                 selectedLog.action === 'LOGIN_FAILED' ? 'text-rose-700' : 'text-slate-700'
@@ -640,42 +619,42 @@ export default function ActivityLogsPage() {
 
                             {selectedLog.details.reason && (
                               <div className="bg-white p-3 rounded-lg border border-rose-100 bg-rose-50/30">
-                                <span className="text-rose-400 block mb-0.5 text-2xs">علت عدم موفقیت:</span>
+                                <span className="text-rose-700 block mb-0.5 text-2xs">علت عدم موفقیت:</span>
                                 <span className="font-bold text-rose-700">{selectedLog.details.reason}</span>
                               </div>
                             )}
 
                             {selectedLog.details.method && (
                               <div className="bg-white p-3 rounded-lg border border-slate-200">
-                                <span className="text-slate-400 block mb-0.5 text-2xs">شیوه احراز هویت:</span>
+                                <span className="text-slate-500 block mb-0.5 text-2xs">شیوه احراز هویت:</span>
                                 <span className="font-semibold text-slate-800">{selectedLog.details.method}</span>
                               </div>
                             )}
 
                             {selectedLog.details.newDevice === true && (
                               <div className="bg-white p-3 rounded-lg border border-amber-200 bg-amber-50/30">
-                                <span className="text-amber-600 block mb-0.5 text-2xs">مرورگر یا دستگاه:</span>
+                                <span className="text-amber-700 block mb-0.5 text-2xs">مرورگر یا دستگاه:</span>
                                 <span className="font-bold text-amber-800">تازه؛ نخستین ورود به این حساب با آن، یا نخستین ورود پس از عوض شدن رمز یا بستن دستگاه‌ها</span>
                               </div>
                             )}
 
                             {selectedLog.details.remainingAttempts !== undefined && (
                               <div className="bg-white p-3 rounded-lg border border-amber-200 bg-amber-50/30">
-                                <span className="text-amber-600 block mb-0.5 text-2xs">فرصت‌های باقیمانده ورود:</span>
+                                <span className="text-amber-700 block mb-0.5 text-2xs">فرصت‌های باقیمانده ورود:</span>
                                 <span className="font-mono font-bold text-amber-800">{formatPersianNumber(selectedLog.details.remainingAttempts)} بار دیگر</span>
                               </div>
                             )}
 
                             {selectedLog.details.lockoutMinutes && (
                               <div className="bg-white p-3 rounded-lg border border-rose-200 bg-rose-50/30">
-                                <span className="text-rose-500 block mb-0.5 text-2xs">مدت قفل حساب:</span>
+                                <span className="text-rose-700 block mb-0.5 text-2xs">مدت قفل حساب:</span>
                                 <span className="font-mono font-bold text-rose-800">{formatPersianNumber(selectedLog.details.lockoutMinutes)} دقیقه</span>
                               </div>
                             )}
 
                             {selectedLog.details.role && (
                               <div className="bg-white p-3 rounded-lg border border-slate-200">
-                                <span className="text-slate-400 block mb-0.5 text-2xs">نقش کاربری در زمان ورود:</span>
+                                <span className="text-slate-500 block mb-0.5 text-2xs">نقش کاربری در زمان ورود:</span>
                                 <span className="font-semibold text-slate-800">{selectedLog.details.roleName || selectedLog.details.role}</span>
                               </div>
                             )}

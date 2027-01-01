@@ -45,7 +45,7 @@ export function SalesCorrectionTools({ sheet, draft, disabled, onApply }: SalesC
         {field('percent', 'درصد تخفیف', 'جای تخفیف قبلی هر ردیف را می‌گیرد.')}
         {field('factor', 'ضریب قیمت', 'برای وقتی که نرخ ارز عوض شده است؛ روی قیمت کنونی فاکتور حساب می‌شود.')}
       </div>
-      {error && <p role="alert" className="mt-2 text-[11px] font-bold text-rose-600">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[11px] font-bold text-rose-700">{error}</p>}
     </fieldset>
   );
 }

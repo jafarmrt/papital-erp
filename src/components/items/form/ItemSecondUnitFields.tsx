@@ -60,7 +60,7 @@ export function ItemSecondUnitFields({ form, setForm }: ItemSecondUnitFieldsProp
         )}
         {second && known !== null && <p className="text-xs text-slate-600 pt-7">{ratioText(main, { unit: second, ratio: String(known) })}</p>}
       </div>
-      <p className="col-span-2 -mt-2 text-[10px] text-slate-400 leading-relaxed">
+      <p className="col-span-2 -mt-2 text-[10px] text-slate-500 leading-relaxed">
         با واحد دوم، مقدار رسید، حواله، انتقال و شمارش را می‌توانید با هر کدام از دو واحد بنویسید. موجودی و گزارش‌ها با واحد اصلی می‌مانند و تغییر نسبت فقط بر سندهای بعدی اثر دارد.
       </p>
     </>

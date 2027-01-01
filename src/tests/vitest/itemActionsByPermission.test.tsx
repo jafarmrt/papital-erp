@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rialDisplayOf } from '../../lib/rialDisplay';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -104,7 +104,7 @@ describe('Pricing page price fields by permission (O14)', () => {
     await waitFor(() => expect(screen.getAllByPlaceholderText('مبلغ').length).toBeGreaterThan(0));
     for (const input of screen.getAllByPlaceholderText('مبلغ')) expect((input as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByText('ورود سریع اکسل قیمت')).toBeNull();
-    expect(screen.queryByText('به‌روزرسانی قیمت‌ها')).toBeNull();
+    expect(screen.queryByText('ذخیره تغییرات این کالا')).toBeNull();
     expect(screen.queryByText('+۱۰٪')).toBeNull();
   });
 
@@ -115,7 +115,10 @@ describe('Pricing page price fields by permission (O14)', () => {
     await waitFor(() => expect(screen.getAllByPlaceholderText('مبلغ').length).toBeGreaterThan(0));
     for (const input of screen.getAllByPlaceholderText('مبلغ')) expect((input as HTMLInputElement).disabled).toBe(false);
     expect(screen.getByText('ورود سریع اکسل قیمت')).toBeTruthy();
-    expect(screen.getByText('به‌روزرسانی قیمت‌ها')).toBeTruthy();
+    // v12 evaluation: the save button comes with the first change of the card
+    expect(screen.queryByText('ذخیره تغییرات این کالا')).toBeNull();
+    fireEvent.change(screen.getAllByPlaceholderText('مبلغ')[0], { target: { value: '1200' } });
+    expect(await screen.findByText('ذخیره تغییرات این کالا')).toBeTruthy();
   });
 });
 

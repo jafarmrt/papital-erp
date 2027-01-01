@@ -56,7 +56,7 @@ export function ShippingMethodsSection({ canManage }: { canManage: boolean }) {
             <div className="space-y-0.5">
               <p className="text-sm font-bold text-slate-800">
                 {m.title}
-                <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-bold ${m.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-bold ${m.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                   {m.isActive ? 'روی سایت' : 'خاموش'}
                 </span>
               </p>

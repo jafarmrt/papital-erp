@@ -9,7 +9,7 @@ export function ReservationSourceLink({ entry }: { entry: Pick<ReservedItemDetai
   return (
     <Link
       to={reservationSourcePath(entry)}
-      className={`inline-flex items-center gap-1 font-bold ${proforma ? 'text-purple-600 hover:text-purple-800' : 'text-cyan-600 hover:text-cyan-800'}`}
+      className={`inline-flex items-center gap-1 font-bold ${proforma ? 'text-purple-600 hover:text-purple-800' : 'text-cyan-700 hover:text-cyan-800'}`}
     >
       <span>{proforma ? 'مشاهده پیش‌فاکتور' : 'مشاهده کنترل موجودی پروژه'}</span>
       <ExternalLink size={12} />

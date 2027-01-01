@@ -32,7 +32,7 @@ export function ScheduleTaskRow({ stageId, productId, taskIdx, task, plan, loggi
       {/* Piecework Task Select / Custom Input */}
       <div className="sm:col-span-4 flex items-center gap-1">
         {/* v9.0.423 (TD-767): فهرست جست‌وجوپذیر به جای select بومی روی همه عناوین کارمزدی */}
-        <SearchableSelect
+        <SearchableSelect ariaLabel="عنوان کارمزدی"
           className="w-full"
           disabled={!canEdit}
           value={task.taskId ? String(task.taskId) : ''}

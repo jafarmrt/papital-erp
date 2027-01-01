@@ -6,6 +6,8 @@ import { publishedVersionOf, recordDefinitionVersion } from './workflowSnapshot.
 import { isUnguardedAction, liveActionStableKey, mergeWorkflowActionRows, publishedWorkflowActions } from '../accounting/publishedWorkflowActions.js';
 import { SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
 import type { SeedGuardUpgrade, SeedStepGuard } from './seedGuardUpgrade.js';
+// an older install keeps the titles as the seed of its day wrote them («تایید»)
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 
 /**
  * v9.0.35 (TD-445، یافته B14-03، تصمیم مالک محصول ت۲ «فقط مجوز»): گام‌های گردش‌کار پیش‌فرض اسناد با مجوز بسته می‌شوند،
@@ -22,13 +24,13 @@ interface StepGuard { from: string; to: string; actionKey: string; title: string
  * برای همه
  */
 const DOC_APPROVAL_GUARDS_V9035: ReadonlyArray<StepGuard> = [
-  { from: 'draft', to: 'warehouse_review', actionKey: 'submit_to_warehouse', title: 'ارسال به انبار جهت تایید اقلام', requiredRole: '', requiredPermission: '' },
-  { from: 'warehouse_review', to: 'accounting_review', actionKey: 'approve_warehouse', title: 'تایید انبارداری و تحویل کالا', requiredRole: '', requiredPermission: 'warehouse.out' },
-  { from: 'accounting_review', to: 'approved', actionKey: 'approve_accounting', title: 'تایید نهایی واحد مالی و صدور سند', requiredRole: '', requiredPermission: 'accounting.vouchers' },
+  { from: 'draft', to: 'warehouse_review', actionKey: 'submit_to_warehouse', title: 'ارسال به انبار جهت تأیید اقلام', requiredRole: '', requiredPermission: '' },
+  { from: 'warehouse_review', to: 'accounting_review', actionKey: 'approve_warehouse', title: 'تأیید انبارداری و تحویل کالا', requiredRole: '', requiredPermission: 'warehouse.out' },
+  { from: 'accounting_review', to: 'approved', actionKey: 'approve_accounting', title: 'تأیید نهایی واحد مالی و صدور سند', requiredRole: '', requiredPermission: 'accounting.vouchers' },
   { from: 'warehouse_review', to: 'rejected', actionKey: 'reject', title: 'رد پیش‌فاکتور توسط انبار', requiredRole: '', requiredPermission: 'warehouse.out' },
   { from: 'accounting_review', to: 'rejected', actionKey: 'reject', title: 'رد پیش‌فاکتور توسط مالی', requiredRole: '', requiredPermission: 'accounting.vouchers' },
   { from: 'rejected', to: 'draft', actionKey: 'reopen', title: 'بازگشایی مجدد جهت اصلاح', requiredRole: '', requiredPermission: '' },
-  { from: 'draft', to: 'approved', actionKey: 'direct_approve', title: 'تایید مستقیم مدیریتی', requiredRole: '', requiredPermission: 'workflow.admin' },
+  { from: 'draft', to: 'approved', actionKey: 'direct_approve', title: 'تأیید مستقیم مدیریتی', requiredRole: '', requiredPermission: 'workflow.admin' },
 ];
 
 /**
@@ -90,7 +92,7 @@ export async function upgradeLegacyDocApprovalGuards(): Promise<boolean> {
       const legacy = legacyByKey.get(key);
       const rules = Array.isArray(t.ruleConditionsJson) ? t.ruleConditionsJson : [];
       const untouched = legacy && !seen.has(key)
-        && (t.title ?? '') === legacy.title && (t.requiredRole ?? '') === legacy.requiredRole && (t.requiredPermission ?? '') === legacy.requiredPermission
+        && approvalSpelling(t.title ?? '') === legacy.title && (t.requiredRole ?? '') === legacy.requiredRole && (t.requiredPermission ?? '') === legacy.requiredPermission
         && (t.approvalRuleType ?? 'SINGLE') === 'SINGLE' && rules.length === 0 && !(t.autoActionKey ?? '')
         && Number(t.isInitiatorExcluded ?? 0) === 0 && Number(t.isInitiatorOnly ?? 0) === 0;
       if (!untouched) return false;

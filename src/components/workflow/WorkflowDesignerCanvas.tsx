@@ -62,6 +62,8 @@ const STATE_COLORS: Record<string, { bg: string; border: string; text: string; h
   purple: { bg: 'bg-purple-50 dark:bg-purple-950/40', border: 'border-purple-300 dark:border-purple-700', text: 'text-purple-900 dark:text-purple-200', header: 'bg-purple-200 dark:bg-purple-800' }
 };
 
+const STATE_COLOR_NAMES: Record<string, string> = { gray: 'خاکستری', amber: 'کهربایی', sky: 'آبی', indigo: 'نیلی', emerald: 'سبز', rose: 'سرخ', purple: 'بنفش' };
+
 export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ definitionId, onBack }) => {
   const fieldId = useId();
   const { data: detailData, isLoading, refetch } = useWorkflowDefinitionDetailQuery(definitionId);
@@ -554,10 +556,10 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">رنگ تم گرافیکی</label>
                 <div className="flex flex-wrap gap-2">
                   {Object.keys(STATE_COLORS).map(c => (
-                    <button
+                    <button aria-label={`رنگ ${STATE_COLOR_NAMES[c] ?? c}`} aria-pressed={selectedNode.color === c}
                       key={c}
                       onClick={() => setNodes(prev => prev.map(n => n.stateKey === selectedNodeKey ? { ...n, color: c } : n))}
-                      className={`w-6 h-6 rounded-full border-2 ${selectedNode.color === c ? 'border-black dark:border-white scale-110' : 'border-transparent'}`}
+                      className={`w-6 h-6 max-md:w-10 rounded-full border-2 ${selectedNode.color === c ? 'border-black dark:border-white scale-110' : 'border-transparent'}`}
                       style={{ backgroundColor: c === 'sky' ? '#38bdf8' : c === 'amber' ? '#fbbf24' : c === 'emerald' ? '#34d399' : c === 'rose' ? '#f43f5e' : c === 'purple' ? '#c084fc' : c === 'indigo' ? '#818cf8' : '#94a3b8' }}
                     />
                   ))}
@@ -697,14 +699,14 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
                   setEdges(prev => prev.filter((_, idx) => idx !== selectedEdgeIndex));
                   setSelectedEdgeIndex(null);
                 }}
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 rounded-lg transition-colors mt-4"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 rounded-lg transition-colors mt-4"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>حذف این اقدام</span>
               </button>
             </div>
           ) : (
-            <div className="p-8 text-center text-gray-400 dark:text-gray-500 text-xs">
+            <div className="p-8 text-center text-gray-500 dark:text-gray-500 text-xs">
               روی یکی از گام‌ها یا اقدام‌های بوم کلیک کنید تا ویژگی‌هایش را ویرایش کنید.
             </div>
           )}

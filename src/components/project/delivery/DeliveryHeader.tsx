@@ -27,7 +27,7 @@ function MarkCompletedBox({ delivery }: { delivery: ProjectDelivery }) {
             ? 'bg-emerald-50 border-emerald-200 cursor-default text-emerald-800'
             : matrix.allCompleted
             ? 'bg-amber-50/80 border-amber-200/80 cursor-pointer hover:bg-amber-100/70 text-slate-800'
-            : 'bg-slate-100 border-slate-200 cursor-not-allowed opacity-80 text-slate-500'
+            : 'bg-slate-100 border-slate-200 cursor-not-allowed opacity-80 text-slate-600'
         }`}
         title={
           alreadyCompleted
@@ -60,7 +60,7 @@ function MarkCompletedBox({ delivery }: { delivery: ProjectDelivery }) {
       {!alreadyCompleted && (
         <div className="text-[10px] px-1 flex items-center gap-1">
           {matrix.loading ? (
-            <span className="text-slate-400">در حال بررسی ماتریس پیشرفت فیزیکی...</span>
+            <span className="text-slate-500">در حال بررسی ماتریس پیشرفت فیزیکی...</span>
           ) : matrix.failed ? (
             <span className="text-rose-700 font-medium">ماتریس پیشرفت فیزیکی خوانده نشد</span>
           ) : matrix.allCompleted ? (
@@ -155,7 +155,7 @@ export function DeliveryHeader({ delivery }: { delivery: ProjectDelivery }) {
                 تعریف نشده
               </span>
             ) : (
-              <select
+              <select aria-label="انبار مقصد"
                 value={targetLocation}
                 onChange={(e) => setTargetLocation(e.target.value)}
                 className="bg-transparent font-bold text-slate-900 text-xs focus:outline-none cursor-pointer"
