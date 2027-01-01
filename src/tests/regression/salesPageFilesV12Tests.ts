@@ -21,6 +21,8 @@ type Admin = Awaited<ReturnType<typeof sandboxAdminClient>>;
 type Reader = Pick<Admin, 'get'>;
 interface LeadAnswer { id: number; version: number; stage: string; probability: number; phone: string; contactPhones?: string; nextFollowUpDate?: string | null; saleAmount?: number | null; saleCurrency?: string | null; estimatedValue: number }
 
+/** both numbers of the party, with the Persian comma */
+const PARTY_NUMBERS = ['09120000001', '02100000002'].join('\u060c ');
 const shiftDay = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const statsOf = async (client: Reader, query = ''): Promise<CrmStats> => (await client.get(`/api/crm/stats${query}`)).body as CrmStats;
 const fileOf = async (client: Reader, id: number): Promise<LeadAnswer & { document?: { payable: number } | null }> => (await client.get(`/api/crm/leads/${id}`)).body;
@@ -183,8 +185,8 @@ export async function runSalesPageFilesV12Tests(shouldRun: ShouldRun): Promise<T
         { title: 'alone', stage: 'lead', status: 'active', phone: '' },
       ]).returning({ id: crmLeads.id });
       const shown = await fileOf(admin, bare.id);
-      check(problems, 'the file', [shown.contactPhones, shown.phone], ['09120000001، 02100000002', '']);
-      check(problems, 'the list', [(await rowOf(admin, bare.id))?.contactPhones, (await rowOf(admin, own.id))?.contactPhones, (await rowOf(admin, alone.id))?.contactPhones], ['09120000001، 02100000002', '09120000009', '']);
+      check(problems, 'the file', [shown.contactPhones, shown.phone], [PARTY_NUMBERS, '']);
+      check(problems, 'the list', [(await rowOf(admin, bare.id))?.contactPhones, (await rowOf(admin, own.id))?.contactPhones, (await rowOf(admin, alone.id))?.contactPhones], [PARTY_NUMBERS, '09120000009', '']);
       await admin.put(`/api/crm/leads/${bare.id}`, { notes: 'x', version: shown.version });
       const [stored] = await orm.select({ phone: crmLeads.phone }).from(crmLeads).where(eq(crmLeads.id, bare.id));
       check(problems, 'stored after an edit', stored.phone ?? '', '');
