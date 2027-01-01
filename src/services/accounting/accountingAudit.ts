@@ -34,6 +34,7 @@ export interface VoucherAuditSnapshot {
     currency: string;
     exchangeRate: string;
     description: string;
+    costCenter: string;
   }>;
 }
 
@@ -60,6 +61,7 @@ export function voucherAuditSnapshot(v: JournalVoucher): VoucherAuditSnapshot {
       currency: text(item.currency),
       exchangeRate: text(item.exchangeRate),
       description: text(item.description),
+      costCenter: text(item.costCenterName),
     })),
   };
 }

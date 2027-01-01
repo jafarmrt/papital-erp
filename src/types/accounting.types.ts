@@ -74,6 +74,9 @@ export interface JournalVoucherItem {
   exchangeRate?: number | null;
   exchange_rate?: number | null;
   description?: string | null;
+  /** v12: the part of the business an expense row was for; empty = «عمومی» */
+  costCenterId?: number | null;
+  costCenterName?: string | null;
 }
 
 export interface JournalVoucher {

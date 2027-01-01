@@ -122,6 +122,8 @@ export const voucherItemSchema = z.object({
   exchangeRate: decimalInput('نرخ تبدیل ردیف').optional()
     .refine(v => v === undefined || Number(v) > 0, 'نرخ تبدیل ردیف باید بزرگتر از صفر باشد'),
   description: z.string().optional(),
+  // v12: which part of the business an expense row was for, always optional
+  costCenterId: z.coerce.number().int().positive().max(2147483647).nullable().optional(),
 }).refine(it => (Number(it.debit) > 0 || Number(it.credit) > 0), {
   message: 'هر ردیف سند باید حداقل دارای مبلغ بدهکار یا بستانکار بزرگتر از صفر باشد'
 });
@@ -364,6 +366,8 @@ export const createTreasuryTxSchema = z.object({
     allocations: settlementParts.optional(),
     // v11 tool 5: a miscellaneous receipt or payment spent on a production project
     projectId: z.coerce.number().int().positive().max(2147483647).nullable().optional(),
+    // v12: the part of the business a miscellaneous expense was for
+    costCenterId: z.coerce.number().int().positive().max(2147483647).nullable().optional(),
     // v12 colleague sales part B2: rials per euro of a rial «حساب جاری شریک» row
     partnerEuroRate: optionalPositiveRate,
     // v12: rial money on a foreign balance of a customer or supplier

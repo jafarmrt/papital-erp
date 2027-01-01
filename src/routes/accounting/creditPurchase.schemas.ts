@@ -17,6 +17,7 @@ export const creditPurchaseSchema = z.object({
     reference: text,
     accountId: id('حساب هزینه یا دارایی خرید را انتخاب کنید'),
     projectId: z.number().int().positive().max(2147483647).nullable().optional(),
+    costCenterId: z.number().int().positive().max(2147483647).nullable().optional(),
     amount,
     description: text,
     attachments: z.array(z.any()).optional(),

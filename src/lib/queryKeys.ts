@@ -110,6 +110,8 @@ export const QUERY_KEYS = {
   accounting: {
     all: ['accounting'] as const,
     summary: () => ['accounting', 'summary'] as const,
+    /** v12: the cost centres by name */
+    costCenters: ['accounting', 'cost-centers'] as const,
     // پیشوند فهرست و درخت حساب‌ها
     accounts: () => ['accounting', 'accounts'] as const,
     accountsList: () => ['accounting', 'accounts', 'list'] as const,
@@ -314,6 +316,15 @@ export const QUERY_KEYS = {
     // v12: the profit of the projects, and of one as it was read (its status and plan are part of the figures)
     projectProfit: (params: Record<string, unknown> | object) => ['reports', 'project-profit', params] as const,
     projectProfitOf: (projectId: number, readAs: string) => ['reports', 'project-profit-of', projectId, readAs] as const,
+    // v12: the budget of a year beside the actual figures, and the past months its first numbers come from
+    budget: (year: number, includeDrafts: boolean) => ['reports', 'budget', year, includeDrafts] as const,
+    budgets: ['reports', 'budget'] as const,
+    budgetPast: ['reports', 'budget-past'] as const,
+    // v12: the expenses of a year by cost centre, the voucher rows behind a figure, and the centres of the old Excel files
+    costCenters: ['reports', 'cost-centers'] as const,
+    costCenterReport: (year: number, includeDrafts: boolean) => ['reports', 'cost-centers', 'year', year, includeDrafts] as const,
+    costCenterRows: (choice: object) => ['reports', 'cost-centers', 'rows', choice] as const,
+    importedCostCenters: ['reports', 'cost-centers', 'imported'] as const,
     dashboardSummary: ['reports', 'dashboard-summary'] as const,
   },
 
