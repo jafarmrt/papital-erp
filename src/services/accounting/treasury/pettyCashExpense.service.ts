@@ -17,7 +17,8 @@ import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { TreasuryTransactionService } from './treasuryTransaction.service.js';
 import { lockTreasuryBankRow, postTreasuryRow } from './treasuryPosting.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
-import { EXPENSE_ACCOUNT_TYPES, expenseLineDetail, isFixedAssetAccount, projectTitleOf, resolveExpenseProjects } from './expenseProject.js';
+import { isFixedAssetAccount } from '../../../lib/accounting/fixedAssets.js';
+import { EXPENSE_ACCOUNT_TYPES, expenseLineDetail, projectTitleOf, resolveExpenseProjects } from './expenseProject.js';
 
 /**
  * v10.1.32 (D-16، تصمیم مالک محصول ت۳۰ «متغیر»): صورت‌هزینه تنخواه‌گردان. یک پرداخت خزانه از حساب تنخواه (نوع

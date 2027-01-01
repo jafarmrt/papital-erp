@@ -12,6 +12,7 @@ import { assertAccountCodeAvailable, guardAccountCode, requireAccountCode } from
 import { isValidAccountCode, normalizeAccountCode } from '../../lib/accounting/accountCode.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 import { assertRecordVersion } from '../recordVersion.js';
+import { seedFixedAssetGroups } from './fixedAssets/defaultGroups.js';
 
 export interface NewAccountInput {
   code: string;
@@ -140,6 +141,8 @@ export class ChartOfAccountsService {
       }
     }
 
+    // v12 evaluation: the groups of fixed assets stand on these accounts
+    await seedFixedAssetGroups();
     return { seededCount };
   }
 

@@ -9,6 +9,7 @@ export * from './personnel';
 export * from './accounting';
 export * from './purchaseCorrections';
 export * from './salesCorrections';
+export * from './fixedAssets';
 export * from './purchaseAdvances';
 export * from './invoiceApprovals';
 export * from './dailyLogs';

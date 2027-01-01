@@ -151,6 +151,8 @@ export const QUERY_KEYS = {
     fiscalClosingYears: () => ['accounting', 'fiscal-closing-years'] as const,
     /** v12: the lock date of the accounts */
     lock: () => ['accounting', 'lock'] as const,
+    /** v12 evaluation: the fixed assets; with no part, all of them */
+    fixedAssets: (part?: string, params?: object) => ['accounting', 'fixed-assets', ...(part ? [part] : []), ...(params ? [params] : [])] as const,
   },
 
   // CRM
