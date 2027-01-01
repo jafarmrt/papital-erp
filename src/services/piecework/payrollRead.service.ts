@@ -38,6 +38,10 @@ const payrollAmountColumns = {
   advanceDeduction: pieceworkPayrolls.advanceDeduction,
   runningAccountDeduction: pieceworkPayrolls.runningAccountDeduction,
   totalBonuses: pieceworkPayrolls.totalBonuses,
+  // v12 evaluation: the sales commission, for the printed payslip and the draft edit form
+  salesCommission: pieceworkPayrolls.salesCommission,
+  salesCommissionCalculated: pieceworkPayrolls.salesCommissionCalculated,
+  salesCommissionReason: pieceworkPayrolls.salesCommissionReason,
   totalDeductions: pieceworkPayrolls.totalDeductions,
   // v9.0.329 (TD-861): شرح «سایر کسورات» برای فیش چاپی
   deductionsDescription: pieceworkPayrolls.deductionsDescription,

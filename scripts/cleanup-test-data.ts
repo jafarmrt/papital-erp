@@ -173,6 +173,7 @@ export function cleanupSteps(m: string): CleanupStep[] {
         // v10.2 package 9 (review N-6): a test personnel's birthday greetings go first (fk_birthday_greetings_personnel)
         sql`DELETE FROM birthday_greetings WHERE personnel_id IN (SELECT id FROM erp_cleanup_personnel)`,
         sql`DELETE FROM personnel_salary_terms WHERE personnel_id IN (SELECT id FROM erp_cleanup_personnel)`,
+        sql`DELETE FROM sales_commission_terms WHERE personnel_id IN (SELECT id FROM erp_cleanup_personnel)`,
         sql`DELETE FROM personnel WHERE id IN (SELECT id FROM erp_cleanup_personnel)`,
       ],
     },

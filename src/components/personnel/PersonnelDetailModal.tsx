@@ -1,4 +1,4 @@
-import { Briefcase, Award, Wallet, X, Edit2, Phone, Calendar } from 'lucide-react';
+import { Briefcase, Award, Wallet, X, Edit2, Phone, Calendar, Target } from 'lucide-react';
 import { Personnel } from '../../types';
 import { NobitexPasswordValue } from './NobitexPasswordFields';
 import { formatPersianCode, formatPersianPhone, formatPersianNationalId, formatPersianDate } from '../../utils';
@@ -11,13 +11,16 @@ interface PersonnelDetailModalProps {
   personnel: Personnel | null;
   /** OBS-R2-55: left out for a reader without `personnel.manage`, so the dossier has no edit button */
   onEdit?: (p: Personnel) => void;
+  /** v12 evaluation: opens the commission percent and target; left out without `sales_commission.manage` */
+  onCommission?: (p: Personnel) => void;
 }
 
 export function PersonnelDetailModal({
   isOpen,
   onClose,
   personnel,
-  onEdit
+  onEdit,
+  onCommission
 }: PersonnelDetailModalProps) {
   if (!isOpen || !personnel) return null;
 
@@ -160,6 +163,13 @@ export function PersonnelDetailModal({
               </div>
             </div>
           </div>
+
+          {onCommission && (
+            <button type="button" onClick={() => onCommission(personnel)}
+              className="w-full p-3 bg-emerald-50/50 hover:bg-emerald-50 rounded-2xl border border-emerald-100 text-emerald-900 font-black flex items-center gap-1.5 cursor-pointer">
+              <Target size={14} className="text-emerald-700" aria-hidden="true" />هدف ماهانه و پورسانت فروش
+            </button>
+          )}
 
           {/* Banking & Crypto */}
           <div className="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-100 space-y-2">

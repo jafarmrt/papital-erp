@@ -29,13 +29,15 @@ const LABELS: Record<(typeof STATUTORY_ENTRY_KEYS)[number], string> = {
 
 const fieldClass = 'w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 font-mono';
 
-export function PayrollStatutoryFields({ personnelId, payrollId, startDate, endDate, gross, entry, onChange }: {
+export function PayrollStatutoryFields({ personnelId, payrollId, startDate, endDate, gross, commission = 0, entry, onChange }: {
   personnelId: number | '';
   /** the draft payslip under edit */
   payrollId?: number;
   startDate: string;
   endDate: string;
   gross: number;
+  /** the «پورسانت فروش» inside the gross */
+  commission?: number;
   entry: PayrollStatutoryEntry;
   onChange: (next: PayrollStatutoryEntry) => void;
 }) {
@@ -43,7 +45,7 @@ export function PayrollStatutoryFields({ personnelId, payrollId, startDate, endD
   // invalidates that domain refreshes an open form; each gross, period or personnel is its own entry
   const complete = Boolean(personnelId && startDate && endDate);
   const previewQuery = useStatutoryPreviewQuery<Partial<Preview> | null>(
-    complete ? { personnelId: Number(personnelId), startDate, endDate, gross, payrollId } : null,
+    complete ? { personnelId: Number(personnelId), startDate, endDate, gross, commission, payrollId } : null,
   );
   // only a suggestion read for this form whose last read succeeded is offered (a failed refresh shows the error alone)
   const previewRead = useOpeningRead(previewQuery, true);

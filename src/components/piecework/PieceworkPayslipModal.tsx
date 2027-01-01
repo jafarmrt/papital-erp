@@ -1,4 +1,5 @@
 import { useState, type ComponentProps } from 'react';
+import { PayslipCommissionRow } from './PayrollCommissionField';
 import { PayslipRunningAccountRow } from './PayrollRunningAccountField';
 import { X, FileText, Printer } from 'lucide-react';
 import type { PieceworkPayroll, UpdatePayrollStatus } from '../../types';
@@ -240,6 +241,7 @@ export function PieceworkPayslipModal({
           <p className="text-[10px] text-slate-500 mt-1.5 leading-5">
             {(Number(viewingPayroll.totalFixedAmount) || 0) > 0
               ? `ردیف «حقوق ثابت ماهانه» بابت حقوق پایه ماهانه ثبت‌شده در پرونده پرسنلی (${viewingPayroll.personnelName}) برای دوره فوق اضافه شده است.`
+              : (Number(viewingPayroll.salesCommission) || 0) > 0 ? 'کارکرد این فیش بر اساس نرخ عناوین کاری حساب شده و پورسانت فروش جدا آمده است.'
               : 'مبالغ این فیش صرفاً بر اساس ردیف‌های کارکرد کارمزدی (نرخ عناوین کاری) محاسبه شده است.'}
           </p>
         </div>
@@ -255,6 +257,7 @@ export function PieceworkPayslipModal({
                 <span>پاداش و اضافه کار:</span>
                 <span className="font-mono">+{rial.amount(viewingPayroll.totalBonuses || 0)}</span>
               </div>
+              <PayslipCommissionRow amount={viewingPayroll.salesCommission} reason={viewingPayroll.salesCommissionReason} />
               {/* V10-4.4: تفکیک حقوق ثابت (در فیش‌های monthly_fixed / mixed) */}
               {(Number(viewingPayroll.totalFixedAmount) || 0) > 0 && (
                 <div className="flex justify-between font-bold text-indigo-700">

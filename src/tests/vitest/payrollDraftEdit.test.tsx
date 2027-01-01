@@ -29,6 +29,7 @@ import { READ_OK } from './helpers/readStates';
 afterEach(() => { cleanup(); calls.length = 0; refusal.current = null; });
 
 const noop = () => undefined;
+const saveReady = () => waitFor(() => expect((screen.getByText('ذخیره فیش پیش‌نویس').closest('button') as HTMLButtonElement).disabled).toBe(false));
 const payslip = (id: number, status: PieceworkPayroll['status']): PieceworkPayroll => ({
   id, payrollNumber: `PAY-${id}`, personnelId: 5, personnelName: 'کارگر', startDate: '2026-08-23', endDate: '2026-09-22', title: 'فیش',
   totalPieceworkAmount: 1000000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000000, paidAmount: 0, status, createdById: 9, version: 7,
@@ -48,7 +49,8 @@ describe('editing a draft payslip (TD-1242)', () => {
     const save = screen.getByText('ذخیره فیش پیش‌نویس').closest('button') as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('شرح سایر کسورات'), { target: { value: 'قسط وام' } });
-    expect(save.disabled).toBe(false);
+    // v12 evaluation: the save waits for the sales commission of the payslip
+    await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() => expect(onReload).toHaveBeenCalled());
     const put = calls.find(c => c.options?.method === 'PUT');
@@ -66,6 +68,7 @@ describe('editing a draft payslip (TD-1242)', () => {
       fireEvent.click(screen.getByLabelText('ویرایش فیش پیش‌نویس'));
       expect((screen.getByLabelText('بیمه سهم کارگر (ریال)') as HTMLInputElement).value).toBe('');
       change();
+      await saveReady();
       fireEvent.click(screen.getByText('ذخیره فیش پیش‌نویس'));
       await waitFor(() => expect(onReload).toHaveBeenCalled());
       cleanup();
@@ -85,6 +88,7 @@ describe('editing a draft payslip (TD-1242)', () => {
     renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(1, 'draft')]} onOpenPayrollModal={noop} onViewPayslip={noop}
       onUpdateStatus={noop} onDeletePayroll={noop} onReload={onReload} />);
     fireEvent.click(screen.getByLabelText('ویرایش فیش پیش‌نویس'));
+    await saveReady();
     fireEvent.click(screen.getByText('ذخیره فیش پیش‌نویس'));
     await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
     expect(screen.getByText('ذخیره فیش پیش‌نویس')).toBeTruthy();

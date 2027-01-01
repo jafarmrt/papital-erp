@@ -48,7 +48,7 @@ export async function checkPayrollInvariants(payrollIdAfter: number | undefined)
             ${accountCredit(payable?.id)} AS payable,
             ${accountCredit(advance?.id)} AS advance_credit,
             ${accountCredit(deductions?.id)} AS deductions_credit,
-            (COALESCE(p.total_piecework_amount, 0) + COALESCE(p.total_fixed_amount, 0) + COALESCE(p.total_bonuses, 0)
+            (COALESCE(p.total_piecework_amount, 0) + COALESCE(p.total_fixed_amount, 0) + COALESCE(p.total_bonuses, 0) + p.sales_commission
               + CASE WHEN p.is_eidi = 1 THEN p.eidi_amount ELSE 0 END)::text AS gross,
             (CASE WHEN p.is_eidi = 1 THEN -p.eidi_from_accrual ELSE p.eidi_amount END)::text AS eidi_expected,
             ${accountCredit(eidiPayable?.id)} AS eidi_credit,

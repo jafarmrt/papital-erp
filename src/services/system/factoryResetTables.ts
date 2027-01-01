@@ -4,7 +4,7 @@ import {
   warehouses, itemPrices, customers, activityLogs, productionProjects, categories,
   projectStages, projectProductStageProgress, dailyWorkLogs, transfers, notifications, crmLeads, crmActivities, crmLeadStageHistory, customerTagLinks, customerTags,
   stockReceiptConfirmations, workshopTaskReports, projectManagers,
-  users, personnel, personnelSalaryTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
+  users, personnel, personnelSalaryTerms, salesCommissionTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
   pieceworkLogs, pieceworkPayrolls, pendingMaterials, accounts, journalVouchers,
   journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, salesCorrections, salesCorrectionLines, accountingSettings,
   outboxEvents, deadLetterEvents, workflowInstances, workflowTasks,
@@ -207,6 +207,7 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'customers', table: customers },
   // v12 colleague sales: a party may point to its colleague's personnel row (customers.personnel_id), so personnel goes after the customers
   { name: 'personnel_salary_terms', table: personnelSalaryTerms },
+  { name: 'sales_commission_terms', table: salesCommissionTerms },
   { name: 'personnel', table: personnel },
 
   // 9. Categories, warehouses and settings

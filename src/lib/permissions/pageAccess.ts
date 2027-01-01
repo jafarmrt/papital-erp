@@ -95,6 +95,9 @@ const DOCUMENT_ENTRY = ['GET /api/customers/options', 'GET /api/items/options', 
 export const PAGE_ACCESS = {
   '/': { gate: 'login', api: [] },
   '/my-payslips': { gate: 'login', api: [] },
+  // v12 evaluation: a seller sees their own month; the month of everyone needs its permission
+  '/my-commission': { gate: 'login', api: [] },
+  '/sales-commission': { gate: anyOf('sales_commission.view'), api: ['GET /api/sales-commission'] },
   // v10.1.40 (N-01 part 3): the worker's cartable and the project manager's review page, one page with tabs
   '/workshop': { gate: anyOf('workshop.self'), api: ['GET /api/workshop/my-tasks', 'GET /api/workshop/my-deliveries'] },
   '/workshop/review': { gate: anyOf('workshop.review'), api: ['GET /api/workshop/review/reports'] },

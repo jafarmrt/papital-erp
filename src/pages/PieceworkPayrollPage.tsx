@@ -26,6 +26,7 @@ export function PieceworkPayrollPage() {
     payrollStatutory,
     setPayrollStatutory,
     payrollStatutoryGross,
+    payrollCommission,
     activeTab,
     setActiveTab,
     tasksList,
@@ -361,7 +362,8 @@ export function PieceworkPayrollPage() {
         setPayrollNotes={setPayrollNotes}
         payrollPreviewLogs={payrollPreviewLogs}
         payrollPreviewRead={payrollPreviewRead}
-        allowNoLogs={payrollFixedIncluded}
+        allowNoLogs={payrollFixedIncluded || payrollCommission.amount > 0}
+        commission={payrollCommission}
         fixedRemainingHint={payrollFixedRemainingHint}
         advanceDeduction={payrollAdvance.value}
         setAdvanceDeduction={payrollAdvance.setValue}
@@ -371,7 +373,7 @@ export function PieceworkPayrollPage() {
         prepayment={{ isPrepayment: payrollIsPrepayment, setIsPrepayment: setPayrollIsPrepayment, reason: payrollPrepaymentReason, setReason: setPayrollPrepaymentReason }}
         isSaving={isSavingPayroll}
         statutoryEntry={payrollStatutory} statutoryFields={<PayrollStatutoryFields personnelId={payrollPersonnelId} startDate={toStorageDate(payrollStartDate) || ''} endDate={toStorageDate(payrollEndDate) || ''}
-          gross={payrollStatutoryGross} entry={payrollStatutory} onChange={setPayrollStatutory} />}
+          gross={payrollStatutoryGross} commission={payrollCommission.amount} entry={payrollStatutory} onChange={setPayrollStatutory} />}
       />
 
       {/* MODAL 4: VIEW PAYSLIP & PRINT */}

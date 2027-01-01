@@ -16,6 +16,7 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { PayrollPaymentService } from '../accounting/payrollPayment.service.js';
 import { storedSalaryTerms } from '../personnel/personnelSalaryTerms.js';
+import { personnelWithCommissionDue } from '../salesCommission/payslipCommission.js';
 import { lockPersonnelRows, refusedFor } from './payrollBatch.js';
 import { checkedPayslipRequest, preparePayslip, writePayslip, type PreparedPayslip } from './payrollIssue.js';
 import { workLogFreeOfLivePayroll } from './workLogPayrollLink.js';
@@ -49,7 +50,7 @@ function hasFixedSalaryIn(person: Person, terms: Parameters<typeof salaryTermsOf
   return fixedEnd !== null && fixedStart !== null && hasFixedSalaryBetween(salaryTermsOf({ ...person, salaryTerms: terms }), fixedStart, fixedEnd);
 }
 
-/** Whom the month's list brings: a fixed salary in the month, work without a payslip, or a payslip that covers its days */
+/** Whom the month's list brings: a fixed salary in the month, work without a payslip, a sales commission to be paid, or a payslip that covers its days */
 async function monthCandidates(tx: DbExecutor, startIso: string, endIso: string) {
   const people = await tx.select().from(personnel).where(eq(personnel.isDeleted, 0)).orderBy(asc(personnel.fullName), asc(personnel.id));
   const terms = await storedSalaryTerms(tx, people.map(person => person.id));
@@ -59,6 +60,7 @@ async function monthCandidates(tx: DbExecutor, startIso: string, endIso: string)
     const day = toStorageDate(log.date);
     return !!day && day >= startIso && day <= endIso;
   }).map(log => log.personnelId));
+  const withCommission = await personnelWithCommissionDue(tx, people.map(person => person.id), endIso);
   const issued = await tx.select({ id: pieceworkPayrolls.id, payrollNumber: pieceworkPayrolls.payrollNumber, status: pieceworkPayrolls.status, personnelId: pieceworkPayrolls.personnelId })
     .from(pieceworkPayrolls)
     .where(and(eq(pieceworkPayrolls.isDeleted, 0), eq(pieceworkPayrolls.isEidi, 0), lte(pieceworkPayrolls.startDate, endIso), gte(pieceworkPayrolls.endDate, startIso)))
@@ -66,7 +68,7 @@ async function monthCandidates(tx: DbExecutor, startIso: string, endIso: string)
   return people.map(person => ({
     person,
     payslips: issued.filter(p => p.personnelId === person.id).map(p => ({ id: p.id, payrollNumber: p.payrollNumber, status: p.status ?? 'draft' })),
-    due: withWork.has(person.id) || hasFixedSalaryIn(person, terms.get(person.id), startIso, endIso),
+    due: withWork.has(person.id) || withCommission.has(person.id) || hasFixedSalaryIn(person, terms.get(person.id), startIso, endIso),
   })).filter(candidate => candidate.due || candidate.payslips.length > 0);
 }
 
@@ -79,6 +81,7 @@ function figuresOf(prepared: PreparedPayslip): PayrollMonthFigures {
     work: rial(prepared.pieceworkTotalFin),
     fixed: rial(prepared.fixedPortionFin),
     bonuses: rial(prepared.totBonusesFin),
+    commission: rial(prepared.commission.amount),
     deductions: rial(prepared.totDeductionsFin),
     employeeInsurance: rial(prepared.statutory.amounts.employeeInsurance),
     incomeTax: rial(prepared.statutory.amounts.incomeTax),

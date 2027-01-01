@@ -8,6 +8,11 @@ import { PayrollDeductionsField, deductionsNeedDescription } from './PayrollDedu
 import { PayrollStatutoryFields } from './PayrollStatutoryFields';
 import { decidedStatutoryParts } from '../../lib/payroll/statutoryDeductions';
 import { EMPTY_STATUTORY_ENTRY, statutoryPayloadOf, type PayrollStatutoryEntry } from '../../lib/payroll/statutoryForm';
+import { usePayslipCommission } from '../../hooks/queries/useSalesCommissionQueries';
+import {
+  EMPTY_COMMISSION_ENTRY, commissionAmountOf, commissionNeedsReason, commissionPayloadOf, type PayslipCommissionEntry,
+} from '../../lib/salesCommission/payslipCommission';
+import { PayrollCommissionField } from './PayrollCommissionField';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { DialogLayer } from '../common/DialogLayer';
@@ -24,6 +29,10 @@ const storedStatutoryEntry = (p: PieceworkPayroll): PayrollStatutoryEntry => dec
 const clearedStatutoryParts = (p: PieceworkPayroll, entry: PayrollStatutoryEntry) =>
   Object.fromEntries(decidedPartsOf(p).filter(key => entry[key].trim() === '').map(key => [key, null]));
 
+/** v12 evaluation: a commission changed with a reason is shown as it is; the calculated one follows the calculation */
+const storedCommissionEntry = (p: PieceworkPayroll): PayslipCommissionEntry =>
+  (p.salesCommissionReason ? { amount: String(p.salesCommission ?? ''), reason: p.salesCommissionReason } : EMPTY_COMMISSION_ENTRY);
+
 const nonNegative = (raw: string): number => Math.max(0, Number(raw) || 0);
 
 /**
@@ -38,6 +47,9 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
   const [advance, setAdvance] = useState(0);
   const [running, setRunning] = useState(0);
   const [statutory, setStatutory] = useState<PayrollStatutoryEntry>(EMPTY_STATUTORY_ENTRY);
+  const [commission, setCommission] = useState<PayslipCommissionEntry>(EMPTY_COMMISSION_ENTRY);
+  const commissionOffer = usePayslipCommission(payroll && !payroll.isPrepayment
+    ? { personnelId: payroll.personnelId, startDate: payroll.startDate, endDate: payroll.endDate, payrollId: payroll.id } : null, !!payroll);
   const [isSaving, setIsSaving] = useState(false);
   // v12 colleague sales part B: what the colleague owes on their running account, read on every opening
   const balance = useOpeningRead(useAdvanceBalanceQuery(payroll ? payroll.personnelId : null), !!payroll);
@@ -51,11 +63,13 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
     setAdvance(Number(payroll.advanceDeduction || 0));
     setRunning(Number(payroll.runningAccountDeduction || 0));
     setStatutory(storedStatutoryEntry(payroll));
+    setCommission(storedCommissionEntry(payroll));
   }, [payroll]);
 
-  const close = useAskBeforeClose(onClose, { title, bonuses, deductions, description, advance, running, statutory }, { open: payroll !== null });
+  const close = useAskBeforeClose(onClose, { title, bonuses, deductions, description, advance, running, statutory, commission }, { open: payroll !== null });
   if (!payroll) return null;
   const inputCurLbl = formatCurrencyLabel('IRR');
+  const commissionAmount = commissionAmountOf(commission, commissionOffer.preview);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -65,7 +79,7 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
       const res = await fetchJson(`/piecework/payrolls/${payroll.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version: payroll.version, title, bonuses, deductions, deductionsDescription: deductions > 0 ? description.trim() : '', advanceDeduction: advance, runningAccountDeduction: running, ...clearedStatutoryParts(payroll, statutory), ...statutoryPayloadOf(statutory) }),
+        body: JSON.stringify({ version: payroll.version, title, bonuses, deductions, deductionsDescription: deductions > 0 ? description.trim() : '', advanceDeduction: advance, runningAccountDeduction: running, ...commissionPayloadOf(commission, commissionOffer.preview, true), ...clearedStatutoryParts(payroll, statutory), ...statutoryPayloadOf(statutory) }),
       }) as { statutoryWarning?: string | null };
       toast.success(`فیش ${formatPersianCode(payroll.payrollNumber)} ویرایش شد و سند پیش‌نویس آن دوباره ساخته شد.`);
       if (res?.statutoryWarning) toast(res.statutoryWarning, { icon: '⚠️' });
@@ -102,8 +116,9 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
               <DecimalInput id="draft-payroll-bonuses" min="0" value={bonuses} onValueChange={(v) => setBonuses(nonNegative(v))} className={fieldClass} />
               <RialEquivalent value={bonuses} />
             </div>
+            <PayrollCommissionField preview={commissionOffer.preview} read={commissionOffer.read} entry={commission} onChange={setCommission} />
             <PayrollStatutoryFields personnelId={payroll.personnelId} payrollId={payroll.id} startDate={payroll.startDate} endDate={payroll.endDate}
-              gross={Number(payroll.totalPieceworkAmount || 0) + Number(payroll.totalFixedAmount || 0) + bonuses} entry={statutory} onChange={setStatutory} />
+              gross={Number(payroll.totalPieceworkAmount || 0) + Number(payroll.totalFixedAmount || 0) + bonuses + commissionAmount} commission={commissionAmount} entry={statutory} onChange={setStatutory} />
             <PayrollDeductionsField amount={deductions} onAmountChange={setDeductions} description={description} onDescriptionChange={setDescription} />
             <div>
               <label htmlFor="draft-payroll-advance" className="block text-xs font-bold text-slate-700 mb-1">{`کسر مساعده (${inputCurLbl})`}</label>
@@ -116,7 +131,7 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
           </div>
           <div className="flex items-center justify-end gap-2 p-4 border-t border-slate-200 shrink-0">
             <button type="button" onClick={close} disabled={isSaving} className="px-4 py-2 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-200 cursor-pointer disabled:opacity-50">انصراف</button>
-            <button type="submit" disabled={isSaving || deductionsNeedDescription(deductions, description)
+            <button type="submit" disabled={isSaving || !commissionOffer.ready || commissionNeedsReason(commission, commissionOffer.preview) || deductionsNeedDescription(deductions, description)
               || runningDeductionExceedsDebt(running, balance.current?.runningAccountDebt ?? null, Number(payroll.runningAccountDeduction || 0))} className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
               {isSaving ? 'در حال ذخیره...' : 'ذخیره فیش پیش‌نویس'}
             </button>

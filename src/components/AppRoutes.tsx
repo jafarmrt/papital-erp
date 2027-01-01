@@ -70,6 +70,8 @@ const TransfersPage = lazyWithRetry(() => import('../pages/TransfersPage'));
 const DailyLogsPage = lazyWithRetry(() => import('../pages/DailyLogsPage'));
 const PersonnelPage = lazyWithRetry(() => import('../pages/PersonnelPage'));
 const PieceworkPayrollPage = lazyWithRetry(() => import('../pages/PieceworkPayrollPage'));
+const SalesCommissionPage = lazyWithRetry(() => import('../pages/SalesCommissionPage'));
+const MyCommissionPage = lazyWithRetry(() => import('../pages/MyCommissionPage'));
 const MyPayslipsPage = lazyWithRetry(() => import('../pages/MyPayslipsPage'));
 const WorkshopPage = lazyWithRetry(() => import('../pages/WorkshopPage'));
 const CRMPage = lazyWithRetry(() => import('../pages/CRMPage'));
@@ -262,6 +264,17 @@ export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoute
           <Suspense fallback={<PageLoader />}>
             <MyPayslipsPage />
           </Suspense>
+        } />
+        <Route path="/my-commission" element={
+          // v12 evaluation: a seller's own commission, for every signed-in user; it holds nobody else's
+          <Suspense fallback={<PageLoader />}>
+            <MyCommissionPage />
+          </Suspense>
+        } />
+        <Route path="/sales-commission" element={
+          <ProtectedRoute page="/sales-commission" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>
+            <SalesCommissionPage />
+          </ProtectedRoute>
         } />
         <Route path="/management-reports" element={
           <ProtectedRoute page="/management-reports" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>

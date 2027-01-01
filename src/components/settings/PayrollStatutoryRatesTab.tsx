@@ -31,6 +31,8 @@ interface RatesView {
   insuranceWageCap: string;
   taxBrackets: TaxBracket[];
   deductInsuranceFromTax: boolean;
+  commissionInsured: boolean;
+  commissionTaxed: boolean;
   version: number;
 }
 
@@ -41,11 +43,14 @@ interface FormState {
   /** each bracket keeps a browser-only key, so removing one never hands its typed (or wrong) field text to the next */
   taxBrackets: Array<{ from: string; to: string; rate: string } & KeyedRow>;
   deductInsuranceFromTax: boolean;
+  /** v12 evaluation: whether «پورسانت فروش» counts for insurance and for tax, as the accountant says */
+  commissionInsured: boolean;
+  commissionTaxed: boolean;
   version?: number;
 }
 
 const NO_YEARS: RatesView[] = [];
-const EMPTY_FORM: FormState = { employeeInsurancePercent: '', employerInsurancePercent: '', insuranceWageCap: '', taxBrackets: [{ from: '0', to: '', rate: '' }], deductInsuranceFromTax: false };
+const EMPTY_FORM: FormState = { employeeInsurancePercent: '', employerInsurancePercent: '', insuranceWageCap: '', taxBrackets: [{ from: '0', to: '', rate: '' }], deductInsuranceFromTax: false, commissionInsured: true, commissionTaxed: true };
 const inputClass = 'w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 font-mono';
 const clean = (v: string) => normalizeDecimalString(v) || '0';
 
@@ -57,6 +62,8 @@ function formOf(view: RatesView | undefined): FormState {
     insuranceWageCap: view.insuranceWageCap,
     taxBrackets: withFreshRowKeys(view.taxBrackets.map(b => ({ from: b.from, to: b.to ?? '', rate: b.rate }))),
     deductInsuranceFromTax: view.deductInsuranceFromTax,
+    commissionInsured: view.commissionInsured !== false,
+    commissionTaxed: view.commissionTaxed !== false,
     version: view.version,
   };
 }
@@ -87,6 +94,8 @@ export function PayrollStatutoryRatesTab() {
     insuranceWageCap: clean(form.insuranceWageCap),
     taxBrackets: form.taxBrackets.map(b => ({ from: clean(b.from), to: b.to.trim() === '' ? null : clean(b.to), rate: clean(b.rate) })),
     deductInsuranceFromTax: form.deductInsuranceFromTax,
+    commissionInsured: form.commissionInsured,
+    commissionTaxed: form.commissionTaxed,
     ...(form.version !== undefined ? { version: form.version } : {}),
   });
   const body = payload();
@@ -159,6 +168,15 @@ export function PayrollStatutoryRatesTab() {
           <input type="checkbox" checked={form.deductInsuranceFromTax} onChange={(e) => setForm(p => ({ ...p, deductInsuranceFromTax: e.target.checked }))} />
           سهم بیمه کارگر از پایه مالیات کم شود
         </label>
+        <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+          <input type="checkbox" checked={form.commissionInsured} onChange={(e) => setForm(p => ({ ...p, commissionInsured: e.target.checked }))} />
+          پورسانت فروش در دستمزد مشمول بیمه حساب شود
+        </label>
+        <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+          <input type="checkbox" checked={form.commissionTaxed} onChange={(e) => setForm(p => ({ ...p, commissionTaxed: e.target.checked }))} />
+          پورسانت فروش در حقوق مشمول مالیات حساب شود
+        </label>
+        <p className="text-[11px] text-slate-500 font-bold leading-5">دو گزینهٔ پورسانت را پس از تأیید حسابدار بگذارید؛ فیش‌هایی که صادر شده‌اند عوض نمی‌شوند.</p>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">

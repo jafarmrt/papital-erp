@@ -160,6 +160,9 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       // v9.0.126 (TD-882): پیش‌تر بیرون از کاتالوگ بود و کد نقش «مدیر» جای آن را می‌گرفت
       // v10.0.210 (TD-1087، طرح حقوق ت۴ الف): نرخ‌های سالانه بیمه و مالیات حقوق؛ روز انتشار به هیچ نقشی داده نمی‌شود
       { key: 'payroll.rates_manage', title: 'نرخ‌های بیمه و مالیات حقوق', description: 'ورود و ویرایش درصدهای بیمه سهم کارگر و کارفرما، سقف دستمزد مشمول بیمه و پله‌های مالیات حقوق هر سال', requires: ['piecework.view'] },
+      // v12 evaluation: nobody but the admin has them at the release; a seller sees their own numbers without either
+      { key: 'sales_commission.view', title: 'مشاهده پورسانت همه فروشندگان', description: 'صفحهٔ «پورسانت فروش»: فروش، هدف، پول دریافت‌شده و پورسانت هر فروشنده در هر ماه، با فاکتورهای آن؛ هر فروشنده پورسانت خودش را بی این مجوز می‌بیند' },
+      { key: 'sales_commission.manage', title: 'تعیین هدف و پورسانت فروشنده', description: 'ورود و ویرایش درصد پورسانت، هدف فروش ماهانه و پاداش رسیدن به هدف هر فروشنده، هر کدام از یک تاریخ', requires: ['sales_commission.view'] },
       { key: 'payroll.view_sensitive', title: 'مشاهده اطلاعات بانکی فیش‌ها', description: 'شماره کارت، شبا و نام کاربری نوبیتکس فیش‌های حقوق بدون پوشش', requires: ['piecework.view'] },
     ]
   },

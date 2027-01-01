@@ -21,6 +21,8 @@ export interface PayrollMonthFigures {
   work: number;
   fixed: number;
   bonuses: number;
+  /** v12 evaluation: «پورسانت فروش», always the calculated amount here */
+  commission: number;
   deductions: number;
   employeeInsurance: number;
   incomeTax: number;

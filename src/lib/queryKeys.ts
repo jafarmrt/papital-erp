@@ -193,6 +193,11 @@ export const QUERY_KEYS = {
     advanceBalance: (personnelId: number) => ['piecework', 'advance-balance', personnelId] as const,
     eidiPreview: (personnelId: number, year: number) => ['piecework', 'eidi-preview', personnelId, year] as const,
     statutoryPreview: (params: Record<string, unknown> | object) => ['piecework', 'statutory-preview', params] as const,
+    /** v12 evaluation: «پورسانت فروش»: of a payslip, of everyone in a month, of one seller, and the numbers of one seller */
+    commissionPreview: (params: Record<string, unknown> | object) => ['piecework', 'commission-preview', params] as const,
+    commissionMonth: (year: number, month: number) => ['piecework', 'commission', year, month] as const,
+    commissionSeller: (seller: number | 'mine', year: number, month: number) => ['piecework', 'commission', 'seller', seller, year, month] as const,
+    commissionTerms: (personnelId: number) => ['piecework', 'commission', 'terms', personnelId] as const,
     statutoryReport: (year: number, month: number) => ['piecework', 'reports', 'statutory', year, month] as const,
     eidiReport: (year: number) => ['piecework', 'reports', 'eidi', year] as const,
     /** a title's rate history, or every title's when `taskId` is null */

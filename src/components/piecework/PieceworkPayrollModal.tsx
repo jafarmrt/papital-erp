@@ -5,6 +5,8 @@ import { X, FileText, Landmark, AlertCircle } from 'lucide-react';
 import { PieceworkLog } from '../../types';
 import { SearchableSelect } from '../SearchableSelect';
 import { formatCurrencyLabel, formatPersianPrice } from '../../utils';
+import { PayrollCommissionField } from './PayrollCommissionField';
+import { commissionNeedsReason, type PayslipCommissionEntry, type PayslipCommissionPreview } from '../../lib/salesCommission/payslipCommission';
 import { PayrollPeriodField } from './PayrollPeriodField';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { useAdvanceBalanceQuery } from '../../hooks/queries/usePayrollWindowQueries';
@@ -56,8 +58,19 @@ interface PieceworkPayrollModalProps {
   prepayment?: PayrollPrepaymentState;
   /** v10.0.210 (TD-1087): کادرهای بیمه و مالیات (`PayrollStatutoryFields`) */
   statutoryFields?: ReactNode;
+  /** v12 evaluation: «پورسانت فروش» of a seller */
+  commission?: PayrollCommissionState;
   /** what those fields hold, for the question before closing */
   statutoryEntry?: unknown;
+}
+
+export interface PayrollCommissionState {
+  preview: PayslipCommissionPreview | null;
+  /** the amount is on hand, or there is nothing to read yet */
+  ready: boolean;
+  read: ReadState;
+  entry: PayslipCommissionEntry;
+  setEntry: (entry: PayslipCommissionEntry) => void;
 }
 
 /** v9.0.266 (TD-804، تصمیم ت۱ الف): پاداش، کسورات و کسر مساعده منفی نمی‌شوند (سرور هم رد می‌کند) */
@@ -93,6 +106,7 @@ export function PieceworkPayrollModal({
   setRunningAccountDeduction = () => undefined,
   isSaving = false,
   prepayment,
+  commission,
   statutoryFields,
   statutoryEntry
 }: PieceworkPayrollModalProps) {
@@ -113,7 +127,7 @@ export function PieceworkPayrollModal({
 
   // nobody issues a payslip on pending work they have not seen; a prepayment takes none
   const pendingWorkUnread = !prepayment?.isPrepayment && (payrollPreviewRead.loading || Boolean(payrollPreviewRead.error));
-  const close = useAskBeforeClose(onClose, [payrollPersonnelId, payrollStartDate, payrollEndDate, payrollBonuses, payrollDeductions, payrollDeductionsDescription, payrollNotes, advanceDeduction, runningAccountDeduction, prepayment?.isPrepayment, prepayment?.reason, statutoryEntry], { open: isOpen });
+  const close = useAskBeforeClose(onClose, [payrollPersonnelId, payrollStartDate, payrollEndDate, payrollBonuses, payrollDeductions, payrollDeductionsDescription, payrollNotes, advanceDeduction, runningAccountDeduction, prepayment?.isPrepayment, prepayment?.reason, statutoryEntry, commission?.entry], { open: isOpen });
   if (!isOpen) return null;
 
   return (
@@ -189,6 +203,10 @@ export function PieceworkPayrollModal({
             <PayrollDeductionsField amount={payrollDeductions} onAmountChange={setPayrollDeductions} description={payrollDeductionsDescription}
               onDescriptionChange={setPayrollDeductionsDescription} />
           </div>
+
+          {commission && payrollPersonnelId && payrollStartDate && payrollEndDate && (
+            <PayrollCommissionField preview={commission.preview} read={commission.read} entry={commission.entry} onChange={commission.setEntry} />
+          )}
 
           {/* V1.9.0: کسر از مساعده/وام پرسنلی */}
           <div>
@@ -269,7 +287,7 @@ export function PieceworkPayrollModal({
             <button
               type="submit"
               // V10-4.4: برای پرسنل حقوق ثابت/ترکیبی، خالی بودن لیست کارکرد مانع صدور نیست
-              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || pendingWorkUnread || advanceOffer?.waiting || advanceExceedsBalance || runningExceedsDebt
+              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || pendingWorkUnread || (commission !== undefined && (!commission.ready || commissionNeedsReason(commission.entry, commission.preview))) || advanceOffer?.waiting || advanceExceedsBalance || runningExceedsDebt
                 || prepaymentNeedsReason(prepayment) || (!!prepayment?.isPrepayment && !allowNoLogs)
                 || deductionsNeedDescription(payrollDeductions, payrollDeductionsDescription) || isSaving}
               className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-md shadow-emerald-600/20 flex items-center gap-1.5"

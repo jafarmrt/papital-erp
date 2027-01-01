@@ -156,4 +156,6 @@ export const STANDARD_CHART_OF_ACCOUNTS: InitialAccountItem[] = [
   { code: '7013', name: 'هزینه بیمه سهم کارفرما', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
   // v10.0.222 (TD-1089، طرح حقوق §۳.۸): سهم عیدی هر فیش و عیدی سالانه
   { code: '7014', name: 'هزینه عیدی و پاداش', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
+  // v12 evaluation (migration 0086): the sales commission of a payslip
+  { code: '7017', name: 'هزینه پورسانت فروش', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
 ];

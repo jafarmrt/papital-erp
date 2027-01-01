@@ -1309,6 +1309,7 @@ export class VoucherSyncService {
 
     // V1.9.0: تفکیک اجزای فیش در سند صدور —
     //   DR «هزینه حقوق ثابت» (سهم حقوق ثابت + پاداش) و DR «دستمزد مستقیم تولید» (سهم پرکیسی/تولیدی)
+    //   و v12 DR «هزینه پورسانت فروش» (پورسانت فروشنده)
     //   / CR «حقوق و دستمزد پرداختنی» (ناخالص) — کسر مساعده و سایر کسورات در سند تسویه اعمال می‌شوند.
     const wageExpenseAcc = await AccountMappingService.getDirectProductionWagesAccount(tx);
     const payableAcc = await AccountMappingService.getWagesPayableAccount(tx);
@@ -1334,8 +1335,9 @@ export class VoucherSyncService {
     const pieceworkAmount = fin(pay.totalPieceworkAmount);
     const bonuses = fin(pay.totalBonuses);
     const fixedAmount = fin(pay.totalFixedAmount);
+    const commission = fin(pay.salesCommission);
     // v10.0.222 (TD-1089): ناخالص «فیش عیدی» مبلغ عیدی آن است
-    const grossAmount = pieceworkAmount.add(bonuses).add(fixedAmount).add(eidiPayslipGross(pay));
+    const grossAmount = pieceworkAmount.add(bonuses).add(fixedAmount).add(commission).add(eidiPayslipGross(pay));
     const netPayable = fin(pay.netPayable);
     // v9.0.266 (TD-804، تصمیم ت۱ الف): سندی که با خالص فیش نمی‌خواند ساخته نمی‌شود و فیش با خالص مثبت بی‌صدا بی سند نمی‌ماند.
     // پیش‌تر کسورات منفی صفر گرفته می‌شد (بستانکار ۳۲۰۱ کمتر از خالص) و با ناخالص صفر `null` برمی‌گشت، حتی در حالت strict.
@@ -1351,7 +1353,7 @@ export class VoucherSyncService {
     }
     if (!grossAmount.isPositive()) {
       if (netPayable.isPositive()) {
-        return refuse(`خالص فیش ${pay.payrollNumber} مثبت است ولی اجزای آن (کارکرد، حقوق ثابت و پاداش) صفر است؛ سند حسابداری برای آن ساخته نمی‌شود.`, 'PAYROLL_VOUCHER_NET_MISMATCH');
+        return refuse(`خالص فیش ${pay.payrollNumber} مثبت است ولی اجزای آن (کارکرد، حقوق ثابت، پاداش و پورسانت) صفر است؛ سند حسابداری برای آن ساخته نمی‌شود.`, 'PAYROLL_VOUCHER_NET_MISMATCH');
       }
       return null;
     }
@@ -1391,6 +1393,24 @@ export class VoucherSyncService {
         credit: 0,
         currency: 'IRR',
         description: `هزینه حقوق و دستمزد ثابت فیش ${pay.payrollNumber}${bonuses.isPositive() ? ' (شامل پاداش/اضافه‌کار)' : ''}`
+      });
+    }
+
+    // v12 evaluation: the sales commission has an expense account of its own (7017), so the wages accounts say wages alone
+    if (commission.isPositive()) {
+      const commissionAcc = await AccountMappingService.getSalesCommissionExpenseAccount(tx);
+      if (!commissionAcc) {
+        return refuse(`حساب «هزینه پورسانت فروش» (نگاشت حساب‌ها، پیش‌فرض ۷۰۱۷) برای ثبت پورسانت فیش ${pay.payrollNumber} یافت نشد.`, 'PAYROLL_COMMISSION_ACCOUNT_MISSING');
+      }
+      items.push({
+        accountId: commissionAcc.id,
+        detailedType: 'personnel',
+        detailedId: pay.personnelId,
+        detailedName: pers?.fullName || 'پرسنل',
+        debit: commission,
+        credit: 0,
+        currency: 'IRR',
+        description: `پورسانت فروش فیش ${pay.payrollNumber}`
       });
     }
 

@@ -31,7 +31,7 @@ export async function payrollStatutoryReport(jalaliYear: number, jalaliMonth: nu
   const res = await orm.execute(sql`
     SELECT pe.id AS personnel_id, pe.full_name, COALESCE(pe.personnel_code, '') AS personnel_code, COALESCE(pe.national_id, '') AS national_id,
            COUNT(*)::int AS payslips,
-           SUM(COALESCE(p.total_piecework_amount, 0) + COALESCE(p.total_fixed_amount, 0) + COALESCE(p.total_bonuses, 0))::text AS gross,
+           SUM(COALESCE(p.total_piecework_amount, 0) + COALESCE(p.total_fixed_amount, 0) + COALESCE(p.total_bonuses, 0) + COALESCE(p.sales_commission, 0))::text AS gross,
            SUM(p.employee_insurance)::text AS employee_insurance,
            SUM(p.employer_insurance)::text AS employer_insurance,
            SUM(p.income_tax)::text AS income_tax

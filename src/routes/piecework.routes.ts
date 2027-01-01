@@ -22,6 +22,7 @@ import { WORK_LOG_PAGE_SIZE } from '../lib/piecework/workLogList.js';
 import { parsePagination } from '../lib/pagination.js';
 import { PREPAYMENT_REASON_MAX } from '../lib/payroll/payrollPeriod.js';
 import { STATUTORY_OVERRIDE_REASON_MAX } from '../lib/payroll/statutoryDeductions.js';
+import { COMMISSION_REASON_MAX } from '../lib/salesCommission/payslipCommission.js';
 import { payrollAmountText } from '../lib/payroll/payrollCurrency.js';
 import { editDraftPayroll } from '../services/piecework/payrollDraftEdit.js';
 import { pageWorkLogs, workLogSummary } from '../services/piecework/workLogList.js';
@@ -184,6 +185,10 @@ const statutoryFields = {
   statutoryOverrideReason: z.string().max(STATUTORY_OVERRIDE_REASON_MAX, 'شرح تغییر بیمه و مالیات حداکثر ۵۰۰ نویسه است').optional(),
 };
 
+// v12 evaluation: «پورسانت فروش»; left out = the calculated amount, another one with a reason (service, 422)
+const commissionReason = z.string().max(COMMISSION_REASON_MAX, 'دلیل تغییر پورسانت حداکثر ۵۰۰ نویسه است').optional();
+const commissionFields = { salesCommission: nonNegativeAmount('پورسانت فروش').optional(), salesCommissionReason: commissionReason };
+
 const generatePieceworkPayrollSchema = z.object({
   body: z.object({
     personnelId: z.union([z.number(), z.string()]),
@@ -205,6 +210,7 @@ const generatePieceworkPayrollSchema = z.object({
     prepaymentReason: z.string().max(PREPAYMENT_REASON_MAX, 'دلیل فیش پیش‌پرداخت حداکثر ۵۰۰ نویسه است').optional(),
     // v10.0.210 (TD-1087): کسورات قانونی؛ نفرستاده = پیشنهاد سرور، مبلغ دیگر با شرح (سرویس، ۴۲۲)
     ...statutoryFields,
+    ...commissionFields,
   })
 });
 
@@ -713,7 +719,7 @@ router.post(['/piecework/payrolls', '/piecework/payrolls/generate'], requirePerm
     const currentUserId = req.user?.id;
     const currentUsername = req.user?.username || 'سیستم';
     const { personnelId, startDate, endDate, title, bonuses, totalBonuses, deductions, totalDeductions, deductionsDescription, advanceDeduction: reqAdvanceDeduction, runningAccountDeduction, notes, isPrepayment, prepaymentReason,
-      employeeInsurance, employerInsurance, incomeTax, statutoryOverrideReason } = req.body;
+      employeeInsurance, employerInsurance, incomeTax, statutoryOverrideReason, salesCommission, salesCommissionReason } = req.body;
 
     const result = await PieceworkPayrollService.generatePayroll({
       personnelId,
@@ -734,6 +740,8 @@ router.post(['/piecework/payrolls', '/piecework/payrolls/generate'], requirePerm
       employerInsurance,
       incomeTax,
       statutoryOverrideReason,
+      salesCommission,
+      salesCommissionReason,
       userId: currentUserId,
       username: currentUsername,
       // v9.0.285 (TD-810): ردیف ممیزی با جزئیات و IP در تراکنش صدور نوشته می‌شود
@@ -815,6 +823,8 @@ const editDraftPayrollSchema = z.object({
     employeeInsurance: statutoryFields.employeeInsurance.nullable(),
     employerInsurance: statutoryFields.employerInsurance.nullable(),
     incomeTax: statutoryFields.incomeTax.nullable(),
+    salesCommission: commissionFields.salesCommission.nullable(),
+    salesCommissionReason: commissionReason,
   }).strict(),
 });
 
