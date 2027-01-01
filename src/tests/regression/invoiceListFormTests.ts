@@ -75,7 +75,7 @@ async function summaryCase(h: Harness, wrong: string[]): Promise<string> {
   const part = await invoice(buyer, 200_000, d(20), d(10));
   await receipt(buyer, 150_000, d(5), part);
   await sale(line(0.1), { currency: 'USD', exchangeRate: 600_000, dueDate: d(3) });
-  const corrected = `/api/documents/${await sale(line(80_000))}/sales-corrections`;
+  const corrected = `/api/documents/${await sale(line(80_000), {})}/sales-corrections`;
   const sheet = (await h.get(corrected)).body as { version: number; lines: Array<{ documentItemId: number }> };
   const lowered = await h.post(corrected, { version: sheet.version, date: f.today, reason: 'the agreed price', lines: [{ documentItemId: sheet.lines[0].documentItemId, unitPrice: 60_000, discount: 0 }] });
   if (lowered.status !== 201) throw new Error(`setup: a sales correction answered ${brief(lowered)}`);
