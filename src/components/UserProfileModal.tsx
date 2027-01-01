@@ -481,7 +481,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                   <button aria-label={showCurrentPassword ? 'مخفی کردن رمز کنونی' : 'نمایش رمز کنونی'}
                     type="button"
                     onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute left-1 md:left-3 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-400 hover:text-slate-600"
                   >
                     {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -502,7 +502,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                   <button aria-label={showNewPassword ? 'مخفی کردن رمز تازه' : 'نمایش رمز تازه'}
                     type="button"
                     onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute left-1 md:left-3 inset-y-0 my-auto h-fit flex items-center justify-center text-slate-400 hover:text-slate-600"
                   >
                     {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { approvalSpelling, withApprovalSpelling } from '../../lib/text/approvalSpelling';
+import { workflowTaskArrivedNotice } from '../../lib/notifications/notificationNotices';
 import { FORBIDDEN } from '../../../scripts/ui-wording-ratchet';
 
 const fetchJson = vi.hoisted(() => vi.fn());
 vi.mock('../../api', () => ({ fetchJson }));
 afterEach(() => fetchJson.mockReset());
 
-describe('v12 evaluation: «تأیید» is written one way', () => {
+describe('v12 evaluation: the word for approval is written one way', () => {
   it('the old spelling of a stored name is written with the one of the app', () => {
     expect(approvalSpelling('تایید مدیر و تائید مالی')).toBe('تأیید مدیر و تأیید مالی');
     expect(approvalSpelling('تأیید')).toBe('تأیید');
@@ -24,6 +25,10 @@ describe('v12 evaluation: «تأیید» is written one way', () => {
     fetchJson.mockResolvedValue({ title: 'تایید فاکتور' });
     expect(await fetchWorkflow('/workflows/1')).toEqual({ title: 'تأیید فاکتور' });
     expect(fetchJson).toHaveBeenCalledWith('/workflows/1');
+  });
+
+  it('the notice of a new task writes an old stored step name with it', () => {
+    expect(workflowTaskArrivedNotice({ taskTitle: 'تایید مدیر', entityLabel: 'فاکتور', reference: '12' }).message).toContain('«تأیید مدیر»');
   });
 
   it('the wording ratchet refuses the old spelling in a new text', () => {

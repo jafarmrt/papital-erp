@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../text/approvalSpelling.js';
 import { isoToJalaliDate, jalaliMonthLabel } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { voucherListAddress } from '../accounting/voucherList.js';
@@ -53,7 +54,7 @@ export interface WorkflowTaskNoticeInput {
 
 /** «کار «تأیید فاکتور» برای سند فروش ۱۲۳ در کارتابل شما منتظر است» */
 export function workflowTaskArrivedNotice(input: WorkflowTaskNoticeInput): Notice {
-  const task = input.taskTitle.trim() || 'بررسی و تأیید';
+  const task = approvalSpelling(input.taskTitle.trim()) || 'بررسی و تأیید';
   const reference = toPersianDigits(input.reference.trim());
   const subject = [input.entityLabel.trim(), reference].filter(Boolean).join(' ');
   return {

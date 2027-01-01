@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../lib/text/approvalSpelling.js';
 import { terminateOpenWorkflows } from './workflow/workflowTermination.js';
 import { eq, and } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../db/drizzle.js';
@@ -553,7 +554,7 @@ export class ProcurementService {
         const stepTitle = states.find(s => s.id === wfInst.currentStateId)?.title;
         const actionTitle = requisitionActionLabel(actionKey, transitions.find(t => t.actionKey === actionKey)?.title);
         throw new ConflictError(
-          `اقدام «${actionTitle}» در گام فعلی درخواست خرید ${req.code}${stepTitle ? ` («${stepTitle}»)` : ''} مجاز نیست.`,
+          `اقدام «${approvalSpelling(actionTitle)}» در گام فعلی درخواست خرید ${req.code}${stepTitle ? ` («${approvalSpelling(stepTitle)}»)` : ''} مجاز نیست.`,
           undefined, 'WF_ACTION_NOT_IN_STEP',
         );
       }
@@ -990,7 +991,7 @@ export class ProcurementService {
         const receive = transitionFromStep(flow, RECEIVE_ACTION_KEYS, RECEIVED_STEP_KEY);
         if (!receive) {
           throw new ConflictError(
-            `گردش کار درخواست خرید ${lockedReq.code} از گام «${flow.stepTitle || flow.stepKey}» اقدامی به «دریافت‌شده» ندارد؛ طرح گردش کار را بررسی کنید.`,
+            `گردش کار درخواست خرید ${lockedReq.code} از گام «${approvalSpelling(flow.stepTitle || flow.stepKey)}» اقدامی به «دریافت‌شده» ندارد؛ طرح گردش کار را بررسی کنید.`,
             undefined, 'WF_ACTION_NOT_IN_STEP',
           );
         }

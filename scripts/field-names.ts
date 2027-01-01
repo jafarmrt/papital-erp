@@ -32,6 +32,7 @@ export interface FieldNameGap {
   field: string;
 }
 
+const openingOf = (node: ts.JsxElement | ts.JsxSelfClosingElement): Opening => (ts.isJsxElement(node) ? node.openingElement : node);
 const attributesOf = (node: Opening) => node.attributes.properties.filter(ts.isJsxAttribute);
 
 /** whether an element shows words: text with a letter or digit, or a value that is not an element (an icon is one) */
@@ -59,9 +60,9 @@ export function fieldNameGapsOfSource(source: string, file: string): FieldNameGa
   };
   const labelled = new Set<string>();
   const fields: Opening[] = [];
-  const buttons: ts.JsxElement[] = [];
+  const buttons: Array<ts.JsxElement | ts.JsxSelfClosingElement> = [];
   const visit = (node: ts.Node) => {
-    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(sf) === 'button') buttons.push(node);
+    if ((ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) && openingOf(node).tagName.getText(sf) === 'button') buttons.push(node);
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(sf);
       const htmlFor = textOf(node, 'htmlFor');
@@ -87,10 +88,10 @@ export function fieldNameGapsOfSource(source: string, file: string): FieldNameGa
     if (id && (labelled.has(id) || /^\{(props\.)?\w*[iI]d\}$/.test(id))) return true;
     return NAMED_BY_PLACEHOLDER.has(tag) && !NO_PLACEHOLDER_TYPE.test(type) && (textOf(node, 'placeholder') ?? '""') !== '""';
   };
-  const wordless = (button: ts.JsxElement) => !showsWords(button, sf)
-    && ![...NAME_ATTRIBUTES, 'title'].some(name => (textOf(button.openingElement, name) ?? '""') !== '""')
-    && !button.openingElement.attributes.properties.some(ts.isJsxSpreadAttribute);
-  return [...fields.filter(node => !named(node)), ...buttons.filter(wordless).map(button => button.openingElement)].map(node => ({
+  const wordless = (button: ts.JsxElement | ts.JsxSelfClosingElement) => !(ts.isJsxElement(button) && showsWords(button, sf))
+    && ![...NAME_ATTRIBUTES, 'title'].some(name => (textOf(openingOf(button), name) ?? '""') !== '""')
+    && !openingOf(button).attributes.properties.some(ts.isJsxSpreadAttribute);
+  return [...fields.filter(node => !named(node)), ...buttons.filter(wordless).map(openingOf)].map(node => ({
     file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, field: node.tagName.getText(sf),
   }));
 }

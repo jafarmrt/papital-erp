@@ -1,3 +1,4 @@
+import { approvalSpelling } from '../../lib/text/approvalSpelling.js';
 import { and, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { workflowInstances, workflowStates } from '../../db/schema.js';
@@ -42,7 +43,7 @@ export async function assertDocumentNotInReview(tx: DbExecutor, documentId: numb
   if (!instance) return;
   const step = await currentStepOf(tx, instance.snapshotDsl, instance.currentStateId);
   if (!step || step.isInitial) return;
-  const stepName = step.title.trim() ? `«${step.title.trim()}»` : 'بازبینی';
+  const stepName = step.title.trim() ? `«${approvalSpelling(step.title.trim())}»` : 'بازبینی';
   throw new ConflictError(
     `این سند در گام ${stepName} گردش کار است و تا پایان بازبینی ویرایش نمی‌شود. اگر باید اصلاح شود، از تأییدکننده بخواهید آن را رد کند.`,
     { documentId },

@@ -22,7 +22,7 @@ describe('v12 evaluation: every field has a name a screen reader can say', () =>
 
   it('a button of an icon alone needs a name, one with words does not', () => {
     expect(gaps('<button onClick={f}><X size={16} /></button>')).toEqual(['button']);
-    expect(gaps('<button onClick={f}>×</button>')).toEqual(['button']);
+    expect(gaps('<button onClick={f}>×</button><button className="swatch" />')).toEqual(['button', 'button']);
     expect(gaps('<button onClick={f}>{open ? <Up /> : <Down />}</button>')).toEqual(['button']);
     expect(gaps('<button aria-label="بستن"><X /></button><button title="چاپ"><P /></button>')).toEqual([]);
     expect(gaps('<button><P /> چاپ</button><button><b>{label}</b></button>')).toEqual([]);

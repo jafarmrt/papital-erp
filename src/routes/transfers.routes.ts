@@ -82,8 +82,8 @@ const handleSaveTransfer = async (req: Request, res: Response) => {
     const { title, image, thumbnail, notes, version } = body;
     // a code typed in Persian digits is the code that the product codes carry in Latin digits
     const typed = rawCode.trim();
-    // (one that was stored with Persian digits before stays the record it is)
-    const cleanCode = await getTransferCode(typed) ? typed : toLatinDigits(typed);
+    // (an edit, which has the version it was opened with, and a code of Persian digits in use stay the record they are)
+    const cleanCode = typeof version === 'number' || await getTransferCode(typed) ? typed : toLatinDigits(typed);
 
     const savedRecord = await TransferService.saveTransfer({
       code: cleanCode,
