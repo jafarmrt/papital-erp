@@ -179,7 +179,7 @@ export async function confirmPayment(req: Request, id: number, input: { receiptI
     const updated = await moveOrder(tx, order, actor.username, { status: 'paid', paidAt: systemNowUtcIso(), receiptRemindedAt: null });
     // launch pack part 6: together they settle the proforma's whole amount
     const posted = await postReceipts(tx, req, actor, bankAccountId, order, party, receipts, order.documentId);
-    const change = await DocumentService.finalizeDocument(order.documentId, actor.username, tx);
+    const change = await DocumentService.finalizeDocument(order.documentId, actor.username, tx, { paidNow: true });
     if (change) {
       await logActivity({
         req, tx, action: 'UPDATE', entity: 'اسناد انبار', entityId: order.documentId,

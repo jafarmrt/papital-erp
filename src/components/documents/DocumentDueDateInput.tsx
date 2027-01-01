@@ -11,13 +11,19 @@ interface DocumentDueDateInputProps {
   onChange: (day: string) => void;
   className: string;
   disabled?: boolean;
+  /** another optional day of a document («معتبر تا») names itself; without these it is the payment due day */
+  label?: string;
+  unreadableText?: string;
+  placeholder?: string;
 }
 
 /**
  * v12 (full review fixes, package 11): the payment due day of a sales or purchase document. It is optional, so opening it picks
  * no day and it can be emptied; a text that is no day is neither saved nor taken as an empty field, and is shown in the message.
  */
-export function DocumentDueDateInput({ id, value, onChange, className, disabled }: DocumentDueDateInputProps) {
+export function DocumentDueDateInput({
+  id, value, onChange, className, disabled, label = DUE_DATE_LABEL, unreadableText = UNREADABLE_DUE_DAY, placeholder = 'بی مهلت',
+}: DocumentDueDateInputProps) {
   const fieldRef = useRef<HTMLDivElement>(null);
   /** a new field each time it is to forget what was typed: the picker keeps a text that never became its value, or rolls it on to another day */
   const [fields, setFields] = useState(0);
@@ -57,15 +63,15 @@ export function DocumentDueDateInput({ id, value, onChange, className, disabled 
   return (
     <div ref={fieldRef} tabIndex={-1} className="outline-none" onKeyDown={event => { if (event.key === 'Tab') setTyping(false); }}>
       <div className="flex items-center gap-1.5">
-        <JalaliDateInput key={fields} id={id} value={day} onChange={say} onUnreadable={say} onClose={closed} optional className={className} placeholder="بی مهلت" disabled={disabled} />
+        <JalaliDateInput key={fields} id={id} value={day} onChange={say} onUnreadable={say} onClose={closed} optional className={className} placeholder={placeholder} disabled={disabled} />
         {value && !disabled && (
-          <button type="button" onClick={clear} aria-label={`پاک کردن ${DUE_DATE_LABEL}`} title={`پاک کردن ${DUE_DATE_LABEL}`}
+          <button type="button" onClick={clear} aria-label={`پاک کردن ${label}`} title={`پاک کردن ${label}`}
             className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer transition-colors">
             <X size={14} aria-hidden="true" />
           </button>
         )}
       </div>
-      {unreadable && !typing && <p role="alert" className="mt-1 text-[11px] text-rose-700 font-medium">«<bdi>{toPersianDigits(value)}</bdi>» خوانده نشد. {UNREADABLE_DUE_DAY}</p>}
+      {unreadable && !typing && <p role="alert" className="mt-1 text-[11px] text-rose-700 font-medium">«<bdi>{toPersianDigits(value)}</bdi>» خوانده نشد. {unreadableText}</p>}
     </div>
   );
 }

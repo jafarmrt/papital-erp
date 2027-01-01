@@ -14,6 +14,14 @@ describe('workflowRuleText (TD-085)', () => {
   });
 
   it('adds the current value to an unmet rule', () => {
+    // v12: the type of the document decides whether its amount is said, however the rule names the field
+    for (const field of ['amount', 'context.amount', 'event.amount', ' amount']) {
+      const rule = { field, operator: 'gte', value: 1000 };
+      expect(describeUnmetWorkflowRule(rule, 777, 'receipt')).not.toContain('مقدار فعلی');
+      expect(describeUnmetWorkflowRule(rule, 777, 'invoice')).toContain('مقدار فعلی: ۷۷۷');
+    }
+    expect(describeUnmetWorkflowRule({ field: 'context.', operator: 'gte', value: 5 }, { amount: 777 }, 'receipt')).not.toContain('777');
+    expect(describeUnmetWorkflowRule({ field: 'itemCount', operator: 'gte', value: 5 }, 2, 'receipt')).toContain('مقدار فعلی: ۲');
     expect(describeUnmetWorkflowRule({ field: 'amount', operator: 'gte', value: 1000 }, null)).toBe('مبلغ دست‌کم ۱٬۰۰۰ باشد (مقدار فعلی: خالی)');
   });
 

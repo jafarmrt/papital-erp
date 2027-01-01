@@ -16,10 +16,14 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { activityPayload } from '../lib/crm/activityPayload';
 import { useLeadDrawerActivities } from './useLeadDrawerActivities';
 import { activityEditForm, activityEditPayload } from '../lib/crm/activityEdit';
+import { LOST_LEAD_PROFORMA_CODE, type LostLeadProformaDecision } from '../lib/crm/lostLeadProforma';
+import { useLostLeadProforma } from './crm/useLostLeadProforma';
+import type { LostLeadAnswer } from '../components/crm/LostReasonFields';
 import { lostReasonError } from '../lib/crm/leadFields';
 import { useLeadPartyQuestion } from './crm/useLeadPartyQuestion';
 import { WON_LEAD_MESSAGE, crmAssignablePersonnel } from '../lib/crm/crmScreenText';
 import { isRecordConflict } from '../lib/recordVersion';
+import { invalidatePreset } from '../lib/queryInvalidation';
 
 export const STAGES = [
   { key: 'lead', title: 'مخاطب اولیه', color: 'bg-slate-100 border-slate-300 text-slate-700', badge: 'bg-slate-200 text-slate-800' },
@@ -94,7 +98,8 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     expectedCloseDate: getFutureJalaliDate(30),
     notes: '',
     lostReason: '',
-    lostReasonNote: ''
+    lostReasonNote: '',
+    proformaDecision: '' as LostLeadProformaDecision | ''
   });
 
   const [activityForm, setActivityForm] = useState({
@@ -117,6 +122,16 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
   // v10.1.18 (N-02 بخش ۲): اقدامی که پنجره اقدام ویرایشش می‌کند، و پرونده‌ای که برای رفتن به «از دست رفته» دلیل می‌خواهد
   const [editingActivity, setEditingActivity] = useState<CRMActivity | null>(null);
   const [lostPromptLeadId, setLostPromptLeadId] = useState<number | null>(null);
+  // v12 evaluation: a file that is lost with an open proforma sends what becomes of it. The list says which file has one; a
+  // proforma recorded since the list was read is known from the server's answer
+  const [askedProformaLeadId, setAskedProformaLeadId] = useState<number | null>(null);
+  const leadHasProforma = (lead: Pick<CRMLead, 'id' | 'hasProforma'> | null | undefined) => Boolean(lead) && (Number(lead?.hasProforma) === 1 || lead?.id === askedProformaLeadId);
+  const noteProformaQuestion = (err: unknown, leadId: number | undefined) => {
+    if ((err as { code?: unknown } | null)?.code === LOST_LEAD_PROFORMA_CODE && leadId !== undefined) setAskedProformaLeadId(leadId);
+  };
+
+  const enteringLost = leadForm.stage === 'lost' && editingLead?.stage !== 'lost';
+  const { answer: proformaAnswer } = useLostLeadProforma(isLeadModalOpen && enteringLost && editingLead && leadHasProforma(editingLead) ? editingLead.id : null, leadForm.proformaDecision || null);
 
   const queryClient = useQueryClient();
   // full review fixes, package 8: «the same party or a new one?», asked by a save of a sales file and by its proforma
@@ -164,6 +179,9 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.crm.all });
   }, [queryClient]);
 
+  // v12 evaluation: a file closed with its proforma cancelled also frees goods and ends an approval
+  const refreshAfterProformaCancel = () => Promise.all([invalidatePreset(queryClient, 'documentChange'), invalidatePreset(queryClient, 'workflowChange')]);
+
   // V10-4.1: پرسنل متصل به کاربر جاری — پیش‌فرض انتخاب فروشنده
   const currentPersonnel = personnelList.find((p: any) => p.userId && user?.id && Number(p.userId) === Number(user.id));
   const currentPersonnelId: number | null = currentPersonnel ? currentPersonnel.id : null;
@@ -191,7 +209,8 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
         expectedCloseDate: isoToJalaliDate(lead.expectedCloseDate) || getFutureJalaliDate(30),
         notes: lead.notes || '',
         lostReason: lead.lostReason || '',
-        lostReasonNote: lead.lostReasonNote || ''
+        lostReasonNote: lead.lostReasonNote || '',
+        proformaDecision: ''
       });
     } else {
       setEditingLead(null);
@@ -212,7 +231,8 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
         expectedCloseDate: getFutureJalaliDate(30),
         notes: '',
         lostReason: '',
-        lostReasonNote: ''
+        lostReasonNote: '',
+        proformaDecision: '' as LostLeadProformaDecision | ''
       });
     }
     setIsLeadModalOpen(true);
@@ -231,8 +251,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     }
 
     // v10.1.18 (N-02 بخش ۲، ت۶): رفتن به «از دست رفته» دلیل از فهرست می‌خواهد؛ دلیل فقط با همین مرحله فرستاده می‌شود
-    const { lostReason, lostReasonNote, ...leadFields } = leadForm;
-    const enteringLost = leadForm.stage === 'lost' && editingLead?.stage !== 'lost';
+    const { lostReason, lostReasonNote, proformaDecision: _picked, ...leadFields } = leadForm;
     if (leadForm.stage === 'lost' && (enteringLost || lostReason)) {
       const lostError = lostReasonError(lostReason, lostReasonNote);
       if (lostError) {
@@ -241,11 +260,14 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
       }
     }
 
+    // unanswered (its answer could not be read), the server asks and nothing is saved
+    const decision = enteringLost && leadHasProforma(editingLead) ? proformaAnswer : null;
     setIsSavingLead(true);
     try {
       const payload = {
         ...leadFields,
         ...(leadForm.stage === 'lost' && lostReason ? { lostReason, lostReasonNote } : {}),
+        ...(decision ? { proformaDecision: decision } : {}),
         estimatedValue: Number(leadForm.estimatedValue || 0),
         // v10.1.51 (OBS-R2-26): a probability of 0 stays 0
         probability: Number(leadForm.probability ?? 50),
@@ -268,8 +290,10 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
 
       setIsLeadModalOpen(false);
       void loadAllData();
+      if (decision === 'cancel') void refreshAfterProformaCancel();
     } catch (err) {
       if (isRecordConflict(err)) void loadAllData();
+      noteProformaQuestion(err, editingLead?.id);
       toast.error(errorMessageOf(err) || 'خطا در ذخیره فرصت فروش');
     } finally {
       setIsSavingLead(false);
@@ -283,7 +307,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     void loadAllData();
     if (withLists) await boardQuery.refetch({ cancelRefetch: false });
   };
-  const handleStageChange = async (leadId: number, newStage: string, lost?: { lostReason: string; lostReasonNote: string }) => {
+  const handleStageChange = async (leadId: number, newStage: string, lost?: LostLeadAnswer) => {
     if (changingStageIds.current.has(leadId)) return;
     const targetLead = leads.find((l) => l.id === leadId);
     if (newStage === 'lost' && !lost && targetLead?.stage !== 'lost') {
@@ -309,8 +333,10 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
       } else {
         toast.success('مرحله فروش به‌روزرسانی شد');
       }
+      if (lost?.proformaDecision === 'cancel') void refreshAfterProformaCancel();
       await reloadBoard();
     } catch (err) {
+      noteProformaQuestion(err, leadId);
       toast.error(errorMessageOf(err) || 'خطا در تغییر مرحله فروش');
       if (isRecordConflict(err)) await reloadBoard();
     } finally {
@@ -548,6 +574,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     handleDeleteActivity,
     lostPromptLeadId,
     setLostPromptLeadId,
+    leadHasProforma,
     selectedLeadDrawer: shownLeadDrawer,
     setSelectedLeadDrawer,
     drawerActivities,

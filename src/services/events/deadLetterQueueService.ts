@@ -10,6 +10,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../errors/cust
 import { logActivity } from '../../lib/auditLogger.js';
 import type { Request } from 'express';
 import { lockIdleDeadLetterRows, RESOLVED_STATUS_LABELS, withDeadLetterRowLock } from './deadLetterRowLock.js';
+import { withoutRequestClient } from '../../lib/requestContext.js';
 import { deadLetterDeliveryJobId, replayDeliveryDeadLetter, requeueDeliveryDeadLetters } from './deadLetterDelivery.js';
 
 /**
@@ -321,7 +322,7 @@ export class DeadLetterQueueService {
     try {
       if (deliveryJobId !== null) {
         // v9.0.378 (TD-705): only the failed delivery runs again, never the event's other deliveries or handlers
-        await replayDeliveryDeadLetter(deliveryJobId, payload);
+        await withoutRequestClient(() => replayDeliveryDeadLetter(deliveryJobId, payload));
       } else {
         // 1. Construct DomainEvent
         const domainEvent: BaseDomainEvent = {

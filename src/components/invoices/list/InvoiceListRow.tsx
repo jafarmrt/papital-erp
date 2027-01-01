@@ -6,7 +6,11 @@ import {
   docAmountFormatOf, INVOICE_TYPE_BADGES, partyLabelOf, resolveInvoiceRowFigures,
   type InvoiceListDocument, type InvoiceTypeBadgeKind,
 } from '../../../lib/invoices/invoiceListDocuments';
+import { PAPER_NUMBER_LABEL } from '../../../lib/transactions/paperNumber';
+import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
+import { UNKNOWN_NUMBER } from '../../../lib/readState';
 import type { InvoiceListActions } from '../../../hooks/invoices/useInvoiceListActions';
+import { ProformaValidDay } from '../../documents/ProformaValidDay';
 import { DocumentDueDay } from '../../documents/DocumentDueDay';
 import { InvoiceAwaitingBadge } from '../approval/InvoiceApprovalPanel';
 import { InvoiceRowSettlementCell } from './InvoiceRowSettlementCell';
@@ -41,6 +45,11 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
         <span className="font-mono font-black text-slate-800 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 inline-block text-[11px]">
           {formatPersianCode(doc.ref_number)}
         </span>
+        {doc.paperNumber && (
+          <span className="mt-1 block max-w-32 truncate text-[11px] text-slate-600" title={`${PAPER_NUMBER_LABEL}: ${formatPersianCode(doc.paperNumber)}`}>
+            کاغذی: <span className="font-mono" dir="ltr">{formatPersianCode(doc.paperNumber)}</span>
+          </span>
+        )}
       </td>
 
       {/* Doc Type Badge */}
@@ -116,13 +125,14 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
             <span className="text-[11px] text-slate-500 font-normal">{amounts.label}</span>
           </div>
         ) : (
-          <span className="text-slate-500 font-mono text-[11px]">-</span>
+          <span className="text-slate-500 font-mono text-[11px]" title={doc.amountsHidden ? HIDDEN_AMOUNTS_TEXT : undefined}>{doc.amountsHidden ? UNKNOWN_NUMBER : '-'}</span>
         )}
       </td>
 
       {/* Settlement Status */}
       <InvoiceRowSettlementCell isCommercial={isCommercial} settlementStatus={settlementStatus} remainingAmt={remainingAmt} amounts={amounts}>
         <DocumentDueDay doc={doc} />
+        <ProformaValidDay doc={doc} />
       </InvoiceRowSettlementCell>
 
       {/* Notes (Editable Inline) */}

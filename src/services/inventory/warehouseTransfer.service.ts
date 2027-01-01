@@ -140,7 +140,7 @@ export async function recordWarehouseTransfer(params: TransferParams, executor?:
       });
       // v8.0.4 (TD-257): تاریخ انتقال نه پیش از آخرین گردش کالا، مگر با مجوز و موجودی کافی انبار مبداء تا آن تاریخ و پس از آن
       await assertStockMovementDate(tx, {
-        itemId, itemLabel: labelOf(item), date, inOut: 'out', quantity, warehouseId: from.id, warehouseCode: from.code, allowBackdate: params.allowBackdate === true,
+        itemId, itemLabel: labelOf(item), date, inOut: 'out', quantity, warehouseId: from.id, warehouseName: from.name || from.code, allowBackdate: params.allowBackdate === true,
       });
     }
 

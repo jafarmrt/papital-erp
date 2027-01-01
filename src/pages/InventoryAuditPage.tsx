@@ -27,6 +27,7 @@ import {
   type InventoryAuditTab,
 } from '../hooks/inventoryAudit/useInventoryAuditQueries';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
+import { useAuditSheetPage } from '../hooks/inventoryAudit/useAuditSheetPage';
 import { useAuditSheet } from '../hooks/inventoryAudit/useAuditSheet';
 import { invalidateAfterStockAdjustment } from '../hooks/inventoryAudit/useInventoryAuditSave';
 import { useTransferVoid } from '../hooks/inventoryAudit/useTransferVoid';
@@ -67,15 +68,15 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
   const warehouseName = (code: string) => warehouses.find(w => w.code === code)?.name || code;
   const locationLabel = warehouseName(selectedLocation);
 
-  const data = useInventoryAuditQueries(activeTab, selectedLocation);
+  const data = useInventoryAuditQueries(activeTab);
+  const sheetPage = useAuditSheetPage(selectedLocation, activeTab === 'new_audit');
   const sheet = useAuditSheet({
-    serverItems: data.auditItems,
+    source: sheetPage,
     selectedLocation,
     locationLabel,
     nextRef: data.nextRef,
     user,
     onLocationChange: setChosenLocation,
-    reloadItems: data.refreshAuditItems,
   });
   // full review, package 9: counts take hours to type, so leaving the page before they are recorded asks first
   useUnsavedChangesGuard(Object.keys(sheet.auditedItemsMap).length > 0 || sheet.notes.trim() !== '');
@@ -130,7 +131,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
       {activeTab === 'new_audit' && (
         <PhysicalAuditSheetTab
           // the sheet waits for the warehouses: without one there is nothing to count from
-          read={readsTogether(readStateOf(warehousesQuery), data.auditItemsRead)}
+          read={readsTogether(readStateOf(warehousesQuery), sheetPage.read)}
           selectedLocation={selectedLocation}
           locationLabel={locationLabel}
           warehouses={warehouses}
@@ -151,7 +152,13 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
           successMsg={sheet.successMsg}
           handlePhysicalChange={sheet.handlePhysicalChange}
           handleCountUnitChange={sheet.handleCountUnitChange}
-          handleApplyCurrentStockAsPhysical={sheet.handleApplyCurrentStockAsPhysical}
+          reviewing={sheet.reviewing}
+          finishing={sheet.finishing}
+          movedItems={sheet.movedItems}
+          pager={sheet.pager}
+          handleConfirmMoved={sheet.handleConfirmMoved}
+          handleFinishCount={sheet.handleFinishCount}
+          handleBackToCount={sheet.handleBackToCount}
           handleSubmitAudit={sheet.handleSubmitAudit}
         />
       )}

@@ -12,6 +12,8 @@ export interface Customer {
   /** v12 colleague sales: the colleague or partner this party stands for, and the running account its invoices go to */
   personnelId?: number | null;
   runningAccount?: '' | 'colleague' | 'partner';
+  /** v12: after how many days its sales invoices are to be paid; null for none */
+  paymentDays?: number | null;
   id: number;
   name: string;
   code?: string;
@@ -50,6 +52,20 @@ export interface Customer {
   version?: number;
 }
 
+export interface LeadDocumentView {
+  id: number;
+  refNumber: string;
+  type: string;
+  status: string;
+  date: string;
+  validUntil: string | null;
+  currency: string;
+  payable: number;
+  version: number;
+  /** this user may cancel it while it is an open proforma */
+  canCancel: boolean;
+}
+
 export interface CRMLead {
   id: number;
   version: number;
@@ -75,6 +91,8 @@ export interface CRMLead {
   contacts?: ContactPerson[];
   hasProforma?: number;
   proformaId?: number | null;
+  /** v12 evaluation: its proforma or invoice, with the file's own record only and for those who may read a document */
+  document?: LeadDocumentView | null;
   /** v10.1.24 (N-02 بخش ۳): نزدیک‌ترین سررسید پیگیری باز پرونده (ISO)، از فهرست پرونده‌ها */
   nextFollowUpDate?: string | null;
   createdAt?: string;

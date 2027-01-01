@@ -1,5 +1,5 @@
 import { Item } from '../../types';
-import { ChevronRight, ChevronLeft, Cloud, Edit2, Archive, Lock, CheckCircle2, Hash } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Cloud, Edit2, Archive, Lock, CheckCircle2, Hash, ScrollText } from 'lucide-react';
 import { cn, formatPersianNumber, formatPersianPrice, parseMultiValue, formatMultiValue, codeInText } from '../../utils';
 import { CodeText } from '../common/CodeText';
 import { SafeImage } from '../SafeImage';
@@ -24,6 +24,10 @@ interface ItemsTableProps {
   onSyncItem?: (itemId: number) => void;
   /** v10.1.9 (D-15): «تغییر کد», only with `products.change_code` */
   onChangeCode?: (item: Item) => void;
+  /** v12: the item's Kardex, only with the permission of its report */
+  onOpenKardex?: (itemId: number) => void;
+  /** a search or a filter is on, so an empty list is not an empty warehouse */
+  filtered?: boolean;
   syncingItemId?: number | null;
   page: number;
   totalPages: number;
@@ -43,13 +47,15 @@ export function ItemsTable({
   onArchiveItem,
   onSyncItem,
   onChangeCode,
+  onOpenKardex,
+  filtered = false,
   syncingItemId,
   page,
   totalPages,
   totalItems,
   onPageChange
 }: ItemsTableProps) {
-  const hasActions = Boolean(onEditItem || onArchiveItem || onSyncItem || onChangeCode);
+  const hasActions = Boolean(onEditItem || onArchiveItem || onSyncItem || onChangeCode || onOpenKardex);
   return (
     <div className="flex-1 flex flex-col min-h-[300px] justify-between">
       <div className="overflow-auto relative flex-1">
@@ -214,10 +220,15 @@ export function ItemsTable({
                           <Edit2 size={12} />
                           ویرایش
                         </button>}
-                        {(onSyncItem || onArchiveItem || onChangeCode) && <ActionMenu
+                        {(onSyncItem || onArchiveItem || onChangeCode || onOpenKardex) && <ActionMenu
                           align="left"
                           title="عملیات کالا"
                           items={[
+                            ...(onOpenKardex ? [{
+                              label: 'کاردکس کالا',
+                              icon: ScrollText,
+                              onClick: () => onOpenKardex(item.id),
+                            }] : []),
                             ...(onChangeCode ? [{
                               label: 'تغییر کد',
                               icon: Hash,
@@ -244,7 +255,7 @@ export function ItemsTable({
               );
             })}
             {!loading && sortedItems.length === 0 && (
-              <ListStateRow colSpan={hasActions ? 11 : 10} read={read} failedTitle="فهرست کالاها از سرور خوانده نشد" empty="هیچ کالایی برای نمایش یافت نشد." />
+              <ListStateRow colSpan={hasActions ? 11 : 10} read={read} failedTitle="فهرست کالاها از سرور خوانده نشد" empty={filtered ? 'هیچ کالایی با این شرط‌های جست‌وجو پیدا نشد.' : 'هیچ کالایی برای نمایش یافت نشد.'} />
             )}
           </tbody>
         </table>

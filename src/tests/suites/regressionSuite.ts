@@ -6755,8 +6755,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
       // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
-      // ۱ قید sales_corrections.date (v12، درخواست ۹)
-      if (covered !== 39) violations.push(`number of validated date format constraints: ${covered} (expected 39)`);
+      // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until
+      if (covered !== 40) violations.push(`number of validated date format constraints: ${covered} (expected 40)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -10501,6 +10501,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
   const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
   results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
+  // v12 evaluation: the life of the proforma of a sales file
+  const { runLeadProformaLifeV12Tests } = await import('../regression/leadProformaLifeV12Tests.js');
+  results.push(...await runLeadProformaLifeV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));
@@ -10794,6 +10797,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: cost, sales and profit of each project
   const { runProjectProfitReportTests } = await import('../regression/projectProfitReportTests.js');
   results.push(...await runProjectProfitReportTests(shouldRun));
+  // v12: what production cost against the cost of its products, by month
+  const { runProductionCostReportTests } = await import('../regression/productionCostReportTests.js');
+  results.push(...await runProductionCostReportTests(shouldRun));
   const { runProjectProfitCorrectedPriceTests } = await import('../regression/projectProfitCorrectedPriceTests.js');
   results.push(...await runProjectProfitCorrectedPriceTests(shouldRun));
   // v12: a purchase price put right after the goods entered the stock
@@ -11003,6 +11009,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentProjectLinkTests(shouldRun));
   const { runDocumentDueDateTests } = await import('../regression/documentDueDateTests.js');
   results.push(...await runDocumentDueDateTests(shouldRun));
+  const { runInvoiceListFormTests } = await import('../regression/invoiceListFormTests.js');
+  results.push(...await runInvoiceListFormTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));
@@ -11562,6 +11570,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12 site review fixes (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md)
   const { runStorefrontSiteReviewFixesV12Tests } = await import('../regression/storefrontSiteReviewFixesV12Tests.js');
   results.push(...await runStorefrontSiteReviewFixesV12Tests(shouldRun));
+  // v12: warehouse names in the stock messages, the paged stock count sheet and the stock filter of the item list
+  const { runStockListsV12Tests } = await import('../regression/stockListsV12Tests.js');
+  results.push(...await runStockListsV12Tests(shouldRun));
 
   return results;
 }

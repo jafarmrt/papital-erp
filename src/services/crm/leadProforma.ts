@@ -115,7 +115,9 @@ export async function releaseLeadOfVoidedDocument(
     customerId: lead.customerId,
     type: 'note',
     title: 'ابطال سند پرونده',
-    description: reopenedFromWon
+    description: lead.stage === 'lost'
+      ? `سند شماره "${ref}" پرونده باطل شد و کالای آن آزاد شد.`
+      : reopenedFromWon
       ? `سند شماره "${ref}" پرونده باطل شد؛ پرونده از «موفق (بسته شد)» به «پیش‌فاکتور و پیشنهاد» برگشت و برای پیش‌فاکتور یا فاکتور تازه باز شد.`
       : `سند شماره "${ref}" پرونده باطل شد؛ پرونده فروش برای پیش‌فاکتور یا فاکتور تازه باز شد.`,
     loggedBy: actorName,

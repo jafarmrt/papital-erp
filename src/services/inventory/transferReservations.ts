@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, items, warehouses } from '../../db/schema.js';
-import { RESERVING_DOCUMENT_STATUS, RESERVING_DOCUMENT_TYPES } from '../../lib/documents/reservingDocuments.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { documentReservesStock } from '../../lib/documents/reservingDocumentsSql.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { ConflictError } from '../../errors/customErrors.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
@@ -25,8 +26,7 @@ export async function reservationsInWarehouse(tx: DbExecutor, itemIds: readonly 
       inArray(documentItems.itemId, [...itemIds]),
       eq(documentItems.isDeleted, 0),
       eq(documents.isDeleted, 0),
-      inArray(documents.type, [...RESERVING_DOCUMENT_TYPES]),
-      eq(documents.status, RESERVING_DOCUMENT_STATUS),
+      documentReservesStock(await businessTodayIsoDate()),
     ))
     .orderBy(asc(documents.id), asc(documentItems.id));
   if (lines.length === 0) return found;

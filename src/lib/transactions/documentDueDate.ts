@@ -34,6 +34,13 @@ export function daysBetween(fromIso: string, toIso: string): number {
   return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / DAY_MS);
 }
 
+/** The due day of an invoice of this day by the payment days of its customer (`src/lib/customers/paymentDays.ts`); '' without them */
+export function defaultDueDay(documentDay: string, paymentDays: number | null | undefined): string {
+  const day = documentDay.slice(0, 10);
+  if (paymentDays === null || paymentDays === undefined || !isDueDay(day)) return '';
+  return new Date(Date.parse(`${day}T00:00:00Z`) + paymentDays * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** A final document that still has an unpaid part after its due day. The due day itself is still in time. */
 export function isOverdue(doc: DueDocument, todayIso: string): boolean {
   return Boolean(doc.dueDate)

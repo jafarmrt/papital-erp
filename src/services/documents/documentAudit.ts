@@ -37,6 +37,9 @@ export interface DocumentAuditSnapshot {
   date: string;
   /** v12: the payment due day; left out when the document has none */
   dueDate?: string;
+  /** v12: the paper invoice number; left out when the document has none */
+  paperNumber?: string;
+  validUntil?: string;
   partyId: number | null;
   buyerName: string;
   buyerPhone: string;
@@ -76,6 +79,8 @@ export interface DocumentAuditActor {
 export interface DocumentVoidAudit {
   actor?: DocumentAuditActor;
   note?: string;
+  /** v12: this void is for an open proforma only; a document that became an invoice meanwhile is refused (`openProformaGuard.ts`) */
+  openOnly?: { version?: number };
 }
 
 const text = (value: unknown): string => (value === null || value === undefined ? '' : String(value));
@@ -101,6 +106,8 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
     status: text(doc.status),
     date: text(doc.date),
     ...(doc.dueDate ? { dueDate: doc.dueDate } : {}),
+    ...(doc.paperNumber ? { paperNumber: doc.paperNumber } : {}),
+    ...(doc.validUntil ? { validUntil: doc.validUntil } : {}),
     partyId: optionalId(doc.partyId),
     buyerName: text(doc.buyerName),
     buyerPhone: text(doc.buyerPhone),

@@ -10,7 +10,10 @@ import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTot
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
 import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
+import { PAPER_NUMBER_LABEL } from '../lib/transactions/paperNumber';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
+import { takesValidUntil, VALID_UNTIL_LABEL } from '../lib/documents/proformaValidity';
+import { hidesNotesLine, printedNotes } from '../lib/crm/leadProformaState';
 
 const NO_SIGNATURES: DocSignature[] = [];
 const DEFAULT_COMPANY_NAME = 'سامانه جامع مدیریت کارگاه پاپیتال';
@@ -50,7 +53,7 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
   const isSupplierReturn = printedDoc.type === PURCHASE_RETURN_TYPE;
   const isConversion = printedDoc.type === CONVERSION_TYPE;
   const isProforma = printedDoc.status === 'proforma' || printedDoc.type === 'proforma';
-  const hasMonetaryValues = isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0));
+  const hasMonetaryValues = !printedDoc.amountsHidden && (isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0)));
   const currencyLabel = formatCurrencyLabel(printedDoc.currency);
   
   let title = 'سند انبار';
@@ -95,7 +98,7 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
       </div>
 
       {/* Doc Ref and Date */}
-      <div className="flex justify-between items-center mb-3 text-xs border-b pb-2">
+      <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-2 mb-3 text-xs border-b pb-2">
         <div className="font-bold flex items-center gap-2">
           <span>شماره سند:</span>
           <span className="font-mono text-sm bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianCode(printedDoc.ref_number)}</span>
@@ -104,10 +107,22 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
           <span>تاریخ ثبت:</span>
           <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.date)}</span>
         </div>
+        {printedDoc.paperNumber && (
+          <div className="font-bold flex items-center gap-2">
+            <span>{PAPER_NUMBER_LABEL}:</span>
+            <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200" dir="ltr">{formatPersianCode(printedDoc.paperNumber)}</span>
+          </div>
+        )}
         {printedDoc.dueDate && (
           <div className="font-bold flex items-center gap-2">
             <span>{DUE_DATE_LABEL}:</span>
             <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.dueDate)}</span>
+          </div>
+        )}
+        {printedDoc.validUntil && takesValidUntil(printedDoc.type, printedDoc.status) && (
+          <div className="font-bold flex items-center gap-2">
+            <span>{VALID_UNTIL_LABEL}:</span>
+            <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.validUntil)}</span>
           </div>
         )}
       </div>
@@ -230,13 +245,19 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
         </tbody>
       </table>
 
+      {hidesNotesLine(printedDoc.notes) && (
+        <p className="mt-2 p-2 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900 print:hidden">
+          «صادره از پرونده فروش …» و هرچه پس از آن در همان خط یادداشت است چاپ نمی‌شود. اگر چیزی برای خریدار در همان خط نوشته‌اید، آن را به خط بعد ببرید.
+        </p>
+      )}
+
       {/* Summary Footer */}
       <table className="w-full mt-2 border-collapse print:text-[13px] break-inside-avoid">
         <tbody>
           <tr>
             <td className="border p-2 align-top h-20" colSpan={hasMonetaryValues ? 4 : 1} rowSpan={hasMonetaryValues ? 3 + (vatAmount > 0 ? 1 : 0) + (serviceChargeAmount > 0 ? 1 : 0) + (correctedAmount !== 0 ? 1 : 0) : 1}>
               <div className="font-bold text-slate-700 mb-1">یادداشت‌ها و توضیحات سند:</div>
-              <p className="text-xs text-slate-600 leading-relaxed">{printedDoc.notes || 'توضیحات خاصی ثبت نشده است.'}</p>
+              <p className="text-xs text-slate-600 leading-relaxed">{printedNotes(printedDoc.notes) || 'توضیحات خاصی ثبت نشده است.'}</p>
             </td>
             {hasMonetaryValues && (
               <>

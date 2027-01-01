@@ -1,8 +1,8 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, can, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { permissionDefinition } from '../lib/permissions/permissionCatalog.js';
-import { CRM_LEAD_LINK_PERMISSION, documentVoidPermission, INVOICE_VOID_PERMISSION, PRODUCTION_RECEIPT_PERMISSION, SALES_FINALIZE_PERMISSION, STOCK_DOCUMENT_VOID_PERMISSION } from '../lib/permissions/documentPermissions.js';
+import { CRM_LEAD_LINK_PERMISSION, documentVoidPermission, INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS, PRODUCTION_RECEIPT_PERMISSION, SALES_FINALIZE_PERMISSION, STOCK_DOCUMENT_VOID_PERMISSION } from '../lib/permissions/documentPermissions.js';
 import { permissionRequiredMessage } from '../lib/permissions/permissionMessages.js';
 import { findFinalDocumentIdByRef } from '../services/documents/documentRefLookup.js';
 import { documentAuditDetails, documentAuditSnapshot, documentLineSummary } from '../services/documents/documentAudit.js';
@@ -18,7 +18,7 @@ import { DOCUMENT_VERSION_REQUIRED } from '../lib/documents/documentVersion.js';
 import { assertManualRefAllowed, assertNotProjectDelivery, assertRecordableDocument, createdDocumentStatus, permissionToCreateDocument, permissionToFinalizeDocument } from '../services/documents/documentRecordRule.js';
 import { BACKDATE_PERMISSION } from '../services/inventory/stockMovementDate.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, storageDateParam, decimalInput, donatedItemIdsInput, enteredUnitFields } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, pickListIdsString, storageDateParam, decimalInput, donatedItemIdsInput, enteredUnitFields } from '../middleware/validate.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { DocumentService } from '../services/document.service.js';
 import { WorkflowEngineService } from '../services/workflow/workflowEngineService.js';
@@ -29,17 +29,22 @@ import { orm } from '../db/drizzle.js';
 import { lockLeadForNewProforma, markLeadProforma } from '../services/crm/leadProforma.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { parsePagination } from '../lib/pagination.js';
-import { getStockCountSheetItems } from '../services/inventory/stockCountSheet.js';
+import { getStockCountSheetItems, getStockCountSheetPage } from '../services/inventory/stockCountSheet.js';
+import { documentListSummary } from '../services/documents/documentListSummary.js';
+import type { GetDocumentsFilter } from '../services/documents/types.js';
 import { listOpenSettlementDocuments } from '../services/documents/openSettlementDocuments.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
-import { assertDocumentTypeReadable, documentForReader, readableDocumentTypes } from '../services/documents/documentReadScope.js';
+import { assertDocumentTypeReadable, assertMayEditDocumentAmounts, documentForReader, documentsForReader, readableDocumentTypes, unpaidReadableBy } from '../services/documents/documentReadScope.js';
 import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
 import { documentProjectInput, updateDocumentProject } from '../services/documents/documentProjectLink.js';
+import { cancelOpenProforma, isOwnProforma } from '../services/documents/openProforma.js';
+import { updateDocumentValidUntil, validUntilInput } from '../services/documents/proformaValidity.js';
 import { setInvoiceAwaiting } from '../services/documents/invoiceApproval.service.js';
 import { INVOICE_APPROVAL_TEXT_MAX } from '../lib/transactions/invoiceApproval.js';
 import { documentDueDateInput, updateDocumentDueDate } from '../services/documents/documentDueDate.js';
+import { updateDocumentPaperNumber } from '../services/documents/documentPaperNumber.js';
 
 const router = Router();
 
@@ -121,6 +126,8 @@ const exchangeRateInput = z.union([
 
 /** v12 (full review fixes, package 11): the payment due day, Jalali or ISO (checked in the service), or null for none */
 const dueDateInput = z.union([z.string().max(20), z.null()]);
+/** v12: the paper invoice number of a sales document, or null for none (its length is checked in the service) */
+const paperNumberInput = z.union([z.string().max(200), z.null()]);
 
 export const documentCreateSchema = z.object({
   body: z.object({
@@ -152,6 +159,8 @@ export const documentCreateSchema = z.object({
     partyId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     projectId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     dueDate: dueDateInput.optional(),
+    paperNumber: paperNumberInput.optional(),
+    validUntil: dueDateInput.optional(),
     // v10.1.37 (N-01, TD-1283): the remittance's recipient personnel (remittance only, checked in the service)
     recipientPersonnelId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     // v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش؛ v12: رسید یا فاکتور خرید برای برگشت از خرید
@@ -204,6 +213,16 @@ export const updateDocumentDueDateSchema = z.object({
   params: z.object({ id: numericIdString })
 });
 
+export const updateDocumentPaperNumberSchema = z.object({
+  body: z.object({ version: recordVersionInput, paperNumber: paperNumberInput }),
+  params: z.object({ id: numericIdString })
+});
+
+export const updateDocumentValidUntilSchema = z.object({
+  body: z.object({ version: recordVersionInput, validUntil: dueDateInput }),
+  params: z.object({ id: numericIdString })
+});
+
 /** v12 request 23: the state a final sales invoice is to have, waiting for its approval or approved, and why */
 export const invoiceApprovalSchema = z.object({
   body: z.object({
@@ -246,6 +265,8 @@ export const documentUpdateSchema = z.object({
     partyId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     projectId: projectIdInput.optional(),
     dueDate: dueDateInput.optional(),
+    paperNumber: paperNumberInput.optional(),
+    validUntil: dueDateInput.optional(),
     expectedVersion: z.number().int().positive().optional(),
     version: z.number().int().positive().optional(),
     attachments: z.array(z.any()).optional(),
@@ -327,7 +348,12 @@ export const documentsQuerySchema = z.object({
 
 export const auditItemsQuerySchema = z.object({
   query: z.object({
-    location: z.string().max(100).optional()
+    location: z.string().max(100).optional(),
+    // v12: one page of the sheet, or the counted items when the count ends; neither is the whole list
+    page: numericIdString.optional(),
+    search: z.string().max(200).optional(),
+    category: z.string().max(200).optional(),
+    ids: pickListIdsString.optional(),
   }).passthrough()
 }).passthrough();
 
@@ -450,18 +476,32 @@ router.post('/documents', authorizePermission('documents.create', 'documents.fin
   res.json({ success: true, docId: newDocId, refNumber: stored?.refNumber ?? null, projectReservation, stockWarnings });
 }));
 
-// v9.0.140 (TD-890، ت۱۰ الف): فهرست کامل با مجوز بخش اسناد؛ مجوز انبارگردانی فقط فهرست سندهای شمارش و انتقال
-router.get('/documents', authorizePermission(...READ_PERMISSIONS.documents, ...READ_PERMISSIONS.stockCountDocuments), validate(documentsQuerySchema), asyncHandler(async (req, res) => {
+/** The documents a list request names, whatever its page; a type the reader may not see is refused (v9.0.140, TD-890) */
+async function requestedDocuments(req: Request): Promise<GetDocumentsFilter> {
   const type = req.query.type as string;
   const types = documentListTypes(req.query.types);
   const readable = await readableDocumentTypes(req.user, READ_PERMISSIONS.documents);
   if (!types || type) assertDocumentTypeReadable(readable, type);
   for (const t of types ?? []) assertDocumentTypeReadable(readable, t);
-  const status = req.query.status as string;
-  const search = req.query.search as string;
-  const startDate = req.query.startDate as string;
-  const endDate = req.query.endDate as string;
-  // V3.1.46 (TD-070): فیلتر پروژه‌محور اسناد
+  return {
+    type,
+    types,
+    status: req.query.status as string,
+    statuses: documentListTypes(req.query.statuses),
+    search: req.query.search as string,
+    startDate: req.query.startDate as string,
+    endDate: req.query.endDate as string,
+    // V3.1.46 (TD-070): فیلتر پروژه‌محور اسناد
+    projectId: req.query.projectId as string | undefined,
+    overdue: req.query.overdue === 'true',
+    where: req.query.overdue === 'true' ? await unpaidReadableBy(req.user) : undefined,
+    awaitingApproval: req.query.awaitingApproval === 'true',
+  };
+}
+
+// v9.0.140 (TD-890، ت۱۰ الف): فهرست کامل با مجوز بخش اسناد؛ مجوز انبارگردانی فقط فهرست سندهای شمارش و انتقال
+router.get('/documents', authorizePermission(...READ_PERMISSIONS.documents, ...READ_PERMISSIONS.stockCountDocuments), validate(documentsQuerySchema), asyncHandler(async (req, res) => {
+  const filter = await requestedDocuments(req);
   // V9-1.3: صفحه‌بندی NaN-safe با سقف — جلوگیری از dump کل جدول با limit نامعتبر/عظیم
   // v9.0.339 (TD-787، یافته B08-18): فهرست همیشه صفحه‌بندی می‌شود (پیش‌فرض صفحه ۱ با ۵۰ سند، `limit=0` هم همان) و کل
   // فهرست فقط با `export=true`؛ پیش‌تر درخواست بی `page` و `limit` همه اسناد را با ردیف‌ها و تسویه‌هایشان برمی‌گرداند
@@ -471,22 +511,18 @@ router.get('/documents', authorizePermission(...READ_PERMISSIONS.documents, ...R
   const limit = parsed.limit > 0 ? parsed.limit : DOCUMENT_LIST_PAGE_SIZE;
 
   const result = await DocumentService.getDocuments({
-    type,
-    types,
-    status,
-    statuses: documentListTypes(req.query.statuses),
-    search,
-    startDate,
-    endDate,
-    projectId: req.query.projectId as string | undefined,
-    overdue: req.query.overdue === 'true',
-    awaitingApproval: req.query.awaitingApproval === 'true',
+    ...filter,
     page: isExport ? undefined : page,
     limit: isExport ? undefined : limit,
     isExport
   });
 
-  res.json(result);
+  res.json(Array.isArray(result) ? await documentsForReader(req.user, result) : { ...result, data: await documentsForReader(req.user, result.data) });
+}));
+
+// v12 evaluation: the cards above the list, for every document of its filter (the page and its size do not count)
+router.get('/documents/summary', authorizePermission(...READ_PERMISSIONS.documents, ...READ_PERMISSIONS.stockCountDocuments), validate(documentsQuerySchema), asyncHandler(async (req, res) => {
+  res.json(await documentListSummary(await requestedDocuments(req), { costs: await can(req.user, ...READ_PERMISSIONS.documentCosts) }));
 }));
 
 router.get('/documents/by-ref/:ref', authorizePermission(...READ_PERMISSIONS.documentRecord, ...READ_PERMISSIONS.stockCountDocuments), validate(paramsRefSchema), asyncHandler(async (req, res) => {
@@ -506,7 +542,9 @@ router.get('/documents/by-ref/:ref', authorizePermission(...READ_PERMISSIONS.doc
 router.get('/documents/audit-items', authorizePermission(...READ_PERMISSIONS.stockCountSheet), validate(auditItemsQuerySchema), asyncHandler(async (req, res) => {
   // v9.0.55 (TD-480): موقعیت با کد یا نام انبار (خالی = انبار پیش‌فرض)؛ موقعیت ناشناخته ۴۲۲. پیش‌تر موجودی با کلید خام
   // خوانده می‌شد و نام انبار (که برگه می‌فرستاد) ستون موجودی را برای همه کالاها ۰ می‌کرد
-  res.json(await getStockCountSheetItems(orm, req.query.location));
+  const q = req.query as unknown as z.infer<typeof auditItemsQuerySchema>['query'];
+  const filter = { search: q.search, category: q.category || undefined, ids: q.ids };
+  res.json(q.page ? await getStockCountSheetPage(orm, q.location, { ...filter, page: Number(q.page) }) : await getStockCountSheetItems(orm, q.location, filter));
 }));
 
 // v11 phase 6.1t (M11 / U2, decision ت۵۲-۵): the documents a receipt, payment or cheque can settle, oldest first
@@ -604,6 +642,7 @@ router.put('/documents/:id/finalize', authorizePermission('documents.finalize', 
 router.put('/documents/:id', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(documentUpdateSchema), asyncHandler(async (req, res) => {
   const docId = Number(req.params.id);
   await assertMayLinkLead(req.user, req.body.crmLeadId);
+  await assertMayEditDocumentAmounts(req.user, docId);
   // v9.0.323 (TD-776): پیوند پرونده فروش (`crmLeadId`، null = قطع) درون تراکنش ویرایش و زیر قفل پرونده؛ پیش‌تر پس از commit
   // ویرایش، بی قفل و بی قاعده «یک پیش‌فاکتور برای هر پرونده» نوشته می‌شد
   // v9.0.337 (TD-785): ویرایش و ردیف ممیزی‌اش در یک تراکنش، با سند پیش (زیر قفل ردیف) و پس از ویرایش از پایگاه‌داده؛
@@ -690,6 +729,66 @@ router.put('/documents/:id/due-date', authorizePermission('documents.edit'), ide
     return change.after;
   });
   res.json({ success: true, dueDate: after?.dueDate ?? null, version: after?.version ?? null });
+}));
+
+// v12: the paper invoice number of a recorded sales document is written, changed or taken off; a final one takes it too
+router.put('/documents/:id/paper-number', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentPaperNumberSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const after = await idempotentTransaction(async (tx) => {
+    const change = await updateDocumentPaperNumber(tx, docId, req.body.paperNumber, req.body.version);
+    if (change.after && change.before?.paperNumber !== change.after.paperNumber) {
+      await logActivity({
+        req,
+        tx,
+        action: 'UPDATE',
+        entity: 'اسناد انبار / پیش‌فاکتور',
+        entityId: docId,
+        description: change.after.paperNumber ? `ثبت شماره فاکتور کاغذی سند شماره "${change.after.refNumber}"` : `برداشتن شماره فاکتور کاغذی سند شماره "${change.after.refNumber}"`,
+        details: documentAuditDetails(change.before, change.after),
+      });
+    }
+    return change.after;
+  });
+  res.json({ success: true, paperNumber: after?.paperNumber ?? null, version: after?.version ?? null });
+}));
+
+// v12 evaluation: the last day an open proforma holds its goods is set, moved or taken off, also while it is in review
+router.put('/documents/:id/valid-until', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentValidUntilSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const validUntil = validUntilInput(req.body.validUntil) ?? null;
+  const { after, warnings } = await idempotentTransaction(async (tx) => {
+    const change = await updateDocumentValidUntil(tx, docId, validUntil, req.body.version);
+    if (change.after && change.before?.validUntil !== change.after.validUntil) {
+      await logActivity({
+        req,
+        tx,
+        action: 'UPDATE',
+        entity: 'اسناد انبار / پیش‌فاکتور',
+        entityId: docId,
+        description: change.after.validUntil ? `ثبت «معتبر تا» برای پیش‌فاکتور شماره "${change.after.refNumber}"` : `برداشتن «معتبر تا» از پیش‌فاکتور شماره "${change.after.refNumber}"`,
+        details: documentAuditDetails(change.before, change.after),
+      });
+    }
+    return change;
+  });
+  res.json({ success: true, validUntil: after?.validUntil ?? null, version: after?.version ?? null, ...(warnings.length > 0 ? { warnings } : {}) });
+}));
+
+const cancelProformaSchema = paramsIdSchema.extend({ body: z.object({ version: recordVersionInput }).strict() });
+
+// v12 evaluation: a seller cancels an open proforma of their own; another colleague's needs «حذف فاکتور»
+router.post('/documents/:id/cancel-proforma', authorizePermission(...PROFORMA_CANCEL_PERMISSIONS), idempotency({ scope: 'documents' }), validate(cancelProformaSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const mayCancelAny = await can(req.user, INVOICE_VOID_PERMISSION);
+  const { refNumber } = await idempotentTransaction(async (tx) => {
+    if (!mayCancelAny && !(await isOwnProforma(tx, docId, req.user?.id))) {
+      throw new ForbiddenError(`این پیش‌فاکتور را همکار دیگری ثبت کرده است. ${permissionRequiredMessage([INVOICE_VOID_PERMISSION])}`, { permissions: [INVOICE_VOID_PERMISSION] }, 'PROFORMA_CANCEL_NOT_OWN');
+    }
+    return cancelOpenProforma(tx, docId, {
+      userId: req.user?.id, username: req.user?.username, userFullName: req.user?.full_name, ipAddress: extractClientIp(req),
+    }, 'لغو پیش‌فاکتور باز', { version: req.body.version });
+  });
+  res.json({ success: true, refNumber });
 }));
 
 // v12 request 23: marks a final sales invoice «منتظر تأیید» or approves it; its amounts, stock and voucher stay as they are

@@ -23,7 +23,7 @@ const PURCHASE_SETTLED_TYPES: readonly string[] = ['purchase', 'receipt'];
 export async function readDocumentPayableAndSettled(
   tx: DbExecutor,
   documentId: number,
-): Promise<{ refNumber: string | null; payable: FinancialDecimal; settled: FinancialDecimal; returned: FinancialDecimal } | null> {
+): Promise<{ type: string; refNumber: string | null; payable: FinancialDecimal; settled: FinancialDecimal; returned: FinancialDecimal } | null> {
   const [doc] = await tx.select({ type: documents.type, refNumber: documents.refNumber })
     .from(documents).where(eq(documents.id, documentId));
   if (!doc) return null;
@@ -40,16 +40,15 @@ export async function readDocumentPayableAndSettled(
     ));
   const settled = settledAmount(rows, PURCHASE_SETTLED_TYPES.includes(doc.type)).add(await allocatedAmountOf(tx, documentId));
   const returned = (await fetchReturnCredits([documentId], tx)).get(documentId) ?? fin(0);
-  return { refNumber: doc.refNumber, payable, settled, returned };
+  return { type: doc.type, refNumber: doc.refNumber, payable, settled, returned };
 }
 
 /**
- * v12: what is still unpaid of each of these documents, in its own currency, by the rule of the document list (`documentAmounts`):
- * lines, VAT, service charge and later corrections of its prices, less the money put on it and its final returns.
+ * v12: what each of these documents asks for, in its own currency, by the rule of the document list (`documentAmounts`): lines,
+ * VAT, service charge and later corrections of its prices.
  */
-export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]): Promise<Map<number, FinancialDecimal>> {
-  const remaining = new Map<number, FinancialDecimal>();
-  if (documentIds.length === 0) return remaining;
+export async function payableOfDocuments(db: DbExecutor, documentIds: number[]): Promise<Map<number, { type: string; payable: FinancialDecimal }>> {
+  if (documentIds.length === 0) return new Map();
   const docs = await db.select({ id: documents.id, type: documents.type, vatAmount: documents.vatAmount, serviceChargeAmount: documents.serviceChargeAmount })
     .from(documents).where(inArray(documents.id, documentIds));
   const nets = await db.select({
@@ -59,14 +58,23 @@ export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]
     .where(and(inArray(documentItems.documentId, documentIds), eq(documentItems.isDeleted, 0)))
     .groupBy(documentItems.documentId);
   const netOf = new Map(nets.map(n => [n.documentId, n.net]));
+  const corrected = await fetchPriceCorrections(documentIds, db);
+  return new Map(docs.map(doc => [doc.id, {
+    type: doc.type,
+    payable: fin(netOf.get(doc.id) ?? 0).add(doc.vatAmount ?? 0).add(doc.serviceChargeAmount ?? 0).add(corrected.get(doc.id) ?? 0),
+  }]));
+}
+
+/** v12: what is still unpaid of each of these documents, in its own currency: what it asks for, less the money put on it and its final returns */
+export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]): Promise<Map<number, FinancialDecimal>> {
+  const remaining = new Map<number, FinancialDecimal>();
+  if (documentIds.length === 0) return remaining;
   const settlements = groupRowsBy(await fetchSettlementRows(documentIds), t => t.documentId);
   const allocated = allocatedAmounts(await fetchLiveAllocations(db, documentIds));
   const returned = await fetchReturnCredits(documentIds, db);
-  const corrected = await fetchPriceCorrections(documentIds, db);
-  for (const doc of docs) {
-    const paid = settledAmount(settlements.get(doc.id) ?? [], PURCHASE_SETTLED_TYPES.includes(doc.type)).add(allocated.get(doc.id) ?? 0);
-    remaining.set(doc.id, fin(netOf.get(doc.id) ?? 0).add(doc.vatAmount ?? 0).add(doc.serviceChargeAmount ?? 0).add(corrected.get(doc.id) ?? 0)
-      .subtract(paid.isNegative() ? 0 : paid).subtract(returned.get(doc.id) ?? 0));
+  for (const [id, { type, payable }] of await payableOfDocuments(db, documentIds)) {
+    const paid = settledAmount(settlements.get(id) ?? [], PURCHASE_SETTLED_TYPES.includes(type)).add(allocated.get(id) ?? 0);
+    remaining.set(id, payable.subtract(paid.isNegative() ? 0 : paid).subtract(returned.get(id) ?? 0));
   }
   return remaining;
 }

@@ -5,7 +5,10 @@ import type { InvoiceListQueryState } from '../../../hooks/invoices/useInvoiceLi
 import { CONVERSION_TITLE, CONVERSION_TYPE } from '../../../lib/documents/itemConversion';
 import { OVERDUE_FILTER, SALES_PROFORMA_FILTER } from '../../../lib/invoices/invoiceListDocuments';
 import { AWAITING_APPROVAL_FILTER, INVOICE_AWAITING_LABEL } from '../../../lib/transactions/invoiceApproval';
-import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
+import { useHasAnyPermission } from '../../../contexts/AuthContext';
+import { READ_PERMISSIONS } from '../../../lib/recordReadPermissions';
+import { showsCost } from '../../../lib/transactions/documentAmounts';
+import { OVERDUE_DOCUMENT_TYPES, OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
 
 /** TD-080 (بخش ۳): نوار فیلتر لیست اسناد (جستجو، نوع، وضعیت، بازه تاریخ، پاک کردن شرط‌های جستجو) */
 export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) {
@@ -13,6 +16,8 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
     search, setSearch, filterType, setFilterType, filterStatus, setFilterStatus,
     startDate, setStartDate, endDate, setEndDate, hasActiveFilters, clearFilters,
   } = query;
+  // v12: the server finds the overdue documents whose amounts the reader sees (`unpaidReadableBy`)
+  const seesCosts = useHasAnyPermission(READ_PERMISSIONS.documentCosts);
   return (
     <div className="p-3 bg-slate-50/90 border-b border-slate-200 flex flex-wrap gap-3 items-center">
       {/* Search Box */}
@@ -20,7 +25,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         <Search className="absolute right-3 top-2.5 text-slate-500" size={16} />
         <input 
           type="text" 
-          placeholder="جست‌وجوی شماره سند، خریدار، تامین‌کننده، کالا..."
+          placeholder="شماره سند یا کاغذی، طرف حساب..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full pl-3 pr-10 py-1.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white font-medium"
@@ -88,6 +93,9 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
           </button>
         )}
       </div>
+      {filterStatus === OVERDUE_FILTER && (filterType === 'all' || (showsCost(filterType) && (OVERDUE_DOCUMENT_TYPES as readonly string[]).includes(filterType))) && !seesCosts && (
+        <p className="w-full text-[11px] leading-5 text-slate-600">خریدهای سررسید گذشته در این فهرست نیست، چون مبلغ خرید با دسترسی «مشاهده کالاها و موجودی» دیده می‌شود.</p>
+      )}
     </div>
   );
 }

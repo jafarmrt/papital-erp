@@ -11,6 +11,8 @@ function rangeText({ startDate, endDate }: UncountedDrafts): string {
   return [startDate && `از ${formatPersianDate(startDate)}`, endDate && `تا ${formatPersianDate(endDate)}`].filter(Boolean).join(' ');
 }
 
+const ROW_NAMES: Record<NonNullable<UncountedDrafts['rowsOf']>, string> = { account: 'این حساب', project: 'پروژه', cost: 'هزینه یا تولید' };
+
 interface UncountedDraftsNoticeProps {
   drafts: UncountedDrafts | null | undefined;
   /** what does not hold them («در این گزارش»), or holds them once they are `counted` */
@@ -38,7 +40,7 @@ export function UncountedDraftsNotice({ drafts, missingFrom, remark }: Uncounted
       <p className="flex-1 min-w-[220px] leading-6">
         {drafts.counted && <><strong>پیش‌نمایش:</strong> </>}
         <strong>{formatPersianNumber(drafts.count)} سند پیش‌نویس</strong>
-        {drafts.rowsOf && ` با ردیف ${drafts.rowsOf === 'project' ? 'پروژه' : 'این حساب'}`}
+        {drafts.rowsOf && ` با ردیف ${ROW_NAMES[drafts.rowsOf]}`}
         {range && ` ${range}`} به مبلغ <strong><Money amount={drafts.amount} currency={drafts.currency} /></strong>{' '}
         {drafts.counted
           ? `هنوز تأیید نشده ولی ${missingFrom} شمرده شده است؛ این عددها رسمی نیست و با ویرایش یا حذف پیش‌نویس‌ها عوض می‌شود.`

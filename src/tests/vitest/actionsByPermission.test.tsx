@@ -14,7 +14,7 @@ vi.mock('../../api', () => ({
 }));
 const granted = new Set<string>();
 vi.mock('../../contexts/AuthContext', () => ({
-  useHasPermission: (key: string) => granted.has(key),
+  useHasPermission: (key: string) => granted.has(key), useHasAnyPermission: (keys: readonly string[]) => keys.some(key => granted.has(key)),
   useAuth: () => ({ userPermissions: { permissions: [...granted], isAdmin: false } }),
 }));
 vi.mock('../../SearchContext', () => ({

@@ -573,7 +573,7 @@ export interface FiscalClosingYearsInfo {
   currentYear: number;
   /** سال‌های تمام‌شده، از قدیمی‌ترین سال دارای سند یا ثبت‌شده در fiscal_periods تا سال پیش از سال جاری */
   years: FiscalClosingYearRow[];
-  /** سالی که فرم بستن سال با آن باز می‌شود */
+  /** سالی که فرم بستن سال با آن باز می‌شود: قدیمی‌ترین سال باز دارای سند؛ null یعنی سالی برای بستن نمانده است */
   defaultYear: number | null;
   /** آخرین سال بسته (سال‌های پس از آن همه بازند)؛ فقط همین سال بازگشایی می‌شود */
   reopenableYear: number | null;

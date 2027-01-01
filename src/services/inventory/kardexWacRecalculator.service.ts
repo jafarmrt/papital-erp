@@ -17,6 +17,7 @@ import { lockStockItems } from './stockItemLocks.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { issueWacCorrectionVoucher } from '../accounting/wacCorrectionVoucher.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
+import { formatPersianNumber } from '../../utils/persianNumber.js';
 
 export interface KardexRebuildOptions {
   userId?: number;
@@ -164,14 +165,17 @@ export class KardexWacRecalculatorService {
       if (unresolved.length > 0) {
         throw new ValidationError(
           `بازسازی کاردکس کالای «${item.name}» (${item.code}) انجام نشد: گردش در محل نامعلوم ` +
-          unresolved.map(([loc, q]) => `«${loc}» (${q})`).join('، ') +
+          unresolved.map(([loc, q]) => `«${loc}» (${formatPersianNumber(q, 4)})`).join('، ') +
           '. ابتدا محل این گردش‌ها را در گزارش تطبیق موجودی انبارها بررسی کنید.'
         );
       }
       const negativeWh = [...qtyByWarehouseId.entries()].filter(([, q]) => q < -0.00005);
       if (negativeWh.length > 0) {
-        const codes = negativeWh.map(([id, q]) => `${allWarehouses.find(w => w.id === id)?.code ?? id} (${q})`).join('، ');
-        throw new ValidationError(`بازسازی کاردکس کالای «${item.name}» (${item.code}) انجام نشد: مانده کاردکس در انبار ${codes} منفی است.`);
+        const names = negativeWh.map(([id, q]) => {
+          const wh = allWarehouses.find(w => w.id === id);
+          return `«${wh?.name || wh?.code || id}» (${formatPersianNumber(q, 4)})`;
+        }).join('، ');
+        throw new ValidationError(`بازسازی کاردکس کالای «${item.name}» (${item.code}) انجام نشد: مانده کاردکس در انبار ${names} منفی است.`);
       }
 
       const oldStock = fin(item.currentStock).toNumber();

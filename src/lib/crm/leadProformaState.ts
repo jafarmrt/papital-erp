@@ -19,15 +19,30 @@ export interface CustomerForProforma {
   address?: string | null;
 }
 
+/** v12 evaluation: the file is known by `crmLeadId`; its title is the seller's own and is not written in the notes the buyer reads */
 export interface LeadProformaState {
   crmLeadId: number;
   customerId: number | undefined;
   buyerName: string;
   buyerPhone: string;
   buyerAddress: string;
-  notes: string;
   status: 'proforma';
   currency: string;
+}
+
+/** What the notes of a proforma opened from a sales file began with before this */
+const LEAD_ORIGIN = /صادره از پرونده فروش #[0-9۰-۹]+ - .*$/u;
+
+/** The notes of a document as its buyer reads them: without what named the sales file, up to the end of its line (older documents have it) */
+export function printedNotes(notes: string | null | undefined): string {
+  return (notes ?? '').split(/\r?\n/)
+    .flatMap(line => (LEAD_ORIGIN.test(line) ? [line.replace(LEAD_ORIGIN, '').trimEnd()].filter(Boolean) : [line]))
+    .join('\n').trim();
+}
+
+/** A line of these notes is not printed: the screen says so, because something meant for the buyer may stand on it */
+export function hidesNotesLine(notes: string | null | undefined): boolean {
+  return (notes ?? '').split(/\r?\n/).some(line => LEAD_ORIGIN.test(line));
 }
 
 export function leadProformaState(lead: LeadForProforma, customer: CustomerForProforma | null | undefined): LeadProformaState {
@@ -38,7 +53,6 @@ export function leadProformaState(lead: LeadForProforma, customer: CustomerForPr
     buyerName: customer?.name || lead.customerName || lead.company || lead.title,
     buyerPhone: customer?.phone || lead.phone || '',
     buyerAddress: customer?.address || '',
-    notes: `صادره از پرونده فروش #${lead.id} - ${lead.title}`,
     status: 'proforma',
     currency: lead.currency || 'IRR',
   };

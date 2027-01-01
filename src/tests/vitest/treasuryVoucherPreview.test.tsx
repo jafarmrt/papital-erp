@@ -46,5 +46,7 @@ describe('treasury voucher preview reads the server answer (TD-1237)', () => {
     await waitFor(() => expect(screen.getByText(/حساب‌های دریافتنی تجاری/)).toBeTruthy());
     expect(screen.getByText('مشتری نمونه')).toBeTruthy();
     expect(screen.getByText(/هشدار نمونه پیش‌نمایش/)).toBeTruthy();
+    // V12: the voucher of a receipt is a draft, and the form says so where it shows the voucher
+    expect(screen.getByText('این سند پیش‌نویس ثبت می‌شود و باید در حسابداری تأیید شود.')).toBeTruthy();
   });
 });

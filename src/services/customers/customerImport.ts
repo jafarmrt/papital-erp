@@ -64,6 +64,7 @@ function readRow(input: CustomerImportInput): PartyImportRow {
     bankName: cell(input.bankName || bank.bankName), accountNumber: cell(input.accountNumber || bank.accountNumber),
     shaba: cell(input.shaba || bank.shaba), cardNumber: cell(input.cardNumber || bank.cardNumber),
     website: cell(input.website), email: cell(input.email), instagram: cell(input.instagram),
+    paymentDays: cell(input.paymentDays),
     decision, decisionPartyId: decision ? Number(input.decisionPartyId) : undefined,
     seen: readSeen(input.seen),
   };

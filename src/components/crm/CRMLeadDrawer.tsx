@@ -17,6 +17,7 @@ import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { DialogLayer } from '../common/DialogLayer';
 import { activityResultLabel } from '../../lib/crm/crmScreenText';
 import { CrmAttachmentsPanel } from './CrmAttachmentsPanel';
+import { LeadDocumentCard } from './LeadDocumentCard';
 import { LinkInvoiceButton } from './LinkInvoiceDialog';
 import { useHasPermission } from '../../contexts/AuthContext';
 import type { CrmAttachmentView } from '../../lib/crm/crmAttachments';
@@ -43,6 +44,8 @@ interface CRMLeadDrawerProps {
   onConvertToInvoice?: (lead: CRMLead) => void;
   /** v10.2 package 7 (OBS-R2-24): the page opens the dossier of the file's own party */
   onOpenCustomerDossier?: (lead: CRMLead) => void;
+  /** v12 evaluation: the page shows the print of the file's proforma or invoice */
+  onPrintDocument?: (documentId: number) => void;
 }
 
 export function CRMLeadDrawer({
@@ -57,7 +60,8 @@ export function CRMLeadDrawer({
   onEditActivity,
   onDeleteActivity,
   onConvertToInvoice,
-  onOpenCustomerDossier
+  onOpenCustomerDossier,
+  onPrintDocument
 }: CRMLeadDrawerProps) {
   const rial = useRialDisplay();
   const [activeTab, setActiveTab] = useState<'activities' | 'stock'>('activities');
@@ -274,6 +278,8 @@ export function CRMLeadDrawer({
             )}
           </div>
         </div>
+
+        {onPrintDocument && <LeadDocumentCard lead={selectedLeadDrawer} onPrint={onPrintDocument} />}
 
         {canViewAttachments && (
           <div className="border border-slate-200 rounded-2xl p-3.5 mb-4">

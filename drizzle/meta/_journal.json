@@ -582,6 +582,20 @@
       "when": 1800393500000,
       "tag": "0082_sales_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1800403500000,
+      "tag": "0083_proforma_validity",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1800413500000,
+      "tag": "0084_paper_number_payment_days",
+      "breakpoints": true
     }
   ]
 }

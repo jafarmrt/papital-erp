@@ -6,7 +6,7 @@ import type { CRMActivity } from '../../types';
 
 const granted = new Set<string>();
 vi.mock('../../contexts/AuthContext', () => ({
-  useHasPermission: (key: string) => granted.has(key),
+  useHasPermission: (key: string) => granted.has(key), useHasAnyPermission: (keys: readonly string[]) => keys.some(key => granted.has(key)),
   useAuth: () => ({ userPermissions: { permissions: [...granted], isAdmin: false } }),
 }));
 const fetchJson = vi.fn();
@@ -79,7 +79,7 @@ describe('CRM activities, lost reason and funnel (N-02 part 2)', () => {
 
   it('records «lost» only after a reason, and «other» only with a note', () => {
     const onConfirm = vi.fn();
-    render(<LostReasonDialog leadTitle="سفارش نمایشگاه" onCancel={() => undefined} onConfirm={onConfirm} />);
+    render(withClient(<LostReasonDialog leadId={1} leadTitle="سفارش نمایشگاه" onCancel={() => undefined} onConfirm={onConfirm} />));
     const submit = screen.getByText('ثبت «از دست رفته»') as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     fireEvent.click(screen.getByText('سایر'));

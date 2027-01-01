@@ -11,6 +11,8 @@ import { InvoiceDetailsItemsTable } from './InvoiceDetailsItemsTable';
 import { InvoiceDetailsTotals } from './InvoiceDetailsTotals';
 import { InvoiceDetailsSettlementCard } from './InvoiceDetailsSettlementCard';
 import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
+import { InvoiceDetailsPaperNumber } from './InvoiceDetailsPaperNumber';
+import { InvoiceDetailsValidDay } from './InvoiceDetailsValidDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { ActionMenu } from '../../ActionMenu';
 import { ReadNotice } from '../../common/ListState';
@@ -26,6 +28,7 @@ import { InvoiceApprovalModal } from '../approval/InvoiceApprovalModal';
 import { InvoiceApprovalPanel } from '../approval/InvoiceApprovalPanel';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
+import { HIDDEN_AMOUNTS_TEXT } from '../../../lib/transactions/documentAmounts';
 import { PURCHASE_RETURN_TYPE } from '../../../lib/documents/purchaseReturn';
 import { documentTypeRecordPermission } from '../../../lib/permissions/documentPermissions';
 import { SupplierReturnModal } from '../supplierReturn/SupplierReturnModal';
@@ -75,10 +78,12 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
   const isPurchase = selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
-  const [editing, setEditing] = useState<'project' | 'dueDay' | null>(null);
+  const [editing, setEditing] = useState<'project' | 'dueDay' | 'validDay' | 'paperNumber' | null>(null);
   const [rowUnsaved, setRowUnsaved] = useState(false);
   const editProject = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'project' : null); setRowUnsaved(unsaved); }, []);
   const editDueDay = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'dueDay' : null); setRowUnsaved(unsaved); }, []);
+  const editValidDay = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'validDay' : null); setRowUnsaved(unsaved); }, []);
+  const editPaperNumber = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'paperNumber' : null); setRowUnsaved(unsaved); }, []);
   const openedId = selectedDocDetails.id;
   const applyChange = useCallback((change: Partial<InvoiceListDocument>) => {
     setSelectedDocDetails(current => (current?.id === openedId ? { ...current, ...change } : current));
@@ -155,8 +160,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
           <InvoiceApprovalPanel doc={selectedDocDetails} canApprove={mayApprove} disabled={saving || loading || editing !== null} onApprove={() => setApprovalOpen(true)} />
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
-          <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={loading || editing === 'dueDay'} onEditingChange={editProject} />
-          <InvoiceDetailsDueDay key={`due-${openedId}`} {...rowProps} locked={loading || editing === 'project'} onEditingChange={editDueDay} />
+          <InvoiceDetailsPaperNumber key={`paper-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'paperNumber')} onEditingChange={editPaperNumber} />
+          <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'project')} onEditingChange={editProject} />
+          <InvoiceDetailsDueDay key={`due-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'dueDay')} onEditingChange={editDueDay} />
+          <InvoiceDetailsValidDay key={`valid-${openedId}`} {...rowProps} locked={loading || (editing !== null && editing !== 'validDay')} onEditingChange={editValidDay} />
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}
@@ -174,10 +181,12 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
           <InvoiceDetailsItemsTable selectedDocDetails={selectedDocDetails} read={read} />
 
           {/* Financial Totals Summary Bar */}
-          <InvoiceDetailsTotals selectedDocDetails={selectedDocDetails} />
+          {selectedDocDetails.amountsHidden
+            ? <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs leading-6 text-slate-600">{HIDDEN_AMOUNTS_TEXT}</p>
+            : <InvoiceDetailsTotals selectedDocDetails={selectedDocDetails} />}
 
           {/* Settlement Status Card in Document Details */}
-          {(selectedDocDetails.type === 'invoice' || selectedDocDetails.type === 'receipt') && (
+          {!selectedDocDetails.amountsHidden && (selectedDocDetails.type === 'invoice' || selectedDocDetails.type === 'receipt') && (
             <InvoiceDetailsSettlementCard selectedDocDetails={selectedDocDetails} setSettlementDoc={setSettlementDoc} canSettle={canSettle} />
           )}
         </div>

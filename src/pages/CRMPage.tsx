@@ -12,6 +12,8 @@ import { CRMLeadsTable } from '../components/crm/CRMLeadsTable';
 import { CRMFollowupsView } from '../components/crm/CRMFollowupsView';
 import { CrmInteractionModalHost, CrmCustomerDossierHost, CrmLeadModalHost } from '../components/crm/crmSharedHosts';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { InvoicePrintScreen } from '../components/invoices/list/InvoicePrintScreen';
+import { usePrintedDocument } from '../hooks/invoices/usePrintedDocument';
 import { CRMLeadDrawer } from '../components/crm/CRMLeadDrawer';
 import { CrmDateRangeBar } from '../components/crm/CrmDateRangeBar';
 import { useCrmDeepLink } from '../hooks/useCrmDeepLink';
@@ -155,7 +157,7 @@ export default function CRMPage({ user }: { user: any }) {
     try {
       const res = await convertWithParty(lead);
       if (!res) return;
-      toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
+      if (res.customerCreated) toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
 
       // Navigate to create invoice page with pre-filled buyer details
       // v10.0.177 (OBS-R2-30): نشانی خریدار فقط از مشتری، نه یادداشت پرونده؛ v10.0.213 (OBS-R1-102): فرم فاکتور فروش
@@ -167,6 +169,10 @@ export default function CRMPage({ user }: { user: any }) {
       setConvertingLeadId(null);
     }
   };
+
+  // v12 evaluation: the print of the file's document takes the page; going back shows the open file again
+  const { printedDoc, setPrintedDoc, printDocument } = usePrintedDocument();
+  if (printedDoc) return <InvoicePrintScreen printedDoc={printedDoc} setPrintedDoc={setPrintedDoc} backLabel="بازگشت به پرونده فروش" />;
 
   return (
     <div className="p-4 md:p-6 max-w-[1700px] mx-auto space-y-6 text-right font-farsi">
@@ -366,11 +372,14 @@ export default function CRMPage({ user }: { user: any }) {
         onDeleteActivity={crm.handleDeleteActivity}
         onConvertToInvoice={handleConvertToInvoice}
         onOpenCustomerDossier={handleOpenLeadDossier}
+        onPrintDocument={(id) => void printDocument(id)}
       />
 
       {crm.lostPromptLeadId !== null && (
         <LostReasonDialog
+          leadId={crm.lostPromptLeadId}
           leadTitle={crm.leads.find((l) => l.id === crm.lostPromptLeadId)?.title ?? ''}
+          hasOpenProforma={crm.leadHasProforma(crm.leads.find((l) => l.id === crm.lostPromptLeadId))}
           onCancel={() => crm.setLostPromptLeadId(null)}
           onConfirm={(lost) => crm.handleStageChange(crm.lostPromptLeadId as number, 'lost', lost)}
         />

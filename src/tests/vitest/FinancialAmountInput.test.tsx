@@ -29,4 +29,11 @@ describe('FinancialAmountInput', () => {
     expect(screen.getByText(/یک میلیون/)).toBeTruthy();
     expect(screen.getByText(/معادل/)).toBeTruthy();
   });
+
+  it('a field with a label shows its currency once, inside the field or beside the label', () => {
+    const { rerender } = render(<FinancialAmountInput value={0} onChange={() => {}} label="مبلغ" currency="IRR" />);
+    expect(screen.getAllByText('ریال')).toHaveLength(1);
+    rerender(<FinancialAmountInput value={0} onChange={() => {}} label="مبلغ" currency="IRR" hideCurrencyAdornment />);
+    expect(screen.getAllByText('ریال')).toHaveLength(1);
+  });
 });
