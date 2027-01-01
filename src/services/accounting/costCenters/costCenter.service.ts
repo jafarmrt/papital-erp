@@ -5,6 +5,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../../errors/c
 import { GENERAL_COST_CENTER, type CostCenter } from '../../../lib/accounting/costCenters.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { checkOccVersion } from '../../../lib/occHelper.js';
+import { idempotentTransaction } from '../../../middleware/idempotency.js';
 
 /** v12: the list of cost centres. A centre is renamed or taken out of use, never deleted, so a past row keeps its centre. */
 export interface CostCenterActor {
@@ -43,7 +44,7 @@ async function freeName(tx: DbTransaction, wanted: string, ownId?: number): Prom
 }
 
 export async function createCostCenter(input: { name: string }, by: CostCenterActor): Promise<CostCenter> {
-  return orm.transaction(async (tx) => {
+  return idempotentTransaction(async (tx) => {
     const { name, all } = await freeName(tx, input.name);
     const [row] = await tx.insert(costCenters).values({ name, sortOrder: Math.max(0, ...all.map(center => center.sortOrder)) + 1 }).returning();
     await logActivity({
@@ -55,7 +56,7 @@ export async function createCostCenter(input: { name: string }, by: CostCenterAc
 }
 
 export async function updateCostCenter(id: number, input: { name: string; isActive: boolean; version: number }, by: CostCenterActor): Promise<CostCenter> {
-  return orm.transaction(async (tx) => {
+  return idempotentTransaction(async (tx) => {
     const { name, all } = await freeName(tx, input.name, id);
     const before = all.find(row => row.id === id);
     if (!before) throw new NotFoundError('مرکز هزینه پیدا نشد.');

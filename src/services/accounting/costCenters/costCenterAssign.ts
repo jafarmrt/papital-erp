@@ -6,6 +6,7 @@ import { GENERAL_COST_CENTER, type ImportedCostCenter } from '../../../lib/accou
 import { REVERSAL_REFERENCE_PREFIXES, isReversalReference } from '../../../lib/accounting/voucherSource.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { fin } from '../../../lib/financialDecimal.js';
+import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { formatPersianNumber } from '../../../utils/persianNumber.js';
 import { readExpenseKinds } from '../budget/expenseKinds.js';
 import { voucherItemReportAmountSql } from '../voucherItemAmount.js';
@@ -71,7 +72,7 @@ async function lockVouchersOf(tx: DbTransaction, rowIds: number[]): Promise<void
 export async function assignCostCenter(input: { rowIds: number[]; from: number | null; to: number | null }, by: CostCenterActor): Promise<{ changed: number }> {
   const rowIds = [...new Set(input.rowIds)];
   if (input.from === input.to) throw new ValidationError('مرکز تازه همان مرکز فعلی است.', undefined, 'COST_CENTER_UNCHANGED');
-  return orm.transaction(async (tx) => {
+  return idempotentTransaction(async (tx) => {
     const toName = await centerName(tx, input.to);
     const fromName = await centerName(tx, input.from);
     await lockVouchersOf(tx, rowIds);
@@ -136,7 +137,7 @@ export async function importedCostCenters(): Promise<ImportedCostCenter[]> {
 
 /** puts the chosen centre on every row of each old name that has none yet; a name left out stays as it is */
 export async function applyImportedCostCenters(choices: Array<{ text: string; centerId: number }>, by: CostCenterActor): Promise<{ changed: number }> {
-  return orm.transaction(async (tx) => {
+  return idempotentTransaction(async (tx) => {
     const { expenseAccountIds } = await readExpenseKinds(tx);
     const done: Array<{ text: string; costCenter: string; rows: number; rowIds: number[] }> = [];
     for (const { text, centerId } of choices) {

@@ -35,6 +35,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_budget_amounts_expense ON budget_amounts (y
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS uq_budget_amounts_other ON budget_amounts (year, kind, month) WHERE account_id IS NULL;
 --> statement-breakpoint
+CREATE INDEX IF NOT EXISTS idx_budget_amounts_year ON budget_amounts (year);
+--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_budget_amounts_account_id ON budget_amounts (account_id) WHERE account_id IS NOT NULL;
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS cost_centers (
@@ -45,7 +47,8 @@ CREATE TABLE IF NOT EXISTS cost_centers (
   version integer NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT chk_cost_centers_name CHECK (btrim(name) <> '')
+  CONSTRAINT chk_cost_centers_name CHECK (btrim(name) <> ''),
+  CONSTRAINT chk_cost_centers_is_active_flag CHECK (is_active IN (0, 1))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS uq_cost_centers_name ON cost_centers (name);

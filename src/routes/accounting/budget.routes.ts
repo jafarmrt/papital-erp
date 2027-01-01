@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import { BUDGET_REPORT_PERMISSION, BUDGET_WRITE_PERMISSION } from '../../lib/permissions/reportPermissions.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { requirePermission } from '../../middleware/authorize.js';
+import { idempotency } from '../../middleware/idempotency.js';
 import { validate } from '../../middleware/validate.js';
 import { budgetPast, budgetReport, saveBudget } from '../../services/accounting/budget/budget.service.js';
 import { budgetReportSchema, budgetSaveSchema } from './budget.schemas.js';
@@ -22,7 +23,7 @@ router.get('/accounting/budget/:year', requirePermission(BUDGET_REPORT_PERMISSIO
   res.json(await budgetReport(Number(req.params.year), { includeDrafts: req.query.includeDrafts === 'true' }));
 }));
 
-router.put('/accounting/budget/:year', requirePermission(BUDGET_WRITE_PERMISSION), validate(budgetSaveSchema), asyncHandler(async (req, res) => {
+router.put('/accounting/budget/:year', requirePermission(BUDGET_WRITE_PERMISSION), idempotency(), validate(budgetSaveSchema), asyncHandler(async (req, res) => {
   const body = req.body as z.infer<typeof budgetSaveSchema>['body'];
   res.json(await saveBudget(Number(req.params.year), body, {
     userId: req.user?.id, username: req.user?.username || 'system', userFullName: req.user?.fullName || '', ipAddress: req.ip || '',

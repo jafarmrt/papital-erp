@@ -8,6 +8,7 @@ import type { z } from 'zod';
 import { BUDGET_REPORT_PERMISSION, LEDGER_CHECK_PERMISSIONS } from '../../lib/permissions/reportPermissions.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { requirePermission } from '../../middleware/authorize.js';
+import { idempotency } from '../../middleware/idempotency.js';
 import { validate } from '../../middleware/validate.js';
 import { applyImportedCostCenters, assignCostCenter, importedCostCenters } from '../../services/accounting/costCenters/costCenterAssign.js';
 import { costCenterReport, costCenterRows } from '../../services/accounting/costCenters/costCenterReport.js';
@@ -27,7 +28,7 @@ router.get('/accounting/cost-centers', requirePermission('accounting.coa', 'acco
   res.json({ centers: await listCostCenters() });
 }));
 
-router.post('/accounting/cost-centers', requirePermission('accounting.coa'), validate(costCenterCreateSchema), asyncHandler(async (req, res) => {
+router.post('/accounting/cost-centers', requirePermission('accounting.coa'), idempotency(), validate(costCenterCreateSchema), asyncHandler(async (req, res) => {
   res.status(201).json(await createCostCenter(req.body, actorOf(req)));
 }));
 
@@ -44,7 +45,7 @@ router.get('/accounting/cost-centers/rows', requirePermission(...LEDGER_CHECK_PE
   }));
 }));
 
-router.post('/accounting/cost-centers/rows', requirePermission('accounting.vouchers'), validate(costCenterAssignSchema), asyncHandler(async (req, res) => {
+router.post('/accounting/cost-centers/rows', requirePermission('accounting.vouchers'), idempotency(), validate(costCenterAssignSchema), asyncHandler(async (req, res) => {
   res.json(await assignCostCenter(req.body, actorOf(req)));
 }));
 
@@ -53,12 +54,12 @@ router.get('/accounting/cost-centers/imported', requirePermission('accounting.vo
   res.json({ names: await importedCostCenters() });
 }));
 
-router.post('/accounting/cost-centers/imported', requirePermission('accounting.vouchers'), validate(importedCostCentersSchema), asyncHandler(async (req, res) => {
+router.post('/accounting/cost-centers/imported', requirePermission('accounting.vouchers'), idempotency(), validate(importedCostCentersSchema), asyncHandler(async (req, res) => {
   const { choices } = req.body as z.infer<typeof importedCostCentersSchema>['body'];
   res.json(await applyImportedCostCenters(choices, actorOf(req)));
 }));
 
-router.put('/accounting/cost-centers/:id', requirePermission('accounting.coa'), validate(costCenterUpdateSchema), asyncHandler(async (req, res) => {
+router.put('/accounting/cost-centers/:id', requirePermission('accounting.coa'), idempotency(), validate(costCenterUpdateSchema), asyncHandler(async (req, res) => {
   res.json(await updateCostCenter(Number(req.params.id), req.body, actorOf(req)));
 }));
 

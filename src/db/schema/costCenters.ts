@@ -17,5 +17,6 @@ export const costCenters = pgTable('cost_centers', {
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
 }, (table) => ({
   chk_name: check('chk_cost_centers_name', sql`btrim(${table.name}) <> ''`),
+  chk_is_active: check('chk_cost_centers_is_active_flag', sql`${table.isActive} IN (0, 1)`),
   uq_name: uniqueIndex('uq_cost_centers_name').on(table.name),
 }));

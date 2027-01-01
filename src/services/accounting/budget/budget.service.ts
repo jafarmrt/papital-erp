@@ -10,6 +10,7 @@ import { businessTodayIsoDate } from '../../../lib/businessClock.js';
 import { fin } from '../../../lib/financialDecimal.js';
 import { money } from '../../../lib/money.js';
 import { periodBuckets, periodKeyOf, unitRange, type PeriodBucket } from '../../../lib/reports/reportPeriods.js';
+import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { jalaliToGregorian } from '../../../utils/dateUtils.js';
 import { toPersianDigits } from '../../../utils/persianNumber.js';
 import { readUncountedDrafts } from '../uncountedDrafts.js';
@@ -126,7 +127,7 @@ export async function saveBudget(year: number, change: { version: number; cells:
   const cells = new Map(change.cells.map(cell => [cellKey(cell), cell]));
   if (cells.size !== change.cells.length) throw new ValidationError('یک ماه از یک ردیف دو بار آمده است.', { field: 'cells' }, 'BUDGET_CELL_TWICE');
 
-  return orm.transaction(async (tx) => {
+  return idempotentTransaction(async (tx) => {
     const version = await lockBudget(tx, year, change.version);
     const held = new Map((await tx.select().from(budgetAmounts).where(eq(budgetAmounts.year, year))).map(row => [cellKey(row as BudgetCell), row]));
     const { kinds } = await readExpenseKinds(tx);

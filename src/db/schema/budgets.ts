@@ -40,5 +40,6 @@ export const budgetAmounts = pgTable('budget_amounts', {
   chk_amount: check('chk_budget_amounts_amount', sql`${table.amount} IS NULL OR ${table.amount} >= 0`),
   uq_expense: uniqueIndex('uq_budget_amounts_expense').on(table.year, table.accountId, table.month).where(sql`${table.accountId} IS NOT NULL`),
   uq_other: uniqueIndex('uq_budget_amounts_other').on(table.year, table.kind, table.month).where(sql`${table.accountId} IS NULL`),
+  idx_year: index('idx_budget_amounts_year').on(table.year),
   idx_account: index('idx_budget_amounts_account_id').on(table.accountId).where(sql`${table.accountId} IS NOT NULL`),
 }));
