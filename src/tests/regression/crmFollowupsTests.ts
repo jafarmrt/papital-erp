@@ -81,7 +81,9 @@ export async function runCrmFollowupsTests(shouldRun: (id: string, ...extra: str
     // فهرست پیش‌فرض صفحه (بازه ۳۰ روزه اقدام) آن را نداشت؛ شمار سرور با کارت آمار یکی است
     const stats = await get('/api/crm/stats');
     if (due.body.dueCount !== stats.body.pendingFollowupsCount) wrong.push(`dueCount=${due.body.dueCount} does not match the stats card ${String(stats.body.pendingFollowupsCount)}`);
-    if (open.body.openCount !== stats.body.openFollowupsCount) wrong.push(`openCount=${open.body.openCount} does not match the tab count ${String(stats.body.openFollowupsCount)}`);
+    // v12: the tab is «پیگیری‌های من», so its number is the user's own
+    const own = await get('/api/crm/followups?limit=1');
+    if (own.body.openCount !== stats.body.openFollowupsCount) wrong.push(`own openCount=${own.body.openCount} does not match the tab count ${String(stats.body.openFollowupsCount)}`);
 
     if (wrong.length > 0) throw new Error(wrong.join(', '));
     results.push(makeTestCase({

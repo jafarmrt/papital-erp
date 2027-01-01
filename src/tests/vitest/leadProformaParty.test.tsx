@@ -9,8 +9,9 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
  */
 const fetchJson = vi.fn();
 vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args) }));
-vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, useAuth: () => ({ user: null }) }));
+vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, useHasAnyPermission: () => true, useAuth: () => ({ user: null }) }));
 
+import toast from 'react-hot-toast';
 import CRMPage from '../../pages/CRMPage';
 
 const lead = { id: 31, title: 'سفارش میز', customerName: 'شرکت الف', company: '', phone: '09350000000', stage: 'lead', status: 'active', customerId: 5, estimatedValue: 0, currency: 'IRR', probability: 50, assignedTo: '' };
@@ -22,13 +23,13 @@ function Proforma() {
   return <p>proforma for {state?.customerId}</p>;
 }
 
-function open(row = lead) {
+function open(row = lead, customerCreated = false) {
   const converted: unknown[] = [];
   fetchJson.mockImplementation((url: string, init?: { body?: string }) => {
     if (url.endsWith('/convert-to-customer')) {
       const body = JSON.parse(init?.body ?? '{}') as { partyDecision?: { choice: string } };
       converted.push(body.partyDecision ?? null);
-      return Promise.resolve({ lead: row, customer: body.partyDecision?.choice === 'separate' ? fresh : linked });
+      return Promise.resolve({ lead: row, customerCreated, customer: body.partyDecision?.choice === 'separate' ? fresh : linked });
     }
     if (url.startsWith('/crm/leads')) return Promise.resolve([row]);
     if (url.startsWith('/crm/stats')) return Promise.resolve({});
@@ -88,5 +89,14 @@ describe('the party of a proforma from a sales file', () => {
     open({ ...lead, customerName: 'محمد رضایی', phone: '09121111111' });
     await clickProforma();
     expect(await screen.findByText('proforma for 5')).toBeTruthy();
+  });
+
+  it.each([[true, 1], [false, 0]])('says that a customer was added only when one was (%s)', async (created, said) => {
+    const success = vi.spyOn(toast, 'success').mockReturnValue('');
+    open({ ...lead, customerName: 'محمد رضایی', phone: '09121111111' }, created);
+    await clickProforma();
+    expect(await screen.findByText('proforma for 5')).toBeTruthy();
+    expect(success).toHaveBeenCalledTimes(said);
+    success.mockRestore();
   });
 });

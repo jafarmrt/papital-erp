@@ -10,6 +10,7 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { openBalance } from '../../services/reports/agingReport.service.js';
+import { projectRowSql } from '../../services/accounting/voucherItemAmount.js';
 import type { FinancialSummaryStats } from '../../types.js';
 import { orm } from '../../db/drizzle.js';
 import { eq, and, asc, desc } from 'drizzle-orm';
@@ -18,6 +19,7 @@ import { snapshotStateTitles } from '../../services/workflow/workflowSnapshot.js
 import {
   type ValidatedQuery,
   dateRangeQuerySchema,
+  draftPreviewQuerySchema,
   trialBalanceQuerySchema,
   accountCardQuerySchema,
   partyLedgerQuerySchema,
@@ -36,16 +38,17 @@ const router = Router();
 // 1. STATS & OVERVIEW
 // ==========================================
 const getStatsHandler = asyncHandler(async (req, res) => {
+  const includeDrafts = (req.query as ValidatedQuery<typeof draftPreviewQuerySchema>)?.includeDrafts === 'true';
   const today = await businessTodayIsoDate();
   // v12: the receivables and payables are the numbers of the aging report, as on the main dashboard
   const [overview, drafts, receivables, payables] = await Promise.all([
-    AccountingService.getFinancialOverviewStats(), AccountingService.readUncountedDrafts(), openBalance('receivable', today), openBalance('payable', today),
+    AccountingService.getFinancialOverviewStats({ includeDrafts }), AccountingService.readUncountedDrafts({ includeDrafts }), openBalance('receivable', today), openBalance('payable', today),
   ]);
   const stats: FinancialSummaryStats = { ...overview, receivables, payables, drafts };
   res.json({ stats, ...stats });
 });
-router.get('/accounting/stats', authorizePermission('accounting.view'), getStatsHandler);
-router.get('/accounting/summary', authorizePermission('accounting.view'), getStatsHandler);
+router.get('/accounting/stats', authorizePermission('accounting.view'), validate(draftPreviewQuerySchema), getStatsHandler);
+router.get('/accounting/summary', authorizePermission('accounting.view'), validate(draftPreviewQuerySchema), getStatsHandler);
 
 // V1.6.0: گزارش جریان نقدی خزانه
 
@@ -69,7 +72,7 @@ router.get('/accounting/reports/cheque-reconciliation', authorizePermission('acc
 // ==========================================
 
 router.get('/accounting/reports/trial-balance', authorizePermission('accounting.reports', 'accounting.view'), validate(trialBalanceQuerySchema), asyncHandler(async (req, res) => {
-  const { level, startDate, endDate, currency, includeClosing } = (req.query as ValidatedQuery<typeof trialBalanceQuerySchema>) || {};
+  const { level, startDate, endDate, currency, includeClosing, includeDrafts } = (req.query as ValidatedQuery<typeof trialBalanceQuerySchema>) || {};
   const [data, drafts] = await Promise.all([
     AccountingService.getTrialBalance({
       level,
@@ -77,15 +80,16 @@ router.get('/accounting/reports/trial-balance', authorizePermission('accounting.
       endDate: endDate as string,
       currency: currency as string,
       includeClosing: includeClosing === 'true',
+      includeDrafts: includeDrafts === 'true',
     }),
     // the opening columns hold every voucher before the start date, so a draft of any day up to the end is missing
-    AccountingService.readUncountedDrafts({ endDate: endDate as string, currency: currency as string }),
+    AccountingService.readUncountedDrafts({ endDate: endDate as string, currency: currency as string, includeDrafts: includeDrafts === 'true' }),
   ]);
   res.json({ report: data, ...data, drafts });
 }));
 
 const accountCardReportHandler = asyncHandler(async (req, res) => {
-  const { accountId, detailedType, detailedId, detailedName, startDate, endDate, currency, page, limit, export: exportAll } = (req.query as ValidatedQuery<typeof accountCardQuerySchema>) || {};
+  const { accountId, detailedType, detailedId, detailedName, startDate, endDate, currency, includeDrafts, page, limit, export: exportAll } = (req.query as ValidatedQuery<typeof accountCardQuerySchema>) || {};
   const data = await AccountingService.getDetailedAccountCard({
     accountId: accountId ? Number(accountId) : undefined,
     detailedType,
@@ -94,6 +98,7 @@ const accountCardReportHandler = asyncHandler(async (req, res) => {
     startDate: startDate as string,
     endDate: endDate as string,
     currency: currency as string,
+    includeDrafts: includeDrafts === 'true',
     page,
     limit,
     exportAll: exportAll === 'true',
@@ -143,41 +148,44 @@ router.get('/accounting/reports/journal-book', authorizePermission('accounting.r
 }));
 
 router.get('/accounting/reports/financial-ratios', authorizePermission('accounting.reports', 'accounting.view'), validate(financialRatiosQuerySchema), asyncHandler(async (req, res) => {
-  const { asOfDate, currency, includeClosing } = (req.query as ValidatedQuery<typeof financialRatiosQuerySchema>) || {};
+  const { asOfDate, currency, includeClosing, includeDrafts } = (req.query as ValidatedQuery<typeof financialRatiosQuerySchema>) || {};
   const [data, drafts] = await Promise.all([
     AccountingService.getFinancialRatios({
       asOfDate: asOfDate as string,
       currency: currency as string,
       includeClosing: includeClosing === 'true',
+      includeDrafts: includeDrafts === 'true',
     }),
-    AccountingService.readUncountedDrafts({ endDate: asOfDate as string, currency: currency as string }),
+    AccountingService.readUncountedDrafts({ endDate: asOfDate as string, currency: currency as string, includeDrafts: includeDrafts === 'true' }),
   ]);
   res.json({ report: data, ...data, drafts });
 }));
 
 router.get('/accounting/reports/income-statement', authorizePermission('accounting.reports', 'accounting.view'), validate(incomeStatementQuerySchema), asyncHandler(async (req, res) => {
-  const { startDate, endDate, currency, includeClosing } = (req.query as ValidatedQuery<typeof incomeStatementQuerySchema>) || {};
+  const { startDate, endDate, currency, includeClosing, includeDrafts } = (req.query as ValidatedQuery<typeof incomeStatementQuerySchema>) || {};
   const [data, drafts] = await Promise.all([
     AccountingService.getIncomeStatement({
       startDate: startDate as string,
       endDate: endDate as string,
       currency: currency as string,
       includeClosing: includeClosing === 'true',
+      includeDrafts: includeDrafts === 'true',
     }),
-    AccountingService.readUncountedDrafts({ startDate: startDate as string, endDate: endDate as string, currency: currency as string }),
+    AccountingService.readUncountedDrafts({ startDate: startDate as string, endDate: endDate as string, currency: currency as string, includeDrafts: includeDrafts === 'true' }),
   ]);
   res.json({ report: data, ...data, drafts });
 }));
 
 router.get('/accounting/reports/balance-sheet', authorizePermission('accounting.reports', 'accounting.view'), validate(balanceSheetQuerySchema), asyncHandler(async (req, res) => {
-  const { date, asOfDate, currency, includeClosing } = (req.query as ValidatedQuery<typeof balanceSheetQuerySchema>) || {};
+  const { date, asOfDate, currency, includeClosing, includeDrafts } = (req.query as ValidatedQuery<typeof balanceSheetQuerySchema>) || {};
   const [data, drafts] = await Promise.all([
     AccountingService.getBalanceSheet({
       date: (date || asOfDate) as string,
       currency: currency as string,
       includeClosing: includeClosing === 'true',
+      includeDrafts: includeDrafts === 'true',
     }),
-    AccountingService.readUncountedDrafts({ endDate: (date || asOfDate) as string, currency: currency as string }),
+    AccountingService.readUncountedDrafts({ endDate: (date || asOfDate) as string, currency: currency as string, includeDrafts: includeDrafts === 'true' }),
   ]);
   res.json({ report: data, ...data, drafts });
 }));
@@ -193,15 +201,20 @@ router.get('/accounting/reports/health-check', authorizePermission('accounting.r
 // ==========================================
 
 // V10-6.1: گزارش حسابداری per-project — خلاصه گردش بدهکار/بستانکار به تفکیک پروژه
-// v7.0.127 (TD-247): محاسبه در AccountingReportService با Decimal (AGENTS.md §1.8)؛ همان شکل پاسخ پیشین
-router.get('/accounting/reports/project-summary', authorizePermission('accounting.reports', 'accounting.view'), asyncHandler(async (req, res) => {
-  res.json(await AccountingService.getProjectSummaryReport());
+// v12: `drafts` beside the rows: the drafts with a project row, which the numbers leave out (or hold, in a preview)
+router.get('/accounting/reports/project-summary', authorizePermission('accounting.reports', 'accounting.view'), validate(draftPreviewQuerySchema), asyncHandler(async (req, res) => {
+  const includeDrafts = (req.query as ValidatedQuery<typeof draftPreviewQuerySchema>)?.includeDrafts === 'true';
+  const [data, drafts] = await Promise.all([
+    AccountingService.getProjectSummaryReport({ includeDrafts }),
+    AccountingService.readUncountedDrafts({ includeDrafts, rows: { of: 'project', condition: projectRowSql } }),
+  ]);
+  res.json({ data, drafts });
 }));
 
 // V10-6.1: ریز گردش یک پروژه با تراز جاری (read-model ساده، بدون سطح ۵)
 router.get('/accounting/reports/project-detail', authorizePermission('accounting.reports', 'accounting.view'), validate(projectDetailQuerySchema), asyncHandler(async (req, res) => {
   const projectId = Number(req.query.projectId);
-  const detail = await AccountingService.getProjectDetailReport(projectId);
+  const detail = await AccountingService.getProjectDetailReport(projectId, { includeDrafts: req.query.includeDrafts === 'true' });
   res.json({ projectId, detail });
 }));
 

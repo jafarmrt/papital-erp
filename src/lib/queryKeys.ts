@@ -282,7 +282,8 @@ export const QUERY_KEYS = {
   // V9 Phase 5.1 — Item Pricing
   prices: {
     all: ['prices'] as const,
-    byItem: (itemId?: number | null) => ['prices', 'by-item', itemId ?? 'none'] as const,
+    /** the prices of an item for the day of a document; without a day, today's */
+    byItem: (itemId?: number | null, day?: string) => ['prices', 'by-item', itemId ?? 'none', day || 'today'] as const,
     forItems: (ids: readonly number[]) => ['prices', 'for-items', ids.join(',')] as const,
   },
 
@@ -297,6 +298,8 @@ export const QUERY_KEYS = {
     purchases: (params: Record<string, unknown> | object) => ['reports', 'purchases', params] as const,
     // v12: the stock value of a day
     inventoryValue: (params: Record<string, unknown> | object) => ['reports', 'inventory-value', params] as const,
+    // v12: what production cost against the cost of its products, by month
+    productionCost: (params: Record<string, unknown> | object) => ['reports', 'production-cost', params] as const,
     // v12: the profit of the projects, and of one as it was read (its status and plan are part of the figures)
     projectProfit: (params: Record<string, unknown> | object) => ['reports', 'project-profit', params] as const,
     projectProfitOf: (projectId: number, readAs: string) => ['reports', 'project-profit-of', projectId, readAs] as const,

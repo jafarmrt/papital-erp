@@ -33,6 +33,8 @@ export interface CrmCustomerLink {
   customerId: number | null;
   /** اختلاف‌های پرونده با طرف حساب پیوندشده، هر کدام یک خط یادداشت */
   differences: string[];
+  /** the party was made now, not found */
+  created: boolean;
 }
 
 type CustomerRow = typeof customers.$inferSelect;
@@ -55,7 +57,7 @@ function nameDifference(customer: CustomerRow, leadCompany: string): string | nu
 }
 
 function linkTo(customer: CustomerRow, differences: Array<string | null>): CrmCustomerLink {
-  return { customerId: customer.id, differences: differences.filter((d): d is string => d !== null) };
+  return { customerId: customer.id, differences: differences.filter((d): d is string => d !== null), created: false };
 }
 
 /** who saves the lead; the party a lead creates gets its own audit row in that name */
@@ -168,7 +170,7 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
   const cCompany = input.company?.trim() || '';
   const cPhone = input.phone?.trim() || '';
   const { decision } = input;
-  if (!cName && !cCompany && !cPhone && !input.customerId) return { customerId: null, differences: [] };
+  if (!cName && !cCompany && !cPhone && !input.customerId) return { customerId: null, differences: [], created: false };
 
   // نام شرکت، اگر باشد، نام طرف حساب است و نام مخاطب رابط او؛ v11 phase 6.1b (C5): بی آن دو، نامی از تلفن، نه عنوان پرونده
   const named = leadPartyName({ company: cCompany, customerName: cName });
@@ -184,7 +186,7 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
   }
 
   // a lead naming only a party that no longer exists makes no party (no name to give it)
-  if (!who.name) return { customerId: null, differences: [] };
+  if (!who.name) return { customerId: null, differences: [], created: false };
 
   await lockPartyIdentity(db);
   for (let attempt = 0; ; attempt++) {
@@ -208,7 +210,7 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
       const id = await createLeadParty(db, {
         name: separate.name, contactName: cName, phone: separate.phone, notes: ['ثبت خودکار از پرونده فروش', ...separate.noteLines].join('\n'),
       }, input, actor);
-      return { customerId: id, differences: [] };
+      return { customerId: id, differences: [], created: true };
     } catch (err) {
       // the shop or the site, which do not take the lock, made this name meanwhile: matched once more, now against that party
       if (attempt === 0 && isCustomerNameUniqueViolation(err)) continue;

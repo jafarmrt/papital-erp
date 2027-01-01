@@ -100,6 +100,11 @@ export async function isLockedDay(day: string, db: DbExecutor, { hold = true }: 
   return Boolean(row?.lockDate && day <= row.lockDate);
 }
 
+/** The lock date read through the caller's own connection; with `hold` it does not move until the transaction ends */
+export async function lockDateOf(db: DbExecutor, { hold }: { hold: boolean }): Promise<string | null> {
+  return (await lockRow(db, hold ? 'share' : null))?.lockDate ?? null;
+}
+
 export async function assertAfterAccountingLock(date: string, tx?: DbExecutor): Promise<void> {
   const refusal = await lockedPeriodRefusal(date, tx);
   if (refusal) throw new ConflictError(refusal.message, { lockDate: refusal.lockDate }, ACCOUNTS_LOCKED);

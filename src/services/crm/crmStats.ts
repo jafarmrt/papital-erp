@@ -3,7 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { crmLeads } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { sortCurrencyTotals, type CrmStats, type CurrencyTotal } from '../../lib/crm/leadCurrencyTotals.js';
-import { countDueFollowups, countOpenFollowups } from './crmFollowups.js';
+import { countDueFollowups, countOwnOpenFollowups } from './crmFollowups.js';
 
 const currencySql = sql<string>`UPPER(COALESCE(NULLIF(btrim(${crmLeads.currency}), ''), 'IRR'))`;
 
@@ -22,14 +22,17 @@ const countOf = (totals: CurrencyTotal[]) => totals.reduce((n, t) => n + t.count
  * v9.0.11 (TD-422، تصمیم مالک محصول ت۷): آمار ارتباط با مشتری؛ ارزش پرونده‌ها فقط به تفکیک ارز. پیش‌تر
  * `totalPipelineValue`، `wonTotalValue` و ارزش هر مرحله مبلغ همه ارزها را با هم جمع می‌زدند (پرونده ۱٬۰۰۰ دلاری و
  * ۲٬۰۰۰٬۰۰۰ ریالی = ۲٬۰۰۱٬۰۰۰ «ریال»).
+ *
+ * v12: the due follow-ups are everyone's for a reader who may see them (`crm.manage`), else the reader's own; the open ones are
+ * the number of the tab «پیگیری‌های من», so always the reader's own.
  */
-export async function getCrmStats(): Promise<CrmStats> {
+export async function getCrmStats(reader: { userId: number; seesEveryone: boolean }): Promise<CrmStats> {
   const pipelineByCurrency = await totalsByCurrency(and(eq(crmLeads.isDeleted, 0), eq(crmLeads.status, 'active')));
   const wonByCurrency = await totalsByCurrency(and(eq(crmLeads.isDeleted, 0), eq(crmLeads.stage, 'won')));
 
   // v9.0.14 (TD-428): همان شرط فهرست «پیگیری‌های باز» (`crmFollowups.ts`)
-  const pendingFollowupsCount = await countDueFollowups();
-  const openFollowupsCount = await countOpenFollowups();
+  const pendingFollowupsCount = await countDueFollowups(reader.seesEveryone ? undefined : reader.userId);
+  const openFollowupsCount = await countOwnOpenFollowups(reader.userId);
 
   const stageRows = await orm.select({
     stage: crmLeads.stage,
@@ -52,6 +55,7 @@ export async function getCrmStats(): Promise<CrmStats> {
     wonLeadsCount: countOf(wonByCurrency),
     wonByCurrency,
     pendingFollowupsCount,
+    pendingFollowupsScope: reader.seesEveryone ? 'all' : 'mine',
     openFollowupsCount,
     stageCounts,
   };

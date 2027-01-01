@@ -39,13 +39,17 @@ export interface PricingPagePrice {
   title: string;
   price: number | string;
   currency: string | null;
-  [key: string]: unknown;
+  /** v12 (request 25): the day it starts, and whether from that day the list has no price */
+  effectiveFrom: string;
+  isRemoval: number;
 }
 
 export interface PricingPage {
   data: PricingPageItem[];
   /** قیمت‌های فعال کالاهای همین صفحه، به تفکیک شناسه کالا */
   prices: Record<number, PricingPagePrice[]>;
+  /** قیمت‌هایی که از روزی پس از امروز شروع می‌شوند، نزدیک‌ترین اول */
+  upcoming: Record<number, PricingPagePrice[]>;
   /** عنوان فهرست‌های قیمت تنظیم‌شده */
   strategies: string[];
   total: number;

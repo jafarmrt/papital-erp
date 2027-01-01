@@ -7,7 +7,9 @@ import { isRialCurrency } from '../../lib/rialDisplay';
 import { CashBankTotals } from './CashBankTotals';
 import { DashboardSecondaryStats } from './DashboardSecondaryStats';
 import { OpenBalanceCard } from './OpenBalanceCard';
+import { IncludeDraftsToggle } from './reports/IncludeDraftsToggle';
 import { UncountedDraftsNotice } from './reports/UncountedDraftsNotice';
+import { isDraftPreview } from '../../lib/accounting/uncountedDrafts';
 import { ListState, ReadGate } from '../common/ListState';
 import type { ReadState } from '../../lib/readState';
 
@@ -34,6 +36,9 @@ interface AccountingDashboardProps {
    * صفحه‌ای می‌رسید که اجازه‌اش را نداشت
    */
   canOpenReports: boolean;
+  /** v12: «با پیش‌نویس‌ها»: the income and the profit of this page with the drafts */
+  includeDrafts?: boolean;
+  onIncludeDraftsChange?: (checked: boolean) => void;
 }
 
 export function AccountingDashboard({
@@ -49,6 +54,8 @@ export function AccountingDashboard({
   canRecordTreasury,
   canRecordCheque,
   canOpenReports,
+  includeDrafts = false,
+  onIncludeDraftsChange,
 }: AccountingDashboardProps) {
   const linkCard = (tab: string, allowed: boolean) => (allowed
     ? { props: { onClick: () => onTabChange(tab), role: 'link' }, cursor: 'hover:shadow-md cursor-pointer' }
@@ -107,6 +114,9 @@ export function AccountingDashboard({
 
       {/* cash and cheques come from the treasury, and the receivables and payables count the drafts and say so themselves */}
       <UncountedDraftsNotice drafts={stats?.drafts} missingFrom="در درآمد و سود این صفحه" />
+      {onIncludeDraftsChange && (includeDrafts || (stats?.drafts?.count ?? 0) > 0) && (
+        <div className="flex"><IncludeDraftsToggle checked={includeDrafts} onChange={onIncludeDraftsChange} /></div>
+      )}
 
       {/* a number that was not read is not shown as zero */}
       <ReadGate read={reads.summary} failedTitle="عددهای این صفحه از سرور خوانده نشد" className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80">
@@ -135,7 +145,7 @@ export function AccountingDashboard({
           className={`bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm transition group ${linkCard('reports', canOpenReports).cursor}`}
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">سود خالص دوره</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">سود خالص دوره{isDraftPreview(stats?.drafts) && ' (پیش‌نمایش)'}</span>
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center group-hover:scale-110 transition ${
               isNetProfitPositive ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600' : 'bg-red-50 dark:bg-red-900/30 text-red-600'
             }`}>

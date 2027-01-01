@@ -23,6 +23,8 @@ export interface ModernPersianDropzoneProps {
   onPreview?: (attachment: FinancialAttachment) => void;
   readOnly?: boolean;
   title?: string;
+  /** The caller shows its own title and description, so only the file count is shown here */
+  hideTitle?: boolean;
   description?: string;
   helperText?: string;
   maxFiles?: number;
@@ -49,6 +51,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
   onPreview,
   readOnly = false,
   title = 'پیوست اسناد مثبته و مدارک',
+  hideTitle = false,
   description,
   helperText,
   maxFiles = 10,
@@ -249,13 +252,16 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
   return (
     <div className={`space-y-3 ${className}`}>
       {/* Header info */}
+      {!(hideTitle && readOnly) && (
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">{title}</h4>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {description || helperText || 'تصاویر به صورت خودکار زیر ۳۰۰ کیلوبایت فشرده می‌شوند. پشتیبانی از کشیدن و رها کردن و چسباندن (Ctrl+V).'}
-          </p>
-        </div>
+        {!hideTitle && (
+          <div>
+            <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">{title}</h4>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {description || helperText || 'تصاویر به صورت خودکار زیر ۳۰۰ کیلوبایت فشرده می‌شوند. پشتیبانی از کشیدن و رها کردن و چسباندن (Ctrl+V).'}
+            </p>
+          </div>
+        )}
 
         {!readOnly && (
           <div className="flex items-center gap-2 text-xs">
@@ -265,6 +271,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Hidden file input */}
       <input

@@ -5,7 +5,7 @@ import { crmLeads, crmActivities, customers, users, personnel } from '../db/sche
 import { createNotifications } from '../services/notifications/notificationCreator.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, can } from '../middleware/authorize.js';
-import { logActivity } from '../lib/auditLogger.js';
+import { extractClientIp, logActivity } from '../lib/auditLogger.js';
 import { parsePagination } from '../lib/pagination.js';
 import { isoToJalaliDate, toPersianDigits } from '../utils.js';
 import { requireStorageDate, optionalStorageDate, crmTodayActivityDates } from '../lib/storageDate.js';
@@ -18,7 +18,7 @@ import { logger } from '../middleware/logger.js';
 import { money } from '../lib/money.js';
 import { linkCustomerForLead, notesWithPartyDifferences } from '../services/crm/crmCustomerLink.js';
 import { getCrmStats } from '../services/crm/crmStats.js';
-import { listFollowups, liveLeadActivityCondition, nextFollowupDatesByLead, type FollowupStatus } from '../services/crm/crmFollowups.js';
+import { countDueFollowups, listFollowups, liveLeadActivityCondition, nextFollowupDatesByLead, type FollowupStatus } from '../services/crm/crmFollowups.js';
 import { deleteLead } from '../services/crm/crmLeadDelete.js';
 import { leadAuditDetails } from '../services/crm/crmLeadAudit.js';
 import { setFollowupCompleted } from '../services/crm/crmFollowupStatus.js';
@@ -34,6 +34,11 @@ import { leadCustomerHasTagCondition } from '../services/customers/customerTags.
 import { canSeePartyBankInfo, withoutBankInfo } from '../services/customers/partyBankInfoAccess.js';
 import { permissionHolderUserIdsWith } from '../services/notifications/notificationRecipients.js';
 import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStageStatus } from '../services/crm/crmLeadOutcome.js';
+import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
+import { assertMayCancelWithLead, cancelProformaOfLostLead, documentOfLead, proformaOfLostLead, type ProformaCancelRights } from '../services/crm/lostLeadProforma.js';
+import { LOST_LEAD_PROFORMA_DECISIONS } from '../lib/crm/lostLeadProforma.js';
+import { INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS } from '../lib/permissions/documentPermissions.js';
+import type { AuthUserPayload } from '../types.js';
 import { resolveAssignee } from '../services/crm/crmAssignee.js';
 import { activityAuditDetails, activityAuditSnapshot, softDeleteActivity, updateActivity } from '../services/crm/crmActivityEdit.js';
 import { foldedContains } from '../lib/search/searchSql.js';
@@ -65,6 +70,11 @@ const leadPartyDecisionInput = z.union([
   z.object({ choice: z.literal('same'), partyId: z.number().int().positive() }),
   z.object({ choice: z.literal('separate'), seenPartyIds: z.array(z.number().int().positive()).min(1).max(100) }),
 ], { message: 'پاسخ «همان مشتری یا مشتری تازه» نامعتبر است' }).optional();
+
+// v12 evaluation: what becomes of the open proforma of a file that is saved as lost
+const proformaCancelRights = async (user: AuthUserPayload | undefined): Promise<ProformaCancelRights> =>
+  ({ any: await can(user, INVOICE_VOID_PERMISSION), own: await can(user, ...PROFORMA_CANCEL_PERMISSIONS) });
+const proformaDecisionInput = z.enum(LOST_LEAD_PROFORMA_DECISIONS, { message: 'پاسخ «لغو پیش‌فاکتور یا ماندن آن» نامعتبر است' }).optional();
 
 const createCrmLeadSchema = z.object({
   body: z.object({
@@ -108,6 +118,7 @@ const updateCrmLeadSchema = z.object({
     notes: z.string().optional(),
     status: leadStatusInput.optional(),
     partyDecision: leadPartyDecisionInput,
+    proformaDecision: proformaDecisionInput,
     ...leadLostReasonFields,
   }),
   params: z.object({
@@ -240,8 +251,8 @@ function formatActivity(act: (Partial<typeof crmActivities.$inferSelect> & Recor
 
 // GET /api/crm/stats - CRM KPI summary and stage totals
 // v9.0.11 (TD-422): ارزش پرونده‌ها به تفکیک ارز (`getCrmStats`)
-router.get('/crm/stats', authorizePermission('crm.view', 'customers.view', 'customers.manage'), asyncHandler(async (_req, res) => {
-  res.json(await getCrmStats());
+router.get('/crm/stats', authorizePermission('crm.view', 'customers.view', 'customers.manage'), asyncHandler(async (req, res) => {
+  res.json(await getCrmStats({ userId: Number(req.user?.id) || -1, seesEveryone: await can(req.user, 'crm.manage') }));
 }));
 
 // GET /api/crm/leads - Get list of leads
@@ -353,15 +364,19 @@ router.get('/crm/leads/:id', authorizePermission('crm.view', 'customers.view', '
     .where(and(eq(crmActivities.leadId, id), eq(crmActivities.isDeleted, 0)))
     .orderBy(desc(crmActivities.createdAt));
 
+  // v12 evaluation: the proforma or invoice of the file, for those who may read a document
+  const document = (await can(req.user, ...READ_PERMISSIONS.documentRecord)) ? await documentOfLead(orm, lead, req.user?.id, await proformaCancelRights(req.user)) : null;
+
   // v10.2 package 7: the attachments of the file and of each activity, for `crm.view` holders only (the key of the files)
   if (!(await can(req.user, 'crm.view'))) {
-    res.json({ ...formatLead(lead), activities: activities.map(formatActivity) });
+    res.json({ ...formatLead(lead), document, activities: activities.map(formatActivity) });
     return;
   }
   const leadFiles = await CrmAttachmentService.listByOwners('lead', [id], orm);
   const activityFiles = await CrmAttachmentService.listByOwners('activity', activities.map((a) => a.id), orm);
   res.json({
     ...formatLead(lead),
+    document,
     attachments: leadFiles.get(id) ?? [],
     activities: activities.map((a) => ({ ...formatActivity(a), attachments: activityFiles.get(a.id) ?? [], attachmentCount: activityFiles.get(a.id)?.length ?? 0 })),
   });
@@ -559,9 +574,12 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
 
   // v11 phase 6.4 (C3): a lead whose proforma became a final invoice stays «فروش موفق» until that invoice is voided
   if (stage !== undefined && stage !== existing.stage) await assertSoldLeadStaysWon(tx, existing, targetStage);
+  const lostProforma = await proformaOfLostLead(tx, existing, targetStage, req.body.proformaDecision);
+  const cancelsProforma = lostProforma?.decision === 'cancel';
+  if (lostProforma && cancelsProforma) await assertMayCancelWithLead(tx, lostProforma.document, req.user?.id, await proformaCancelRights(req.user));
   const newStatus = resolved.status;
 
-  const [updated] = await tx.update(crmLeads).set({
+  let [updated] = await tx.update(crmLeads).set({
     title: title !== undefined ? title.trim() : existing.title,
     customerId: party.customerId,
     customerName: customerName !== undefined ? customerName : existing.customerName,
@@ -600,12 +618,20 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
       customerId: updated.customerId,
       type: 'task',
       title: 'تغییر مرحله فروش',
-      description: `مرحله فروش از "${stageLabels[existing.stage || ''] || existing.stage || ''}" به "${stageLabels[stage] || stage}" تغییر یافت.`,
+      description: `مرحله فروش از "${stageLabels[existing.stage || ''] || existing.stage || ''}" به "${stageLabels[stage] || stage}" تغییر یافت.${lostProforma && !cancelsProforma ? ` پیش‌فاکتور شماره "${lostProforma.document.refNumber}" باز ماند.` : ''}`,
       loggedBy: authorName,
       ...(await crmTodayActivityDates()),
       createdAt: nowIso,
       isDeleted: 0
     });
+  }
+
+  // after the stage: the void frees the file of its document, which the row read back below shows
+  if (lostProforma && cancelsProforma) {
+    await cancelProformaOfLostLead(tx, lostProforma.document, {
+      userId: currentUser?.id, username: currentUser?.username, userFullName: authorName, ipAddress: extractClientIp(req),
+    }, existing.title);
+    [updated] = await tx.select().from(crmLeads).where(eq(crmLeads.id, id));
   }
 
   await logActivity({
@@ -638,7 +664,7 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
   // v10.0.179 (OBS-R2-33): تبدیل زیر قفل ردیف پرونده و در یک تراکنش با یادداشت و ردیف ممیزی پیش و پس؛ پرونده بسته
   // («موفق» یا «از دست رفته») مرحله و وضعیتش را نگه می‌دارد. پیش‌تر پرونده از دست رفته به «پیش‌فاکتور و پیشنهاد» برمی‌گشت
   // و تبدیل ممیزی نداشت
-  const { updated, resolvedCustomerId } = await orm.transaction(async (tx) => {
+  const { updated, party: { customerId: resolvedCustomerId, created: customerCreated } } = await orm.transaction(async (tx) => {
     const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.id, id), eq(crmLeads.isDeleted, 0))).for('update');
     if (!lead) {
       throw new NotFoundError('پرونده فروش یافت نشد');
@@ -657,24 +683,27 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
     // v11 6.3p (U17, review): the conversion only links the customer and keeps the stage; the proforma, once saved, moves
     // the lead to «پیش‌فاکتور و پیشنهاد» (`markLeadProforma`). Before, an open lead moved here, so a proforma form left
     // unsaved left the lead at that stage with no proforma
-    const nowIso = systemNowUtcIso();
-    const [updated] = await tx.update(crmLeads).set({
-      customerId: party.customerId,
-      notes: notesWithPartyDifferences(lead.notes, party.differences),
-      updatedAt: nowIso
-    }).where(eq(crmLeads.id, id)).returning();
+    // v12 evaluation: opening the proforma form is no event of the file. Nothing is written for a file that already has this
+    // customer, and the history says «customer» only when one was made now
+    const notes = notesWithPartyDifferences(lead.notes, party.differences);
+    if (party.customerId === lead.customerId && notes === (lead.notes ?? '')) return { updated: lead, party };
 
-    await tx.insert(crmActivities).values({
-      leadId: id,
-      customerId: party.customerId,
-      type: 'task',
-      title: 'تبدیل پرونده فروش به مشتری و صدور پیش‌فاکتور',
-      description: `پرونده فروش "${lead.title}" توسط ${authorName} به مشتری رسمی تبدیل شد و جهت صدور پیش‌فاکتور هدایت شد.`,
-      loggedBy: authorName,
-      ...(await crmTodayActivityDates()),
-      createdAt: nowIso,
-      isDeleted: 0
-    });
+    const nowIso = systemNowUtcIso();
+    const [updated] = await tx.update(crmLeads).set({ customerId: party.customerId, notes, updatedAt: nowIso }).where(eq(crmLeads.id, id)).returning();
+
+    if (party.created) {
+      await tx.insert(crmActivities).values({
+        leadId: id,
+        customerId: party.customerId,
+        type: 'task',
+        title: 'ثبت مشتری تازه از پرونده فروش',
+        description: `مشتری پرونده فروش "${lead.title}" را ${authorName} در طرف حساب‌ها ثبت کرد.`,
+        loggedBy: authorName,
+        ...(await crmTodayActivityDates()),
+        createdAt: nowIso,
+        isDeleted: 0
+      });
+    }
     await logActivity({
       req,
       tx,
@@ -685,7 +714,7 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
       description: `تبدیل پرونده فروش "${lead.title}" به مشتری`,
       details: { operation: 'convert_to_customer', ...leadAuditDetails(lead, updated) },
     });
-    return { updated, resolvedCustomerId: party.customerId };
+    return { updated, party };
   });
 
   // v9.0.21 (TD-433، ت۶): اطلاعات بانکی طرف حساب فقط برای customers.view / customers.manage / accounting.*
@@ -696,8 +725,9 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
   }
 
   res.json({
-    message: 'پرونده فروش به مشتری رسمی تبدیل شد',
+    message: customerCreated ? 'مشتری پرونده فروش در طرف حساب‌ها ثبت شد' : 'مشتری پرونده فروش مشخص است',
     lead: formatLead(updated),
+    customerCreated,
     customer: customerObj
   });
 }));
@@ -895,7 +925,9 @@ router.get('/crm/followups', authorizePermission('crm.view', 'customers.view', '
     page,
     limit,
   });
-  res.json({ ...meta, scope: mine ? 'mine' : 'all', data: rows.map(formatActivity) });
+  // v12: who may see everyone's follow-ups is told how many wait, also beside their own
+  const everyoneDueCount = manager ? await countDueFollowups() : undefined;
+  res.json({ ...meta, scope: mine ? 'mine' : 'all', everyoneDueCount, data: rows.map(formatActivity) });
 }));
 
 // v10.1.18 (N-02 بخش ۲، ت۷): گزارش قیف فروش از تاریخچه مرحله، با بازه روز کسب‌وکار و فروشنده (`crmFunnelReport`)

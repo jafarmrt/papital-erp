@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { documents, items, transactions } from '../../db/schema.js';
-import { ValidationError } from '../../errors/customErrors.js';
+import { ConflictError, ValidationError } from '../../errors/customErrors.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { correctedShares } from '../inventory/priceCorrectionShares.js';
 import type { DbClient } from './types.js';
@@ -48,6 +48,8 @@ export async function assertReturnWithinSold(
   tx: DbClient,
   invoiceId: number,
   lines: Array<{ itemId: unknown; quantity: unknown }>,
+  /** v12 request 9: the invoice as its prices were read, before this lock; a price corrected in between is not returned at the old one */
+  pricedAtVersion?: number,
 ): Promise<void> {
   const requested = new Map<number, FinancialDecimal>();
   for (const line of lines) {
@@ -60,8 +62,11 @@ export async function assertReturnWithinSold(
 
   const lockedItems = await tx.select({ id: items.id, name: items.name, code: items.code })
     .from(items).where(inArray(items.id, itemIds)).orderBy(asc(items.id)).for('no key update'); // v8.0.67 (TD-320)
-  const [invoice] = await tx.select({ id: documents.id, refNumber: documents.refNumber })
+  const [invoice] = await tx.select({ id: documents.id, refNumber: documents.refNumber, version: documents.version })
     .from(documents).where(eq(documents.id, invoiceId)).for('update');
+  if (pricedAtVersion !== undefined && invoice && Number(invoice.version ?? 1) !== pricedAtVersion) {
+    throw new ConflictError(`فاکتور «${invoice.refNumber ?? invoiceId}» همین حالا تغییر کرد؛ برگشت را دوباره ثبت کنید تا با قیمت تازهٔ آن حساب شود.`, { invoiceId }, 'RETURN_INVOICE_CHANGED');
+  }
 
   const sold = await tx.select({ itemId: transactions.itemId, quantity: transactions.quantity })
     .from(transactions)

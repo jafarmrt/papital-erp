@@ -44,6 +44,8 @@ interface PendingTaskMatch {
   instance: typeof workflowInstances.$inferSelect;
   delegationInfo: { delegatedFromUserId?: number; delegationScope?: string | null } | null;
   isOverdue: boolean;
+  /** v12: a step only its maker runs, on the user's own record: they send it, they do not approve it */
+  isOwnToSend: boolean;
 }
 
 export class WorkflowTaskService {
@@ -136,6 +138,7 @@ export class WorkflowTaskService {
       .where(completedByUserCondition(userId));
     return {
       pendingCount: pending.length,
+      toSendCount: pending.filter(m => m.isOwnToSend).length,
       overdueCount: pending.filter(m => m.isOverdue).length,
       delegatedCount: pending.filter(m => !!m.delegationInfo).length,
       completedCount: Number(done?.n ?? 0),
@@ -176,6 +179,12 @@ export class WorkflowTaskService {
     });
 
     const editorOf = await workflowContentEditors(orm, allTasks.map(({ instance }) => instance));
+    // by instance, not by the one card kept: who may also approve that step directly gets that card for their own draft
+    const ownToSend = new Set(allTasks.filter(({ task, instance }) => {
+      if (instance.startedBy !== userId) return false;
+      const step = snapshotTransitionsOf(instance.snapshotDsl)?.find(t => t.id === task.transitionId);
+      return Number(step?.isInitiatorOnly) === 1 && !WorkflowTransitionExecutor.isNegativeTransition(step?.actionKey, step?.title);
+    }).map(({ instance }) => instance.id));
     const seenInstances = new Set<number>();
     const matched: PendingTaskMatch[] = [];
     for (const { task, instance, definitionCode, isOverdue } of sortedTasks) {
@@ -197,7 +206,8 @@ export class WorkflowTaskService {
       }
       if (isAssigned) {
         seenInstances.add(task.instanceId);
-        matched.push({ task, instance, delegationInfo, isOverdue: isOverdue === true });
+        const isOwnToSend = ownToSend.has(instance.id);
+        matched.push({ task, instance, delegationInfo, isOverdue: isOverdue === true, isOwnToSend });
       }
     }
     return matched;

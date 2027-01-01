@@ -120,7 +120,8 @@ function documentOf(r: Row): VatDocumentRow {
   const currency = String(r.currency ?? 'IRR');
   return {
     id: Number(r.id),
-    kind: r.kind === 'return' ? 'return' : 'sale',
+    kind: r.kind === 'return' || r.kind === 'correction' ? r.kind : 'sale',
+    correctionId: r.correction_id === null || r.correction_id === undefined ? null : Number(r.correction_id),
     voided: r.voided === true,
     refNumber: String(r.ref_number ?? ''),
     date: String(r.day ?? ''),

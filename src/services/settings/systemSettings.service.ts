@@ -11,6 +11,7 @@ import {
   MOVEMENT_DAY_KEYS, currencySettingError, priceListNamesError, isMovementDayKey, movementDaysError, readMovementDays,
   TREASURY_HIGH_VALUE_THRESHOLD_KEY, readTreasuryHighValueThreshold, treasuryHighValueThresholdError,
   CHEQUE_REMINDER_DAYS_KEY, chequeReminderDaysError, isDefaultSettingValue, readChequeReminderDays,
+  PROFORMA_VALID_DAYS_KEY, proformaValidDaysError, readProformaValidDays,
 } from '../../lib/settings/settingValues.js';
 import { recordTreasuryThresholdChange } from './treasuryThresholdChange.js';
 import { pricingStrategiesSettingError } from '../../lib/items/pricingStrategies.js';
@@ -50,6 +51,8 @@ const BUSINESS_SETTING_KEYS = new Set([
   TREASURY_HIGH_VALUE_THRESHOLD_KEY,
   // full review fixes, package 11: «یادآوری سررسید چک»
   CHEQUE_REMINDER_DAYS_KEY,
+  // v12 evaluation: «اعتبار پیش‌فاکتور»
+  PROFORMA_VALID_DAYS_KEY,
 ]);
 
 /** کلیدهای محرمانه یکپارچه‌سازی — فقط مدیر سیستم؛ فهرست مشترک با زبانه ووکامرس (v9.0.131، TD-668) */
@@ -92,6 +95,7 @@ function normalizeSettingValue(key: string, raw: string): string {
     return threshold === null ? String(raw) : String(threshold);
   }
   if (key === CHEQUE_REMINDER_DAYS_KEY) return String(readChequeReminderDays(raw) ?? raw);
+  if (key === PROFORMA_VALID_DAYS_KEY) return String(readProformaValidDays(raw) ?? raw).trim();
   return raw;
 }
 
@@ -120,6 +124,10 @@ async function validateSettingValue(tx: DbExecutor, key: string, value: string):
   if (key === CHEQUE_REMINDER_DAYS_KEY) {
     const error = chequeReminderDaysError(value);
     if (error) throw new ValidationError(error, { key, value }, 'SETTING_CHEQUE_REMINDER_DAYS_INVALID');
+  }
+  if (key === PROFORMA_VALID_DAYS_KEY) {
+    const error = proformaValidDaysError(value);
+    if (error) throw new ValidationError(error, { key, value }, 'SETTING_PROFORMA_VALID_DAYS_INVALID');
   }
   if (key === 'wc_shop_warehouse' && value.trim() !== '') {
     const [wh] = await tx.select({ id: warehouses.id }).from(warehouses)

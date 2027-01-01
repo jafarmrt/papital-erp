@@ -9,7 +9,7 @@ import type { BalanceSheetReport, IncomeStatementReport } from '../../lib/accoun
 import { jalaliYearBounds, toStorageDate } from '../../utils/calendarDate.js';
 import { AccountMappingService } from './accountMapping.service.js';
 import { ChartOfAccountsService } from './chartOfAccounts.service.js';
-import { countedVouchers } from './countedVouchers.js';
+import { countedVouchers, type VoucherChoice } from './countedVouchers.js';
 import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemReportAmountSql } from './voucherItemAmount.js';
 
 /**
@@ -69,15 +69,17 @@ async function accountPlaces(): Promise<Map<number, AccountPlace>> {
   return places;
 }
 
+export interface RatiosParams extends VoucherChoice { asOfDate?: string; currency?: string }
+
 /** debit less credit of every account of a kind up to the day, in the view of the report, by the rules of the trial balance */
-async function readAssetAmounts(places: Map<number, AccountPlace>, params: { asOfDate?: string; currency?: string; includeClosing?: boolean }) {
+async function readAssetAmounts(places: Map<number, AccountPlace>, params: RatiosParams) {
   const rows = await orm.select({
     accountId: journalVoucherItems.accountId,
     balance: sql<string>`COALESCE(SUM(${voucherItemReportAmountSql(journalVoucherItems.debit, params.currency)} - ${voucherItemReportAmountSql(journalVoucherItems.credit, params.currency)}), 0)::text`,
   })
     .from(journalVoucherItems)
     .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
-    .where(and(eq(journalVoucherItems.isDeleted, 0), countedVouchers(params.asOfDate, params.includeClosing), voucherItemCurrencyCondition(params.currency)))
+    .where(and(eq(journalVoucherItems.isDeleted, 0), countedVouchers(params.asOfDate, params), voucherItemCurrencyCondition(params.currency)))
     .groupBy(journalVoucherItems.accountId);
   const sumOf = (belongs: (place: AccountPlace) => boolean) => FinancialMath.sum(rows
     .filter(row => { const place = places.get(Number(row.accountId)); return place !== undefined && belongs(place); })
@@ -96,7 +98,7 @@ async function readAssetAmounts(places: Map<number, AccountPlace>, params: { asO
  * what each currency holds and owes up to the day; a currency with nothing left is not listed. The vouchers that close the
  * year of the day itself never count here: they are written in rials, so they would empty the rials and leave the euros.
  */
-async function readCurrencyBalances(places: Map<number, AccountPlace>, asOfDate: string | undefined): Promise<CurrencyBalances[]> {
+async function readCurrencyBalances(places: Map<number, AccountPlace>, asOfDate: string | undefined, includeDrafts: boolean | undefined): Promise<CurrencyBalances[]> {
   const rows = await orm.select({
     currency: voucherItemCurrencySql,
     accountId: journalVoucherItems.accountId,
@@ -104,7 +106,7 @@ async function readCurrencyBalances(places: Map<number, AccountPlace>, asOfDate:
   })
     .from(journalVoucherItems)
     .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
-    .where(and(eq(journalVoucherItems.isDeleted, 0), countedVouchers(asOfDate, false)))
+    .where(and(eq(journalVoucherItems.isDeleted, 0), countedVouchers(asOfDate, { includeDrafts })))
     .groupBy(voucherItemCurrencySql, journalVoucherItems.accountId);
 
   const totals = new Map<string, { cash: string[]; receivables: string[]; payables: string[] }>();
@@ -141,7 +143,7 @@ export interface RatioPeriod {
  * after the last closed year. They end at the day of the report, and at today for a later one: days that have not come yet
  * would lengthen the days of stock.
  */
-export async function readRatioPeriod(params: { asOfDate?: string; includeClosing?: boolean }): Promise<RatioPeriod> {
+export async function readRatioPeriod(params: Pick<RatiosParams, 'asOfDate' | keyof VoucherChoice>): Promise<RatioPeriod> {
   const today = await businessTodayIsoDate();
   const asOfDate = toStorageDate(params.asOfDate) || today;
   const endDate = asOfDate < today ? asOfDate : today;
@@ -152,7 +154,7 @@ export async function readRatioPeriod(params: { asOfDate?: string; includeClosin
     .reduce((latest, day) => (day > latest ? day : latest), '');
   const [first] = await orm.select({ day: sql<string | null>`MIN(${journalVouchers.date})` })
     .from(journalVouchers)
-    .where(and(countedVouchers(endDate, params.includeClosing), lastClosedDay ? gt(journalVouchers.date, lastClosedDay) : undefined));
+    .where(and(countedVouchers(endDate, params), lastClosedDay ? gt(journalVouchers.date, lastClosedDay) : undefined));
   const startDate = toStorageDate(first?.day) || null;
   const days = startDate ? Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000) + 1 : 0;
   return { startDate, endDate, days };
@@ -160,14 +162,14 @@ export async function readRatioPeriod(params: { asOfDate?: string; includeClosin
 
 /** `income` is of `period`; null when no counted voucher is in it */
 export async function buildFinancialRatios(
-  params: { asOfDate?: string; currency?: string; includeClosing?: boolean },
+  params: RatiosParams,
   period: RatioPeriod,
   balanceSheet: BalanceSheetReport,
   income: IncomeStatementReport | null,
 ): Promise<FinancialRatiosReport> {
   const asOfDate = toStorageDate(params.asOfDate) || undefined;
   const places = await accountPlaces();
-  const [amounts, currencyBalances] = await Promise.all([readAssetAmounts(places, { ...params, asOfDate }), readCurrencyBalances(places, asOfDate)]);
+  const [amounts, currencyBalances] = await Promise.all([readAssetAmounts(places, { ...params, asOfDate }), readCurrencyBalances(places, asOfDate, params.includeDrafts)]);
 
   return {
     asOfDate: params.asOfDate,

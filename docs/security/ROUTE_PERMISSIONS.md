@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 753
+تعداد مسیرها: 766
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -104,8 +104,11 @@
 | POST | `/api/accounting/vouchers/:id/finalize` | accounting.vouchers_approve |
 | POST | `/api/accounting/vouchers/:id/reverse` | accounting.vouchers |
 | PUT | `/api/accounting/vouchers/:id/status` | accounting.vouchers_approve |
+| GET | `/api/accounting/vouchers/approval-preview` | accounting.vouchers_approve |
 | POST | `/api/accounting/vouchers/batch-approve` | accounting.vouchers_approve |
 | POST | `/api/accounting/vouchers/batch-finalize` | accounting.vouchers_approve |
+| GET | `/api/accounting/vouchers/draft-numbering` | accounting.vouchers_approve |
+| POST | `/api/accounting/vouchers/draft-numbering` | accounting.vouchers_approve |
 | GET | `/api/activity-logs` | audit_logs.view |
 | GET | `/api/activity-logs/filters` | audit_logs.view |
 | GET | `/api/activity-logs/integrity` | audit_logs.view |
@@ -188,6 +191,7 @@
 | GET | `/api/documents/:id` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
 | PUT | `/api/documents/:id` | documents.edit |
 | PUT | `/api/documents/:id/approval` | documents.finalize |
+| POST | `/api/documents/:id/cancel-proforma` | documents.create \| documents.delete |
 | PUT | `/api/documents/:id/due-date` | documents.edit |
 | PUT | `/api/documents/:id/finalize` | documents.finalize \| warehouse.in \| warehouse.out |
 | GET | `/api/documents/:id/line-stock` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
@@ -201,6 +205,10 @@
 | POST | `/api/documents/:id/purchase-costs/:costId/cancel` | accounting.purchase_correction |
 | POST | `/api/documents/:id/purchase-costs/preview` | accounting.purchase_correction |
 | GET | `/api/documents/:id/purchase-return` | documents.view \| documents.create \| documents.edit \| workflow.view |
+| GET | `/api/documents/:id/sales-corrections` | accounting.sales_correction |
+| POST | `/api/documents/:id/sales-corrections` | accounting.sales_correction |
+| POST | `/api/documents/:id/sales-corrections/preview` | accounting.sales_correction |
+| PUT | `/api/documents/:id/valid-until` | documents.edit |
 | GET | `/api/documents/audit-items` | audit.view |
 | GET | `/api/documents/by-ref/:ref` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
 | POST | `/api/documents/conversions` | warehouse.out & warehouse.in |
@@ -301,6 +309,8 @@
 | POST | `/api/items/:id/opening-corrections/preview` | accounting.purchase_correction |
 | GET | `/api/items/:id/prices` | products.view \| products.edit_price \| documents.create \| documents.edit |
 | POST | `/api/items/:id/prices` | products.edit_price |
+| POST | `/api/items/:id/prices/:priceId/start-day` | products.edit_price |
+| POST | `/api/items/:id/prices/:priceId/withdraw` | products.edit_price |
 | GET | `/api/items/:id/prices/history` | products.view \| products.edit_price |
 | GET | `/api/items/excel-template` | products.view \| products.edit_price |
 | GET | `/api/items/next-code` | products.view \| products.edit_price |
@@ -460,6 +470,7 @@
 | GET | `/api/reports/aging` | accounting.reports |
 | GET | `/api/reports/dashboard-summary` | reports.sales \| accounting.reports |
 | GET | `/api/reports/inventory-value` | reports.inventory_value |
+| GET | `/api/reports/production-cost` | accounting.reports |
 | GET | `/api/reports/project-profit` | reports.project_profit |
 | GET | `/api/reports/project-profit/:id` | reports.project_profit |
 | GET | `/api/reports/purchases` | reports.purchases |

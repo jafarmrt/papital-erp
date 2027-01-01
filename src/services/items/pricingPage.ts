@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { itemPrices, items } from '../../db/schema.js';
+import { items } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { priceListMatcher } from '../../lib/items/excelPriceColumns.js';
 import {
@@ -8,6 +8,8 @@ import {
 } from '../../lib/items/pricingPage.js';
 import { ItemPricingService } from './itemPricing.service.js';
 import { itemListConditions } from './itemPickList.js';
+import { pricesInForce, priceTimelines, type PriceRow } from './itemPriceTimeline.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
 
 /**
  * v10.0.219 (OBS-R1-79): یک صفحه از کالاهای صفحه قیمت‌گذاری با قیمت‌های فعال همان کالاها. پالایش «قیمت کامل / ناقص»
@@ -24,15 +26,31 @@ const ITEM_FIELDS = {
   weightedAverageCost: items.weightedAverageCost,
 };
 
+const toPrice = (row: PriceRow, title: string): PricingPagePrice => ({
+  id: row.id, itemId: row.itemId, title, price: row.price.toNumber(), currency: row.currency, effectiveFrom: row.effectiveFrom, isRemoval: row.isRemoval,
+});
+
+/** v12 (request 25): the prices recorded for a later day, the nearest first; they become current on their day by themselves */
+async function upcomingPricesOf(itemIds: number[], strategies: string[]): Promise<Record<number, PricingPagePrice[]>> {
+  const grouped: Record<number, PricingPagePrice[]> = {};
+  const today = await businessTodayIsoDate();
+  const matcher = priceListMatcher(strategies);
+  for (const list of (await priceTimelines(orm, itemIds)).values()) {
+    for (const row of list) {
+      const title = matcher.match(row.title);
+      if (title && row.effectiveFrom > today) (grouped[row.itemId] ??= []).push(toPrice(row, title));
+    }
+  }
+  return grouped;
+}
+
 async function activePricesOf(itemIds: number[], strategies: string[]): Promise<Record<number, PricingPagePrice[]>> {
   const grouped: Record<number, PricingPagePrice[]> = {};
-  if (itemIds.length === 0) return grouped;
-  const rows = await orm.select().from(itemPrices)
-    .where(and(inArray(itemPrices.itemId, itemIds), eq(itemPrices.isDeleted, 0)));
+  const rows = await pricesInForce(orm, itemIds);
   for (const p of ItemPricingService.filterActivePrices(rows, strategies)) {
     const itemId = Number(p.itemId ?? p.item_id);
     if (!itemId) continue;
-    (grouped[itemId] ??= []).push(p as unknown as PricingPagePrice);
+    (grouped[itemId] ??= []).push(toPrice(p as unknown as PriceRow, String(p.title)));
   }
   return grouped;
 }
@@ -102,6 +120,7 @@ export async function listPricingPage(q: PricingPageQuery): Promise<PricingPage>
   return {
     data: pageRows,
     prices,
+    upcoming: await upcomingPricesOf(pageRows.map(r => r.id), strategies),
     strategies,
     total,
     page: q.all ? 1 : page,

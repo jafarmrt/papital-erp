@@ -31,7 +31,7 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
   {
     category: 'مدیریت کالا و محصولات',
     permissions: [
-      { key: 'products.view', title: 'مشاهده کالاها و موجودی', description: 'دسترسی به لیست کالاها، جزئیات و قیمت‌ها' },
+      { key: 'products.view', title: 'مشاهده کالاها و موجودی', description: 'دسترسی به فهرست کالاها، جزئیات و قیمت‌ها، و مبلغ رسید، حواله و سندهای خرید برای کسی که سندها را می‌بیند' },
       { key: 'products.create', title: 'تعریف کالای جدید', description: 'امکان اضافه کردن کالا و محصول جدید به انبار', requires: ['products.view'] },
       { key: 'products.edit', title: 'ویرایش اطلاعات کالا', description: 'تغییر عنوان، وزن، رنگ و تصویر کالاها', requires: ['products.view'] },
       { key: 'products.change_code', title: 'تغییر کد کالا', description: 'تغییر کد کالای ثبت‌شده با دلیل، با سابقه کدهای قبلی؛ سفارش سایت با کد قدیم هم کالا را پیدا می‌کند', requires: ['products.edit'] },
@@ -69,7 +69,7 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
   {
     category: 'اسناد و فاکتورها',
     permissions: [
-      { key: 'documents.view', title: 'مشاهده فاکتورها', description: 'مشاهده لیست فاکتورهای فروش و پیش‌فاکتورها' },
+      { key: 'documents.view', title: 'مشاهده فاکتورها', description: 'مشاهده فهرست فاکتورها، پیش‌فاکتورها و سندهای انبار. مبلغ رسید، حواله و سندهای خرید با «مشاهده کالاها و موجودی» دیده می‌شود' },
       { key: 'documents.create', title: 'صدور فاکتور و پیش‌فاکتور', description: 'ثبت پیش‌نویس و پیش‌فاکتور فروش و برگشت از فروش', requires: ['documents.view'] },
       // v9.0.125 (TD-541 / TD-771، تصمیم ت۱ بسته ۸): جای قاعده «کاربر فروش فقط پیش‌فاکتور» که با کد نقش نوشته شده بود
       { key: 'documents.finalize', title: 'قطعی کردن سند فروش', description: 'ثبت قطعی یا نهایی کردن فاکتور، پیش‌فاکتور و برگشت از فروش، با کسر یا افزایش موجودی و صدور سند حسابداری', requires: ['documents.view'] },
@@ -207,6 +207,8 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       { key: 'accounting.cheque_undo_clearing', title: 'لغو وصول چک', description: 'برگرداندن چکی که اشتباهی «وصول شده» ثبت شده به گام پیش از وصول، با نوشتن دلیل؛ مانده حساب و سند حسابداری هم برمی‌گردد', requires: ['accounting.cheques'] },
       // v12 (full review fixes, package 7): given to no role by default, the system admin always holds it
       { key: 'accounting.purchase_correction', title: 'اصلاح بهای خرید', description: 'اصلاح قیمت رسید یا فاکتور خریدی که کالایش وارد انبار شده، با نوشتن دلیل؛ طلب تأمین‌کننده، بهای موجودی و بهای کالای خارج‌شده را عوض می‌کند. ثبت و لغو هزینه‌های خرید (مثل کرایه) و نوشتن بهای کالای پیداشده در شمارش انبار و اصلاح بهای موجودی اولیه هم با همین مجوز است', requires: ['accounting.view'] },
+      // v12 request 9: given to no role by default, the system admin always holds it
+      { key: 'accounting.sales_correction', title: 'اصلاح قیمت فروش', description: 'اصلاح قیمت و تخفیف فاکتور فروش نهایی با یک سند جدا و نوشتن دلیل؛ بدهی مشتری، فروش و مالیات فاکتور عوض می‌شود و شماره، تاریخ و موجودی انبار نه. مازاد پول دریافت‌شده علی‌الحساب مشتری می‌ماند', requires: ['accounting.view'] },
       // v8.0.118 (TD-409، تصمیم مالک محصول): برای مانده‌های افتتاحیه؛ پیش‌فرض به هیچ نقشی داده نمی‌شود
       { key: 'accounting.treasury_no_voucher', title: 'ثبت خزانه و چک بدون سند حسابداری', description: 'ثبت دریافت، پرداخت، انتقال وجه یا چک بدون صدور سند حسابداری (مثلاً مانده افتتاحیه)؛ این موارد در بررسی سلامت مالی فهرست می‌شوند', requires: ['accounting.treasury'] },
       // v11 history import (1405 replay): posting a month of past receipts and payments from Excel at once; given to no role by default

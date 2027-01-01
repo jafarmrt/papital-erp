@@ -76,17 +76,18 @@ export function VoucherItemsTable({
   return (
     <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
-        <table className="w-full text-right border-collapse min-w-[900px]">
+        {/* v12: fixed columns, so a long party name or amount never squeezes the description, which takes the rest; on a narrow screen the table scrolls sideways */}
+        <table className="w-full text-right border-collapse table-fixed min-w-[1180px]">
           <thead>
             <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold">
               <th className="py-2.5 px-3 w-10 text-center">#</th>
-              <th className="py-2.5 px-3 w-72">کد و عنوان حساب معین * (جست‌وجوی سریع)</th>
-              <th className="py-2.5 px-3 w-52">تفصیلی / شخص</th>
+              <th className="py-2.5 px-3 w-56">کد و عنوان حساب معین * (جست‌وجوی سریع)</th>
+              <th className="py-2.5 px-3 w-48">تفصیلی / شخص</th>
               <th className="py-2.5 px-3">شرح ردیف</th>
               <th className="py-2.5 px-3 w-32">ارز و نرخ</th>
-              <th className="py-2.5 px-3 w-40 text-left">بدهکار</th>
-              <th className="py-2.5 px-3 w-40 text-left">بستانکار</th>
-              <th className="py-2.5 px-2 w-20 text-center">عملیات</th>
+              <th className="py-2.5 px-3 w-[9.5rem] text-left">بدهکار</th>
+              <th className="py-2.5 px-3 w-[9.5rem] text-left">بستانکار</th>
+              <th className="py-2.5 px-2 w-24 text-center">عملیات</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">

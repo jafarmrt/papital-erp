@@ -17,10 +17,13 @@ vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction: vi.fn() })
 vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: (key: string) => key === 'accounting.fiscal_close' }));
 
 import { FiscalYearClosingTab } from '../../components/accounting/FiscalYearClosingTab';
+import { askClosingPreview } from './helpers/fiscalClosingPreview';
 
-function renderTab(ui: ReactNode = <FiscalYearClosingTab />) {
+async function renderTab(ui: ReactNode = <FiscalYearClosingTab />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  // v12: opening the tab calculates nothing; the user asks for the preview
+  await askClosingPreview();
 }
 
 const preview = {
@@ -49,7 +52,7 @@ const NOT_ISSUED = 'سند افتتاحیه صادر نمی‌شود';
 // opening voucher would be issued, while closing zeroes the balance-sheet accounts and the new year starts without them.
 describe('fiscal closing step 4 follows the opening-voucher checkbox (TD-577)', () => {
   it('ticked: step 4 says the opening voucher is issued; unticked: it says none is issued and the new year starts without opening balances', async () => {
-    renderTab();
+    await renderTab();
     const box = (await screen.findByText('صدور خودکار سند افتتاحیه')).closest('label')!;
     const input = box.querySelector('input') as HTMLInputElement;
     await waitFor(() => expect(document.body.textContent).toContain(ISSUED));
@@ -70,7 +73,7 @@ describe('fiscal closing step 4 follows the opening-voucher checkbox (TD-577)', 
   });
 
   it('unticked: the confirm dialog lists no opening voucher and warns that none is issued', async () => {
-    renderTab();
+    await renderTab();
     const box = (await screen.findByText('صدور خودکار سند افتتاحیه')).closest('label')!;
     fireEvent.click(box.querySelector('input')!);
     fireEvent.click(await screen.findByText('اجرای قطعی بستن سال مالی ۱۴۰۴'));

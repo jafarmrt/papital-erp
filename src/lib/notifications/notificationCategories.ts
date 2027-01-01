@@ -19,6 +19,7 @@ export const NOTIFICATION_CATEGORIES = [
   'settings_change',
   'security',
   'cheque_due',
+  'proforma_expired',
   'site_order',
   'site_buyer',
   'site_inquiry',
@@ -47,6 +48,8 @@ export const NOTIFICATION_CATEGORY_LABELS: Readonly<Record<NotificationCategory,
   security: 'رویدادهای امنیتی حساب‌های کاربری',
   // full review fixes, package 11: a few days before a cheque's due day and on it, for the holders of accounting.cheques
   cheque_due: 'سررسید چک‌ها',
+  // v12 evaluation: «معتبر تا» of a proforma has passed and its goods are free, for its seller
+  proforma_expired: 'پایان اعتبار پیش‌فاکتورهای شما',
   // v11 phase 8.2a: a new order or card-to-card receipt from the new site, for the holders of site_orders.manage
   site_order: 'سفارش، رسید، مهلت‌ها و برگشت پول سفارش‌های سایت',
   // v11 phase 8.2b: a new wholesale application from the new site, for the holders of site_buyers.manage
@@ -105,6 +108,7 @@ const GENERIC_SENTENCES: Readonly<Partial<Record<NotificationCategory, string>>>
   settings_change: 'یکی از تنظیمات حساس سامانه یا سایت تغییر کرد.',
   security: 'یک رویداد امنیتی در حساب‌های کاربری ثبت شد: ورود مدیر از دستگاه تازه، قفل شدن یک حساب، یا تغییر نقش و مجوز.',
   cheque_due: 'سررسید یک یا چند چک نزدیک است یا رسیده است؛ دفتر چک را ببینید.',
+  proforma_expired: 'اعتبار یک یا چند پیش‌فاکتور شما تمام شد و کالای آن آزاد شد؛ فهرست اسناد را ببینید.',
   // v12 phase 8b: also the bell that an «به حساب» order's wait for confirmation runs out; v12: and a refund that is due
   site_order: 'یک خرید تازه، رسید پرداخت، مهلت تأیید یا برگشت پول از سایت منتظر رسیدگی شماست.',
   site_buyer: 'یک فروشگاه یا خریدار تازه از سایت می‌خواهد عمده بخرد.',

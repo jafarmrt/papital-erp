@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../contexts/AuthContext', () => ({
-  useHasPermission: () => true,
+  useHasPermission: () => true, useHasAnyPermission: () => true,
   useAuth: () => ({ userPermissions: { permissions: [], isAdmin: true } }),
 }));
 const fetchJson = vi.fn();
@@ -95,7 +95,7 @@ describe('crm_polish_10_3_p7', () => {
   it('disables the cancel button of the lost reason window while it records', async () => {
     let finish: () => void = () => undefined;
     const onCancel = vi.fn();
-    render(<LostReasonDialog leadTitle="سفارش" onCancel={onCancel} onConfirm={() => new Promise<void>((resolve) => { finish = resolve; })} />);
+    render(withClient(<LostReasonDialog leadId={1} leadTitle="سفارش" onCancel={onCancel} onConfirm={() => new Promise<void>((resolve) => { finish = resolve; })} />));
     fireEvent.click(screen.getByText('سایر'));
     fireEvent.change(screen.getByLabelText('شرح دلیل از دست رفتن'), { target: { value: 'تعطیلی کارگاه مشتری' } });
     fireEvent.click(screen.getByText('ثبت «از دست رفته»'));

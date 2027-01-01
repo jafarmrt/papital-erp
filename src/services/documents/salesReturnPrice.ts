@@ -1,12 +1,13 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { completeReturnLines, type EarlierReturnLine } from './salesReturnCompletion.js';
 import { documentItems, documents, items } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
 import { money, type Money } from '../../lib/money.js';
-import { invoiceReturnTerms, isInvoiceNetUnitPrice } from '../../lib/documents/returnUnitPrice.js';
+import { isInvoiceNetUnitPrice } from '../../lib/documents/returnUnitPrice.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { normalizeCurrency, parseExchangeRateInput, type ExchangeRateInput } from './documentExchangeRate.js';
+import { readSalesInvoice, salesReturnTerms } from './salesCorrection/salesCorrectionState.js';
 import { assertReturnableInvoice } from './salesReturnCost.js';
 import type { DbClient, DocumentLineItemInput } from './types.js';
 
@@ -25,6 +26,8 @@ export interface ReturnInvoiceTermsResult<T extends DocumentLineItemInput> {
   currency: string;
   /** نرخ فاکتور مرجع؛ برای فاکتور ارزی قدیمی بی نرخ، نرخ ارسالی (اگر باشد) */
   exchangeRate: Money | null;
+  /** v12 request 9: the version of the invoice its prices were read at (`assertReturnWithinSold`) */
+  invoiceVersion: number;
   /** ردیف‌ها با قیمت خالص فاکتور و تخفیف صفر؛ وقتی ردیفی فرستاده نشده null */
   lines: T[] | null;
 }
@@ -53,15 +56,11 @@ export async function enforceReturnInvoiceTerms<T extends DocumentLineItemInput>
 ): Promise<ReturnInvoiceTermsResult<T>> {
   await assertReturnableInvoice(tx, invoiceId);
   const [invoice] = await tx
-    .select({ refNumber: documents.refNumber, currency: documents.currency, exchangeRate: documents.exchangeRate })
+    .select({ refNumber: documents.refNumber, currency: documents.currency, exchangeRate: documents.exchangeRate, version: documents.version })
     .from(documents)
     .where(eq(documents.id, invoiceId));
-  const invoiceLines = await tx
-    .select({ itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount })
-    .from(documentItems)
-    .where(and(eq(documentItems.documentId, invoiceId), eq(documentItems.isDeleted, 0)))
-    .orderBy(asc(documentItems.id));
-  const terms = invoiceReturnTerms(invoiceLines);
+  // v12 request 9: of an invoice whose price was corrected, the price of the last correction
+  const terms = salesReturnTerms(await readSalesInvoice(tx, invoiceId));
   const ref = invoice?.refNumber || String(invoiceId);
   const hint = input.stage === 'finalize'
     ? 'پیش‌نویس برگشت را ویرایش کنید تا با ارز، نرخ و قیمت خالص همان فاکتور ذخیره شود.'
@@ -96,7 +95,8 @@ export async function enforceReturnInvoiceTerms<T extends DocumentLineItemInput>
     }
   }
 
-  if (!Array.isArray(input.lines)) return { currency, exchangeRate, lines: null };
+  const invoiceVersion = Number(invoice?.version ?? 1);
+  if (!Array.isArray(input.lines)) return { currency, exchangeRate, invoiceVersion, lines: null };
 
   const lineItemIds = [...new Set(input.lines.map(l => Number(l.itemId)).filter(id => Number.isInteger(id) && id > 0))];
   const itemRows = lineItemIds.length > 0
@@ -147,7 +147,7 @@ export async function enforceReturnInvoiceTerms<T extends DocumentLineItemInput>
     );
   }
   const lines = completeReturnLines(priced, terms, earlierLines).lines;
-  return { currency, exchangeRate, lines };
+  return { currency, exchangeRate, invoiceVersion, lines };
 }
 
 /** ردیف‌های زنده برگشت‌های قطعی و ابطال‌نشده پیشین همان فاکتور */

@@ -1,7 +1,10 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { items, itemPrices } from '../../db/schema.js';
+import { items } from '../../db/schema.js';
 import { computeAuditDiff, logActivity } from '../../lib/auditLogger.js';
+import { formatPersianDate } from '../../utils/dateUtils.js';
+import type { RowPriceChange } from './itemExcelRow.js';
+import { pricesInForce } from './itemPriceTimeline.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
 
 /**
@@ -15,8 +18,7 @@ export type ItemAuditSnapshot = Record<string, unknown>;
 export async function itemAuditSnapshot(tx: DbExecutor, itemId: number): Promise<ItemAuditSnapshot> {
   const [it] = await tx.select().from(items).where(eq(items.id, itemId));
   const stock = await ItemWarehouseStockService.getStockSnapshot(tx, itemId);
-  const prices = await tx.select({ title: itemPrices.title, price: itemPrices.price, currency: itemPrices.currency })
-    .from(itemPrices).where(and(eq(itemPrices.itemId, itemId), eq(itemPrices.isDeleted, 0)));
+  const prices = await pricesInForce(tx, [itemId]);
   const snap: ItemAuditSnapshot = {
     name: it.name,
     code: it.code,
@@ -41,6 +43,16 @@ export async function itemAuditSnapshot(tx: DbExecutor, itemId: number): Promise
   }
   for (const p of prices) snap[`قیمت ${p.title}`] = `${p.price.toString()} ${p.currency || 'IRR'}`;
   return snap;
+}
+
+/** v12 (request 25): the prices of a row with a start day of its own, which today's prices of the snapshot do not show */
+export function datedPriceSnapshots(prices: readonly RowPriceChange[]): { before: ItemAuditSnapshot; after: ItemAuditSnapshot } {
+  const dated = prices.filter(p => p.dated);
+  const label = (p: RowPriceChange) => `قیمت ${p.title} از ${formatPersianDate(p.effectiveFrom)}`;
+  return {
+    before: Object.fromEntries(dated.map(p => [label(p), p.before ? `${p.before.price.toString()} ${p.before.currency || 'IRR'}` : null])),
+    after: Object.fromEntries(dated.map(p => [label(p), `${p.price.price} ${p.price.currency}`])),
+  };
 }
 
 export interface ItemImportAuditActor {

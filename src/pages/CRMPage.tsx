@@ -1,20 +1,24 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Filter, Briefcase, PhoneCall, Clock, Building2, TrendingUp, Loader2 } from 'lucide-react';
+import { Search, Building2, Loader2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { CRMLead, Customer } from '../types';
 import { errorMessageOf } from '../utils';
 import { useCRMData, STAGES } from '../hooks/useCRMData';
+import { CrmTabs } from '../components/crm/CrmTabs';
 import { CRMStatsCards } from '../components/crm/CRMStatsCards';
 import { CRMKanbanPipeline } from '../components/crm/CRMKanbanPipeline';
 import { CRMLeadsTable } from '../components/crm/CRMLeadsTable';
 import { CRMFollowupsView } from '../components/crm/CRMFollowupsView';
 import { CrmInteractionModalHost, CrmCustomerDossierHost, CrmLeadModalHost } from '../components/crm/crmSharedHosts';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { InvoicePrintScreen } from '../components/invoices/list/InvoicePrintScreen';
+import { usePrintedDocument } from '../hooks/invoices/usePrintedDocument';
 import { CRMLeadDrawer } from '../components/crm/CRMLeadDrawer';
 import { CrmDateRangeBar } from '../components/crm/CrmDateRangeBar';
 import { useCrmDeepLink } from '../hooks/useCrmDeepLink';
 import { DOSSIER_PARTY_MISSING_TEXT } from '../lib/crm/crmDeepLink';
+import type { FollowupListStart } from '../lib/crm/followupAddress';
 import { useDossierPartyFinder } from '../hooks/crm/useDossierParty';
 import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../lib/permissions/pickListCap';
@@ -88,10 +92,16 @@ export default function CRMPage({ user }: { user: any }) {
     return () => { cancelled = true; };
   }, [pendingPartyId, crm.pickListsReady]);
 
+  // what a link asked the follow-up list to open on; the tab itself opens on the reader's own open ones
+  const [followupStart, setFollowupStart] = useState<FollowupListStart | null>(null);
   useCrmDeepLink({
     openLead: (lead) => crm.openLeadDrawer(lead),
     openParty: openLinkedParty,
     openActivities: () => crm.setActiveTab('activities'),
+    openFollowups: (start) => {
+      setFollowupStart(start);
+      crm.setActiveTab('followups');
+    },
   });
 
   // v10.2 package 7 (OBS-R2-31): one conversion at a time; a second click while it runs does nothing
@@ -147,7 +157,7 @@ export default function CRMPage({ user }: { user: any }) {
     try {
       const res = await convertWithParty(lead);
       if (!res) return;
-      toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
+      if (res.customerCreated) toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
 
       // Navigate to create invoice page with pre-filled buyer details
       // v10.0.177 (OBS-R2-30): نشانی خریدار فقط از مشتری، نه یادداشت پرونده؛ v10.0.213 (OBS-R1-102): فرم فاکتور فروش
@@ -159,6 +169,10 @@ export default function CRMPage({ user }: { user: any }) {
       setConvertingLeadId(null);
     }
   };
+
+  // v12 evaluation: the print of the file's document takes the page; going back shows the open file again
+  const { printedDoc, setPrintedDoc, printDocument } = usePrintedDocument();
+  if (printedDoc) return <InvoicePrintScreen printedDoc={printedDoc} setPrintedDoc={setPrintedDoc} backLabel="بازگشت به پرونده فروش" />;
 
   return (
     <div className="p-4 md:p-6 max-w-[1700px] mx-auto space-y-6 text-right font-farsi">
@@ -187,67 +201,14 @@ export default function CRMPage({ user }: { user: any }) {
         />
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          {/* Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 custom-scrollbar">
-            <button
-              onClick={() => crm.setActiveTab('kanban')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                crm.activeTab === 'kanban'
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-              }`}
-            >
-              <Briefcase size={15} />
-              قیف فروش
-            </button>
-
-            <button
-              onClick={() => crm.setActiveTab('list')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                crm.activeTab === 'list'
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-              }`}
-            >
-              <Filter size={15} />
-              جدول پرونده‌های فروش
-            </button>
-
-            <button
-              onClick={() => crm.setActiveTab('activities')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                crm.activeTab === 'activities'
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-              }`}
-            >
-              <PhoneCall size={15} />
-              دفترچه تماس‌ها و اقدامات
-            </button>
-
-            <button
-              onClick={() => crm.setActiveTab('followups')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                crm.activeTab === 'followups'
-                  ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/30'
-                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-              }`}
-            >
-              <Clock size={15} />
-              {/* v9.0.14 (TD-428): شمار پیگیری‌های باز از سرور، بی بازه تاریخ اقدام */}
-              پیگیری‌های من ({knownCount({ known: crm.statsKnown }, crm.stats.openFollowupsCount ?? 0)})
-            </button>
-
-            <button
-              onClick={() => crm.setActiveTab('funnel')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                crm.activeTab === 'funnel' ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
-              }`}
-            >
-              <TrendingUp size={15} />
-              گزارش قیف
-            </button>
-          </div>
+          <CrmTabs
+            active={crm.activeTab}
+            ownOpenFollowups={knownCount({ known: crm.statsKnown }, crm.stats.openFollowupsCount ?? 0)}
+            onOpen={(tab) => {
+              setFollowupStart(null);
+              crm.setActiveTab(tab);
+            }}
+          />
 
           {/* Search and Filters */}
           <div className="flex flex-wrap items-center gap-2">
@@ -384,6 +345,7 @@ export default function CRMPage({ user }: { user: any }) {
             onEditActivity={crm.openEditActivity}
             onDeleteActivity={crm.handleDeleteActivity}
             personnelList={crm.personnelList}
+            followupStart={followupStart}
           />
         )}
 
@@ -410,11 +372,14 @@ export default function CRMPage({ user }: { user: any }) {
         onDeleteActivity={crm.handleDeleteActivity}
         onConvertToInvoice={handleConvertToInvoice}
         onOpenCustomerDossier={handleOpenLeadDossier}
+        onPrintDocument={(id) => void printDocument(id)}
       />
 
       {crm.lostPromptLeadId !== null && (
         <LostReasonDialog
+          leadId={crm.lostPromptLeadId}
           leadTitle={crm.leads.find((l) => l.id === crm.lostPromptLeadId)?.title ?? ''}
+          hasOpenProforma={crm.leadHasProforma(crm.leads.find((l) => l.id === crm.lostPromptLeadId))}
           onCancel={() => crm.setLostPromptLeadId(null)}
           onConfirm={(lost) => crm.handleStageChange(crm.lostPromptLeadId as number, 'lost', lost)}
         />
