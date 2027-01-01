@@ -7,6 +7,7 @@ import type { PettyCashLineDraft } from '../../../lib/treasury/pettyCash';
 import type { Account } from '../../../types';
 import type { ProjectPick } from '../../../lib/permissions/pickLists';
 import { RialEquivalent } from '../../common/RialEquivalent';
+import { CostCenterSelect } from '../CostCenterSelect';
 
 interface PettyCashLineFieldsProps {
   line: PettyCashLineDraft;
@@ -107,5 +108,12 @@ export const PettyCashLineFields: React.FC<PettyCashLineFieldsProps> = ({
         {projects.map(p => <option key={p.id} value={p.id}>{codeInText(p.projectCode || p.project_code)} - {p.title}</option>)}
       </select>
     )}
+    <CostCenterSelect
+      accountType={accounts.find(a => a.id === line.accountId)?.accountType}
+      ariaLabel={`مرکز هزینه ردیف ${formatPersianNumber(lineNo)}`}
+      value={line.costCenterId}
+      onChange={costCenterId => onChange({ costCenterId })}
+      className={fieldClass}
+    />
   </div>
 );

@@ -32,6 +32,8 @@ export interface PettyCashLineInput {
   invoiceNumber?: string;
   /** v11 tool 5: the production project the line was spent on (its voucher line's detail), optional */
   projectId?: number | null;
+  /** v12: the part of the business the line was for (`lib/accounting/costCenters.ts`), optional */
+  costCenterId?: number | null;
 }
 
 /** مبلغ ردیف: متن با ارقام فارسی یا عدد؛ نامعتبر یا تهی null است، هرگز صفر */
@@ -95,10 +97,11 @@ export interface PettyCashLineDraft {
   sellerName: string;
   invoiceNumber: string;
   projectId: number | null;
+  costCenterId: number | null;
 }
 
 export const emptyPettyCashLine = (key: number): PettyCashLineDraft => ({
-  key, accountId: null, amount: '', description: '', sellerName: '', invoiceNumber: '', projectId: null,
+  key, accountId: null, amount: '', description: '', sellerName: '', invoiceNumber: '', projectId: null, costCenterId: null,
 });
 
 /** بدنه `POST /accounting/treasury/petty-cash/:id/expenses`: متن‌های خالی فرستاده نمی‌شوند */
@@ -114,6 +117,7 @@ export function pettyCashExpensePayload(form: { date: string; description: strin
       sellerName: text(line.sellerName),
       invoiceNumber: text(line.invoiceNumber),
       projectId: line.projectId ?? undefined,
+      costCenterId: line.costCenterId ?? undefined,
     })),
     attachments: form.attachments.length > 0 ? form.attachments : undefined,
   };

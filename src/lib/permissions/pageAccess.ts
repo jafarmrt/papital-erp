@@ -58,6 +58,7 @@ const ACCOUNTING_TABS = {
   '/accounting/vouchers': { gate: anyOf('accounting.vouchers'), api: ['GET /api/accounting/vouchers'] },
   '/accounting/treasury': { gate: anyOf('accounting.treasury'), api: ['GET /api/accounting/treasury', 'GET /api/accounting/bank-accounts'] },
   '/accounting/cheques': { gate: anyOf('accounting.cheques'), api: ['GET /api/accounting/cheques'] },
+  '/accounting/fixed-assets': { gate: anyOf('accounting.fixed_assets'), api: ['GET /api/accounting/fixed-assets', 'GET /api/accounting/fixed-assets/setup', 'GET /api/accounting/fixed-assets/depreciation'] },
   '/accounting/reports': { gate: anyOf('accounting.reports'), api: ['GET /api/accounting/reports/trial-balance', 'GET /api/accounting/reports/party-ledger', 'GET /api/accounting/reports/parties', 'GET /api/accounting/reports/journal-book'] },
   '/accounting/fiscal-closing': { gate: anyOf('accounting.vouchers'), api: ['GET /api/accounting/fiscal-closing/preview', 'GET /api/accounting/lock'] },
 } as const satisfies Record<string, PageAccessRule>;
@@ -86,6 +87,9 @@ const MANAGEMENT_REPORT_TABS = {
   '/management-reports/project-profit': { gate: anyOf('reports.project_profit'), api: ['GET /api/reports/project-profit'] },
   /** v12: what production cost against the cost of its products, by month, with the key of the accounting reports */
   '/management-reports/production-cost': { gate: anyOf('accounting.reports'), api: ['GET /api/reports/production-cost'] },
+  /** v12: the sales and expenses of each month beside the budget */
+  '/management-reports/budget': { gate: anyOf('reports.budget'), api: ['GET /api/accounting/budget/:year'] },
+  '/management-reports/cost-centers': { gate: anyOf('reports.budget'), api: ['GET /api/accounting/cost-centers/report/:year'] },
 } as const satisfies Record<string, PageAccessRule>;
 
 const MANAGEMENT_REPORT_KEYS = [...new Set(Object.values(MANAGEMENT_REPORT_TABS).flatMap(r => r.gate.anyOf))];

@@ -13,6 +13,8 @@ const pettyCashLineSchema = z.object({
   invoiceNumber: z.string().max(PETTY_CASH_TEXT_MAX).optional(),
   // v11 tool 5: the production project the line was spent on
   projectId: z.number().int().positive().max(2147483647).nullable().optional(),
+  // v12: the part of the business it was for
+  costCenterId: z.number().int().positive().max(2147483647).nullable().optional(),
 }).strict();
 
 export const pettyCashExpenseSchema = z.object({

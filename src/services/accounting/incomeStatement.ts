@@ -21,8 +21,11 @@ const OF_SALES: readonly AccountMappingKey[] = ['salesRevenueAccountCode', 'sale
 const OTHER_INCOME: readonly AccountMappingKey[] = ['fxGainAccountCode', 'donatedGoodsIncomeAccountCode'];
 const EXCHANGE_LOSS: AccountMappingKey = 'fxLossAccountCode';
 
-/** tells whether a row stands after the operating profit */
-async function otherIncomeRule(tx?: DbExecutor): Promise<(row: TrialBalanceRow) => boolean> {
+/** what the rule reads of a subsidiary account */
+export type StatementAccount = Pick<TrialBalanceRow, 'code' | 'accountType' | 'parentId'>;
+
+/** tells whether a row stands after the operating profit; the budget and the cost centres leave out the same rows */
+export async function otherIncomeRule(tx?: DbExecutor): Promise<(row: StatementAccount) => boolean> {
   const chart = await ChartOfAccountsService.getAllAccounts(tx);
   const codes = (await AccountMappingService.resolveAccounts([...OF_SALES, ...OTHER_INCOME, EXCHANGE_LOSS], tx)).map(account => account?.code);
   const ofSales = new Set(codes.slice(0, OF_SALES.length));

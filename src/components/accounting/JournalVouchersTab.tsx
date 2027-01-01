@@ -1,3 +1,4 @@
+import { COST_CENTER_TITLE } from '../../lib/accounting/costCenters';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { FileText, Plus, Printer, ChevronDown, ChevronRight, CheckCircle2, Clock, Lock, FileCheck, MoreVertical, CheckSquare, GitFork, X } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
@@ -568,6 +569,7 @@ export function JournalVouchersTab({
                                         {item.detailedName && (
                                           <span className="text-[11px] text-slate-500 mr-1.5">({item.detailedName})</span>
                                         )}
+                                        {item.costCenterName && <span className="block text-[11px] text-slate-500">{COST_CENTER_TITLE}: {item.costCenterName}</span>}
                                       </td>
                                       <td className="py-1.5 px-2 text-slate-600 dark:text-slate-400">{item.description}</td>
                                       <td className="py-1.5 px-2 text-left font-mono font-bold text-slate-900 dark:text-white">

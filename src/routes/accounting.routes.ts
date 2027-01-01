@@ -12,6 +12,9 @@ import treasuryRoutes from './accounting/treasury.routes.js';
 import reportsRoutes from './accounting/reports.routes.js';
 import voucherSyncRoutes from './accounting/voucherSync.routes.js';
 import fiscalRoutes from './accounting/fiscal.routes.js';
+import fixedAssetsRoutes from './accounting/fixedAssets.routes.js';
+import budgetRoutes from './accounting/budget.routes.js';
+import costCentersRoutes from './accounting/costCenters.routes.js';
 
 // طرح‌های Zod پیش‌تر از همین فایل صادر می‌شدند؛ واردکننده‌های قبلی (آزمون‌ها) بدون تغییر کار می‌کنند.
 export * from './accounting/accounting.schemas.js';
@@ -25,5 +28,8 @@ router.use(treasuryRoutes);     // TreasuryService (بانک، صندوق، در
 router.use(reportsRoutes);      // AccountingReportService (+ بازرس سلامت مالی، گزارش پروژه، امضای چاپ)
 router.use(voucherSyncRoutes);  // VoucherSyncService
 router.use(fiscalRoutes);       // FiscalYearService
+router.use(fixedAssetsRoutes);  // fixedAssets/ (register, monthly depreciation, disposal)
+router.use(budgetRoutes);       // v12: the monthly budget
+router.use(costCentersRoutes);  // v12: the cost centres
 
 export default router;

@@ -1,7 +1,7 @@
 import { dryRunNumber } from '../../lib/dryRunNumbering.js';
 import { maybeStartEntityWorkflow, terminateEntityWorkflows } from '../system/entityWorkflowPort.js';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { accounts, journalVouchers, journalVoucherItems } from '../../db/schema.js';
+import { accounts, costCenters, journalVouchers, journalVoucherItems } from '../../db/schema.js';
 import { eq, desc, asc, and, sql, inArray } from 'drizzle-orm';
 import type { JournalVoucher, JournalVoucherItem, FinancialAttachment } from '../../types.js';
 import { VOUCHER_PAGE_MAX, VOUCHER_PAGE_SIZE, type JournalVoucherPage, type VoucherStatusCounts } from '../../lib/accounting/voucherList.js';
@@ -25,7 +25,9 @@ import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { assertPostingAccounts } from './postingAccounts.js';
 import { assertManualControlRows, assertMayChangeControlVoucher, resolveManualRowDetails, type ControlAdjustment } from './manualVoucherRows.js';
 import { assertManualVoucherDate } from './manualVoucherDate.js';
+import { assertCostCenterRows, carryCostCenters } from './costCenters/costCenterRows.js';
 import { isReversalReference } from '../../lib/accounting/voucherSource.js';
+import { assertNoFixedAssetOnCheque, assertNoFixedAssetOnVoucher } from './fixedAssets/assetVouchers.js';
 import { assertVoucherWithoutSource, voucherActiveReversals, voucherSourceKinds } from './voucherSource.js';
 import { assertManualApprovedCreateAllowed, assertNotApprovedByMaker, makerApprovalRefusal } from './voucherMakerChecker.js';
 import { checkOccVersion } from '../../lib/occHelper.js';
@@ -165,9 +167,12 @@ export class VoucherService {
         currency: journalVoucherItems.currency,
         exchangeRate: journalVoucherItems.exchangeRate,
         description: journalVoucherItems.description,
+        costCenterId: journalVoucherItems.costCenterId,
+        costCenterName: costCenters.name,
       })
       .from(journalVoucherItems)
       .innerJoin(accounts, eq(accounts.id, journalVoucherItems.accountId))
+      .leftJoin(costCenters, eq(costCenters.id, journalVoucherItems.costCenterId))
       .where(and(inArray(journalVoucherItems.voucherId, voucherIds), eq(journalVoucherItems.isDeleted, 0)))
       .orderBy(asc(journalVoucherItems.rowOrder));
 
@@ -244,9 +249,12 @@ export class VoucherService {
       currency: journalVoucherItems.currency,
       exchangeRate: journalVoucherItems.exchangeRate,
       description: journalVoucherItems.description,
+      costCenterId: journalVoucherItems.costCenterId,
+      costCenterName: costCenters.name,
     })
     .from(journalVoucherItems)
     .innerJoin(accounts, eq(accounts.id, journalVoucherItems.accountId))
+    .leftJoin(costCenters, eq(costCenters.id, journalVoucherItems.costCenterId))
     .where(and(eq(journalVoucherItems.voucherId, id), eq(journalVoucherItems.isDeleted, 0)))
     .orderBy(asc(journalVoucherItems.rowOrder));
     const sourceKind = (await voucherSourceKinds(executor, [id])).get(id) ?? null; // v9.0.294 (TD-552، ت۸)
@@ -330,6 +338,7 @@ export class VoucherService {
       currency?: string;
       exchangeRate?: DecimalValue;
       description?: string;
+      costCenterId?: number | null;
     }[];
   }, externalTx?: DbExecutor): Promise<JournalVoucher> {
     if (!data.items || data.items.length < 2) {
@@ -357,6 +366,7 @@ export class VoucherService {
       // v11 phase 6.1b (M3): a control account only with the permission and a reason; each detail a live record of its type
       const controlReason = data.manualEntry ? await assertManualControlRows(tx, balancedRows, data.controlAdjustment ?? { mayAdjust: false }) : '';
       const items = data.manualEntry ? await resolveManualRowDetails(tx, balancedRows) : balancedRows;
+      await assertCostCenterRows(tx, items); // v12
       // v10.0.27 (TD-965): سند دستی تأییدشده یعنی ثبت‌کننده‌اش آن را تأیید کرده است
       if (data.manualEntry && data.status === 'approved') await assertManualApprovedCreateAllowed(tx, data.userId);
 
@@ -404,6 +414,7 @@ export class VoucherService {
         currency: item.currency || 'IRR',
         exchangeRate: money(automaticRowRate(item, idx)),
         description: item.description?.trim() || data.description.trim(),
+        costCenterId: item.costCenterId || null,
       })));
 
       // v10.1.11 (TD-1263, D-06 part B, decision ت۶): a manual draft enters the active journal voucher workflow in its own
@@ -448,6 +459,7 @@ export class VoucherService {
       currency?: string;
       exchangeRate?: DecimalValue;
       description?: string;
+      costCenterId?: number | null;
     }[];
   }, externalTx?: DbExecutor): Promise<JournalVoucher> {
     const executeWork = async (tx: DbExecutor) => {
@@ -457,6 +469,7 @@ export class VoucherService {
       if (!existing) throw new NotFoundError('سند حسابداری یافت نشد');
       // v9.0.294 (TD-552، ت۸): سند منشأدار از صفحه اسناد ویرایش نمی‌شود؛ صدور دوباره سند پیش‌نویس از منشأ (VoucherSync) آزاد است
       if (data.manualEntry) await assertVoucherWithoutSource(tx, existing, 'ویرایش نمی‌شود');
+      if (data.items) await assertNoFixedAssetOnVoucher(tx, existing);
       if (data.manualEntry && existing.status === 'draft' && isReversalReference(existing.referenceNumber)) {
         throw new ConflictError(`سند شماره «${existing.voucherNumber}» برگشت سند دیگری است و ویرایش نمی‌شود؛ اگر نادرست است حذفش کنید و برگشت را دوباره بزنید.`, undefined, 'VOUCHER_REVERSAL_LOCKED');
       }
@@ -500,7 +513,8 @@ export class VoucherService {
             .where(and(eq(journalVoucherItems.voucherId, id), eq(journalVoucherItems.isDeleted, 0)));
           controlReason = await assertManualControlRows(tx, balancedRows, data.controlAdjustment ?? { mayAdjust: false }, replaced);
         }
-        const items = data.manualEntry ? await resolveManualRowDetails(tx, balancedRows) : balancedRows;
+        const items = data.manualEntry ? await resolveManualRowDetails(tx, balancedRows) : await carryCostCenters(tx, id, balancedRows);
+        if (data.manualEntry) await assertCostCenterRows(tx, items); // v12
 
         // V6.0.21 (TD-157): Soft-delete old items instead of physical hard delete (RULE 09)
         await tx.update(journalVoucherItems).set({ isDeleted: 1 }).where(and(eq(journalVoucherItems.voucherId, id), eq(journalVoucherItems.isDeleted, 0)));
@@ -517,6 +531,7 @@ export class VoucherService {
           currency: item.currency || 'IRR',
           exchangeRate: money(automaticRowRate(item, idx)),
           description: item.description?.trim() || data.description || existing.description,
+          costCenterId: item.costCenterId || null,
           isDeleted: 0,
         })));
       }
@@ -563,6 +578,7 @@ export class VoucherService {
       const [existing] = await tx.select().from(journalVouchers).where(and(eq(journalVouchers.id, id), eq(journalVouchers.isDeleted, 0))).for('update');
       if (!existing) throw new NotFoundError('سند حسابداری یافت نشد');
       await assertVoucherWithoutSource(tx, existing, 'حذف نمی‌شود'); // v9.0.294 (TD-552، ت۸)
+      await assertNoFixedAssetOnVoucher(tx, existing);
       await this.assertNoActiveReversal(tx, existing, 'حذف نمی‌شود');
       if (existing.status === 'permanent') {
         throw new BusinessLogicError('اسناد دائم و قطعی‌شده حسابداری قابل حذف مستقیم نیستند. برای بی‌اثر کردن سند، از گزینه «صدور سند برگشتی (ابطال سند)» استفاده کنید.');
@@ -614,6 +630,7 @@ export class VoucherService {
       .where(and(eq(journalVouchers.id, params.voucherId), eq(journalVouchers.isDeleted, 0)))
       .for('update');
     if (!existing) throw new NotFoundError(`سند حسابداری با شناسه ${params.voucherId} یافت نشد.`);
+    await assertNoFixedAssetOnVoucher(tx, existing);
 
     if (existing.status === 'draft') {
       await this.checkFiscalPeriodOpen(existing.date, tx, { yearEnd: params.allowYearEndClosing });
@@ -656,6 +673,11 @@ export class VoucherService {
       allowYearEndClosing: params.allowYearEndClosing,
     });
     return { action: 'reversed', reversalVoucherId: reversal?.id ?? null };
+  }
+
+  /** v12 evaluation: a cheque that comes back posts a voucher of its own, which takes its money off the account of the first */
+  static async assertChequeVoucherFree(tx: DbExecutor, chequeId: number): Promise<void> {
+    await assertNoFixedAssetOnCheque(tx, chequeId);
   }
 
   /**
@@ -741,6 +763,7 @@ export class VoucherService {
       // v9.0.160 (TD-559): سند بستن سال فقط با بازگشایی همان سال برمی‌گردد (پیوند، نه نوع سند)
       if (!params.allowYearEndClosing) this.assertNotYearEndClosing(original, 'مستقیم ابطال نمی‌شود');
       if (params.manualEntry) await assertVoucherWithoutSource(tx, original, 'برگشت نمی‌خورد'); // v9.0.294 (TD-552، ت۸)
+      await assertNoFixedAssetOnVoucher(tx, original);
       // v8.0.70 (TD-323، قاعده TD-251): سند پیش‌نویس سند معکوس تأییدشده نمی‌گیرد؛ پیش‌تر می‌گرفت و دفاتر تأییدشده فقط
       // سند معکوس را می‌دیدند
       if (original.status === 'draft') {
@@ -835,6 +858,7 @@ export class VoucherService {
         currency: item.currency || 'IRR',
         exchangeRate: moneyOr(item.exchangeRate, 1),
         description: `برگشت ردیف ${item.rowOrder || idx + 1}: ${item.description || original.description}`,
+        costCenterId: item.costCenterId,
       })));
 
       // v10.1.11 (TD-1263): the reversed voucher leaves its workflow, so the page no longer shows it «در گردش کار»; a draft
@@ -874,6 +898,7 @@ export class VoucherService {
         currency?: string;
         exchangeRate?: DecimalValue;
         description?: string;
+        costCenterId?: number | null;
       }[];
       newDescription?: string;
       userId?: number;
@@ -904,6 +929,7 @@ export class VoucherService {
       const original = await this.getJournalVoucherById(params.voucherId, tx);
       // v9.0.294 (TD-552، ت۸): سند منشأدار فقط با ابطال و صدور دوباره منشأ اصلاح می‌شود
       await assertVoucherWithoutSource(tx, original, 'اصلاح نمی‌شود');
+      await assertNoFixedAssetOnVoucher(tx, { id: params.voucherId, voucherNumber: original.voucherNumber });
 
       // C-03 & P0-06: اسناد قطعی (permanent) از نظر قانونی و سیستمی غیرقابل ابطال یا اصلاح هستند
       if (original.status === 'permanent') {
@@ -967,6 +993,7 @@ export class VoucherService {
         currency: item.currency || 'IRR',
         exchangeRate: moneyOr(item.exchangeRate, 1),
         description: `برگشت ردیف ${item.rowOrder || idx + 1}: ${item.description || original.description}`,
+        costCenterId: item.costCenterId,
       })));
 
       // 2. The replacement — v11 phase 3.1 (M1): a manual draft through `createJournalVoucher` (`manualEntry`), so it enters

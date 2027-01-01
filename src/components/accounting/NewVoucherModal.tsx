@@ -3,6 +3,7 @@ import { Plus, CheckCircle2, AlertCircle, FileText, Save, X, Scale, Zap, Copy, K
 import { formatPersianPrice, formatPersianNumber, getTodayIsoDate, toStorageDate, errorMessageOf, toPersianDigits } from '../../utils';
 import type { Account, Customer, Personnel, JournalVoucher, FinancialAttachment } from '../../types';
 // V9 Phase 5.2: تایپ و جدول ردیف‌ها به کامپوننت VoucherItemsTable منتقل شد
+import { sentCostCenter } from '../../lib/accounting/costCenters';
 import VoucherItemsTable, { VoucherItemDraft } from './VoucherItemsTable';
 import {
   voucherBalancingAmount, voucherFormBalance, voucherFormCurrency, voucherHeaderRateFromRows, voucherRowCurrencyRate,
@@ -165,6 +166,7 @@ export function NewVoucherModal({
           debit: it.debit || 0,
           credit: it.credit || 0,
           description: it.description || '',
+          costCenterId: it.costCenterId ?? null,
         }))));
       }
     } else {
@@ -484,6 +486,7 @@ export function NewVoucherModal({
           currency: it.currency,
           ...(it.exchangeRate !== undefined ? { exchangeRate: it.exchangeRate } : {}),
           description: it.description || description,
+          costCenterId: sentCostCenter(selectableAccounts, it),
         }))
       };
 

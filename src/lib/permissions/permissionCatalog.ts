@@ -209,6 +209,8 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       { key: 'accounting.purchase_correction', title: 'اصلاح بهای خرید', description: 'اصلاح قیمت رسید یا فاکتور خریدی که کالایش وارد انبار شده، با نوشتن دلیل؛ طلب تأمین‌کننده، بهای موجودی و بهای کالای خارج‌شده را عوض می‌کند. ثبت و لغو هزینه‌های خرید (مثل کرایه) و نوشتن بهای کالای پیداشده در شمارش انبار و اصلاح بهای موجودی اولیه هم با همین مجوز است', requires: ['accounting.view'] },
       // v12 request 9: given to no role by default, the system admin always holds it
       { key: 'accounting.sales_correction', title: 'اصلاح قیمت فروش', description: 'اصلاح قیمت و تخفیف فاکتور فروش نهایی با یک سند جدا و نوشتن دلیل؛ بدهی مشتری، فروش و مالیات فاکتور عوض می‌شود و شماره، تاریخ و موجودی انبار نه. مازاد پول دریافت‌شده علی‌الحساب مشتری می‌ماند', requires: ['accounting.view'] },
+      // v12 evaluation: given to no role by default, the system admin always holds it
+      { key: 'accounting.fixed_assets', title: 'دارایی‌های ثابت و استهلاک', description: 'ثبت دارایی‌های ثابت و گروه‌هایشان، ساختن و لغو سند استهلاک ماهانه، و فروش یا کنار گذاشتن دارایی؛ سندها پیش‌نویس می‌مانند تا حسابدار تأیید کند', requires: ['accounting.view'] },
       // v8.0.118 (TD-409، تصمیم مالک محصول): برای مانده‌های افتتاحیه؛ پیش‌فرض به هیچ نقشی داده نمی‌شود
       { key: 'accounting.treasury_no_voucher', title: 'ثبت خزانه و چک بدون سند حسابداری', description: 'ثبت دریافت، پرداخت، انتقال وجه یا چک بدون صدور سند حسابداری (مثلاً مانده افتتاحیه)؛ این موارد در بررسی سلامت مالی فهرست می‌شوند', requires: ['accounting.treasury'] },
       // v11 history import (1405 replay): posting a month of past receipts and payments from Excel at once; given to no role by default
@@ -282,6 +284,8 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       { key: 'reports.purchases', title: 'مشاهده گزارش خرید', description: 'گزارش خرید به تفکیک تأمین‌کننده، کالا، دسته و دوره در «گزارش‌های مدیریتی»، با بهای خرید هر کالا' },
       { key: 'reports.inventory_value', title: 'مشاهده ارزش انبار', description: 'موجودی، بهای تمام‌شده و ارزش هر کالا در هر روز و انبار، و کالاهای بی خروج، در «گزارش‌های مدیریتی»' },
       { key: 'reports.project_profit', title: 'مشاهده سود پروژه', description: 'هزینهٔ مواد، هزینه‌های ثبت‌شده، جمع کارمزد، فروش و سود هر پروژه، در صفحهٔ پروژه و در «گزارش‌های مدیریتی»' },
+      { key: 'reports.budget', title: 'مشاهده بودجه و مرکز هزینه', description: 'فروش و هر نوع هزینه در هر ماه (حقوق هم) در برابر بودجه، و هزینهٔ هر مرکز هزینه، در «گزارش‌های مدیریتی»' },
+      { key: 'reports.budget_write', title: 'نوشتن بودجه', description: 'نوشتن و عوض کردن بودجهٔ ماه‌های هر سال؛ بودجه جلوی هیچ پرداختی را نمی‌گیرد', requires: ['reports.budget'] },
     ]
   },
   {

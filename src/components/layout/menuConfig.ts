@@ -39,7 +39,8 @@ import {
   ClipboardCheck,
   Store,
   SlidersHorizontal,
-  PanelTop
+  PanelTop,
+  Factory
 } from 'lucide-react';
 import { User } from '../../types';
 import { canOpenPage } from '../../lib/permissions/pageAccess';
@@ -176,6 +177,7 @@ export function getMenuGroups(
         { name: 'خزانه‌داری و حساب‌های بانکی', path: '/accounting/treasury', icon: Building2, visible: open('/accounting/treasury') },
         { name: 'فهرست اسناد و فاکتورها', path: '/invoices', icon: ClipboardList, visible: open('/invoices') },
         { name: 'مدیریت چک‌های صیادی', path: '/accounting/cheques', icon: CreditCard, visible: open('/accounting/cheques') },
+        { name: 'دارایی‌های ثابت', path: '/accounting/fixed-assets', icon: Factory, visible: open('/accounting/fixed-assets') },
         { name: 'صورت‌ها و گزارش‌های مالی', path: '/accounting/reports', icon: BarChart3, visible: open('/accounting/reports') },
         { name: 'قفل و بستن سال مالی', path: '/accounting/fiscal-closing', icon: Lock, visible: open('/accounting/fiscal-closing') },
       ]

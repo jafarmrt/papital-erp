@@ -4,9 +4,9 @@ import {
   warehouses, itemPrices, customers, activityLogs, productionProjects, categories,
   projectStages, projectProductStageProgress, dailyWorkLogs, transfers, notifications, crmLeads, crmActivities, crmLeadStageHistory, customerTagLinks, customerTags,
   stockReceiptConfirmations, workshopTaskReports, projectManagers,
-  users, personnel, personnelSalaryTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
+  users, budgets, budgetAmounts, personnel, personnelSalaryTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
   pieceworkLogs, pieceworkPayrolls, pendingMaterials, accounts, journalVouchers,
-  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, salesCorrections, salesCorrectionLines, accountingSettings,
+  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, salesCorrections, salesCorrectionLines, fixedAssetGroups, fixedAssets, fixedAssetVouchers, fixedAssetDepreciationRuns, fixedAssetDepreciations, accountingSettings,
   outboxEvents, deadLetterEvents, workflowInstances, workflowTasks,
   workflowHistoryLogs, workflowPendingApprovals, workflowDelegations,
   workflowDefinitionVersions, workflowTransitions, workflowStates, workflowDefinitions,
@@ -96,6 +96,12 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'colleague_expenses', table: colleagueExpenses },
   { name: 'credit_purchases', table: creditPurchases },
   { name: 'statutory_remittance_lines', table: statutoryRemittanceLines },
+  // v12 evaluation: fixed assets, their depreciation and their groups before the vouchers and the accounts
+  { name: 'fixed_asset_vouchers', table: fixedAssetVouchers },
+  { name: 'fixed_asset_depreciations', table: fixedAssetDepreciations },
+  { name: 'fixed_asset_depreciation_runs', table: fixedAssetDepreciationRuns },
+  { name: 'fixed_assets', table: fixedAssets },
+  { name: 'fixed_asset_groups', table: fixedAssetGroups },
   // v12: a corrected purchase price before its voucher, its Kardex rows and the lines of its document
   { name: 'sales_correction_lines', table: salesCorrectionLines },
   { name: 'sales_corrections', table: salesCorrections },
@@ -109,6 +115,9 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'journal_vouchers', table: journalVouchers },
   { name: 'accounting_settings', table: accountingSettings },
   { name: 'bank_accounts', table: bankAccounts },
+  // v12: the budget amounts reference accounts
+  { name: 'budget_amounts', table: budgetAmounts },
+  { name: 'budgets', table: budgets },
   { name: 'accounts', table: accounts },
 
   // 4. Inventory transactions and documents (before projects, items, customers and leads)
@@ -227,6 +236,7 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
 /** tables the factory reset never wipes, with the reason */
 export const FACTORY_RESET_KEPT_TABLES: Readonly<Record<string, string>> = {
   roles: 'the roles are kept (TD-245); a fresh install has only the system admin role',
+  cost_centers: 'only names, as the roles; its migration gives a fresh install the first five',
   migrations_log: 'the record of applied migrations belongs to the database schema, not to its business data',
   // v12 phase 9b: only migration 0028 makes the four places; the reset wipes their items and turns each place off
   storefront_menus: 'the four places of the site\'s menu (header, drawer, footer, bottom bar), made by migration 0028 only; the reset wipes their items and turns each place off',

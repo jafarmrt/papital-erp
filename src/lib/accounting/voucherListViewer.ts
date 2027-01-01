@@ -20,6 +20,8 @@ export const VOUCHER_REFERENCE_MODULE_LABELS: Readonly<Record<string, string>> =
   opening_correction: 'اصلاح بهای موجودی اولیه',
   sales_correction: 'اصلاح قیمت فروش',
   credit_purchase: 'خرید نسیه',
+  fixed_asset: 'دارایی ثابت',
+  fixed_asset_depreciation: 'استهلاک ماهانه',
   colleague_expense: 'هزینهٔ پرداختی همکار',
 };
 
