@@ -1,31 +1,24 @@
-import { useState, useEffect, useEffectEvent } from 'react';
-import { Edit3, Trash2, Clock, Check, FileText, Search, Package, Copy, Building2 } from 'lucide-react';
-import { CRMLead, CRMActivity, Item } from '../../types';
+import { useState } from 'react';
+import { Edit3, Trash2, Clock, Check, FileText, Package, Building2 } from 'lucide-react';
+import { CRMLead, CRMActivity } from '../../types';
 import { getActivityTypeBadge } from './CRMFollowupsView';
 import { ActivityRowActions } from './ActivityRowActions';
-import { formatPersianNumber, formatPersianPhone, formatPersianDate, formatPersianCode, codeInText } from '../../utils';
-import { CodeText } from '../common/CodeText';
+import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
-import { toast } from 'react-hot-toast';
-import { copyToClipboard } from '../../utils/clipboard';
-import { useCrmStockItemsQuery, useCrmStockSearchQuery } from '../../hooks/queries/useCrmQueries';
-import { useDebounce } from '../../hooks/useDebounce';
-import { isCutPickList } from '../../lib/permissions/pickListCap';
-import { withPickRows } from '../../hooks/queries/usePickListRows';
-import { useWarehousesQuery, type WarehouseItem } from '../../hooks/queries/useSettingsQueries';
-import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { DialogLayer } from '../common/DialogLayer';
 import { activityResultLabel } from '../../lib/crm/crmScreenText';
 import { CrmAttachmentsPanel } from './CrmAttachmentsPanel';
 import { LeadDocumentCard } from './LeadDocumentCard';
 import { LinkInvoiceButton } from './LinkInvoiceDialog';
+import { LeadPhones } from './LeadPhones';
+import { LeadStockTab } from './LeadStockTab';
 import { useHasPermission } from '../../contexts/AuthContext';
 import type { CrmAttachmentView } from '../../lib/crm/crmAttachments';
 import { canIssueLeadProforma } from '../../lib/crm/leadProformaRule';
-import { normalizeSearchText } from '../../lib/search/searchText';
+import { leadAmount } from '../../lib/crm/leadAmount';
+import { withLeadPick, type LeadPick } from '../../lib/crm/leadPicks';
 
-const NO_ITEMS: Item[] = [];
-const NO_WAREHOUSES: WarehouseItem[] = [];
+const NO_PICKS: LeadPick[] = [];
 
 interface CRMLeadDrawerProps {
   selectedLeadDrawer: CRMLead | null;
@@ -41,7 +34,8 @@ interface CRMLeadDrawerProps {
   /** v10.1.18 (N-02 بخش ۲): ویرایش و حذف اقدام */
   onEditActivity?: (act: CRMActivity) => void;
   onDeleteActivity?: (act: CRMActivity) => void;
-  onConvertToInvoice?: (lead: CRMLead) => void;
+  /** with the goods picked in the stock tab */
+  onConvertToInvoice?: (lead: CRMLead, picks: LeadPick[]) => void;
   /** v10.2 package 7 (OBS-R2-24): the page opens the dossier of the file's own party */
   onOpenCustomerDossier?: (lead: CRMLead) => void;
   /** v12 evaluation: the page shows the print of the file's proforma or invoice */
@@ -65,7 +59,8 @@ export function CRMLeadDrawer({
 }: CRMLeadDrawerProps) {
   const rial = useRialDisplay();
   const [activeTab, setActiveTab] = useState<'activities' | 'stock'>('activities');
-  const [stockSearchTerm, setStockSearchTerm] = useState('');
+  // v12 evaluation: the goods picked for the proforma of one file; another file starts with none
+  const [picked, setPicked] = useState<{ leadId: number; rows: LeadPick[] } | null>(null);
   // v10.2 package 7: the sales file's attachments; the drawer does not close while a file is being sent
   const canViewAttachments = useHasPermission('crm.view');
   const [attachmentsBusy, setAttachmentsBusy] = useState(false);
@@ -73,44 +68,15 @@ export function CRMLeadDrawer({
     if (!attachmentsBusy) onCloseDrawer();
   };
 
-  // 10.3 (ARCH review finding 3, part 12): the stock tab reads the items and warehouses through the shared cache, again
-  // each time it opens (before, once per page visit), and a stock change refreshes it while it is open
-  const stockOpen = activeTab === 'stock' && selectedLeadDrawer !== null;
-  const itemsRead = useOpeningRead(useCrmStockItemsQuery(stockOpen), stockOpen);
-  const warehousesRead = useOpeningRead(useWarehousesQuery({ enabled: stockOpen, readOnEveryOpening: true }), stockOpen);
-  const items: Item[] = itemsRead.data ?? NO_ITEMS;
-  // v11 phase 6.1ch (C13): a list cut at the cap also lists the server's matches for the search
-  const stockSearch = useDebounce(stockSearchTerm.trim(), 300);
-  const stockServerSearch = useCrmStockSearchQuery(stockSearch, stockOpen && isCutPickList(items));
-  const warehouses = warehousesRead.data ?? NO_WAREHOUSES;
-  const stockFailedAt = Math.max(itemsRead.failedAt, warehousesRead.failedAt);
-  const isLoadingStock = stockOpen && (itemsRead.data === undefined || warehousesRead.data === undefined) && stockFailedAt === 0;
-  // one message when both reads fail, each at its own moment (review N1)
-  const sayStockFailed = useEffectEvent(() => { toast.error('خطا در دریافت اطلاعات موجودی انبارها', { id: 'crm-stock-failed' }); });
-  useEffect(() => {
-    if (stockFailedAt) sayStockFailed();
-  }, [stockFailedAt]);
-
   if (!selectedLeadDrawer) return null;
-
-  const safeItemsList = Array.isArray(items) ? items : [];
-  const listedMatches = safeItemsList.filter((item) => {
-    if (!stockSearchTerm.trim()) return true;
-    // review of #406 (U21): a code typed in Persian digits is found too
-    const term = normalizeSearchText(stockSearchTerm);
-    return (
-      normalizeSearchText(item.code).includes(term) ||
-      normalizeSearchText(item.name).includes(term) ||
-      (item.category && normalizeSearchText(item.category).includes(term))
-    );
-  });
-  const serverMatches = stockSearch !== '' && stockSearch === stockSearchTerm.trim() ? stockServerSearch.data ?? NO_ITEMS : NO_ITEMS;
-  const filteredItems = withPickRows(listedMatches, serverMatches);
+  const picks = picked?.leadId === selectedLeadDrawer.id ? picked.rows : NO_PICKS;
+  const issueProforma = onConvertToInvoice && canIssueLeadProforma(selectedLeadDrawer) ? () => onConvertToInvoice(selectedLeadDrawer, picks) : undefined;
+  const amount = leadAmount(selectedLeadDrawer);
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex justify-end">
       <DialogLayer onClose={closeDrawer} disabled={attachmentsBusy} />
-      <div className="bg-white w-full md:w-[60%] lg:w-[60%] max-w-[60vw] h-full shadow-2xl flex flex-col p-6 overflow-y-auto custom-scrollbar animate-in slide-in-from-left duration-200">
+      <div className="bg-white w-full md:w-[60vw] h-full shadow-2xl flex flex-col p-4 md:p-6 overflow-y-auto custom-scrollbar animate-in slide-in-from-left duration-200">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3 shrink-0">
           <div>
             <span className="px-2 py-0.5 bg-blue-100 text-blue-800 text-[10px] font-black rounded-md">
@@ -169,13 +135,11 @@ export function CRMLeadDrawer({
             </div>
             <div>
               <span className="text-slate-400 block text-[10px]">تلفن تماس:</span>
-              <span className="font-bold text-slate-800 dir-ltr text-right block mt-0.5">
-                {selectedLeadDrawer.phone ? formatPersianPhone(selectedLeadDrawer.phone) : '-'}
-              </span>
+              <span className="font-bold text-slate-800 block mt-0.5"><LeadPhones phones={selectedLeadDrawer.contactPhones ?? selectedLeadDrawer.phone} /></span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">ارزش تخمینی:</span>
-              <span className="font-black text-amber-600 block mt-0.5">{rial.money(selectedLeadDrawer.estimatedValue, selectedLeadDrawer.currency)}</span>
+              <span className="text-slate-400 block text-[10px]">{amount.isSale ? 'مبلغ فاکتور:' : 'ارزش تخمینی:'}</span>
+              <span className="font-black text-amber-600 block mt-0.5">{rial.money(amount.value, amount.currency)}</span>
             </div>
             <div>
               <span className="text-slate-400 block text-[10px]">فروشنده مسئول:</span>
@@ -195,16 +159,12 @@ export function CRMLeadDrawer({
               <span className="font-bold text-[11px] text-slate-700 block">اشخاص مرتبط و مخاطبین:</span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {selectedLeadDrawer.contacts.map((c: any, idx: number) => (
-                  <div key={idx} className="bg-slate-50 p-1.5 rounded-lg border border-slate-200/60 text-[11px] flex items-center justify-between">
+                  <div key={idx} className="bg-slate-50 p-1.5 rounded-lg border border-slate-200/60 text-[11px] flex flex-wrap items-center justify-between gap-1">
                     <div>
                       <span className="font-bold text-slate-800">{c.name || 'بدون نام'}</span>
                       {c.role && <span className="text-[10px] text-slate-500 mr-1.5">({c.role})</span>}
                     </div>
-                    {c.phone && (
-                      <a href={`tel:${c.phone}`} className="font-mono text-blue-600 hover:underline text-[10px] dir-ltr">
-                        {c.phone}
-                      </a>
-                    )}
+                    {c.phone && <LeadPhones phones={c.phone} />}
                   </div>
                 ))}
               </div>
@@ -266,9 +226,9 @@ export function CRMLeadDrawer({
             </div>
 
             <LinkInvoiceButton key={selectedLeadDrawer.id} lead={selectedLeadDrawer} />
-            {onConvertToInvoice && canIssueLeadProforma(selectedLeadDrawer) && (
+            {issueProforma && (
               <button
-                onClick={() => onConvertToInvoice(selectedLeadDrawer)}
+                onClick={issueProforma}
                 className="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-[10px] font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
                 title="تبدیل به مشتری و صدور پیش‌فاکتور رسمی"
               >
@@ -311,6 +271,7 @@ export function CRMLeadDrawer({
           >
             <Package size={16} />
             استعلام موجودی لحظه‌ای کالاها
+            {picks.length > 0 && <span className="px-1.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px]">{formatPersianNumber(picks.length)}</span>}
           </button>
         </div>
 
@@ -375,100 +336,13 @@ export function CRMLeadDrawer({
             )}
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pl-1">
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="absolute right-3 top-2.5 text-slate-400" size={16} />
-              <input
-                type="text"
-                placeholder="جست‌وجو کالا با کد، نام یا دسته‌بندی..."
-                value={stockSearchTerm}
-                onChange={(e) => setStockSearchTerm(e.target.value)}
-                className="w-full pr-9 pl-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white transition-all"
-              />
-            </div>
-
-            {isLoadingStock || (filteredItems.length === 0 && stockServerSearch.isFetching) ? (
-              <div className="p-8 text-center text-slate-500 text-xs">در حال دریافت موجودی انبارها...</div>
-            ) : filteredItems.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                هیچ کالایی یافت نشد.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {filteredItems.slice(0, 30).map((item) => {
-                  const currentStock = item.current_stock ?? 0;
-                  const itemStocks = item.stocks || {};
-
-                  return (
-                    <div
-                      key={item.id}
-                      className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs hover:border-blue-300 transition-all space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-mono font-bold">
-                              <CodeText value={item.code} />
-                            </span>
-                            <h5 className="font-bold text-xs text-slate-900">{item.name}</h5>
-                          </div>
-                          {item.category && (
-                            <span className="text-[10px] text-slate-400 block mt-0.5">دسته: {item.category}</span>
-                          )}
-                        </div>
-
-                        <div className="text-left">
-                          <span className="text-[10px] text-slate-400 block">موجودی کل:</span>
-                          <span className={`font-black text-xs ${currentStock > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                            {formatPersianNumber(currentStock)} {item.unit || 'عدد'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Warehouses breakdown */}
-                      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
-                        {warehouses.map((wh) => {
-                          const stockInWh = itemStocks[wh.code] ?? 0;
-                          return (
-                            <span
-                              key={wh.code}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 ${
-                                stockInWh > 0 ? 'bg-slate-100 text-slate-800' : 'bg-slate-50 text-slate-400'
-                              }`}
-                            >
-                              <Building2 size={10} className="text-slate-400" />
-                              {wh.name}: {formatPersianNumber(stockInWh)}
-                            </span>
-                          );
-                        })}
-                      </div>
-
-                      {/* Quick copy info */}
-                      <div className="flex items-center justify-between pt-1 text-[10px] text-slate-500">
-                        <span>
-                          {/* v10.1.51 (OBS-R2-26): the item pick list carries no sale price, so the item code is shown, not «بدون قیمت» */}
-                          کد کالا: <CodeText value={item.code} />
-                        </span>
-                        <button
-                          onClick={() => {
-                            void copyToClipboard(`${item.code} - ${item.name}`).then(ok => {
-                              if (ok) toast.success(`کد و نام کالا کپی شد: ${codeInText(item.code)}`);
-                              else toast.error('کپی در کلیپ‌بورد ممکن نشد');
-                            });
-                          }}
-                          className="text-blue-600 hover:text-blue-800 font-bold flex items-center gap-0.5 cursor-pointer"
-                        >
-                          <Copy size={12} />
-                          کپی کد
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <LeadStockTab
+            key={selectedLeadDrawer.id}
+            currency={selectedLeadDrawer.currency}
+            picks={picks}
+            onPick={issueProforma && ((pick) => setPicked({ leadId: selectedLeadDrawer.id, rows: withLeadPick(picks, pick) }))}
+            onIssue={issueProforma}
+          />
         )}
       </div>
     </div>

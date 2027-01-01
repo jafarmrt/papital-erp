@@ -27,9 +27,17 @@ export interface LeadDocumentActor {
   ipAddress?: string;
 }
 
+/** What a won sales file sold for: the payable of its final invoice, in the invoice's own currency */
+export interface LeadSale {
+  amount: number;
+  currency: string;
+}
+
 export interface LeadDocumentPort {
   /** the live document, or null when it is voided */
   read(db: DbExecutor, documentId: number): Promise<LeadDocument | null>;
+  /** the sale of each of these documents that is a live final invoice; the others are not in the answer */
+  sales(db: DbExecutor, documentIds: number[]): Promise<Map<number, LeadSale>>;
   /** the user recorded it, or the sales file is theirs */
   isOwn(db: DbExecutor, documentId: number, userId: number | undefined): Promise<boolean>;
   /** voids it while it is an open proforma; the lead is locked by the caller */

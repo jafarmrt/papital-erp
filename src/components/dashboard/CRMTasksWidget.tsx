@@ -6,6 +6,7 @@ import { CRMLead, CRMActivity } from '../../types';
 import { searchMatches } from '../../lib/search/searchText';
 import { followupListAddress, type FollowupScope } from '../../lib/crm/followupAddress';
 import { knownCount, type ReadState } from '../../lib/readState';
+import { leadAmount } from '../../lib/crm/leadAmount';
 import { ListState } from '../common/ListState';
 
 const NONE_OF_MINE = 'خودتان پیگیری معوق یا برای امروز ندارید.';
@@ -234,7 +235,7 @@ export function CRMTasksWidget({
               </div>
               <div className="text-left shrink-0">
                 <span className="text-xs font-black text-emerald-700">
-                  {formatPersianPrice(lead.estimatedValue, lead.currency)}
+                  {formatPersianPrice(leadAmount(lead).value, leadAmount(lead).currency ?? undefined)}
                 </span>
                 <span className="block text-[11px] text-slate-500 mt-0.5">مسئول: {lead.assignedTo || '—'}</span>
               </div>

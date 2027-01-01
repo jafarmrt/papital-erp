@@ -7,6 +7,7 @@ import { crmTodayActivityDates } from '../../lib/storageDate.js';
 import { toPersianDigits } from '../../utils.js';
 import { logger } from '../../middleware/logger.js';
 import { createNotifications } from '../notifications/notificationCreator.js';
+import { probabilityOfStage } from '../../lib/crm/leadStageProbability.js';
 import { recordLeadStageChange } from './crmLeadStageHistory.js';
 
 type Lead = typeof crmLeads.$inferSelect;
@@ -123,6 +124,7 @@ export async function markLeadWonByInvoice(
   await tx.update(crmLeads).set({
     stage: 'won',
     status: 'won',
+    probability: probabilityOfStage('won'),
     lostReason: '',
     lostReasonNote: '',
     updatedAt: nowIso,

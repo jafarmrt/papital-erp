@@ -10522,6 +10522,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.11، TD-422): آمار پرونده‌های فروش به تفکیک ارز
   const { runCrmStatsCurrencyTests } = await import('../regression/crmStatsCurrencyTests.js');
   results.push(...await runCrmStatsCurrencyTests(shouldRun));
+  // v12 evaluation: the sales page (cards under the filters, sale of a won file, chance, phone, next follow-up)
+  const { runSalesPageFilesV12Tests } = await import('../regression/salesPageFilesV12Tests.js');
+  results.push(...await runSalesPageFilesV12Tests(shouldRun));
   // بسته ۹ (v9.0.12، TD-423): ابطال پیش‌فاکتور «فروش موفق» را برمی‌گرداند
   const { runLeadProformaVoidTests } = await import('../regression/leadProformaVoidTests.js');
   results.push(...await runLeadProformaVoidTests(shouldRun));

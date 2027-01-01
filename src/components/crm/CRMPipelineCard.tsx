@@ -6,6 +6,8 @@ import { formatPersianDate, formatPersianPrice, formatCurrencyLabel } from '../.
 import { PIPELINE_DRAG_TYPE, isFollowupOverdue } from '../../lib/crm/pipelineBoard';
 import { amountDecimalsOf } from '../../lib/currencyScale';
 import { leadCurrency } from '../../lib/crm/leadCurrencyTotals';
+import { leadAmount } from '../../lib/crm/leadAmount';
+import { LeadMarks } from './LeadMarks';
 import { canIssueLeadProforma } from '../../lib/crm/leadProformaRule';
 
 export interface PipelineCardActions {
@@ -30,6 +32,8 @@ interface CRMPipelineCardProps extends PipelineCardActions {
  * دکمه‌ها در منوی «⋯» هستند و فهرست کشویی مرحله کنار کشیدن و رها کردن می‌ماند.
  */
 export function CRMPipelineCard({ lead, todayIso, draggable, ...actions }: CRMPipelineCardProps) {
+  const amount = leadAmount(lead);
+  const currency = leadCurrency(amount.currency);
   const overdue = isFollowupOverdue(lead.nextFollowUpDate, todayIso);
   const menu: ActionMenuItem[] = [
     { label: 'ثبت تماس یا اقدام', icon: PhoneCall, onClick: () => actions.onOpenActivityModal(lead) },
@@ -70,8 +74,11 @@ export function CRMPipelineCard({ lead, todayIso, draggable, ...actions }: CRMPi
       </div>
 
       <div className="text-[11px] font-black text-slate-900">
-        {formatPersianPrice(lead.estimatedValue, undefined, amountDecimalsOf(leadCurrency(lead.currency)))} {formatCurrencyLabel(leadCurrency(lead.currency))}
+        {formatPersianPrice(amount.value, undefined, amountDecimalsOf(currency))} {formatCurrencyLabel(currency)}
+        {amount.isSale && <span className="text-[10px] font-normal text-slate-500"> (فاکتور)</span>}
       </div>
+
+      <LeadMarks lead={lead} todayIso={todayIso} />
 
       <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500">
         <span className="flex items-center gap-1 truncate">

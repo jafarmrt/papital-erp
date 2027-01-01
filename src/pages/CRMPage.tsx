@@ -20,19 +20,15 @@ import { useCrmDeepLink } from '../hooks/useCrmDeepLink';
 import { DOSSIER_PARTY_MISSING_TEXT } from '../lib/crm/crmDeepLink';
 import type { FollowupListStart } from '../lib/crm/followupAddress';
 import { useDossierPartyFinder } from '../hooks/crm/useDossierParty';
+import { useLeadProformaIssue } from '../hooks/crm/useLeadProformaIssue';
 import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../lib/permissions/pickListCap';
 import { knownCount } from '../lib/readState';
 import { boardCapNotice } from '../lib/crm/crmListPages';
-import { leadProformaState } from '../lib/crm/leadProformaState';
-import { leadPartyDifferences, leadPartyName, type LeadPartyDecision } from '../lib/customers/leadParty';
-import { partyNumbersOf } from '../lib/customers/partyMatch';
-import { canIssueLeadProforma } from '../lib/crm/leadProformaRule';
 import { CRMFunnelReport } from '../components/crm/CRMFunnelReport';
 import { LostReasonDialog } from '../components/crm/LostReasonFields';
 import { CustomerTagFilter } from '../components/customers/CustomerTags';
 import { useCustomerTagsQuery } from '../hooks/queries/useCustomerTagQueries';
-import { useConvertLeadToCustomerMutation } from '../hooks/queries/useCustomerQueries';
 import { personnelNameOption, personnelServerSearchUrl } from '../lib/personnel/personnelList';
 
 const filterPartyOption = (c: { id: number; name: string }) => ({ value: String(c.id), label: c.name });
@@ -104,71 +100,7 @@ export default function CRMPage({ user }: { user: any }) {
     },
   });
 
-  // v10.2 package 7 (OBS-R2-31): one conversion at a time; a second click while it runs does nothing
-  const convertingRef = useRef(false);
-  const convertLead = useConvertLeadToCustomerMutation();
-  const [convertingLeadId, setConvertingLeadId] = useState<number | null>(null);
-
-  /**
-   * Full review fixes, package 8: the proforma goes to this party's account, so a file that says another name or phone than
-   * its party is shown before the form opens, and the seller may say it is a new customer. Null when they stop there.
-   */
-  const convertWithParty = async (lead: CRMLead) => {
-    let answered: LeadPartyDecision | undefined;
-    const convert = async (partyDecision?: LeadPartyDecision) => {
-      answered = partyDecision;
-      toast.loading('در حال ثبت رسمی مشتری و انتقال به صدور پیش‌فاکتور...', { id: 'convert-lead' });
-      try {
-        return await convertLead.mutateAsync({ leadId: lead.id, partyDecision });
-      } finally {
-        toast.dismiss('convert-lead');
-      }
-    };
-    const res = await crm.sendWithPartyAnswer(convert);
-    const party = res?.customer;
-    if (!res || !party || answered) return res;
-    // the file as the server has it now, which a colleague may have edited since this list was read
-    const file = res.lead ?? lead;
-    const differences = leadPartyDifferences(file, party);
-    if (differences.length === 0) return res;
-    const decision = await crm.askParty({
-      who: { name: leadPartyName(file), phone: file.phone || '' },
-      candidates: [{ id: party.id, name: party.name, contactName: party.contactName || '', phone: partyNumbersOf(party).join(', '), by: 'linked' }],
-    }, differences);
-    if (!decision) return null;
-    return decision.choice === 'same' ? res : crm.sendWithPartyAnswer(convert, decision);
-  };
-
-  const handleConvertToInvoice = async (lead: CRMLead) => {
-    if (Number(lead.hasProforma) === 1) {
-      toast.error('برای این پرونده فروش قبلاً پیش‌فاکتور صادر شده است. هر پرونده فروش تنها مجاز به داشتن یک پیش‌فاکتور است.');
-      return;
-    }
-
-    // v11 6.3p (U17): any open lead; the saved proforma moves it to «پیش‌فاکتور و پیشنهاد», not the conversion
-    if (!canIssueLeadProforma(lead)) {
-      toast.error('پرونده فروش بسته‌شده («فروش موفق» یا «از دست رفته») پیش‌فاکتور تازه نمی‌گیرد.');
-      return;
-    }
-
-    if (convertingRef.current) return;
-    convertingRef.current = true;
-    setConvertingLeadId(lead.id);
-    try {
-      const res = await convertWithParty(lead);
-      if (!res) return;
-      if (res.customerCreated) toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
-
-      // Navigate to create invoice page with pre-filled buyer details
-      // v10.0.177 (OBS-R2-30): نشانی خریدار فقط از مشتری، نه یادداشت پرونده؛ v10.0.213 (OBS-R1-102): فرم فاکتور فروش
-      void navigate('/invoices/create', { state: leadProformaState(lead, res.customer) });
-    } catch (err) {
-      toast.error(errorMessageOf(err) || 'خطا در تبدیل پرونده فروش به مشتری');
-    } finally {
-      convertingRef.current = false;
-      setConvertingLeadId(null);
-    }
-  };
+  const { issueProforma, convertingLeadId } = useLeadProformaIssue(crm);
 
   // v12 evaluation: the print of the file's document takes the page; going back shows the open file again
   const { printedDoc, setPrintedDoc, printDocument } = usePrintedDocument();
@@ -316,7 +248,7 @@ export default function CRMPage({ user }: { user: any }) {
             onOpenLeadModal={crm.openLeadModal}
             onDeleteLead={deleteLead}
             onStageChange={crm.handleStageChange}
-            onConvertToInvoice={handleConvertToInvoice}
+            onConvertToInvoice={issueProforma}
           />
         )}
 
@@ -328,7 +260,7 @@ export default function CRMPage({ user }: { user: any }) {
             onOpenActivityModal={crm.openActivityModal}
             onOpenLeadModal={crm.openLeadModal}
             onDeleteLead={deleteLead}
-            onConvertToInvoice={handleConvertToInvoice}
+            onConvertToInvoice={issueProforma}
             onOpenCustomerDossier={handleOpenLeadDossier}
             convertingLeadId={convertingLeadId}
           />
@@ -370,7 +302,7 @@ export default function CRMPage({ user }: { user: any }) {
         onToggleFollowup={crm.handleToggleFollowup}
         onEditActivity={crm.openEditActivity}
         onDeleteActivity={crm.handleDeleteActivity}
-        onConvertToInvoice={handleConvertToInvoice}
+        onConvertToInvoice={issueProforma}
         onOpenCustomerDossier={handleOpenLeadDossier}
         onPrintDocument={(id) => void printDocument(id)}
       />

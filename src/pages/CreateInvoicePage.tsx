@@ -314,6 +314,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       if (isSalesFormDocType(str(s.type))) { setDocType(str(s.type)); setStatus('proforma'); }
       if (s.status === 'proforma' || (s.status === 'final' && canFinalizeSales)) setStatus(s.status);
       if (s.currency) setCurrency(str(s.currency));
+      // v12 evaluation: the goods picked in the sales file, by its currency
+      setDocItems(prev => (locationState.state as { lines?: InvoiceDocItem[] }).lines ?? prev);
       toast.success('اطلاعات خریدار و پرونده فروش منتقل شد.');
       // v9.0.299 (TD-789): وضعیت مسیریابی یک بار خوانده می‌شود تا پرونده فروش به سندهای بعدی این صفحه نرسد
       void navigate(locationState.pathname, { replace: true, state: null });
