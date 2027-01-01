@@ -32,7 +32,7 @@ export async function readLeadSales(db: DbExecutor, documentIds: number[]): Prom
   const invoices = await db.select({ id: documents.id, currency: documents.currency }).from(documents)
     .where(and(inArray(documents.id, documentIds), eq(documents.isDeleted, 0), eq(documents.status, 'final')));
   const payable = await payableOfDocuments(db, invoices.map(doc => doc.id));
-  return new Map(invoices.map(doc => [doc.id, { amount: fin(payable.get(doc.id) ?? 0).toNumber(), currency: doc.currency || 'IRR' }]));
+  return new Map(invoices.map(doc => [doc.id, { amount: fin(payable.get(doc.id)?.payable ?? 0).toNumber(), currency: doc.currency || 'IRR' }]));
 }
 
 /** The live sales file of a document, by either link (an older proforma is named only by `crm_leads.proforma_id`); more than one row on old data */

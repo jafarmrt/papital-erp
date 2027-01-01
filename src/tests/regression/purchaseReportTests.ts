@@ -1,6 +1,7 @@
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { createHarness, type Harness, type ShouldRun } from '../security/workflowTestHarness.js';
 import { brief, fixture } from './documentEntryTests.js';
+import { miscContraAccountId } from '../fixtures/treasuryParty.js';
 import type { PurchaseReport, PurchaseReportRow } from '../../lib/reports/purchaseReport.js';
 import type { DashboardSummary, SalesChartSeries } from '../../lib/reports/reportCharts.js';
 
@@ -22,7 +23,7 @@ export async function runPurchaseReportTests(shouldRun: ShouldRun): Promise<Test
       'v10.1.15: GET /reports/sales/charts gives the sales trend by period and the category shares with the sales report rule, only to reports.sales (D-03)',
       ['d03', 'reports', 'sales', 'charts'], salesChartsCase],
     ['reg_dashboard_sales_summary_d03',
-      'v10.1.15: GET /reports/dashboard-summary gives the month sales only to reports.sales and the receivables only to accounting.reports, and moves with a new invoice (D-03)',
+      'v10.1.15: GET /reports/dashboard-summary gives the month sales only to reports.sales, the receivables only to accounting.reports and the money only to the treasury and accounting keys, and moves with a new invoice and a receipt (D-03, v12)',
       ['d03', 'reports', 'dashboard', 'permission'], dashboardSummaryCase],
   ];
   for (const [id, name, tags, run] of cases) {
@@ -220,6 +221,16 @@ async function dashboardSummaryCase(h: Harness, wrong: string[]): Promise<string
   if (!salesOnly.sales || salesOnly.receivables !== null) wrong.push(`reports.sales got sales ${String(Boolean(salesOnly.sales))} and receivables ${JSON.stringify(salesOnly.receivables)}, expected only sales`);
   const agingOnly = await getOk<DashboardSummary>(h, url, await h.sessionWith(['accounting.reports']));
   if (agingOnly.sales !== null || !agingOnly.receivables) wrong.push(`accounting.reports got sales ${JSON.stringify(agingOnly.sales)} and receivables ${String(Boolean(agingOnly.receivables))}, expected only receivables`);
+  if (salesOnly.money !== null || agingOnly.money !== null) wrong.push('a user without a treasury or accounting key got the cash and the collections');
+  const accountingReader = await h.sessionWith(['accounting.view']);
+  const moneyOnly = await getOk<DashboardSummary>(h, url, accountingReader);
+  if (!moneyOnly.money || moneyOnly.sales !== null || moneyOnly.receivables !== null) wrong.push(`accounting.view got ${JSON.stringify(Object.keys(moneyOnly).filter(k => moneyOnly[k as keyof DashboardSummary]))}, expected only the money`);
+  const { readDashboardSummary } = await import('../../services/dashboard/dashboardSummary.service.js');
+  const failing = () => Promise.reject(new Error('dashboard test'));
+  const partly = await readDashboardSummary({ sales: async () => salesOnly.sales, money: failing, receivables: async () => null });
+  if (!partly.sales || partly.money !== null || partly.unread.join() !== 'money') wrong.push(`with one failing part the summary was ${JSON.stringify(partly.unread)}`);
+  const allFailed = await readDashboardSummary({ sales: async () => null, money: failing, receivables: failing }).then(() => 'answered', (err: Error) => err.message);
+  expectEqual(wrong, 'a summary with nothing read', allFailed, 'dashboard test');
   expectEqual(wrong, 'six trend months', salesOnly.sales?.trend.length, 6);
 
   const { createTestCustomer } = await import('../fixtures/factories.js');
@@ -236,5 +247,31 @@ async function dashboardSummaryCase(h: Harness, wrong: string[]): Promise<string
   expectEqual(wrong, 'current month bar growth', delta(lastBar(after), lastBar(before)), 900_000);
   expectEqual(wrong, 'receivables growth', delta(after.receivables?.total, before.receivables?.total), 900_000);
   expectEqual(wrong, 'over 90 days unchanged', delta(after.receivables?.over90, before.receivables?.over90), 0);
-  return 'no key: 403; reports.sales gets only the month sales with six trend months, accounting.reports only the receivables; a 900,000 invoice raises the month sales, its trend bar and the receivables by 900,000 and leaves the over-90 part';
+
+  // v12: the two money numbers are those of their own pages, and a receipt of a customer raises both while another's raises only the cash
+  const treasury = await import('../../services/accounting/treasury/treasuryTransaction.service.js');
+  const { BankAccountService } = await import('../../services/accounting/treasury/bankAccount.service.js');
+  const [cash] = await h.q(`SELECT id FROM accounts WHERE code = '10' AND is_deleted = 0 LIMIT 1`);
+  const [ledger] = await h.q(
+    `INSERT INTO accounts (code, name, level, parent_id, account_type, nature, is_system, is_active, is_deleted) VALUES ($1, $2, 'subsidiary', $3, 'asset', 'debit', 0, 1, 0) RETURNING id`,
+    [`10${h.tag}91`, `ERP-TEST-MARKER dashboard ${h.tag}`, cash?.id ?? null],
+  );
+  const { businessTodayIsoDate } = await import('../../lib/businessClock.js');
+  const today = await businessTodayIsoDate();
+  const bank = await BankAccountService.createBankAccount({ title: `ERP-TEST-MARKER dashboard ${h.tag}`, type: 'bank', accountId: Number(ledger.id), initialBalance: 0, openingDate: today, currency: 'IRR' });
+  const contraAccountId = await miscContraAccountId();
+  const receipt = (amount: number, partyType: 'customer' | 'other', partyId?: number) => treasury.TreasuryTransactionService.createTreasuryTransaction({
+    type: 'receipt', method: 'bank_transfer', amount, bankAccountId: Number(bank.id), date: today, partyType, partyId, partyName: party, contraAccountId: partyType === 'other' ? contraAccountId : undefined, username: 'v12',
+  });
+  const held = await getOk<DashboardSummary>(h, url);
+  await receipt(70_000, 'customer', Number(customer.id));
+  await receipt(30_000, 'other');
+  const paid = await getOk<DashboardSummary>(h, url);
+  const rial = (rows?: Array<{ currency: string; amount: string; allReceipts?: string }>) => rows?.find(r => r.currency === 'IRR');
+  expectEqual(wrong, 'cash growth', delta(rial(paid.money?.cash)?.amount, rial(held.money?.cash)?.amount), 100_000);
+  expectEqual(wrong, 'collected growth', delta(rial(paid.money?.collected)?.amount, rial(held.money?.collected)?.amount), 70_000);
+  expectEqual(wrong, 'all receipts growth', delta(rial(paid.money?.collected)?.allReceipts, rial(held.money?.collected)?.allReceipts), 100_000);
+  const accounting = await h.get('/api/accounting/summary');
+  expectEqual(wrong, 'the cash of both dashboards', Number(rial(paid.money?.cash)?.amount), Number(accounting.body.stats.totalCashAndBank));
+  return 'no key: 403; accounting.view gets only the cash and the collections, the numbers of their own pages; reports.sales gets only the month sales with six trend months, accounting.reports only the receivables; a 900,000 invoice raises the month sales, its trend bar and the receivables by 900,000 and leaves the over-90 part';
 }

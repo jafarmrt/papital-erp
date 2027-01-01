@@ -43,10 +43,13 @@ function server(url: string, init?: RequestInitLike): Promise<unknown> {
   if (url === '/warehouses') return Promise.resolve(WAREHOUSES);
   if (url === '/documents/next-ref?type=audit') return Promise.resolve({ nextRef: 'AUD-7' });
   if (url.startsWith('/documents/audit-items')) {
-    const raw = decodeURIComponent(url.split('location=')[1] ?? '');
+    const params = new URLSearchParams(url.split('?')[1]);
+    const raw = params.get('location') ?? '';
     const code = resolveWarehouse(raw);
     if (!code) return Promise.reject(Object.assign(new Error(unknownWarehouseMessage(raw)), { code: 'VALIDATION_ERROR', status: 422 }));
-    return Promise.resolve([{ id: 501, code: 'A-501', name: 'سنگ فیروزه', unit: 'عدد', category: 'سنگ', type: 'raw_material', system_stock: stock[code] ?? 0, physical_stock: '', location: code }]);
+    const rows = [{ id: 501, code: 'A-501', name: 'سنگ فیروزه', unit: 'عدد', category: 'سنگ', type: 'raw_material', system_stock: stock[code] ?? 0, physical_stock: '', location: code }];
+    // v12: a page while counting, the counted rows (`ids`) when the count ends
+    return Promise.resolve(params.has('page') ? { data: rows, total: 1, page: 1, limit: 50, totalPages: 1, categories: ['سنگ'] } : rows);
   }
   if (url === '/documents' && method === 'POST') {
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -75,6 +78,7 @@ function renderPage() {
 }
 
 const systemCell = () => screen.getByText('A-۵۰۱').closest('tr')!.querySelectorAll('td')[4];
+const endCount = () => { fireEvent.click(screen.getByRole('button', { name: /پایان شمارش/ })); return screen.findByText(/موجودی دفتری \(موقعیت/); };
 const countInput = () => screen.getByPlaceholderText('عدد شمارش شده...') as HTMLInputElement;
 const locationSelect = () => screen.getByRole('combobox', { name: 'موقعیت انبار جهت شمارش:' }) as HTMLSelectElement;
 
@@ -86,17 +90,18 @@ afterEach(() => {
 });
 
 describe('stock-count sheet (TD-480)', () => {
-  it('lists warehouses by code, shows the real book stock of the default warehouse and posts it with «copy + submit»', async () => {
+  it('lists warehouses by code, shows the real book stock of the default warehouse at the end of the count and posts it', async () => {
     stock = { main: 10, shop: 3 };
     fetchJson.mockImplementation(server);
     renderPage();
     await screen.findByText('A-۵۰۱');
-    await waitFor(() => expect(systemCell().textContent).toBe('۱۰'));
     const values = within(locationSelect()).getAllByRole('option').map(o => (o as HTMLOptionElement).value);
     expect(values).toEqual(['main', 'shop']);
     expect(locationSelect().value).toBe('main');
 
-    fireEvent.click(screen.getByRole('button', { name: 'کپی موجودی دفتری به موجودی فیزیکی برای همه اقلام' }));
+    fireEvent.change(countInput(), { target: { value: '10' } });
+    await endCount();
+    expect(systemCell().textContent).toBe('۱۰');
     fireEvent.click(screen.getByRole('button', { name: /ثبت نهایی سند انبارگردانی/ }));
     expect(await screen.findByText(/در موقعیت «انبار مرکزی»/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'ثبت قطعی انبارگردانی' }));
@@ -114,8 +119,9 @@ describe('stock-count sheet (TD-480)', () => {
     fetchJson.mockImplementation(server);
     renderPage();
     await screen.findByText('A-۵۰۱');
-    await waitFor(() => expect(systemCell().textContent).toBe('۱۰'));
     fireEvent.change(countInput(), { target: { value: '9' } });
+    await endCount();
+    expect(systemCell().textContent).toBe('۱۰');
     fireEvent.click(screen.getByRole('button', { name: /ثبت نهایی سند انبارگردانی/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'ثبت قطعی انبارگردانی' }));
 
@@ -123,6 +129,16 @@ describe('stock-count sheet (TD-480)', () => {
     expect(screen.queryByRole('button', { name: 'ثبت قطعی انبارگردانی' })).toBeNull();
     await waitFor(() => expect(systemCell().textContent).toBe('۱۲'));
     expect(countInput().value).toBe('9');
+    // the stock moved since the count, so the count waits for the user before it can be recorded
+    const submit = () => screen.getByRole<HTMLButtonElement>('button', { name: /ثبت نهایی سند انبارگردانی/ });
+    expect(submit().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید شمار سنگ فیروزه' }));
+    expect(submit().disabled).toBe(false);
+    expect(countInput().value).toBe('9');
+    fireEvent.click(submit());
+    fireEvent.click(await screen.findByRole('button', { name: 'ثبت قطعی انبارگردانی' }));
+    await waitFor(() => expect(posted.length).toBe(2));
+    expect(posted[1]).toMatchObject({ items: [{ itemId: 501, system_stock: 12, physical_stock: 9 }] });
   });
 });
 
@@ -143,9 +159,12 @@ describe('stock-count sheet warehouse change (TD-484)', () => {
     fireEvent.change(locationSelect(), { target: { value: 'shop' } });
     fireEvent.click(await screen.findByRole('button', { name: 'پاک کردن و تغییر انبار' }));
     await waitFor(() => expect(locationSelect().value).toBe('shop'));
-    await waitFor(() => expect(systemCell().textContent).toBe('۳'));
+    await screen.findByText('A-۵۰۱');
     expect(countInput().value).toBe('');
-    expect((screen.getByRole('button', { name: /ثبت نهایی سند انبارگردانی/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /پایان شمارش/ }).disabled).toBe(true);
+    fireEvent.change(countInput(), { target: { value: '3' } });
+    await endCount();
+    expect(systemCell().textContent).toBe('۳');
   });
 
   it('switching the warehouse before any count needs no confirmation', async () => {
@@ -154,7 +173,8 @@ describe('stock-count sheet warehouse change (TD-484)', () => {
     renderPage();
     await screen.findByText('A-۵۰۱');
     fireEvent.change(locationSelect(), { target: { value: 'shop' } });
-    await waitFor(() => expect(systemCell().textContent).toBe('۳'));
+    await waitFor(() => expect(fetchJson.mock.calls.some(([url]) => String(url).includes('location=shop'))).toBe(true));
+    expect(locationSelect().value).toBe('shop');
     expect(screen.queryByRole('button', { name: 'پاک کردن و تغییر انبار' })).toBeNull();
   });
 });

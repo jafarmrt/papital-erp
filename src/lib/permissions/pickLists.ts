@@ -29,7 +29,7 @@ export function itemPickWithReservedUrl(editingDocumentId: number | null | undef
  * یادداشت داخلی و نسخه رکورد. اطلاعات بانکی جدا و فقط با قاعده TD-433 (`canSeePartyBankInfo`) می‌آید.
  */
 export const CUSTOMER_PICK_FIELDS = [
-  'id', 'name', 'partyType', 'supplierCategory', 'contactName', 'phone', 'country', 'province', 'city', 'address', 'contacts',
+  'id', 'name', 'partyType', 'supplierCategory', 'contactName', 'phone', 'country', 'province', 'city', 'address', 'contacts', 'paymentDays',
 ] as const;
 
 export interface CustomerPickContact {
@@ -52,6 +52,8 @@ export interface CustomerPick {
   city: string | null;
   address: string | null;
   contacts: CustomerPickContact[] | null;
+  /** v12: after how many days its sales invoices are to be paid, for the due day of the invoice form */
+  paymentDays: number | null;
   /** فقط برای دارندگان customers.view، customers.manage و مجوزهای accounting.* (TD-433) */
   bankInfo?: { bankName?: string; accountNumber?: string; shaba?: string; cardNumber?: string } | null;
 }

@@ -27,6 +27,8 @@ export const documents = pgTable('documents', {
   procurementRequisitionId: integer('procurement_requisition_id').references(baseRelations.purchaseRequisitionsId),
   /** The ISO day the document is to be paid by; NULL when none was agreed (src/lib/transactions/documentDueDate.ts) */
   dueDate: text('due_date'),
+  /** The number printed on the paper invoice of a sales document; NULL when none was written (src/lib/transactions/paperNumber.ts) */
+  paperNumber: text('paper_number'),
   /** The last ISO day a sales proforma holds its goods; NULL holds them without an end (src/lib/documents/proformaValidity.ts, migration 0083) */
   validUntil: text('valid_until'),
   /** The user who recorded the document (migration 0083); NULL on older ones and on what the system records itself */
@@ -80,6 +82,7 @@ export const documents = pgTable('documents', {
   idx_buyer_name: index('idx_docs_buyer_name').on(table.buyerName),
   idx_docs_project: index('idx_docs_project').on(table.projectId),
   chk_due_date: check('chk_documents_due_date_datefmt', sql`${table.dueDate} <> '' AND erp_date_text_ok(${table.dueDate}, 'iso'::text)`),
+  chk_paper_number: check('chk_documents_paper_number', sql`btrim(${table.paperNumber}) <> ''`),
   idx_docs_due_date: index('idx_docs_due_date').on(table.dueDate).where(sql`${table.dueDate} IS NOT NULL`),
   chk_valid_until: check('chk_documents_valid_until_datefmt', sql`${table.validUntil} <> '' AND erp_date_text_ok(${table.validUntil}, 'iso'::text)`),
   idx_docs_valid_until: index('idx_docs_valid_until').on(table.validUntil).where(sql`${table.validUntil} IS NOT NULL`),

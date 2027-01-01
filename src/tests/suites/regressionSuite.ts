@@ -11012,6 +11012,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentProjectLinkTests(shouldRun));
   const { runDocumentDueDateTests } = await import('../regression/documentDueDateTests.js');
   results.push(...await runDocumentDueDateTests(shouldRun));
+  const { runInvoiceListFormTests } = await import('../regression/invoiceListFormTests.js');
+  results.push(...await runInvoiceListFormTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));
@@ -11571,6 +11573,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12 site review fixes (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md)
   const { runStorefrontSiteReviewFixesV12Tests } = await import('../regression/storefrontSiteReviewFixesV12Tests.js');
   results.push(...await runStorefrontSiteReviewFixesV12Tests(shouldRun));
+  // v12: warehouse names in the stock messages, the paged stock count sheet and the stock filter of the item list
+  const { runStockListsV12Tests } = await import('../regression/stockListsV12Tests.js');
+  results.push(...await runStockListsV12Tests(shouldRun));
 
   return results;
 }

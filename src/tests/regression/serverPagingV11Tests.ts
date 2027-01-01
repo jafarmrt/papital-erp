@@ -31,7 +31,7 @@ interface KardexBody {
   locations: string[]; total: number; page: number; limit: number;
 }
 
-async function sell(itemId: number, quantity: number, wh: string, date: string, allowBackdate = false): Promise<number> {
+export async function sell(itemId: number, quantity: number, wh: string, date: string, allowBackdate = false): Promise<number> {
   const { docId } = await DocumentService.createDocumentWithDetails({
     docType: 'invoice', inOut: 'out', status: 'final', date, user: 'inv', buyerName: 'مشتری آزمون صفحه‌بندی',
     items: [{ itemId, quantity, unitPrice: 250_000, location: wh }],

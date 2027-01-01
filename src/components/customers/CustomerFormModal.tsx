@@ -4,6 +4,7 @@ import { IranianPhoneInput, BankCardInput, ShebaInput } from '../common';
 import { getIranianBankFromCard, getIranianBankFromSheba, formatPersianNumber } from '../../utils';
 import { emailError } from '../../lib/customers/contactChannels';
 import { CustomerRunningAccountField } from './CustomerRunningAccountField';
+import { CustomerPaymentDaysField } from './CustomerPaymentDaysField';
 import type { PartyRunningAccount } from '../../lib/accounting/runningAccount';
 import { CustomerChannelFields } from './CustomerChannelFields';
 import { DialogLayer } from '../common/DialogLayer';
@@ -69,6 +70,8 @@ export interface CustomerPartyForm {
   /** v12 colleague sales: the colleague or partner this party stands for and their running account */
   personnelId: number | '';
   runningAccount: PartyRunningAccount;
+  /** v12: after how many days a sales invoice of this customer is to be paid, as typed; '' for none */
+  paymentDays: string;
 }
 
 interface CustomerFormModalProps {
@@ -243,6 +246,10 @@ export function CustomerFormModal({
                 )}
               </div>
             </div>
+
+            {form.partyType !== 'supplier' && (
+              <CustomerPaymentDaysField value={form.paymentDays} onChange={paymentDays => setForm(prev => ({ ...prev, paymentDays }))} />
+            )}
 
             {form.partyType !== 'supplier' && (
               <CustomerRunningAccountField

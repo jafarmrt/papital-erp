@@ -4,7 +4,6 @@ import {
   addLineGross,
   addLineNet,
   addLineQuantity,
-  computeInvoiceListSummary,
   detailsRemainingOf,
   documentPayableOf,
   resolveInvoiceRowFigures,
@@ -12,21 +11,8 @@ import {
 } from '../../lib/invoices/invoiceListDocuments';
 
 // TD-235 (بند ۴): جمع مبالغ فهرست فاکتورها دهدهی دقیق است، نه جمع اعشاری جاوااسکریپت.
+// v12: the totals of the cards are summed by the server (`reg_document_list_summary`)
 describe('invoice list money sums are exact decimals (TD-235 part 4)', () => {
-  it('sums the KPI card totals per currency without float drift', () => {
-    const summary = computeInvoiceListSummary([
-      { id: 1, type: 'invoice', status: 'final', currency: 'USD', totalAmount: 0.1 },
-      { id: 2, type: 'invoice', status: 'final', currency: 'USD', totalAmount: 0.2 },
-      { id: 3, type: 'receipt', status: 'final', currency: 'EUR', totalAmount: 1.1 },
-      { id: 4, type: 'receipt', status: 'final', currency: 'EUR', totalAmount: 2.2 },
-      { id: 5, type: 'proforma', status: 'proforma', currency: 'AED', totalAmount: 0.7 },
-      { id: 6, type: 'proforma', status: 'proforma', currency: 'AED', totalAmount: 0.1 },
-    ]);
-    expect(summary.salesTotals).toEqual({ USD: 0.3 });
-    expect(summary.purchaseTotals).toEqual({ EUR: 3.3 });
-    expect(summary.proformaTotals).toEqual({ AED: 0.8 });
-  });
-
   it('sums line amounts and quantities exactly', () => {
     const lines: InvoiceListLine[] = [
       { quantity: 0.1, unit_price: 3, discount: 0.1 },

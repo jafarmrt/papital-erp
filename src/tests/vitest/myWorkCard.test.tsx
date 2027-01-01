@@ -94,7 +94,7 @@ describe('my work rows and the lists behind them', () => {
     for (const row of MY_WORK_ROWS) {
       const gate = pageAccessRule(row.page)?.gate;
       expect(typeof gate).toBe('object');
-      expect(myWorkGates(row)).toHaveLength(2);
+      expect(myWorkGates(row)).toHaveLength('alsoWith' in row ? 3 : 2);
     }
     expect(mayHaveWork({ permissions: ['procurement.approve'] })).toBe(false);
     expect(mayHaveWork({ permissions: ['procurement.approve', 'procurement.view'] })).toBe(true);

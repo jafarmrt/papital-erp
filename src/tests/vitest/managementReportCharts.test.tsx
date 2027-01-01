@@ -49,7 +49,7 @@ vi.mock('react-hot-toast', () => { const toast = { error: vi.fn(), success: vi.f
 
 import ManagementReportsPage from '../../pages/ManagementReportsPage';
 import { ReportChartCard } from '../../components/reports/charts/ReportChartCard';
-import { SalesSummaryWidget } from '../../components/dashboard/SalesSummaryWidget';
+import { KeyNumbersCard } from '../../components/dashboard/KeyNumbersCard';
 
 afterEach(() => { cleanup(); fetchJson.mockReset(); downloadReportWorkbook.mockReset(); charts.length = 0; });
 
@@ -221,17 +221,19 @@ const summary = (over: Partial<DashboardSummary> = {}): DashboardSummary => ({
     trend: ['۰۳', '۰۴', '۰۵', '۰۶', '۰۷', '۰۸'].map((m, i) => ({ key: `1405/${i + 3}`, label: `ماه ${m}`, value: String((i + 1) * 1_000_000) })),
     unconvertedDocuments: 1,
   },
+  money: null,
   receivables: {
-    kind: 'receivable', total: '40000000', openDocuments: '40000000', over90: '7000000', pendingCheques: '0', bouncedCheques: '0',
+    kind: 'receivable', total: '40000000', openDocuments: '40000000', over90: '7000000', pastDue: '0', pendingCheques: '0', bouncedCheques: '0',
     advance: '0', chequesInDocuments: '0', draftAdded: '0', draftDeducted: '0',
   },
+  unread: [],
   ...over,
 });
 
-describe('dashboard sales widget (D-03)', () => {
+describe('dashboard key numbers (D-03, v12)', () => {
   it('shows the month sales against last month with its six-month trend and the receivables', async () => {
     fetchJson.mockResolvedValue(summary());
-    withClient(<SalesSummaryWidget />);
+    withClient(<KeyNumbersCard viewer={{ permissions: ['reports.sales', 'accounting.reports'] }} />);
     expect(await screen.findByText('فروش این ماه تا امروز')).toBeTruthy();
     expect(screen.getByText('۱۲٬۰۰۰٬۰۰۰ ریال')).toBeTruthy();
     expect(screen.getByText('+۲۰٪ نسبت به همان روزهای ماه قبل')).toBeTruthy();
@@ -244,14 +246,56 @@ describe('dashboard sales widget (D-03)', () => {
 
   it('shows only the part the server sends', async () => {
     fetchJson.mockResolvedValue(summary({ sales: null }));
-    withClient(<SalesSummaryWidget />);
+    withClient(<KeyNumbersCard viewer={{ permissions: ['reports.sales', 'accounting.reports'] }} />);
     expect(await screen.findByText('مطالبات از مشتریان')).toBeTruthy();
     expect(screen.queryByText('فروش این ماه تا امروز')).toBeNull();
   });
 
+  it('shows the collections and the cash, foreign money apart, and links only to a page the user may open', async () => {
+    const money: DashboardSummary['money'] = {
+      range: { from: iso('1405/08/01'), to: iso('1405/08/14') },
+      cash: [{ currency: 'IRR', amount: '90000000' }, { currency: 'EUR', amount: '120.755' }, { currency: 'USD', amount: '0' }],
+      collected: [{ currency: 'IRR', amount: '30000000', allReceipts: '50000000' }, { currency: 'EUR', amount: '20', allReceipts: '20' }],
+    };
+    fetchJson.mockResolvedValue(summary({ sales: null, receivables: null, money }));
+    withClient(<KeyNumbersCard viewer={{ permissions: ['accounting.view'] }} />);
+    const cash = await screen.findByRole('link');
+    const collected = screen.getByText('وصول از مشتریان، این ماه تا امروز').parentElement!;
+    expect(collected.textContent).toContain('وصول از مشتریان، این ماه تا امروز۳۰٬۰۰۰٬۰۰۰ ریال۲۰ یورو');
+    expect(collected.textContent).toContain('همه ورودی حساب‌ها: ۵۰٬۰۰۰٬۰۰۰ ریال');
+    expect(cash.textContent).toContain('موجودی نقد و بانک‌ها۹۰٬۰۰۰٬۰۰۰ ریال۱۲۰٫۷۵۵ یورو');
+    expect(cash.textContent).not.toContain('دلار');
+    // the collections stand only in the treasury page, which this user may not open
+    expect(cash.getAttribute('href')).toBe('/accounting/dashboard');
+    cleanup();
+    withClient(<KeyNumbersCard viewer={{ permissions: ['accounting.treasury'] }} />);
+    expect((await screen.findAllByRole('link')).map(a => a.getAttribute('href'))).toEqual(['/accounting/treasury', '/accounting/treasury']);
+  });
+
+  it('puts the overdue part of the receivables first', async () => {
+    const receivables = { ...summary().receivables!, pastDue: '5000000' };
+    fetchJson.mockResolvedValue(summary({ sales: null, receivables }));
+    withClient(<KeyNumbersCard viewer={{ permissions: ['accounting.reports'] }} />);
+    const tile = await screen.findByRole('link');
+    expect(tile.textContent).toContain('مطالبات از مشتریان۴۰٬۰۰۰٬۰۰۰ ریالسررسید گذشته: ۵٬۰۰۰٬۰۰۰ ریال');
+    expect(tile.getAttribute('href')).toBe('/management-reports/aging?kind=receivable');
+  });
+
+  it('names a part that could not be read beside the others, and reads again', async () => {
+    fetchJson.mockResolvedValue(summary({ sales: null, unread: ['sales', 'money'] }));
+    withClient(<KeyNumbersCard viewer={{ permissions: ['reports.sales', 'accounting.view', 'accounting.reports'] }} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('فروش ماه، وصول و موجودی نقد از سرور خوانده نشد.');
+    expect(screen.getByText('مطالبات از مشتریان')).toBeTruthy();
+    fetchJson.mockResolvedValue(summary());
+    fireEvent.click(screen.getByText('تلاش دوباره'));
+    expect(await screen.findByText('فروش این ماه تا امروز')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('says so when the summary cannot be read', async () => {
     fetchJson.mockRejectedValue(new Error('down'));
-    withClient(<SalesSummaryWidget />);
-    expect(await screen.findByText('خلاصه فروش خوانده نشد.')).toBeTruthy();
+    withClient(<KeyNumbersCard viewer={{ permissions: ['reports.sales', 'accounting.reports'] }} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('عددهای مهم از سرور خوانده نشد');
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

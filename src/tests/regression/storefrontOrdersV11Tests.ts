@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
-  accounts, appSettings, bankAccounts, documents, itemPrices, items, storefrontOrders, storefrontPaymentReceipts, storefrontProducts,
+  accounts, appSettings, bankAccounts, customers, documents, itemPrices, items, storefrontOrders, storefrontPaymentReceipts, storefrontProducts,
   storefrontShippingMethods, treasuryTransactions, warehouses,
 } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
@@ -250,10 +250,13 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
     if (viewerCancel.status !== 403) wrong.push(`cancel by a viewer: ${viewerCancel.status}`);
     const stale = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptIds, version: Number(detail?.version) - 1 });
     if (stale.status !== 409) wrong.push(`a stale confirm: ${stale.status}`);
+    // v12: a paid order has no day to be paid by, also of a customer with payment days
+    const withDays = await orm.update(customers).set({ paymentDays: 30 }).where(inArray(customers.id, orm.select({ id: documents.partyId }).from(documents).where(eq(documents.id, row1.documentId)))).returning({ id: customers.id });
     const confirmed = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptIds, version: detail?.version });
     if (confirmed.status !== 200 || confirmed.body.data.status !== 'paid') wrong.push(`confirm: ${confirmed.status} ${JSON.stringify(confirmed.body)}`);
-    const [doc1After] = await orm.select({ status: documents.status }).from(documents).where(eq(documents.id, row1.documentId));
+    const [doc1After] = await orm.select({ status: documents.status, dueDate: documents.dueDate }).from(documents).where(eq(documents.id, row1.documentId));
     if (doc1After?.status !== 'final') wrong.push(`the document is not a final invoice after confirm: ${doc1After?.status}`);
+    if (withDays.length !== 1 || doc1After?.dueDate !== null) wrong.push(`the paid order of ${withDays.length} customer with payment days is due on ${doc1After?.dueDate}`);
     const accepted = await orm.select().from(storefrontPaymentReceipts).where(inArray(storefrontPaymentReceipts.id, receiptIds)).orderBy(asc(storefrontPaymentReceipts.id));
     const posted = await orm.select().from(treasuryTransactions)
       .where(inArray(treasuryTransactions.id, accepted.map(r => r.treasuryTransactionId ?? 0))).orderBy(asc(treasuryTransactions.id));

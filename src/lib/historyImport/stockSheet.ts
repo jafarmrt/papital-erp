@@ -1,9 +1,10 @@
 import { toEnglishDigits, toPersianDigits } from '../../utils/persianNumber.js';
 import {
-  SALE_EURO_POLICY_MESSAGE, SALE_MIN_UNIT_PRICE_RIAL, euroSaleRefusal, SALE_PRICE_TOO_LOW_MESSAGE, conversionSideOfKind, excelInvoiceNumber, isEuroPricePolicy,
+  SALE_EURO_POLICY_MESSAGE, SALE_MIN_UNIT_PRICE_RIAL, euroSaleRefusal, SALE_PRICE_TOO_LOW_MESSAGE, PAPER_NUMBERS_DIFFER, conversionSideOfKind, excelInvoiceNumber, isEuroPricePolicy,
   type StockImportKind, type StockImportRow,
 } from './stockHistoryImport.js';
 import { amountText, headerKey } from './treasurySheet.js';
+import { cleanPaperNumber, PAPER_NUMBER_LABEL, PAPER_NUMBER_MAX, PAPER_NUMBER_TOO_LONG } from '../transactions/paperNumber.js';
 
 /**
  * v11 history import, tool 2: reading the two cleaned warehouse sheets and turning each row, through the codes and names
@@ -13,7 +14,8 @@ import { amountText, headerKey } from './treasurySheet.js';
  * توضیحات (a «تبدیل» row has the number of its conversion there). Sheet «خروج دستی»: تاریخ · شماره · کد کالا · نوع خروج · تعداد · گیرنده · انبار · انبار مقصد
  * (of an «انتقال») · توضیحات. Sheet «اقلام
  * فاکتور» (tool 3, one row per invoice line): شماره فاکتور · تاریخ · مشتری · کد کالا · تعداد · سیاست قیمتی · قیمت · جمع
- * کل · وضعیت · انبار (optional: the warehouse the line leaves). Columns are found by their header, so their order and extra columns (نام محصول، واحد شمارش، دسته‌بندی) do
+ * کل · وضعیت · انبار (optional: the warehouse the line leaves) · شماره فاکتور کاغذی (optional: the number printed on the paper
+ * invoice, on one line of the invoice or on all). Columns are found by their header, so their order and extra columns (نام محصول، واحد شمارش، دسته‌بندی) do
  * not matter. The optional «واحد» says which of the item's two units the quantity and the price of the row are in (request 7).
  */
 
@@ -57,6 +59,8 @@ export interface ParsedStockRow {
   rate: string;
   /** request 23, sales sheet: «منتظر تأیید», a yes or the reason itself (`awaitingApproval.ts`) */
   awaitingText: string;
+  /** sales sheet: «شماره فاکتور کاغذی», the number printed on the paper invoice */
+  paperNumber: string;
 }
 
 const HEADERS = {
@@ -84,6 +88,7 @@ const HEADERS = {
   foreignPrice: ['قیمت ارزی'],
   rate: ['نرخ تسعیر'],
   awaiting: ['منتظر تأیید', 'منتظر تایید'],
+  paperNumber: [PAPER_NUMBER_LABEL, 'شمارهٔ فاکتور کاغذی', 'شماره کاغذی'],
 } as const;
 
 export function detectStockSheet(header: readonly unknown[]): StockSheetShape | null {
@@ -143,6 +148,7 @@ export function parseStockSheet(sheet: string, rows: readonly (readonly unknown[
       foreignPrice: shape === 'sales' ? amountText(at(row, HEADERS.foreignPrice)) : '',
       rate: shape === 'sales' ? amountText(at(row, HEADERS.rate)) : '',
       awaitingText: shape === 'sales' ? cellText(at(row, HEADERS.awaiting)) : '',
+      paperNumber: shape === 'sales' ? cleanPaperNumber(cellText(at(row, HEADERS.paperNumber))) : '',
     };
     if (out.date || out.code || out.quantity) parsed.push(out);
   });
@@ -326,6 +332,7 @@ function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, lo
   if (!euro && parsed.lineTotal && Math.abs(decimalTimes(parsed.quantity, parsed.unitPrice) - Number(parsed.lineTotal)) > 1) {
     return unresolved(`جمع کل (${parsed.lineTotal}) با تعداد × قیمت نمی‌خواند؛ یکی را درست کنید.`);
   }
+  if (parsed.paperNumber.length > PAPER_NUMBER_MAX) return unresolved(PAPER_NUMBER_TOO_LONG);
   if (!parsed.customerName) return unresolved('مشتری فاکتور خالی است.');
   const ct = mapping.customers?.[parsed.customerName];
   if (ct?.kind === 'skip') return skipped(`مشتری «${parsed.customerName}» کنار گذاشته شد.`);
@@ -346,6 +353,7 @@ function resolveSalesRow(parsed: ParsedStockRow, mapping: StockImportMapping, lo
     invoiceRef: parsed.invoiceRef,
     customerId: ct.partyId,
     ...(leadId ? { leadId } : {}),
+    ...(parsed.paperNumber ? { paperNumber: parsed.paperNumber } : {}),
     warehouse: place.code ?? (mapping.salesWarehouse || null),
     description: parsed.pricePolicy ? `سیاست قیمتی: ${parsed.pricePolicy}` : '',
     duplicateAccepted: accepted?.has(`${parsed.sheet}#${parsed.rowNo}`) || undefined,
@@ -384,6 +392,12 @@ export function wholeSalesInvoices(resolved: ResolvedStockRow[], allRows: Parsed
   }
   for (const [ref, leads] of leadsOf) {
     if (leads.size > 1 && !blocked.has(ref)) blocked.set(ref, `ردیف‌های آن «شماره پرونده»های مختلف دارند (${[...leads].map(l => l || 'خالی').join('، ')})؛ شماره را در همهٔ ردیف‌های فاکتور یکسان بنویسید`);
+  }
+  // nor has it two paper numbers; a line may leave its cell empty
+  for (const p of allRows) {
+    if (p.shape !== 'sales' || !p.invoiceRef || !p.paperNumber || blocked.has(p.invoiceRef)) continue;
+    const other = allRows.find(q => q.shape === 'sales' && q.invoiceRef === p.invoiceRef && q.paperNumber && q.paperNumber !== p.paperNumber);
+    if (other) blocked.set(p.invoiceRef, PAPER_NUMBERS_DIFFER);
   }
   for (const r of resolved) {
     if (r.parsed.shape !== 'sales' || r.status === 'ready' || !r.parsed.invoiceRef) continue;

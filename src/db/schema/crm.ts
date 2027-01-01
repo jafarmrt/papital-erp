@@ -1,5 +1,5 @@
 import { recordVersion } from './recordVersion.js';
-import { pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { registerColumnRef, baseRelations } from './baseRelations';
 import { users } from './auth';
@@ -27,6 +27,8 @@ export const customers = pgTable('customers', {
   // go to ('colleague' 3208, 'partner' 4101; '' an ordinary party); rule in src/lib/accounting/runningAccount.ts
   personnelId: integer('personnel_id').references(baseRelations.personnelId),
   runningAccount: text('running_account').notNull().default(''),
+  /** After how many days a sales invoice of the customer is to be paid; NULL when none was agreed (src/lib/customers/paymentDays.ts) */
+  paymentDays: integer('payment_days'),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   version: integer('version').notNull().default(1),
   isDeleted: integer('is_deleted').default(0)
@@ -38,6 +40,7 @@ export const customers = pgTable('customers', {
   // فقط روی داده بدون نام تکراری می‌سازد (src/services/customers/customerIdentity.ts)؛ v9.0.448 (TD-613): اعلام‌شده تا اسکیما با پایگاه‌داده بخواند
   uq_customers_name_active: uniqueIndex('uq_customers_name_active').on(sql`lower(btrim(${table.name}))`).where(sql`${table.isDeleted} = 0`),
   idx_customers_personnel_id: index('idx_customers_personnel_id').on(table.personnelId).where(sql`${table.personnelId} IS NOT NULL`),
+  chk_payment_days: check('chk_customers_payment_days', sql`${table.paymentDays} BETWEEN 0 AND 365`),
   uq_customers_personnel_live: uniqueIndex('uq_customers_personnel_live').on(table.personnelId).where(sql`${table.isDeleted} = 0 AND ${table.personnelId} IS NOT NULL`),
 }));
 registerColumnRef('customers.id', () => customers.id);

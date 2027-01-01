@@ -36,7 +36,8 @@ afterEach(() => {
 describe('settlement form sends the document party id (TD-907)', () => {
   it('a sales invoice receipt carries the invoice party id and its buyer name', async () => {
     const body = await submittedBody(invoice);
-    expect(body).toMatchObject({ type: 'receipt', partyType: 'customer', partyId: 42, partyName: BUYER, documentId: 9 });
+    // v12 evaluation: a bank transfer unless another way is chosen
+    expect(body).toMatchObject({ type: 'receipt', method: 'bank_transfer', partyType: 'customer', partyId: 42, partyName: BUYER, documentId: 9 });
   });
 
   it('a purchase payment carries the supplier id', async () => {

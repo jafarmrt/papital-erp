@@ -4,6 +4,7 @@ import { DocumentService } from '../../services/document.service.js';
 import { InventoryIntegrityService } from '../../services/inventory/inventoryIntegrity.service.js';
 import { KardexWacRecalculatorService } from '../../services/inventory/kardexWacRecalculator.service.js';
 import { getErrorMessage } from '../../utils/formatters.js';
+import { formatPersianCode } from '../../utils.js';
 import { createTestItem, createTestWarehouse } from '../fixtures/factories.js';
 import { checkBusinessInvariants, type InvariantScope } from './businessInvariants.js';
 import { I13_VOIDED_INCOMING } from './kardexRebuildInvariant.js';
@@ -117,7 +118,7 @@ export async function checkVoidConsumedReceiptRefused(wh: string): Promise<strin
 
   const refused = await rejection(() => DocumentService.deleteDocument(consumed, 'inv'));
   const saleRef = await refOf(sale);
-  if (!refused?.includes('مصرف') || !refused.includes(saleRef)) problems.push(`voiding a consumed receipt was not refused with the consuming document's number (${saleRef}) (${refused ?? 'accepted'})`);
+  if (!refused?.includes('مصرف') || !refused.includes(formatPersianCode(saleRef))) problems.push(`voiding a consumed receipt was not refused with the consuming document's number (${saleRef}) (${refused ?? 'accepted'})`);
   const afterRefused = await itemState(item.id);
   if (afterRefused.stock !== before.stock || afterRefused.wac !== before.wac || await isDeleted(consumed)) {
     problems.push(`the refused void had an effect: ${JSON.stringify({ before, afterRefused })}`);

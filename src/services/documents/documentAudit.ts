@@ -37,6 +37,8 @@ export interface DocumentAuditSnapshot {
   date: string;
   /** v12: the payment due day; left out when the document has none */
   dueDate?: string;
+  /** v12: the paper invoice number; left out when the document has none */
+  paperNumber?: string;
   validUntil?: string;
   partyId: number | null;
   buyerName: string;
@@ -104,6 +106,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
     status: text(doc.status),
     date: text(doc.date),
     ...(doc.dueDate ? { dueDate: doc.dueDate } : {}),
+    ...(doc.paperNumber ? { paperNumber: doc.paperNumber } : {}),
     ...(doc.validUntil ? { validUntil: doc.validUntil } : {}),
     partyId: optionalId(doc.partyId),
     buyerName: text(doc.buyerName),

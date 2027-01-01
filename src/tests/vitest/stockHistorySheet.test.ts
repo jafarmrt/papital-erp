@@ -4,7 +4,8 @@ import {
   STOCK_OPENING_DAY, detectStockSheet, emptyStockMapping, parseStockSheet, remapItemCode, resolveStockRow, salesInvoiceKey, unissuedSalesInvoices, unmappedStockNames, wholeConversions, wholeSalesInvoices,
   type StockImportMapping, type StockImportLookups,
 } from '../../lib/historyImport/stockSheet';
-import { chainedConversions, excelInvoiceNumber, SALE_EURO_COLUMNS_MESSAGE, SALE_EURO_POLICY_MESSAGE, stockImportDocumentKey, stockImportNotes, stockImportOrder, type StockImportRow } from '../../lib/historyImport/stockHistoryImport';
+import { PAPER_NUMBER_LABEL, PAPER_NUMBER_TOO_LONG } from '../../lib/transactions/paperNumber';
+import { PAPER_NUMBERS_DIFFER, chainedConversions, excelInvoiceNumber, SALE_EURO_COLUMNS_MESSAGE, SALE_EURO_POLICY_MESSAGE, stockImportDocumentKey, stockImportNotes, stockImportOrder, type StockImportRow } from '../../lib/historyImport/stockHistoryImport';
 
 // v11 history import, tool 2: reading the cleaned warehouse sheets and resolving their rows through the mapping
 const IN_HEADER = ['تاریخ', 'کد کالا', 'نام محصول', 'نوع ورود', 'تعداد', 'قیمت واحد (ریال)', 'تأمین‌کننده', 'شماره فاکتور مرجع', 'انبار', 'توضیحات'];
@@ -153,6 +154,19 @@ describe('sales sheet (tool 3)', () => {
     expect(excelInvoiceNumber('61-62')).toBe('61-62');
     expect(excelInvoiceNumber('')).toBe('');
     expect(excelInvoiceNumber('12345678901234567891')).toBe('12345678901234567891'); // never through a float
+  });
+
+  it('v12: reads the paper invoice number of an optional column, on one line or on all; two numbers hold the invoice back', () => {
+    const line = (ref: string, code: string, paper: unknown) => [ref, '1405-05-01', 'گالری الف', code, 'دستبند', 1, 'همکار', 1000000, 1000000, 'ثبت نهایی', '', paper];
+    const read = (rows: unknown[][]) => {
+      const parsed = parseStockSheet('اقلام فاکتور', [[...SALES_HEADER, PAPER_NUMBER_LABEL], ...rows]);
+      return wholeSalesInvoices(parsed.map(p => resolveStockRow(p, salesMapping(), lookups)), parsed);
+    };
+    const [first, second] = read([line('70', 'P-001', ' ۱۲۰ '), line('70', 'P-002', '')]);
+    expect(first).toMatchObject({ status: 'ready', row: { paperNumber: '120' } });
+    expect(second.status === 'ready' && 'paperNumber' in second.row).toBe(false);
+    for (const row of read([line('71', 'P-001', '120'), line('71', 'P-002', '121')])) expect(row).toMatchObject({ status: 'unresolved', reason: expect.stringContaining(PAPER_NUMBERS_DIFFER) });
+    expect(read([line('72', 'P-001', '1'.repeat(51))])[0]).toMatchObject({ status: 'unresolved', reason: PAPER_NUMBER_TOO_LONG });
   });
 
   it('imports an Excel invoice whole: a line left out or waiting holds back the other lines, and the sales warehouse is the mapped one', () => {

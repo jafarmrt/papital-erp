@@ -88,6 +88,8 @@ const stockImportRowSchema = z.object({
   currency: z.enum(['EUR']).nullable().optional(),
   exchangeRate: decimalText.nullable().optional(),
   leadId: optionalId,
+  // v12: the number printed on the paper invoice (its length is checked with the document)
+  paperNumber: z.string().max(200).optional(),
   // request 23: the invoice waits for its own approval
   awaitingApproval: z.boolean().optional(),
   awaitingReason: z.string().max(INVOICE_APPROVAL_TEXT_MAX).optional(),
