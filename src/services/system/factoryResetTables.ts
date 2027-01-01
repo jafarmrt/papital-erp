@@ -6,7 +6,7 @@ import {
   stockReceiptConfirmations, workshopTaskReports, projectManagers,
   users, personnel, personnelSalaryTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
   pieceworkLogs, pieceworkPayrolls, pendingMaterials, accounts, journalVouchers,
-  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, salesCorrections, salesCorrectionLines, accountingSettings,
+  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, salesCorrections, salesCorrectionLines, fixedAssetGroups, fixedAssets, fixedAssetVouchers, fixedAssetDepreciationRuns, fixedAssetDepreciations, accountingSettings,
   outboxEvents, deadLetterEvents, workflowInstances, workflowTasks,
   workflowHistoryLogs, workflowPendingApprovals, workflowDelegations,
   workflowDefinitionVersions, workflowTransitions, workflowStates, workflowDefinitions,
@@ -96,6 +96,12 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'colleague_expenses', table: colleagueExpenses },
   { name: 'credit_purchases', table: creditPurchases },
   { name: 'statutory_remittance_lines', table: statutoryRemittanceLines },
+  // v12 evaluation: fixed assets, their depreciation and their groups before the vouchers and the accounts
+  { name: 'fixed_asset_vouchers', table: fixedAssetVouchers },
+  { name: 'fixed_asset_depreciations', table: fixedAssetDepreciations },
+  { name: 'fixed_asset_depreciation_runs', table: fixedAssetDepreciationRuns },
+  { name: 'fixed_assets', table: fixedAssets },
+  { name: 'fixed_asset_groups', table: fixedAssetGroups },
   // v12: a corrected purchase price before its voucher, its Kardex rows and the lines of its document
   { name: 'sales_correction_lines', table: salesCorrectionLines },
   { name: 'sales_corrections', table: salesCorrections },

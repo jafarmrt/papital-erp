@@ -25,6 +25,7 @@ export const PARTY_BANK_INFO_PERMISSIONS = [
   'accounting.history_import',
   'accounting.purchase_correction',
   'accounting.sales_correction',
+  'accounting.fixed_assets',
 ] as const;
 
 export async function canSeePartyBankInfo(user: { role?: string } | undefined): Promise<boolean> {

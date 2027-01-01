@@ -67,6 +67,9 @@ export const CRITICAL_AUDIT_ENTITIES = [
   'purchase_correction',
   'opening_correction',
   'sales_correction',
+  'fixed_asset',
+  'fixed_asset_group',
+  'fixed_asset_depreciation',
   // v12 colleague sales: a colleague's or partner's invoice settled from their running account
   'تسویه از حساب جاری',
   'حسابداری:کدینگ_پیش‌فرض',

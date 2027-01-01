@@ -11355,6 +11355,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // request 9: the price of a final sales invoice corrected by a record of its own
   const { runSalesCorrectionV12Tests } = await import('../regression/salesCorrectionV12Tests.js');
   results.push(...await runSalesCorrectionV12Tests(shouldRun));
+  // v12 evaluation: the register of fixed assets and their monthly depreciation
+  const { runFixedAssetsV12Tests } = await import('../regression/fixedAssetsV12Tests.js');
+  results.push(...await runFixedAssetsV12Tests(shouldRun));
   // request 21: past euro invoices of ordinary customers and the money that settles them
   const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));

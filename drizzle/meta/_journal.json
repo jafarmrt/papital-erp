@@ -589,6 +589,13 @@
       "when": 1800403500000,
       "tag": "0083_proforma_validity",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1800413500000,
+      "tag": "0084_fixed_assets",
+      "breakpoints": true
     }
   ]
 }

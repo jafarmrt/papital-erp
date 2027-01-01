@@ -14,6 +14,9 @@ const TREASURY_OPENING_SQL = sql`(x.reference_module = 'treasury_opening' AND x.
 /** v12: the vouchers `postVoidResidueVoucher` and `postPriceShareReturn` issue with a void or a release; nothing else puts them back */
 const STOCK_VALUE_SQL = sql`(x.reference_module = 'inventory' AND x.reference_number ~ '^(VOID-RESIDUE-|PRICE-SHARE-)')`;
 
+/** v12 evaluation: what `fixedAssets/` posts; the two modules are closed to the voucher form */
+const FIXED_ASSET_SQL = sql`(x.reference_module IN ('fixed_asset', 'fixed_asset_depreciation') AND COALESCE(x.reference_number, '') ~ '^(FA|DEP)-')`;
+
 /**
  * v9.0.294 (TD-552، B03-10، تصمیم ت۸ الف): منشأ هر سند حسابداری. پیوندها همان ستون‌هایی‌اند که ابطال منشأ با آن‌ها سند را
  * می‌یابد: `source_document_id` (سند انبار، فاکتور، انبارگردانی)، `source_payroll_id`، `source_cheque_id` یا `cheques.voucher_id`،
@@ -56,6 +59,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'opening') THEN 'opening_correction'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id) THEN 'purchase_correction'
              WHEN EXISTS (SELECT 1 FROM sales_corrections s WHERE s.voucher_id = x.id) THEN 'sales_correction'
+             WHEN ${FIXED_ASSET_SQL} THEN x.reference_module
              WHEN ${STOCK_VALUE_SQL} THEN 'stock_value'
            END AS kind
       FROM chain c
@@ -69,6 +73,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
         OR EXISTS (SELECT 1 FROM credit_purchases p WHERE p.voucher_id = x.id)
         OR EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id)
         OR EXISTS (SELECT 1 FROM sales_corrections s WHERE s.voucher_id = x.id)
+        OR ${FIXED_ASSET_SQL}
         OR ${STOCK_VALUE_SQL}
      ORDER BY c.voucher_id, c.depth`);
   for (const row of res.rows as Array<{ voucher_id: number | string; kind: string | null }>) {

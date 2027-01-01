@@ -7,6 +7,7 @@ import { INITIAL_PIECEWORK_TASKS } from '../data/pieceworkTasksData.js';
 import { DEFAULT_CATEGORIES } from '../data/defaultCategories.js';
 import { money } from '../lib/money.js';
 import { AccountingService } from '../services/accounting.service.js';
+import { seedFixedAssetGroups } from '../services/accounting/fixedAssets/assetGroups.js';
 import { WorkflowDefinitionService } from '../services/workflow/workflowDefinitionService.js';
 import { logger } from '../middleware/logger.js';
 import { withAdvisoryLock, withAdvisoryLockWaiting, ADVISORY_LOCK_KEYS } from '../lib/advisoryLock.js';
@@ -147,6 +148,15 @@ export async function runSeed(
   } catch (err) {
     logger.error('[Seeder] Error seeding standard chart of accounts:', err);
     failedSections.push('chart of accounts');
+  }
+
+  // 9b. v12 evaluation: the usual groups of fixed assets, only while there is none
+  try {
+    const groups = await seedFixedAssetGroups();
+    if (groups > 0) logger.info(`[Seeder] Seeded ${groups} fixed asset groups.`);
+  } catch (err) {
+    logger.error('[Seeder] Error seeding fixed asset groups:', err);
+    failedSections.push('fixed asset groups');
   }
 
   // 10. Seed standard workflow definitions

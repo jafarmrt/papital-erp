@@ -6,7 +6,7 @@
  * `VOUCHER_HAS_SOURCE` است؛ اثر آن فقط با ابطال منشأ (و ثبت دوباره آن) تغییر می‌کند. پیش‌تر این کارها پذیرفته می‌شد و
  * دفتر از موجودی و سند منشأ جدا می‌افتاد (ناوردایی‌های I3 و I4).
  */
-export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense', 'credit_purchase', 'purchase_correction', 'purchase_cost', 'purchase_cost_cancel', 'opening_correction', 'sales_correction', 'stock_value'] as const;
+export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense', 'credit_purchase', 'purchase_correction', 'purchase_cost', 'purchase_cost_cancel', 'opening_correction', 'sales_correction', 'fixed_asset', 'fixed_asset_depreciation', 'stock_value'] as const;
 export type VoucherSourceKind = typeof VOUCHER_SOURCE_KINDS[number];
 
 export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
@@ -30,6 +30,9 @@ export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
   opening_correction: 'اصلاح بهای موجودی اولیه',
   // v12 request 9: another price of a final sales invoice, recorded on its page and changed by the next correction
   sales_correction: 'اصلاح قیمت فروش',
+  // v12 evaluation: an asset older than the books, or one sold or retired; and the depreciation of a month
+  fixed_asset: 'دارایی ثابت',
+  fixed_asset_depreciation: 'استهلاک ماهانه',
   // v12: what a void or a return leaves to settle between the stock and the ledger (`VOID-RESIDUE-…`, `PRICE-SHARE-…`)
   stock_value: 'تنظیم بهای انبار هنگام برگشت کالا',
 };
@@ -38,7 +41,7 @@ export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
 export const REVERSAL_REFERENCE_PREFIXES = ['REV-V', 'VOID-REPOST-V', 'RE-REV-V'] as const;
 
 /** Sources that are changed on their own page, not voided there and recorded again */
-export const HINTED_SOURCE_KINDS: readonly VoucherSourceKind[] = ['treasury_opening', 'purchase_correction', 'purchase_cost', 'purchase_cost_cancel', 'opening_correction', 'sales_correction'];
+export const HINTED_SOURCE_KINDS: readonly VoucherSourceKind[] = ['treasury_opening', 'purchase_correction', 'purchase_cost', 'purchase_cost_cancel', 'opening_correction', 'sales_correction', 'fixed_asset', 'fixed_asset_depreciation'];
 
 export function isReversalReference(referenceNumber?: string | null): boolean {
   const ref = referenceNumber ?? '';
@@ -63,6 +66,8 @@ export function voucherSourceHint(kind?: string | null): string | null {
   if (kind === 'purchase_cost_cancel') return 'در صفحهٔ همان سند خرید، «هزینه‌های خرید»، هزینه را دوباره ثبت کنید';
   if (kind === 'opening_correction') return 'در کاردکس همان کالا، «اصلاح بهای موجودی اولیه»، یک اصلاح دیگر ثبت کنید';
   if (kind === 'sales_correction') return 'در صفحهٔ همان فاکتور، «اصلاح قیمت فروش»، یک اصلاح دیگر ثبت کنید';
+  if (kind === 'fixed_asset') return 'در «دارایی‌های ثابت»، ثبت یا فروش همان دارایی را برگردانید';
+  if (kind === 'fixed_asset_depreciation') return 'در «دارایی‌های ثابت»، «استهلاک ماهانه»، سند همان ماه را لغو کنید و دوباره بسازید';
   return kind === 'stock_value' ? null : `${label} را ابطال کنید`;
 }
 
