@@ -15,12 +15,13 @@ import { auditPayrollUpdated } from './pieceworkAudit.js';
 import { assertPayrollVersion } from './payrollDuties.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns } from './payrollStatutory.js';
 import { statutoryRefusalHint } from './payrollStatutoryMonth.js';
+import { commissionPayrollColumns, resolvePayslipCommission } from '../salesCommission/payslipCommission.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 
 type AmountInput = number | string;
 
 /** The amount columns a draft edit can change; a change of any makes its user the payslip's last amounts editor */
-const EDITED_AMOUNTS = ['totalBonuses', 'totalDeductions', 'advanceDeduction', 'runningAccountDeduction',
+const EDITED_AMOUNTS = ['totalBonuses', 'salesCommission', 'totalDeductions', 'advanceDeduction', 'runningAccountDeduction',
   'employeeInsurance', 'employerInsurance', 'incomeTax', 'netPayable'] as const;
 
 export interface EditDraftPayrollInput {
@@ -39,6 +40,9 @@ export interface EditDraftPayrollInput {
   employerInsurance?: AmountInput | null;
   incomeTax?: AmountInput | null;
   statutoryOverrideReason?: string;
+  /** v12 evaluation: «پورسانت فروش»; left out = the stored amount when it was changed with a reason, else (and with null) the calculated one */
+  salesCommission?: AmountInput | null;
+  salesCommissionReason?: string;
   userId?: number;
   username: string;
   req?: unknown;
@@ -96,13 +100,17 @@ export async function editDraftPayroll(id: number, input: EditDraftPayrollInput)
       personnelId: before.personnelId, fullName: person?.fullName ?? '', deduction: running, alreadyDeducted: before.runningAccountDeduction ?? 0, statusCode: 422,
     });
     // v10.0.210 (TD-1087): کسورات قانونی با ناخالص تازه؛ مبلغی که پیش‌تر با شرح تغییر کرده می‌ماند مگر دوباره فرستاده شود
-    const gross = fin(before.totalPieceworkAmount ?? 0).add(before.totalFixedAmount ?? 0).add(bonuses);
+    const commission = await resolvePayslipCommission(tx, {
+      personnelId: before.personnelId, fullName: person?.fullName ?? '', startIso: before.startDate, endIso: before.endDate, isPrepayment: before.isPrepayment === 1, payrollId: id,
+    }, input.salesCommission !== undefined ? input.salesCommission : before.salesCommissionReason ? before.salesCommission.toString() : null, input.salesCommissionReason ?? before.salesCommissionReason);
+    const gross = fin(before.totalPieceworkAmount ?? 0).add(before.totalFixedAmount ?? 0).add(bonuses).add(commission.amount);
     const decided = decidedStatutoryParts({ amounts: before, reason: before.statutoryOverrideReason, calculated: before.statutoryCalculated });
     const enteredPart = (key: StatutoryKey) => (input[key] !== undefined ? input[key] : decided.includes(key) ? before[key].toString() : null);
     const statutory = await resolvePayrollStatutory(tx, {
       person: { id: before.personnelId, ...person },
       period: { startIso: before.startDate, endIso: before.endDate, payrollId: id },
       gross,
+      commission: commission.amount,
       entered: { employeeInsurance: enteredPart('employeeInsurance'), employerInsurance: enteredPart('employerInsurance'), incomeTax: enteredPart('incomeTax') },
       overrideReason: input.statutoryOverrideReason ?? before.statutoryOverrideReason ?? '',
     });
@@ -126,6 +134,7 @@ export async function editDraftPayroll(id: number, input: EditDraftPayrollInput)
       totalDeductions: money(deductions.round(4)),
       advanceDeduction: money(advance.round(4)),
       runningAccountDeduction: money(running.round(4)),
+      ...commissionPayrollColumns(commission),
       ...statutoryPayrollColumns(statutory),
       netPayable: money(net),
     };

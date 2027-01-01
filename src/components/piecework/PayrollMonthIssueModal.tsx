@@ -21,7 +21,7 @@ interface PayrollMonthIssueModalProps {
   onIssued: () => void;
 }
 
-const COLUMNS = ['نام همکار', 'کارکرد', 'حقوق ثابت', 'پاداش', 'بیمه و مالیات', 'سایر کسورات', 'کسر مساعده', 'کسر از حساب جاری', 'خالص پرداختی'];
+const COLUMNS = ['نام همکار', 'کارکرد', 'حقوق ثابت', 'پورسانت فروش', 'پاداش', 'بیمه و مالیات', 'سایر کسورات', 'کسر مساعده', 'کسر از حساب جاری', 'خالص پرداختی'];
 
 /**
  * v12, request 22: «صدور فیش‌های ماه». The month's colleagues in one list, each with the payslip the single issue would
@@ -81,7 +81,7 @@ export function PayrollMonthIssueModal({ onClose, onIssued }: PayrollMonthIssueM
           <p className="text-[11px] font-bold text-slate-500">همهٔ مبلغ‌های این پنجره به ریال است. بیمه و مالیات را سامانه حساب می‌کند؛ تغییر آن پس از صدور، با ویرایش فیش پیش‌نویس.</p>
         </div>
         <div ref={amounts} data-decimal-scope="" className="px-4 pb-4 overflow-auto grow space-y-2">
-          {month.month === null && <p className="text-xs font-bold text-slate-500">ماه را انتخاب کنید تا فهرست همکارانی که در آن ماه حقوق ثابت یا کارکرد بی فیش دارند بیاید.</p>}
+          {month.month === null && <p className="text-xs font-bold text-slate-500">ماه را انتخاب کنید تا فهرست همکارانی که در آن ماه حقوق ثابت، کارکرد بی فیش یا پورسانت دارند بیاید.</p>}
           {read.known && <ReadNotice read={read} title="فهرست این ماه با آخرین مبلغ‌ها حساب نشد" />}
           {[...shared].map(text => (
             <p key={text} className="flex items-start gap-1 text-[11px] font-bold leading-5 text-amber-800"><Info size={13} className="shrink-0 mt-0.5" />{text}</p>
@@ -98,7 +98,7 @@ export function PayrollMonthIssueModal({ onClose, onIssued }: PayrollMonthIssueM
               </thead>
               <tbody className="divide-y divide-slate-100 font-bold">
                 {rows.length === 0 ? (
-                  <ListStateRow colSpan={COLUMNS.length + 1} read={read} failedTitle="فهرست این ماه خوانده نشد" empty="در این ماه کسی حقوق ثابت یا کارکرد بی فیش ندارد." />
+                  <ListStateRow colSpan={COLUMNS.length + 1} read={read} failedTitle="فهرست این ماه خوانده نشد" empty="در این ماه کسی حقوق ثابت، کارکرد بی فیش یا پورسانت ندارد." />
                 ) : rows.map(row => (
                   <PayrollMonthIssueRow key={row.personnelId} row={row} edit={month.edits[row.personnelId] ?? {}} ticked={month.isTicked(row)} disabled={saving}
                     warnings={row.warnings.filter(text => !shared.has(text))} onTick={on => month.tick(row.personnelId, on)}

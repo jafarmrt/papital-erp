@@ -57,6 +57,7 @@ export function PayrollMonthIssueRow({ row, edit, ticked, disabled, warnings, on
         </div>
       </td>
       <td className={`${cell} font-mono`} data-label="حقوق ثابت">{shown(figures?.fixed)}</td>
+      <td className={`${cell} font-mono`} data-label="پورسانت فروش">{shown(figures?.commission)}</td>
       <td className={cell} data-label="پاداش">
         <DecimalInput aria-label={`پاداش ${fullName}`} min="0" value={edit.bonuses ?? 0} disabled={locked} onValueChange={v => onEdit({ bonuses: amount(v) })} className={field} />
       </td>

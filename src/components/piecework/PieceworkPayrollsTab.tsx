@@ -166,7 +166,7 @@ export function PieceworkPayrollsTab({
                 <th className="p-3">نام پرسنل</th>
                 <th className="p-3">بازه زمانی</th>
                 <th className="p-3 text-center">{`مبلغ کارکرد (${curLbl})`}</th>
-                <th className="p-3 text-center">{`پاداش / مزایا (${curLbl})`}</th>
+                <th className="p-3 text-center">{`پاداش و پورسانت (${curLbl})`}</th>
                 <th className="p-3 text-center">{`کسورات (${curLbl})`}</th>
                 {/* v9.0.328 (TD-815): بی این ستون «کارکرد + پاداش − کسورات» با «خالص» نمی‌خواند */}
                 <th className="p-3 text-center">{`کسر مساعده و حساب جاری (${curLbl})`}</th>

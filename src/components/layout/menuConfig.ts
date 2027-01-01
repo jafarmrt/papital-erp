@@ -40,7 +40,8 @@ import {
   Store,
   SlidersHorizontal,
   PanelTop,
-  Factory
+  Factory,
+  BadgePercent
 } from 'lucide-react';
 import { User } from '../../types';
 import { canOpenPage } from '../../lib/permissions/pageAccess';
@@ -152,6 +153,7 @@ export function getMenuGroups(
         // V10-5.4: گزارش کار روزانه به گروه HR منتقل شد
         { name: 'گزارش کار روزانه', path: '/daily-logs', icon: CalendarCheck, visible: open('/daily-logs') },
         { name: 'حقوق و دستمزد', path: '/piecework', icon: Calculator, visible: open('/piecework') },
+        { name: 'پورسانت فروش', path: '/sales-commission', icon: BadgePercent, visible: open('/sales-commission') },
         // فیش‌های حقوقی من: برای تمام کاربران لاگین‌شده (پرسنلی که کاربر سیستم هستند)
         { name: 'فیش‌های حقوقی من', path: '/my-payslips', icon: Wallet, visible: open('/my-payslips') },
       ]

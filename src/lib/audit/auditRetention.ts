@@ -92,6 +92,8 @@ export const CRITICAL_AUDIT_ENTITIES = [
   // v10.0.210 (TD-1087): نرخ‌های سالانه بیمه و مالیات حقوق
   'نرخ بیمه و مالیات حقوق',
   'نرخ عیدی سالانه',
+  // v12 evaluation: the percent, target and bonus of a seller
+  'هدف و پورسانت فروش',
   // طرف حساب
   'مشتری',
   'طرف حساب',

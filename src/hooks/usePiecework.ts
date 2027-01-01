@@ -34,6 +34,8 @@ import { fixedSalaryOf, hasFixedSalaryBetween, salaryTermsOf } from '../lib/payr
 import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceBoundsOf, serviceEndOf, serviceStartOf } from '../lib/payroll/payrollPeriod';
 import { refreshSuggestedRates, submittedRate, suggestedRate } from '../lib/payroll/workLogRate';
 import { EMPTY_STATUTORY_ENTRY, statutoryPayloadOf, type PayrollStatutoryEntry } from '../lib/payroll/statutoryForm';
+import { EMPTY_COMMISSION_ENTRY, commissionAmountOf, commissionPayloadOf, type PayslipCommissionEntry } from '../lib/salesCommission/payslipCommission';
+import { usePayslipCommission } from './queries/useSalesCommissionQueries';
 import { withRowKey, withRowKeys, type KeyedRow } from '../lib/rowKey';
 import { idempotentReplayMessage, isIdempotentReplay } from '../lib/idempotentReplay';
 import {
@@ -186,6 +188,8 @@ export function usePiecework() {
   const [payrollPrepaymentReason, setPayrollPrepaymentReason] = useState<string>('');
   // v10.0.210 (TD-1087): بیمه و مالیات نوشته‌شده؛ کادر خالی یعنی پیشنهاد سرور
   const [payrollStatutory, setPayrollStatutory] = useState<PayrollStatutoryEntry>(EMPTY_STATUTORY_ENTRY);
+  // v12 evaluation: «پورسانت فروش» written for this colleague; without one the payslip takes the calculated amount
+  const [typedCommission, setTypedCommission] = useState<{ personnelId: number | ''; entry: PayslipCommissionEntry } | null>(null);
   const [isSavingPayroll, setIsSavingPayroll] = useState<boolean>(false);
 
   // Modal 4: View Payslip. 10.3 (ARCH review finding 3, part 15): the window shows its payslip's cache entry, so a payment,
@@ -572,6 +576,7 @@ export function usePiecework() {
     setPayrollIsPrepayment(false);
     setPayrollPrepaymentReason('');
     setPayrollStatutory(EMPTY_STATUTORY_ENTRY);
+    setTypedCommission(null);
     setIsPayrollModalOpen(true);
   };
 
@@ -610,16 +615,29 @@ export function usePiecework() {
     return `سهم حقوق ثابت این فیش ${formatPersianPrice(payrollFixedShares.total.toNumber())} است — ${parts.join('، ')}.`;
   }, [payrollFixedShares]);
 
+  // v12 evaluation: what the seller's commission gives this payslip; a prepayment holds the fixed salary alone
+  const payrollStartIso = toStorageDate(payrollStartDate) || '';
+  const payrollEndIso = toStorageDate(payrollEndDate) || '';
+  const commissionOffer = usePayslipCommission(
+    payrollPersonnelId && payrollStartIso && payrollEndIso && payrollStartIso <= payrollEndIso && !payrollIsPrepayment
+      ? { personnelId: Number(payrollPersonnelId), startDate: payrollStartIso, endDate: payrollEndIso } : null, isPayrollModalOpen);
+  const commissionEntry = typedCommission && typedCommission.personnelId === payrollPersonnelId ? typedCommission.entry : EMPTY_COMMISSION_ENTRY;
+  const payrollCommission = {
+    ...commissionOffer, entry: commissionEntry, amount: commissionAmountOf(commissionEntry, commissionOffer.preview),
+    setEntry: (entry: PayslipCommissionEntry) => setTypedCommission({ personnelId: payrollPersonnelId, entry }),
+  };
+  const payrollCommissionAmount = payrollCommission.amount;
+
   // v10.0.210 (TD-1087): ناخالص فیش برای پیشنهاد بیمه و مالیات — کارکرد (جز پیش‌پرداخت) + سهم حقوق ثابت + پاداش، همان جمع سرور
   const payrollStatutoryGross = useMemo(() => {
     const piecework = payrollIsPrepayment ? 0 : payrollPreviewLogs.reduce((sum, l) => sum + Number(l.totalAmount || 0), 0);
-    return piecework + (payrollFixedShares?.total.toNumber() ?? 0) + Number(payrollBonuses || 0);
-  }, [payrollIsPrepayment, payrollPreviewLogs, payrollFixedShares, payrollBonuses]);
+    return piecework + (payrollFixedShares?.total.toNumber() ?? 0) + Number(payrollBonuses || 0) + payrollCommissionAmount;
+  }, [payrollIsPrepayment, payrollPreviewLogs, payrollFixedShares, payrollBonuses, payrollCommissionAmount]);
 
   // V1.9.0: کسر از مساعده/وام پرسنلی — بستانکار حساب مساعده در سند تسویه؛ v12: با ماندهٔ همان شخص پر می‌شود
   const payrollAdvance = usePayrollAdvanceDeduction({
-    isOpen: isPayrollModalOpen, personnelId: payrollPersonnelId, startDate: toStorageDate(payrollStartDate) || '', endDate: toStorageDate(payrollEndDate) || '',
-    gross: payrollStatutoryGross, deductions: payrollDeductions, runningDeduction: payrollRunningDeduction, statutory: payrollStatutory,
+    isOpen: isPayrollModalOpen, personnelId: payrollPersonnelId, startDate: payrollStartIso, endDate: payrollEndIso,
+    gross: payrollStatutoryGross, commission: payrollCommissionAmount, deductions: payrollDeductions, runningDeduction: payrollRunningDeduction, statutory: payrollStatutory,
   });
 
   const handleGeneratePayroll = async (e: FormEvent) => {
@@ -639,7 +657,7 @@ export function usePiecework() {
 
     // V10-4.4: برای پرسنل با حقوق ثابت/ترکیبی، صدور فیش بدون ردیف کارکرد نیز مجاز است
     // v8.0.30 (TD-284): سهم ثابت هر ماه شمسیِ بازه به نسبت روزها — مطابق منطق سمت سرور
-    if ((payrollIsPrepayment || payrollPreviewLogs.length === 0) && !(payrollFixedShares?.total.isPositive() ?? false)) {
+    if ((payrollIsPrepayment || payrollPreviewLogs.length === 0) && !(payrollFixedShares?.total.isPositive() ?? false) && !(payrollCommissionAmount > 0)) {
       hotToast.error(payrollFixedShares && payrollFixedShares.months.length > 0
         ? 'سهم حقوق ثابت این بازه قبلاً در فیش دیگری محاسبه شده و کارکرد کارمزدی معوقی هم در این بازه وجود ندارد'
         : 'هیچ کارکرد تسویه‌نشده‌ای در این بازه یافت نشد');
@@ -663,6 +681,7 @@ export function usePiecework() {
         notes: payrollNotes || undefined,
         isPrepayment: payrollIsPrepayment || undefined,
         prepaymentReason: payrollIsPrepayment ? payrollPrepaymentReason.trim() : undefined,
+        ...commissionPayloadOf(commissionEntry, commissionOffer.preview),
         ...statutoryPayloadOf(payrollStatutory)
       };
 
@@ -826,6 +845,7 @@ export function usePiecework() {
     payrollStatutory,
     setPayrollStatutory,
     payrollStatutoryGross,
+    payrollCommission,
     setPayrollIsPrepayment,
     payrollPrepaymentReason,
     setPayrollPrepaymentReason,

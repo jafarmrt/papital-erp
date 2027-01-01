@@ -7,6 +7,8 @@ import { PersonnelFormModal } from '../components/personnel/PersonnelFormModal';
 import { PersonnelAccountCloseField } from '../components/personnel/PersonnelAccountCloseField';
 import { PayslipSalaryDifferenceNotice } from '../components/personnel/PayslipSalaryDifferenceNotice';
 import { PersonnelDetailModal } from '../components/personnel/PersonnelDetailModal';
+import { CommissionTermsModal } from '../components/salesCommission/CommissionTermsModal';
+import { COMMISSION_MANAGE_PERMISSION } from '../lib/salesCommission/commissionReport';
 import { PersonnelExcelModal } from '../components/personnel/PersonnelExcelModal';
 import { PERSONNEL_USER_LINK_PERMISSION, usersLinkedToOtherPersonnel } from '../lib/personnel/personnelUserLinks';
 import { PERSONNEL_MANAGE_PERMISSION } from '../lib/permissions/personnelPermissions';
@@ -16,6 +18,8 @@ export function PersonnelPage() {
   const [showExcelModal, setShowExcelModal] = useState<boolean>(false);
   // OBS-R2-55: every write button asks the key of its API
   const canManage = useHasPermission(PERSONNEL_MANAGE_PERMISSION);
+  const canSetCommission = useHasPermission(COMMISSION_MANAGE_PERMISSION);
+  const [commissionOf, setCommissionOf] = useState<{ id: number; fullName: string } | null>(null);
   // v11 phase 6.2 (X6): linking a person to an account, or unlinking it, is the server's «مدیریت کاربران» rule
   const canLinkUser = useHasPermission(PERSONNEL_USER_LINK_PERMISSION);
   const { user } = useAuth();
@@ -160,7 +164,9 @@ export function PersonnelPage() {
           setShowDetailModal(false);
           handleOpenEditModal(p);
         } : undefined}
+        onCommission={canSetCommission ? (p) => setCommissionOf({ id: p.id, fullName: p.fullName }) : undefined}
       />
+      {commissionOf && <CommissionTermsModal personnelId={commissionOf.id} fullName={commissionOf.fullName} onClose={() => setCommissionOf(null)} />}
 
       {/* Modal 3: Excel Import / Export */}
       <PersonnelExcelModal

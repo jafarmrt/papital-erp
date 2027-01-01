@@ -15,6 +15,7 @@ import { daysOfMonth, jalaliMonthsInPeriod } from './fixedSalaryProration.js';
  *   بیمه سهم کارگر = گرد(پایه بیمه × درصد کارگر ÷ ۱۰۰)، بیمه سهم کارفرما همین با درصد کارفرما (به ریال)
  *   پایه مالیات = ناخالص − (بیمه سهم کارگر اگر گزینه «از پایه مالیات کم شود» روشن باشد)
  *   مالیات = گرد(جمع هر پله: نرخ × (کمینه(پایه، تا × کسر ماه) − از × کسر ماه) برای بخش مثبت)
+ *   v12: پورسانت فروش اگر در تنظیم همان سال مشمول بیمه (یا مالیات) نباشد، از ناخالصِ پایه بیمه (یا مالیات) کنار می‌رود
  *   مبلغ هر فیش = مبلغ جمع − آنچه فیش‌های دیگر همان ماه گرفته‌اند (کف ۰)
  */
 
@@ -36,6 +37,9 @@ export interface StatutoryRates {
   taxBrackets: TaxBracket[];
   /** سهم بیمه کارگر از پایه مالیات کم شود */
   deductInsuranceFromTax: boolean;
+  /** v12 evaluation: whether «پورسانت فروش» counts for insurance, and for tax; left out = it does */
+  commissionInsured?: boolean;
+  commissionTaxed?: boolean;
 }
 
 export interface StatutoryCoverage {
@@ -89,6 +93,8 @@ export interface StatutoryPayslip extends StatutoryAmounts {
   startIso: string;
   endIso: string;
   gross: DecimalValue;
+  /** the part of the gross that is a sales commission */
+  commission?: DecimalValue;
   /** a part of it counts with the calculated amount in place of the one it holds */
   decided: boolean;
   /** the parts that were calculated at its issue or last edit, a calculated 0 included */
@@ -173,15 +179,18 @@ export const isCovered = (coverage: StatutoryCoverage, key: StatutoryKey): boole
 const beyondRial = (value: FinancialDecimal): FinancialDecimal => (value.greaterThanOrEqual(1) ? value : fin(0));
 
 /** The insurance and tax of some payslips on their total */
-function totalOf(payslips: Array<Period & { gross: DecimalValue }>, rates: StatutoryRates, coverage: StatutoryCoverage) {
+function totalOf(payslips: Array<Period & { gross: DecimalValue; commission?: DecimalValue }>, rates: StatutoryRates, coverage: StatutoryCoverage) {
   const fraction = coveredMonthFraction(payslips);
   const gross = payslips.reduce((sum, payslip) => sum.add(positive(fin(payslip.gross))), fin(0));
+  const commission = payslips.reduce((sum, payslip) => sum.add(fin(payslip.commission ?? 0)), fin(0));
+  const insured = rates.commissionInsured === false ? positive(gross.subtract(commission)) : gross;
+  const taxed = rates.commissionTaxed === false ? positive(gross.subtract(commission)) : gross;
   const cap = fin(rates.insuranceWageCap ?? 0);
   const capped = cap.isPositive() ? cap.multiply(fraction) : null;
-  const insuranceBase = coverage.insurance ? (capped && gross.greaterThan(capped) ? capped : gross) : fin(0);
+  const insuranceBase = coverage.insurance ? (capped && insured.greaterThan(capped) ? capped : insured) : fin(0);
   const employeeInsurance = insuranceBase.multiply(fin(rates.employeeInsurancePercent)).divide(100, 10).round(0);
   const employerInsurance = insuranceBase.multiply(fin(rates.employerInsurancePercent)).divide(100, 10).round(0);
-  const taxBase = coverage.tax ? positive(gross.subtract(rates.deductInsuranceFromTax ? employeeInsurance : 0)) : fin(0);
+  const taxBase = coverage.tax ? positive(taxed.subtract(rates.deductInsuranceFromTax ? employeeInsurance : 0)) : fin(0);
   const incomeTax = coverage.tax ? bracketTax(taxBase, rates.taxBrackets, fraction).round(0) : fin(0);
   return { fraction, gross, insuranceBase, taxBase, amounts: { employeeInsurance, employerInsurance, incomeTax } };
 }
@@ -194,6 +203,7 @@ function totalOf(payslips: Array<Period & { gross: DecimalValue }>, rates: Statu
  */
 export function suggestStatutoryDeductions(input: {
   gross: DecimalValue;
+  commission?: DecimalValue;
   startIso: string;
   endIso: string;
   rates: StatutoryRates | null;

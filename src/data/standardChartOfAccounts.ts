@@ -161,4 +161,6 @@ export const STANDARD_CHART_OF_ACCOUNTS: InitialAccountItem[] = [
   { code: '7014', name: 'هزینه عیدی و پاداش', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
   { code: '7015', name: 'هزینه استهلاک دارایی‌های ثابت', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
   { code: '7016', name: 'زیان فروش و کنار گذاشتن دارایی ثابت', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
+  // v12 evaluation (migration `sales_commission`): the sales commission of a payslip
+  { code: '7017', name: 'هزینه پورسانت فروش', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
 ];

@@ -383,6 +383,11 @@ export class AccountMappingService {
     return this.resolveAccount('eidiExpenseAccountCode', tx);
   }
 
+  /** v12 evaluation: the sales commission of a payslip (7017 by default) */
+  static async getSalesCommissionExpenseAccount(tx?: DbExecutor): Promise<Account | null> {
+    return this.resolveAccount('salesCommissionExpenseAccountCode', tx);
+  }
+
   /**
    * V2.0.0: حساب سرمایه اولیه — طرف حساب اسناد افتتاحیه (موجودی اولیه خزانه/انبار)
    */

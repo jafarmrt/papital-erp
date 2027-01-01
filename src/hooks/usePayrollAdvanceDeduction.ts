@@ -13,6 +13,8 @@ export interface PayrollAdvanceForm {
   startDate: string;
   endDate: string;
   gross: number;
+  /** the «پورسانت فروش» inside the gross */
+  commission: number;
   deductions: number;
   runningDeduction: number;
   statutory: PayrollStatutoryEntry;
@@ -29,7 +31,7 @@ export function usePayrollAdvanceDeduction(form: PayrollAdvanceForm) {
   const complete = personnelId !== null && !!form.startDate && !!form.endDate;
   const balanceRead = useOpeningRead(useAdvanceBalanceQuery(personnelId), form.isOpen);
   const statutoryRead = useOpeningRead(useStatutoryPreviewQuery<{ suggestion?: StatutoryAmounts } | null>(
-    complete ? { personnelId, startDate: form.startDate, endDate: form.endDate, gross: form.gross } : null,
+    complete ? { personnelId, startDate: form.startDate, endDate: form.endDate, gross: form.gross, commission: form.commission } : null,
   ), form.isOpen);
 
   const outstanding = personnelId === null ? 0 : balanceRead.current?.outstandingAdvance ?? 0;

@@ -55,7 +55,8 @@ export function PieceworkPayrollRow({ payroll, selection, isSyncing, onApprove, 
         {rial.number(payroll.totalPieceworkAmount)}
       </td>
       <td className="p-3 text-center font-mono text-emerald-600">
-        +{rial.number(payroll.totalBonuses || 0)}
+        +{rial.number((Number(payroll.totalBonuses) || 0) + (Number(payroll.salesCommission) || 0))}
+        {(Number(payroll.salesCommission) || 0) > 0 && <span className="block text-[11px]">{`پورسانت: ${rial.number(payroll.salesCommission ?? 0)}`}</span>}
       </td>
       <td className="p-3 text-center font-mono text-rose-600">
         -{rial.number(payroll.totalDeductions || 0)}

@@ -31,6 +31,8 @@ export interface StatutoryRatesView {
   insuranceWageCap: string;
   taxBrackets: TaxBracket[];
   deductInsuranceFromTax: boolean;
+  commissionInsured: boolean;
+  commissionTaxed: boolean;
   version: number;
 }
 
@@ -42,6 +44,8 @@ function viewOf(row: RatesRow): StatutoryRatesView {
     insuranceWageCap: fin(row.insuranceWageCap).toString(),
     taxBrackets: Array.isArray(row.taxBrackets) ? row.taxBrackets : [],
     deductInsuranceFromTax: row.isInsuranceDeductedFromTax === 1,
+    commissionInsured: row.isCommissionInsured === 1,
+    commissionTaxed: row.isCommissionTaxed === 1,
     version: row.version,
   };
 }
@@ -65,6 +69,9 @@ export interface SaveStatutoryRatesInput {
   insuranceWageCap?: DecimalValue;
   taxBrackets: Array<{ from: DecimalValue; to?: DecimalValue | null; rate: DecimalValue }>;
   deductInsuranceFromTax?: boolean;
+  /** v12 evaluation: whether «پورسانت فروش» counts for insurance and for tax; left out = it does, as the bonus */
+  commissionInsured?: boolean;
+  commissionTaxed?: boolean;
   /** نسخه نرخ‌های موجود همان سال؛ برای سال تازه خالی */
   version?: number;
   req?: unknown;
@@ -86,6 +93,8 @@ export async function saveStatutoryRates(input: SaveStatutoryRatesInput): Promis
     insuranceWageCap: decimalText(input.insuranceWageCap ?? 0),
     taxBrackets: brackets,
     deductInsuranceFromTax: input.deductInsuranceFromTax === true,
+    commissionInsured: input.commissionInsured !== false,
+    commissionTaxed: input.commissionTaxed !== false,
   };
   const refusal = statutoryRatesError(rates);
   if (refusal) throw new ValidationError(refusal, undefined, 'PAYROLL_RATES_INVALID');
@@ -96,6 +105,8 @@ export async function saveStatutoryRates(input: SaveStatutoryRatesInput): Promis
     insuranceWageCap: money(String(rates.insuranceWageCap)),
     taxBrackets: brackets,
     isInsuranceDeductedFromTax: rates.deductInsuranceFromTax ? 1 : 0,
+    isCommissionInsured: rates.commissionInsured ? 1 : 0,
+    isCommissionTaxed: rates.commissionTaxed ? 1 : 0,
   };
   return idempotentTransaction(async (tx) => {
     const [before] = await tx.select().from(payrollStatutoryRates).where(eq(payrollStatutoryRates.jalaliYear, rates.jalaliYear)).for('update');
@@ -178,13 +189,13 @@ export interface StatutoryPeriod {
  * v12: on the total of the payslips of the month, less what the others hold (`suggestStatutoryDeductions`)
  */
 export async function suggestPayrollStatutory(
-  person: StatutoryPersonnel, period: StatutoryPeriod, gross: DecimalValue, db: DbExecutor,
+  person: StatutoryPersonnel, period: StatutoryPeriod, gross: DecimalValue, db: DbExecutor, commission: DecimalValue = 0,
 ): Promise<{ suggestion: StatutorySuggestion; calculated: StatutoryCalculated; jalaliYear: number | null; warning: string | null; covered: StatutoryCoverage }> {
   const covered = { insurance: Number(person.isInsuranceCovered ?? 0) === 1, tax: Number(person.isTaxCovered ?? 0) === 1 };
   const jalaliYear = payrollStatutoryYear(period.endIso);
   const rates = jalaliYear !== null && (covered.insurance || covered.tax) ? await statutoryRatesOfYear(jalaliYear, db) : null;
   const month = rates ? await payslipsOfStatutoryMonth(db, person.id, period.endIso) : [];
-  const suggestion = suggestStatutoryDeductions({ gross, ...period, rates: rates ? ratesOf(rates) : null, coverage: covered, month });
+  const suggestion = suggestStatutoryDeductions({ gross, commission, ...period, rates: rates ? ratesOf(rates) : null, coverage: covered, month });
   const warning = (covered.insurance || covered.tax) && !rates
     ? `نرخ‌های بیمه و مالیات حقوق سال ${toPersianDigits(jalaliYear ?? '')} ثبت نشده است؛ کسورات قانونی این فیش حساب نشد. دارنده «نرخ‌های بیمه و مالیات حقوق» آن را در تنظیمات وارد کند.`
     : statutoryMonthWarning(suggestion);
@@ -203,12 +214,14 @@ export async function resolvePayrollStatutory(
     person: StatutoryPersonnel;
     period: StatutoryPeriod;
     gross: DecimalValue;
+    /** the part of the gross that is a sales commission */
+    commission?: DecimalValue;
     /** a part left out, or null, is the calculated amount */
     entered: Partial<Record<StatutoryKey, DecimalValue | null>>;
     overrideReason?: string;
   },
 ): Promise<StatutoryResolution> {
-  const { suggestion, calculated, jalaliYear, warning } = await suggestPayrollStatutory(input.person, input.period, input.gross, tx);
+  const { suggestion, calculated, jalaliYear, warning } = await suggestPayrollStatutory(input.person, input.period, input.gross, tx, input.commission);
   const pick = (key: StatutoryKey) => {
     const v = input.entered[key];
     return v === undefined || v === null || String(v).trim() === '' ? suggestion[key] : fin(v).round(4).toString();
@@ -245,7 +258,7 @@ export async function statutoryPersonnel(personnelId: number): Promise<(Statutor
  * پیش‌نمایش فرم صدور فیش: مبلغ پیشنهادی بیمه و مالیات برای ناخالصی که فرم حساب کرده است. فرم مبلغ را فقط وقتی کاربر
  * تغییرش داده می‌فرستد، پس صدور همیشه پیشنهاد خود سرور را روی ناخالص واقعی فیش می‌گیرد.
  */
-export async function previewPayrollStatutory(input: { personnelId: number; startDate: string; endDate: string; gross: DecimalValue; payrollId?: number }) {
+export async function previewPayrollStatutory(input: { personnelId: number; startDate: string; endDate: string; gross: DecimalValue; commission?: DecimalValue; payrollId?: number }) {
   const startIso = requireStorageDate(input.startDate, 'تاریخ شروع دوره فیش');
   const endIso = requireStorageDate(input.endDate, 'تاریخ پایان دوره فیش');
   if (!startIso || !endIso || startIso > endIso) {
@@ -253,5 +266,5 @@ export async function previewPayrollStatutory(input: { personnelId: number; star
   }
   const person = await statutoryPersonnel(input.personnelId);
   if (!person) throw new NotFoundError('پرسنل انتخاب‌شده یافت نشد');
-  return suggestPayrollStatutory(person, { startIso, endIso, payrollId: input.payrollId }, input.gross, orm);
+  return suggestPayrollStatutory(person, { startIso, endIso, payrollId: input.payrollId }, input.gross, orm, input.commission);
 }

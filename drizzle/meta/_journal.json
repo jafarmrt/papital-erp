@@ -617,6 +617,13 @@
       "when": 1800443500000,
       "tag": "0087_invoice_discount_percent_seller",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1800453500000,
+      "tag": "0088_sales_commission",
+      "breakpoints": true
     }
   ]
 }

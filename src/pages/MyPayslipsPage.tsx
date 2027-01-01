@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { Wallet, FileText, Printer, BadgeCheck, Clock, Info } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Wallet, FileText, Printer, BadgeCheck, Clock, Info, BadgePercent } from 'lucide-react';
 import { PieceworkPayroll } from '../types';
-import { formatPersianDate, formatPersianNumber, formatPersianCode } from '../utils';
+import { formatPersianDate, formatPersianNumber, formatPersianCode, currentJalaliMonth } from '../utils';
 import { useRialDisplay } from '../hooks/useAppCurrency';
 import { PieceworkPayslipModal } from '../components/piecework/PieceworkPayslipModal';
 import { payrollStatusLabel } from '../lib/payroll/payrollStatusLabels';
 import { isPayablePayrollStatus } from '../lib/payroll/payrollPayable';
 import { useMyPayrollsQuery } from '../hooks/queries/usePayrollWindowQueries';
+import { useSellerMonthQuery } from '../hooks/queries/useSalesCommissionQueries';
+import { isSeller } from '../lib/salesCommission/commissionReport';
 import { ListState } from '../components/common/ListState';
 import { readStateOf } from '../lib/readState';
 
@@ -30,6 +33,9 @@ export default function MyPayslipsPage() {
   const payslipsRead = readStateOf(payslipsQuery);
   const [viewingPayroll, setViewingPayroll] = useState<PieceworkPayroll | null>(null);
   const rial = useRialDisplay();
+  // v12 evaluation: only a seller is offered the page of their commission
+  const [thisMonth] = useState(currentJalaliMonth);
+  const seller = isSeller(useSellerMonthQuery('mine', thisMonth.year, thisMonth.month).data);
 
   const paidCount = payslips.filter(p => p.status === 'paid').length;
   // فیش تأییدشده و نیمه‌پرداخت هر دو هنوز پرداخت (یا مانده پرداخت) می‌خواهند
@@ -52,6 +58,11 @@ export default function MyPayslipsPage() {
               مشاهده و چاپ فیش‌های حقوقی صادرشده برای شما (حقوق ثابت، کارمزدی یا ترکیبی)
             </p>
           </div>
+          {seller && (
+            <Link to="/my-commission" className="ms-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0">
+              <BadgePercent size={15} aria-hidden="true" />پورسانت فروش من
+            </Link>
+          )}
         </div>
       </div>
 

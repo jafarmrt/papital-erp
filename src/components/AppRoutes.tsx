@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { User } from '../types';
 import { PageLoader } from './PageLoader';
@@ -6,29 +6,8 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import TimezoneProvider from './providers/TimezoneProvider';
 import { ConfirmDialogHost } from './ConfirmDialogHost';
 import { ErrorBoundary } from './ErrorBoundary';
-import { reloadOnceForNewVersion } from '../lib/system/chunkReload';
+import { lazyWithRetry } from './lazyWithRetry';
 import { NotFoundPage } from './NotFoundPage';
-
-// Helper for resilient lazy loading with auto-retry and cache-busting reload
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-) {
-  return lazy(async () => {
-    try {
-      return await factory();
-    } catch (error: any) {
-      console.warn('Dynamic import failed, retrying module load...', error);
-      try {
-        await new Promise(r => setTimeout(r, 400));
-        return await factory();
-      } catch (err: any) {
-        // OBS-R2-92: one automatic reload per guard window for a chunk that cannot be loaded, never a loop
-        if (reloadOnceForNewVersion(err)) return new Promise(() => {});
-        throw err;
-      }
-    }
-  });
-}
 
 import Dashboard from '../pages/Dashboard';
 
@@ -70,6 +49,8 @@ const TransfersPage = lazyWithRetry(() => import('../pages/TransfersPage'));
 const DailyLogsPage = lazyWithRetry(() => import('../pages/DailyLogsPage'));
 const PersonnelPage = lazyWithRetry(() => import('../pages/PersonnelPage'));
 const PieceworkPayrollPage = lazyWithRetry(() => import('../pages/PieceworkPayrollPage'));
+const SalesCommissionPage = lazyWithRetry(() => import('../pages/SalesCommissionPage'));
+const MyCommissionPage = lazyWithRetry(() => import('../pages/MyCommissionPage'));
 const MyPayslipsPage = lazyWithRetry(() => import('../pages/MyPayslipsPage'));
 const WorkshopPage = lazyWithRetry(() => import('../pages/WorkshopPage'));
 const CRMPage = lazyWithRetry(() => import('../pages/CRMPage'));
@@ -262,6 +243,17 @@ export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoute
           <Suspense fallback={<PageLoader />}>
             <MyPayslipsPage />
           </Suspense>
+        } />
+        <Route path="/my-commission" element={
+          // v12 evaluation: a seller's own commission, for every signed-in user; it holds nobody else's
+          <Suspense fallback={<PageLoader />}>
+            <MyCommissionPage />
+          </Suspense>
+        } />
+        <Route path="/sales-commission" element={
+          <ProtectedRoute page="/sales-commission" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>
+            <SalesCommissionPage />
+          </ProtectedRoute>
         } />
         <Route path="/management-reports" element={
           <ProtectedRoute page="/management-reports" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>

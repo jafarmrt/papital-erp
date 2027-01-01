@@ -58,6 +58,10 @@ export function payrollSnapshot(row: PayrollRow): Snapshot {
     totalPieceworkAmount: text(row.totalPieceworkAmount),
     totalFixedAmount: text(row.totalFixedAmount),
     totalBonuses: text(row.totalBonuses),
+    // v12 evaluation: the sales commission paid, what the calculation gave and why they differ
+    salesCommission: text(row.salesCommission),
+    salesCommissionCalculated: text(row.salesCommissionCalculated),
+    salesCommissionReason: row.salesCommissionReason ?? '',
     totalDeductions: text(row.totalDeductions),
     deductionsDescription: row.deductionsDescription ?? '',
     advanceDeduction: text(row.advanceDeduction),

@@ -42,7 +42,7 @@ import { READ_OK } from './helpers/readStates';
 /** v12, request 22: «صدور فیش‌های ماه» and «تأیید انتخاب‌شده‌ها» on screen; the figures themselves are the server's (regression payroll_month) */
 const row = (personnelId: number, over: Partial<PayrollMonthRow> = {}): PayrollMonthRow => ({
   personnelId, fullName: `همکار ${personnelId}`, payslips: [], problem: null, nothingLeft: false, outstandingAdvance: 0, runningAccountDebt: 0, warnings: [],
-  figures: { workCount: 1, work: 1000, fixed: 0, bonuses: 0, deductions: 0, employeeInsurance: 0, incomeTax: 0, advanceDeduction: 0, runningAccountDeduction: 0, net: 1000 }, ...over,
+  figures: { workCount: 1, work: 1000, fixed: 0, bonuses: 0, commission: 0, deductions: 0, employeeInsurance: 0, incomeTax: 0, advanceDeduction: 0, runningAccountDeduction: 0, net: 1000 }, ...over,
 });
 const withNet = (net: number, advanceDeduction = 0) => ({ ...row(0).figures!, net, advanceDeduction });
 const CHANGED_NET = 'همکار 1: خالص فیش عوض شده است';

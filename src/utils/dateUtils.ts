@@ -201,6 +201,12 @@ export function getTodayJalaliDate(): string {
   return getShiftedJalaliDate(0);
 }
 
+/** The Jalali year and month of today, for a page that opens on the current month */
+export function currentJalaliMonth(): { year: number; month: number } {
+  const [year, month] = toEnglishDigits(getTodayJalaliDate()).split(/[/-]/).map(Number);
+  return { year, month };
+}
+
 /**
  * v8.0.49 (TD-312): تاریخ امروز میلادی `YYYY-MM-DD` در منطقه زمانی توافقی. `new Date().toISOString()` روز UTC است و
  * ثبت ۰۰:۰۰ تا ۰۳:۳۰ تهران را به دیروز (شب نوروز: سال مالی قبل) می‌برد.

@@ -42,6 +42,8 @@ export const ACCOUNT_MAPPING_CONCEPTS = [
   { key: 'fxGainAccountCode', label: 'سود تسعیر ارز', description: 'فرق ریالی تسویهٔ ارزی مشتری، تأمین‌کننده یا شریک با نرخ میانگین ماندهٔ ارزی همان طرف حساب، وقتی به سود شرکت است', defaultCode: '5201', accountTypes: REVENUE },
   { key: 'fxLossAccountCode', label: 'زیان تسعیر ارز', description: 'همان فرق، وقتی به زیان شرکت است', defaultCode: '7008', accountTypes: EXPENSE },
   { key: 'eidiExpenseAccountCode', label: 'هزینه عیدی و پاداش', description: 'سهم عیدی هر فیش حقوق و عیدی سالانه‌ای که انباشته نشده است', defaultCode: '7014', accountTypes: EXPENSE },
+  // v12 evaluation: what a seller earns on their invoices, paid with the payslip
+  { key: 'salesCommissionExpenseAccountCode', label: 'هزینه پورسانت فروش', description: 'پورسانت فروشنده در فیش حقوق', defaultCode: '7017', accountTypes: EXPENSE },
   // v12: fixed assets; the accounts of each group of assets are in the group itself
   { key: 'depreciationExpenseAccountCode', label: 'هزینه استهلاک', description: 'سند ماهانه استهلاک دارایی‌های ثابت', defaultCode: '7015', accountTypes: EXPENSE },
   { key: 'assetDisposalGainAccountCode', label: 'سود فروش دارایی ثابت', description: 'فروش دارایی ثابت به بیش از ارزش باقی‌مانده آن', defaultCode: '5205', accountTypes: REVENUE },

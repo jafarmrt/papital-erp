@@ -378,6 +378,10 @@ G  scripts/check-version-sync.ts
 12 src/hooks/usePersonnel.ts
 12 src/hooks/queries/usePersonnelQueries.ts
 12 src/lib/payroll/**
+12 src/routes/salesCommission.routes.ts
+12 src/services/salesCommission/**
+12 src/lib/salesCommission/**
+12 src/components/salesCommission/**
 12 src/types/personnel.types.ts
 12 src/data/pieceworkTasksData.ts
 

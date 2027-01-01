@@ -107,6 +107,8 @@ export interface StatutoryPreviewParams {
   startDate: string;
   endDate: string;
   gross: number;
+  /** the part of the gross that is «پورسانت فروش»: a setting of the year may leave it out of insurance or tax */
+  commission?: number;
   /** the draft payslip under edit, so that the month's total does not count it twice */
   payrollId?: number;
 }
@@ -121,6 +123,7 @@ export function useStatutoryPreviewQuery<T>(params: StatutoryPreviewParams | nul
       // of many amounts can carry more noise than that allows, and as a sum of 4-decimal amounts it is read to 4 decimals
       const gross = Math.max(0, p.gross || 0);
       const query = new URLSearchParams({ personnelId: String(p.personnelId), startDate: p.startDate, endDate: p.endDate, gross: computedDecimalText(gross) ?? gross.toFixed(4) });
+      if (p.commission) query.set('commission', computedDecimalText(p.commission) ?? p.commission.toFixed(4));
       if (p.payrollId !== undefined) query.set('payrollId', String(p.payrollId));
       return fetchJson<T>(`/piecework/statutory-preview?${query.toString()}`, { signal });
     },

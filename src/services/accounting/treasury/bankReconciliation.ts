@@ -51,10 +51,10 @@ function chequeRefusalReason(row: { bankAccountId: number | null; isDeleted: num
   return null;
 }
 
-/** تاریخ وصول چک: تاریخ آخرین گام «passed» تاریخچه، وگرنه سررسید */
-function clearingDate(history: unknown, dueDate: string | null): string {
+/** تاریخ وصول چک: تاریخ آخرین گام «passed» تاریخچه، وگرنه سررسید; v12: or of another last step, such as «spent» */
+export function clearingDate(history: unknown, dueDate: string | null, status: 'passed' | 'spent' = 'passed'): string {
   const steps = Array.isArray(history) ? history as Array<{ status?: unknown; date?: unknown }> : [];
-  const passed = [...steps].reverse().find(h => h?.status === 'passed' && typeof h.date === 'string' && h.date);
+  const passed = [...steps].reverse().find(h => h?.status === status && typeof h.date === 'string' && h.date);
   return passed ? String(passed.date) : (dueDate || '');
 }
 

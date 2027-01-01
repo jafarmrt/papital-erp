@@ -15,6 +15,7 @@ import { requireStorageDate } from '../../lib/storageDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { salaryTermsOfPersonnel } from '../personnel/personnelSalaryTerms.js';
+import { commissionPayrollColumns, resolvePayslipCommission } from '../salesCommission/payslipCommission.js';
 import { payslipEidiColumns, resolvePayslipEidiShare } from './payrollEidi.js';
 import { assertAdvanceDeductionWithinBalance, assertRunningDeductionWithinDebt } from './payrollRunningAccount.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns, type StatutoryEntryInput } from './payrollStatutory.js';
@@ -51,6 +52,9 @@ export interface GeneratePayrollInput extends StatutoryEntryInput {
   advanceDeduction?: AmountInput;
   /** v12 colleague sales part B: «کسر از حساب جاری همکار», at most what the colleague owes on 3208 */
   runningAccountDeduction?: AmountInput;
+  /** v12 evaluation: «پورسانت فروش»; left out = the calculated amount, another one needs the reason */
+  salesCommission?: AmountInput;
+  salesCommissionReason?: string;
   notes?: string;
   /** فیش پیش‌پرداخت: دوره‌ای که پایانش پس از امروز است، فقط حقوق ثابت، با دلیل الزامی (TD-1085) */
   isPrepayment?: boolean;
@@ -116,6 +120,7 @@ export async function checkedPayslipRequest(input: GeneratePayrollInput) {
     pId, sDate, eDate, isPrepayment, prepaymentReason, totBonusesFin, totDeductionsFin, deductionsNote, advanceDeductionFin, runningDeductionFin,
     statutoryEntry: { employeeInsurance: input.employeeInsurance, employerInsurance: input.employerInsurance, incomeTax: input.incomeTax },
     statutoryOverrideReason: input.statutoryOverrideReason,
+    commissionEntry: { amount: input.salesCommission, reason: input.salesCommissionReason },
   };
 }
 
@@ -212,7 +217,10 @@ export async function preparePayslip(tx: DbExecutor, request: PayslipRequest, op
     ].filter(Boolean).join(' — ');
   }
 
-  if (eligibleLogs.length === 0 && fixedPortionFin.lessThanOrEqual(0)) {
+  // v12 evaluation: what a seller earned up to the end of the period and no payslip gave yet; the personnel row is locked above
+  const commission = await resolvePayslipCommission(tx, { personnelId: pId, fullName: person.fullName, startIso: sDate, endIso: eDate, isPrepayment }, request.commissionEntry.amount, request.commissionEntry.reason);
+
+  if (eligibleLogs.length === 0 && fixedPortionFin.lessThanOrEqual(0) && !fin(commission.amount).isPositive()) {
     if (fixedIncluded && serviceEnd.kind === 'ended' && fixedEnd === null) {
       throw payrollRefusal(`همکاری ${person.fullName} در ${toPersianDigits(isoToJalaliDate(serviceEnd.endIso))} پایان یافته است؛ این بازه حقوق ثابت ندارد و کارکرد معوقی هم در آن نیست.`, 'PAYROLL_SERVICE_ENDED');
     }
@@ -241,10 +249,11 @@ export async function preparePayslip(tx: DbExecutor, request: PayslipRequest, op
   await assertRunningDeductionWithinDebt(tx, { personnelId: pId, fullName: person.fullName, deduction: runningDeductionFin, statusCode: 400 });
 
   // v10.0.210 (TD-1087، طرح حقوق §۳.۳): بیمه سهم کارگر و مالیات حقوق از خالص کم می‌شوند؛ سهم کارفرما هزینه کارفرماست
-  const statutory = await resolvePayrollStatutory(tx, { person: person, period: { startIso: sDate, endIso: eDate }, gross: pieceworkTotalFin.add(fixedPortionFin).add(totBonusesFin),
+  const grossFin = pieceworkTotalFin.add(fixedPortionFin).add(totBonusesFin).add(commission.amount);
+  const statutory = await resolvePayrollStatutory(tx, { person: person, period: { startIso: sDate, endIso: eDate }, gross: grossFin, commission: commission.amount,
     entered: request.statutoryEntry, overrideReason: request.statutoryOverrideReason });
 
-  const beforeAdvanceFin = pieceworkTotalFin.add(fixedPortionFin).add(totBonusesFin).subtract(statutory.amounts.employeeInsurance)
+  const beforeAdvanceFin = grossFin.subtract(statutory.amounts.employeeInsurance)
     .subtract(statutory.amounts.incomeTax).subtract(totDeductionsFin).subtract(runningDeductionFin);
   const advanceDeductionFin = options.offeredAdvance === undefined ? request.advanceDeductionFin : advanceWithinNet(options.offeredAdvance, beforeAdvanceFin);
   const netFin = beforeAdvanceFin.subtract(advanceDeductionFin).round(4);
@@ -254,10 +263,10 @@ export async function preparePayslip(tx: DbExecutor, request: PayslipRequest, op
     throw payrollRefusal(`جمع بیمه، مالیات، کسورات، کسر مساعده و کسر از حساب جاری همکار از اجزای فیش بیشتر است — مقادیر را اصلاح کنید.${statutoryRefusalHint(statutory)}`, 'PAYROLL_NET_NEGATIVE');
   }
 
-  // v10.0.222 (TD-1089، طرح حقوق §۳.۸، ت۱۴ الف): سهم عیدی از کارکرد و حقوق ثابت، بی پاداش و کسورات؛ از خالص کم نمی‌شود
+  // v10.0.222 (TD-1089، طرح حقوق §۳.۸، ت۱۴ الف): سهم عیدی از کارکرد و حقوق ثابت، بی پاداش، پورسانت و کسورات؛ از خالص کم نمی‌شود
   const eidi = await resolvePayslipEidiShare(tx, { personnelId: pId, endIso: eDate, base: pieceworkTotalFin.add(fixedPortionFin), eidiCovered: isEidiCovered(person) });
 
-  return { ...request, person, eligibleLogs, pieceworkTotalFin, fixedPortionFin, fixedSalaryMonths, fixedDedupNote, statutory, eidi, advanceDeductionFin, netFin };
+  return { ...request, person, eligibleLogs, pieceworkTotalFin, fixedPortionFin, fixedSalaryMonths, fixedDedupNote, commission, statutory, eidi, advanceDeductionFin, netFin };
 }
 
 export type PreparedPayslip = Awaited<ReturnType<typeof preparePayslip>>;
@@ -265,7 +274,7 @@ export type PreparedPayslip = Awaited<ReturnType<typeof preparePayslip>>;
 /** Writes a prepared payslip: its number, row, work logs, voucher and audit row, in the caller's transaction. */
 export async function writePayslip(tx: DbExecutor, prepared: PreparedPayslip, input: Pick<GeneratePayrollInput, 'title' | 'notes' | 'userId' | 'username' | 'req'>) {
   const { pId, sDate, eDate, isPrepayment, prepaymentReason, deductionsNote, person, eligibleLogs, pieceworkTotalFin, fixedPortionFin, fixedSalaryMonths,
-    fixedDedupNote, statutory, eidi, totBonusesFin, totDeductionsFin, runningDeductionFin, advanceDeductionFin, netFin } = prepared;
+    fixedDedupNote, commission, statutory, eidi, totBonusesFin, totDeductionsFin, runningDeductionFin, advanceDeductionFin, netFin } = prepared;
   const pieceworkTotal = money(pieceworkTotalFin.round(4));
   const fixedPortion = money(fixedPortionFin.round(4));
   const totBonuses = money(totBonusesFin.round(4));
@@ -295,6 +304,7 @@ export async function writePayslip(tx: DbExecutor, prepared: PreparedPayslip, in
     deductionsDescription: deductionsNote,
     advanceDeduction,
     runningAccountDeduction: money(runningDeductionFin.round(4)),
+    ...commissionPayrollColumns(commission),
     netPayable: net,
     fixedSalaryMonths,
     // v10.0.193 (TD-1083، OBS-R2-48، طرح حقوق ت۱ الف): فیش پیش‌نویس صادر می‌شود و دارنده «تأیید فیش حقوق» جدا تأییدش

@@ -6756,8 +6756,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
       // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
       // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until،
-      // ۳ قید دارایی‌های ثابت (fixed_assets: purchase_date، registered_on و disposal_date)
-      if (covered !== 43) violations.push(`number of validated date format constraints: ${covered} (expected 43)`);
+      // ۳ قید دارایی‌های ثابت (fixed_assets: purchase_date، registered_on و disposal_date)،
+      // ۱ قید sales_commission_terms.effective_from
+      if (covered !== 44) violations.push(`number of validated date format constraints: ${covered} (expected 44)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -11017,6 +11018,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runInvoiceListFormTests(shouldRun));
   const { runInvoiceDiscountSellerTests } = await import('../regression/invoiceDiscountSellerTests.js');
   results.push(...await runInvoiceDiscountSellerTests(shouldRun));
+  const { runSalesCommissionTests } = await import('../regression/salesCommissionTests.js');
+  results.push(...await runSalesCommissionTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));

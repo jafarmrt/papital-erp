@@ -1,5 +1,5 @@
 import { recordVersion } from './recordVersion.js';
-import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, text, serial, numeric, integer, jsonb, timestamp, check, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
 import type { FixedSalaryMonthShare } from '../../lib/payroll/fixedSalaryProration';
@@ -91,6 +91,31 @@ export const personnelSalaryTerms = pgTable('personnel_salary_terms', {
   uq_personnel_salary_terms_active: uniqueIndex('uq_personnel_salary_terms_active').on(table.personnelId, table.effectiveFrom).where(sql`${table.isDeleted} = 0`),
   idx_personnel_salary_terms_personnel_id: index('idx_personnel_salary_terms_personnel_id').on(table.personnelId),
   idx_personnel_salary_terms_created_by_id: index('idx_personnel_salary_terms_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
+}));
+
+/**
+ * v12: what a seller's commission is worked out from, from a day on (migration `sales_commission`): the percent of the money received on their
+ * invoices, the sales of a month they are to reach and the amount they get for it. `src/lib/salesCommission/commissionTerms.ts`
+ */
+export const salesCommissionTerms = pgTable('sales_commission_terms', {
+  id: serial('id').primaryKey(),
+  personnelId: integer('personnel_id').notNull().references(() => personnel.id),
+  effectiveFrom: text('effective_from').notNull(),
+  percent: numeric('percent', { precision: 7, scale: 4 }).notNull().default('0'),
+  monthlyTarget: moneyNumeric('monthly_target').notNull().default(sql`0`),
+  targetBonus: moneyNumeric('target_bonus').notNull().default(sql`0`),
+  createdById: integer('created_by_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  isDeleted: integer('is_deleted').notNull().default(0),
+}, (table) => ({
+  chk_effective_from: check('chk_sales_commission_terms_effective_from_datefmt', sql`erp_date_text_ok(${table.effectiveFrom}, 'iso'::text)`),
+  chk_percent: check('chk_sales_commission_terms_percent', sql`${table.percent} BETWEEN 0 AND 100`),
+  chk_monthly_target: check('chk_sales_commission_terms_monthly_target', sql`${table.monthlyTarget} >= 0`),
+  chk_target_bonus: check('chk_sales_commission_terms_target_bonus', sql`${table.targetBonus} >= 0 AND (${table.targetBonus} = 0 OR ${table.monthlyTarget} > 0)`),
+  chk_is_deleted: check('chk_sales_commission_terms_is_deleted_flag', sql`${table.isDeleted} IN (0, 1)`),
+  uq_sales_commission_terms_active: uniqueIndex('uq_sales_commission_terms_active').on(table.personnelId, table.effectiveFrom).where(sql`${table.isDeleted} = 0`),
+  idx_sales_commission_terms_personnel_id: index('idx_sales_commission_terms_personnel_id').on(table.personnelId),
+  idx_sales_commission_terms_created_by_id: index('idx_sales_commission_terms_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
 }));
 
 export const taskCategories = pgTable('task_categories', {
@@ -208,6 +233,11 @@ export const pieceworkPayrolls = pgTable('piecework_payrolls', {
   eidiFromAccrual: moneyNumeric('eidi_from_accrual').notNull().default(sql`0`),
   eidiYear: integer('eidi_year'),
   isEidi: integer('is_eidi').notNull().default(0),
+  // v12 (migration `sales_commission`): the sales commission the payslip pays, what the calculation gave (empty when none was calculated) and
+  // why another amount is paid
+  salesCommission: moneyNumeric('sales_commission').notNull().default(sql`0`),
+  salesCommissionCalculated: moneyNumeric('sales_commission_calculated'),
+  salesCommissionReason: text('sales_commission_reason').notNull().default(''),
   createdById: integer('created_by_id').references(() => users.id),
   // v11 (migration 0012): the user who moved the payslip out of draft; empty on a payslip approved before it was kept
   approvedById: integer('approved_by_id').references(() => users.id),
@@ -218,6 +248,8 @@ export const pieceworkPayrolls = pgTable('piecework_payrolls', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
 }, (table) => ({
+  chk_sales_commission: check('chk_piecework_payrolls_sales_commission',
+    sql`${table.salesCommission} >= 0 AND (${table.salesCommissionCalculated} IS NULL OR ${table.salesCommissionCalculated} >= 0)`),
   idx_ppay_personnel: index('idx_ppay_personnel').on(table.personnelId),
   idx_ppay_number: index('idx_ppay_number').on(table.payrollNumber),
   idx_ppay_status: index('idx_ppay_status').on(table.status),
@@ -242,10 +274,15 @@ export const payrollStatutoryRates = pgTable('payroll_statutory_rates', {
   insuranceWageCap: moneyNumeric('insurance_wage_cap').notNull().default(sql`0`),
   taxBrackets: jsonb('tax_brackets').$type<TaxBracket[]>().notNull().default([]),
   isInsuranceDeductedFromTax: integer('is_insurance_deducted_from_tax').notNull().default(0),
+  /** v12 (migration `sales_commission`): whether a sales commission counts for insurance and for tax in the year */
+  isCommissionInsured: integer('is_commission_insured').notNull().default(1),
+  isCommissionTaxed: integer('is_commission_taxed').notNull().default(1),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
 }, (table) => ({
+  chk_is_commission_insured: check('chk_payroll_statutory_rates_is_commission_insured_flag', sql`${table.isCommissionInsured} IN (0, 1)`),
+  chk_is_commission_taxed: check('chk_payroll_statutory_rates_is_commission_taxed_flag', sql`${table.isCommissionTaxed} IN (0, 1)`),
   uq_payroll_statutory_rates_year: uniqueIndex('uq_payroll_statutory_rates_year').on(table.jalaliYear),
 }));
 
