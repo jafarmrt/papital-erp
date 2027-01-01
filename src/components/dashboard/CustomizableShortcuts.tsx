@@ -365,8 +365,16 @@ export function CustomizableShortcuts({ user, userPermissions }: CustomizableSho
   };
 
   const handleSaveCustomize = () => {
+    const shown = activeShortcuts.map(s => s.id);
+    // saved without a change: what the person had (or had not) picked stays as it is
+    if (shown.length === tempSelectedIds.length && shown.every(id => tempSelectedIds.includes(id))) {
+      setIsCustomizeOpen(false);
+      return;
+    }
+    // a pick whose page is closed to them for now is not in the window, so it is kept for the day the page opens again
+    const closed = (selectedIds ?? []).filter(id => !accessibleShortcuts.some(s => s.id === id));
     // nothing picked: back to the works of the person's role, also when that role changes later
-    const toSave = tempSelectedIds.length > 0 ? tempSelectedIds : null;
+    const toSave = tempSelectedIds.length > 0 ? [...tempSelectedIds, ...closed] : null;
     setSelectedIds(toSave);
     try {
       if (toSave) localStorage.setItem(storageKey, JSON.stringify(toSave));

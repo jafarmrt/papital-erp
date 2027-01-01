@@ -89,6 +89,22 @@ describe('the shortcuts a person picks (v12)', () => {
     expect(localStorage.getItem('user_shortcuts_31')).toBeNull();
   });
 
+  it('saving without a change picks nothing, and a pick whose page is closed for now is kept', () => {
+    const save = () => { fireEvent.click(screen.getByTitle('تغییر میانبرهای میز کار')); fireEvent.click(screen.getByText('ذخیره میانبرها')); };
+    show('accountant');
+    save();
+    expect(localStorage.getItem('user_shortcuts_31')).toBeNull();
+    cleanup();
+    localStorage.setItem('user_shortcuts_31', JSON.stringify(['customers', 'workshop', 'vouchers']));
+    show('accountant');
+    expect(titles()).toHaveLength(2);
+    fireEvent.click(screen.getByTitle('تغییر میانبرهای میز کار'));
+    fireEvent.click(screen.getByRole('dialog').querySelector('.cursor-pointer.bg-blue-50\\/70')!);
+    fireEvent.click(screen.getByText('ذخیره میانبرها'));
+    expect(titles()).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem('user_shortcuts_31')!)).toContain('workshop');
+  });
+
   it('a choice whose pages the role lost gives the works of the role', () => {
     localStorage.setItem('user_shortcuts_31', JSON.stringify(['pricing']));
     show('workshop_worker');
@@ -96,7 +112,7 @@ describe('the shortcuts a person picks (v12)', () => {
   });
 });
 
-describe('the late work of a shop in «کار امروز من» (v12)', () => {
+describe('the late work of a shop in the my-work card (v12)', () => {
   const rowsOf = (code: string) => MY_WORK_ROWS.filter(row => myWorkGates(row).every(keys => passesGate({ anyOf: keys }, { permissions: keysOf(code) }))).map(r => r.key);
 
   it('everyone\'s follow-ups are for who leads the sales, and late projects for who plans them', () => {

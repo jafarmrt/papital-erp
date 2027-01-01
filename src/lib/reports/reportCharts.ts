@@ -113,6 +113,9 @@ export interface DashboardMoney {
   collected: Array<{ currency: string; amount: string; allReceipts: string }>;
 }
 
+export const DASHBOARD_SUMMARY_PARTS = ['sales', 'money', 'receivables'] as const;
+export type DashboardSummaryPart = typeof DASHBOARD_SUMMARY_PARTS[number];
+
 export interface DashboardSummary {
   /** فقط برای `reports.sales` */
   sales: DashboardSalesSummary | null;
@@ -120,6 +123,8 @@ export interface DashboardSummary {
   money: DashboardMoney | null;
   /** فقط برای `accounting.reports`؛ v12: همان عدد پیشخوان حسابداری و گزارش سن */
   receivables: OpenBalance | null;
+  /** v12: the parts the user holds a key for and the server could not read; such a part is null too */
+  unread: DashboardSummaryPart[];
 }
 
 /**

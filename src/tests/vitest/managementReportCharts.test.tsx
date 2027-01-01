@@ -226,6 +226,7 @@ const summary = (over: Partial<DashboardSummary> = {}): DashboardSummary => ({
     kind: 'receivable', total: '40000000', openDocuments: '40000000', over90: '7000000', pastDue: '0', pendingCheques: '0', bouncedCheques: '0',
     advance: '0', chequesInDocuments: '0', draftAdded: '0', draftDeducted: '0',
   },
+  unread: [],
   ...over,
 });
 
@@ -258,12 +259,14 @@ describe('dashboard key numbers (D-03, v12)', () => {
     };
     fetchJson.mockResolvedValue(summary({ sales: null, receivables: null, money }));
     withClient(<KeyNumbersCard viewer={{ permissions: ['accounting.view'] }} />);
-    const [collected, cash] = await screen.findAllByRole('link');
+    const cash = await screen.findByRole('link');
+    const collected = screen.getByText('وصول از مشتریان، این ماه تا امروز').parentElement!;
     expect(collected.textContent).toContain('وصول از مشتریان، این ماه تا امروز۳۰٬۰۰۰٬۰۰۰ ریال۲۰ یورو');
     expect(collected.textContent).toContain('همه ورودی حساب‌ها: ۵۰٬۰۰۰٬۰۰۰ ریال');
     expect(cash.textContent).toContain('موجودی نقد و بانک‌ها۹۰٬۰۰۰٬۰۰۰ ریال۱۲۰٫۷۵۵ یورو');
     expect(cash.textContent).not.toContain('دلار');
-    expect([collected, cash].map(a => a.getAttribute('href'))).toEqual(['/accounting/dashboard', '/accounting/dashboard']);
+    // the collections stand only in the treasury page, which this user may not open
+    expect(cash.getAttribute('href')).toBe('/accounting/dashboard');
     cleanup();
     withClient(<KeyNumbersCard viewer={{ permissions: ['accounting.treasury'] }} />);
     expect((await screen.findAllByRole('link')).map(a => a.getAttribute('href'))).toEqual(['/accounting/treasury', '/accounting/treasury']);
@@ -276,6 +279,17 @@ describe('dashboard key numbers (D-03, v12)', () => {
     const tile = await screen.findByRole('link');
     expect(tile.textContent).toContain('مطالبات از مشتریان۴۰٬۰۰۰٬۰۰۰ ریالسررسید گذشته: ۵٬۰۰۰٬۰۰۰ ریال');
     expect(tile.getAttribute('href')).toBe('/management-reports/aging?kind=receivable');
+  });
+
+  it('names a part that could not be read beside the others, and reads again', async () => {
+    fetchJson.mockResolvedValue(summary({ sales: null, unread: ['sales', 'money'] }));
+    withClient(<KeyNumbersCard viewer={{ permissions: ['reports.sales', 'accounting.view', 'accounting.reports'] }} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('فروش ماه، وصول و موجودی نقد از سرور خوانده نشد.');
+    expect(screen.getByText('مطالبات از مشتریان')).toBeTruthy();
+    fetchJson.mockResolvedValue(summary());
+    fireEvent.click(screen.getByText('تلاش دوباره'));
+    expect(await screen.findByText('فروش این ماه تا امروز')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says so when the summary cannot be read', async () => {

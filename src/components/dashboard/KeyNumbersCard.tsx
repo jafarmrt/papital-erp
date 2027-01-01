@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Banknote, Loader2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
-import { ReadNotice } from '../common/ListState';
+import { ReadAgainButton, ReadNotice } from '../common/ListState';
 import { OpenBalanceLines } from '../reports/aging/OpenBalanceLines';
 import { useDashboardSummary } from '../../hooks/reports/useReportCharts';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
@@ -11,14 +11,14 @@ import { readStateOf } from '../../lib/readState';
 import { AGING_KIND_LABELS, AGING_PAST_DUE_LABEL } from '../../lib/reports/agingReport';
 import { managementReportPath } from '../../lib/reports/managementReportTabs';
 import { openBalancePath } from '../../lib/reports/openBalance';
-import { sparklinePoints, type DashboardSalesSummary } from '../../lib/reports/reportCharts';
+import { sparklinePoints, type DashboardSalesSummary, type DashboardSummaryPart } from '../../lib/reports/reportCharts';
 import { formatPersianNumber } from '../../utils';
 
 /**
  * v12: «عددهای مهم» at the top of the dashboard: the sales of this month against the same days of last month, what customers
  * paid this month, the money on hand, and what customers owe with its overdue part. Each number comes from the server only for
- * the holder of its own key (`GET /reports/dashboard-summary`) and is the number of the page its tile opens; a tile whose page
- * the user may not open is no link. Foreign money stands apart in its own currency.
+ * the holder of its own key (`GET /reports/dashboard-summary`) and is counted by the rule of the report behind its tile (the
+ * collections by the cash flow report, which the treasury page opens); a tile whose page the user may not open is no link. Foreign money stands apart in its own currency.
  */
 
 const SPARK_WIDTH = 96;
@@ -70,6 +70,7 @@ function Tile({ label, icon, value, to, children }: TileProps) {
 
 /** no tile is left alone in a row: four stand two by two, or in one row on a wide screen */
 const TILE_COLUMNS = ['', '', 'sm:grid-cols-2', 'md:grid-cols-3', 'sm:grid-cols-2 2xl:grid-cols-4'];
+const PART_NAMES: Record<DashboardSummaryPart, string> = { sales: 'فروش ماه', money: 'وصول و موجودی نقد', receivables: 'مطالبات' };
 const isRial = (row: { currency: string }) => row.currency === 'IRR';
 const hasAmount = (amount: string) => !fin(amount).isZero();
 const NOTE = 'block text-[11px] leading-5 text-slate-600 dark:text-slate-300';
@@ -86,11 +87,11 @@ export function KeyNumbersCard({ viewer }: { viewer: ViewerAccess }) {
   const cash = Array.isArray(data?.money?.cash) ? data.money.cash : [];
   const collected = Array.isArray(data?.money?.collected) ? data.money.collected : [];
   const collectedRial = collected.find(isRial);
-  const moneyPage = firstOpen('/accounting/treasury', '/accounting/dashboard');
 
   const tiles = [sales, data?.money, data?.money, receivables].filter(Boolean).length;
   // the receivables of a shop whose account is not mapped yet are the only number of some roles
-  if (data && !sales && !data.money && !receivables && !read.error) return null;
+  const unread = Array.isArray(data?.unread) ? data.unread : [];
+  if (data && !sales && !data.money && !receivables && unread.length === 0 && !read.error) return null;
 
   return (
     <section className="bg-white dark:bg-slate-800 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-700/80 shadow-xs space-y-3" aria-labelledby="key-numbers-title">
@@ -98,6 +99,12 @@ export function KeyNumbersCard({ viewer }: { viewer: ViewerAccess }) {
       {Boolean(read.error) && <ReadNotice read={read} title={data ? 'عددهای مهم به‌روز نشد' : 'عددهای مهم از سرور خوانده نشد'} />}
       {!data && !read.error && (
         <div className="flex items-center gap-2 text-xs text-slate-500 min-h-24"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />در حال خواندن…</div>
+      )}
+      {unread.length > 0 && !read.error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
+          <span>{unread.map(part => PART_NAMES[part]).join('، ')} از سرور خوانده نشد.</span>
+          <ReadAgainButton retry={() => query.refetch()} />
+        </div>
       )}
       {data && (
         <div className={`grid gap-2 sm:gap-3 ${TILE_COLUMNS[tiles]}`}>
@@ -118,14 +125,14 @@ export function KeyNumbersCard({ viewer }: { viewer: ViewerAccess }) {
             </Tile>
           )}
           {data.money && (
-            <Tile label="وصول از مشتریان، این ماه تا امروز" icon={<Banknote className={ICON} aria-hidden />} value={amount(collectedRial?.amount ?? '0')} to={moneyPage}>
+            <Tile label="وصول از مشتریان، این ماه تا امروز" icon={<Banknote className={ICON} aria-hidden />} value={amount(collectedRial?.amount ?? '0')} to={firstOpen('/accounting/treasury')}>
               {collected.filter(c => !isRial(c) && hasAmount(c.amount)).map(c => <span key={c.currency} className={`${NOTE} font-bold`}>{rial.money(c.amount, c.currency)}</span>)}
               <span className={NOTE}>پولی که به حساب‌ها رسیده است؛ چک در روز وصول شمرده می‌شود</span>
               {collectedRial && !fin(collectedRial.allReceipts).equals(collectedRial.amount) && <span className={NOTE}>همه ورودی حساب‌ها: {amount(collectedRial.allReceipts)}</span>}
             </Tile>
           )}
           {data.money && (
-            <Tile label="موجودی نقد و بانک‌ها" icon={<Wallet className={ICON} aria-hidden />} value={amount(cash.find(isRial)?.amount ?? '0')} to={moneyPage}>
+            <Tile label="موجودی نقد و بانک‌ها" icon={<Wallet className={ICON} aria-hidden />} value={amount(cash.find(isRial)?.amount ?? '0')} to={firstOpen('/accounting/treasury', '/accounting/dashboard')}>
               {cash.filter(c => !isRial(c) && hasAmount(c.amount)).map(c => <span key={c.currency} className={`${NOTE} font-bold`}>{rial.money(c.amount, c.currency)}</span>)}
               <span className={NOTE}>مانده امروز همه صندوق‌ها و حساب‌های بانکی</span>
             </Tile>

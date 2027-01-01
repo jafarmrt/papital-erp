@@ -178,6 +178,14 @@ async function cashFlowCase(h: Harness, wrong: string[]): Promise<string> {
   expectAccount('A after the revived rows', revived, a, { opening: 3_250_000, receipts: 0, payments: 0, transfers: 0, closing: 3_250_000 });
   expectAccount('B after the revived rows', revived, b, { opening: 800_000, transfers: 0, closing: 800_000 });
 
+  // an old account whose currency is the word «ریال» is a rial account, here and in the cash of the dashboards
+  await h.q("UPDATE bank_accounts SET currency = 'ریال' WHERE id = $1", [quiet]);
+  const old = await report(`?startDate=${d(18)}&endDate=${today}`);
+  if (old.currencies.some(c => c.currency === 'ریال') || !old.currencies.find(c => c.currency === 'IRR')?.accounts.some(x => x.accountId === quiet)) wrong.push('an account of the currency «ریال» is not among the rials');
+  const { cashAndBankTotalsByCurrency } = await import('../../services/accounting/accountingReport.service.js');
+  const rials = cashAndBankTotalsByCurrency([{ currency: 'ریال', currentBalance: 5 }, { currency: 'IRR', currentBalance: 2 }, { currency: '', currentBalance: 1 }]);
+  if (JSON.stringify(rials) !== JSON.stringify([{ currency: 'IRR', amount: 8 }])) wrong.push(`rials under three names came to ${JSON.stringify(rials)}`);
+
   // 8) what came from customers: receipts of others stay out, a void and a returned cheque take off on their own day
   const fromCustomers = async (from: string, to: string, currency = 'IRR') => fin((await report(`?startDate=${from}&endDate=${to}`)).currencies.find(c => c.currency === currency)?.fromCustomers ?? 0);
   const collected = async (label: string, day: string, expected: number, act: () => Promise<unknown>, currency = 'IRR') => {

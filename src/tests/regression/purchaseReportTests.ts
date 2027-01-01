@@ -225,6 +225,12 @@ async function dashboardSummaryCase(h: Harness, wrong: string[]): Promise<string
   const accountingReader = await h.sessionWith(['accounting.view']);
   const moneyOnly = await getOk<DashboardSummary>(h, url, accountingReader);
   if (!moneyOnly.money || moneyOnly.sales !== null || moneyOnly.receivables !== null) wrong.push(`accounting.view got ${JSON.stringify(Object.keys(moneyOnly).filter(k => moneyOnly[k as keyof DashboardSummary]))}, expected only the money`);
+  const { readDashboardSummary } = await import('../../services/dashboard/dashboardSummary.service.js');
+  const failing = () => Promise.reject(new Error('dashboard test'));
+  const partly = await readDashboardSummary({ sales: async () => salesOnly.sales, money: failing, receivables: async () => null });
+  if (!partly.sales || partly.money !== null || partly.unread.join() !== 'money') wrong.push(`with one failing part the summary was ${JSON.stringify(partly.unread)}`);
+  const allFailed = await readDashboardSummary({ sales: async () => null, money: failing, receivables: failing }).then(() => 'answered', (err: Error) => err.message);
+  expectEqual(wrong, 'a summary with nothing read', allFailed, 'dashboard test');
   expectEqual(wrong, 'six trend months', salesOnly.sales?.trend.length, 6);
 
   const { createTestCustomer } = await import('../fixtures/factories.js');

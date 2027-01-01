@@ -66,7 +66,7 @@ describe('the open balance', () => {
       '۱۵٬۰۰۰ ریال از این چک‌ها به حساب مشتری برگشته و دوباره جمع نشده است',
       'شامل ۵۰٬۰۰۰ ریال در انتظار تأیید، پس از کسر ۷۰٬۰۰۰ ریال در انتظار تأیید', 'بدون ۳۰٬۰۰۰ ریال پیش‌دریافت از مشتریان',
     ];
-    fetchJson.mockImplementation((url: string) => Promise.resolve(String(url).startsWith('/reports/aging') ? report() : { sales: null, money: null, receivables: open }));
+    fetchJson.mockImplementation((url: string) => Promise.resolve(String(url).startsWith('/reports/aging') ? report() : { sales: null, money: null, receivables: open, unread: [] }));
 
     show(<KeyNumbersCard viewer={{ permissions: ['accounting.reports'] }} />);
     expect(await screen.findByText('۲۴۵٬۰۰۰ ریال')).toBeTruthy();

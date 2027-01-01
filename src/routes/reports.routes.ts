@@ -25,6 +25,7 @@ import {
   PURCHASE_DIMENSIONS, PURCHASE_REPORT_DEFAULT_LIMIT, PURCHASE_REPORT_EXPORT_LIMIT, PURCHASE_REPORT_MAX_LIMIT,
 } from '../lib/reports/purchaseReport.js';
 import { dashboardMoney } from '../services/dashboard/dashboardMoney.service.js';
+import { readDashboardSummary } from '../services/dashboard/dashboardSummary.service.js';
 import { agingReport, openBalance } from '../services/reports/agingReport.service.js';
 import { purchaseReport } from '../services/reports/purchaseReport.service.js';
 import { dashboardSalesSummary, salesChartSeries } from '../services/reports/salesCharts.service.js';
@@ -237,12 +238,11 @@ router.get('/reports/purchases', requirePermission(PURCHASE_REPORT_PERMISSION), 
 
 router.get('/reports/dashboard-summary', requirePermission(...DASHBOARD_NUMBERS_PERMISSIONS), asyncHandler(async (req, res) => {
   const today = await businessTodayIsoDate();
-  const [sales, money, receivables] = await Promise.all([
-    can(req.user, SALES_REPORT_PERMISSION).then(ok => (ok ? dashboardSalesSummary(today) : null)),
-    can(req.user, ...DASHBOARD_MONEY_PERMISSIONS).then(ok => (ok ? dashboardMoney(today) : null)),
-    can(req.user, AGING_REPORT_PERMISSION).then(ok => (ok ? openBalance('receivable', today) : null)),
-  ]);
-  res.json({ sales, money, receivables });
+  res.json(await readDashboardSummary({
+    sales: async () => (await can(req.user, SALES_REPORT_PERMISSION) ? dashboardSalesSummary(today) : null),
+    money: async () => (await can(req.user, ...DASHBOARD_MONEY_PERMISSIONS) ? dashboardMoney(today) : null),
+    receivables: async () => (await can(req.user, AGING_REPORT_PERMISSION) ? openBalance('receivable', today) : null),
+  }));
 }));
 
 export default router;

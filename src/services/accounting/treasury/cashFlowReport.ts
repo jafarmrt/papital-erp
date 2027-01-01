@@ -79,8 +79,8 @@ const movesCte = sql`treasury_rows AS (
      WHERE h.step->'undone' IS NOT NULL
   )`;
 
-/** the account's currency code, upper case, IRR when empty; null without an account */
-const bankCurrency = sql`CASE WHEN b.id IS NOT NULL THEN COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'IRR') END`;
+/** the account's currency code by the rule of `normalizeTreasuryCurrency` (upper case, IRR when empty or «ریال»); null without an account */
+const bankCurrency = sql`CASE WHEN b.id IS NOT NULL THEN COALESCE(NULLIF(NULLIF(UPPER(TRIM(b.currency)), ''), 'ریال'), 'IRR') END`;
 
 interface Totals { opening: FinancialDecimal; started: FinancialDecimal; receipts: FinancialDecimal; payments: FinancialDecimal; transfers: FinancialDecimal }
 
