@@ -58,6 +58,8 @@ export const STANDARD_CHART_OF_ACCOUNTS: InitialAccountItem[] = [
   { code: '21', name: 'استهلاک انباشته دارایی‌های ثابت', level: 'general', parentCode: '2', accountType: 'asset', nature: 'credit', isSystem: 1 },
   { code: '2101', name: 'استهلاک انباشته ماشین‌آلات و تجهیزات', level: 'subsidiary', parentCode: '21', accountType: 'asset', nature: 'credit', isSystem: 1 },
   { code: '2102', name: 'استهلاک انباشته اثاثیه و تجهیزات اداری', level: 'subsidiary', parentCode: '21', accountType: 'asset', nature: 'credit', isSystem: 1 },
+  // v12: accumulated depreciation of the tools and moulds (2002), the profit and loss of an asset sold and the expense of the month
+  { code: '2103', name: 'استهلاک انباشته ابزارآلات و قالب‌ها', level: 'subsidiary', parentCode: '21', accountType: 'asset', nature: 'credit', isSystem: 1 },
 
   // ==========================================
   // گروه ۳: بدهی‌های جاری (Current Liabilities)
@@ -120,6 +122,7 @@ export const STANDARD_CHART_OF_ACCOUNTS: InitialAccountItem[] = [
   { code: '5203', name: 'سایر درآمدهای عملیاتی', level: 'subsidiary', parentCode: '52', accountType: 'revenue', nature: 'credit', isSystem: 1 },
   // v8.0.17 (TD-268، تصمیم مالک محصول): کالای رایگان (اهدایی تأمین‌کننده) در رسید و خرید، به میانگین موزون
   { code: '5204', name: 'درآمد کالای اهدایی', level: 'subsidiary', parentCode: '52', accountType: 'revenue', nature: 'credit', isSystem: 1 },
+  { code: '5205', name: 'سود فروش دارایی ثابت', level: 'subsidiary', parentCode: '52', accountType: 'revenue', nature: 'credit', isSystem: 1 },
 
   // ==========================================
   // گروه ۶: بهای تمام‌شده کالای فروش‌رفته (Cost of Goods Sold - COGS)
@@ -156,6 +159,8 @@ export const STANDARD_CHART_OF_ACCOUNTS: InitialAccountItem[] = [
   { code: '7013', name: 'هزینه بیمه سهم کارفرما', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
   // v10.0.222 (TD-1089، طرح حقوق §۳.۸): سهم عیدی هر فیش و عیدی سالانه
   { code: '7014', name: 'هزینه عیدی و پاداش', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
-  // v12 evaluation (migration 0086): the sales commission of a payslip
+  { code: '7015', name: 'هزینه استهلاک دارایی‌های ثابت', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
+  { code: '7016', name: 'زیان فروش و کنار گذاشتن دارایی ثابت', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
+  // v12 evaluation (migration `sales_commission`): the sales commission of a payslip
   { code: '7017', name: 'هزینه پورسانت فروش', level: 'subsidiary', parentCode: '70', accountType: 'expense', nature: 'debit', isSystem: 1 },
 ];

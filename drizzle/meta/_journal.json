@@ -601,14 +601,21 @@
       "idx": 85,
       "version": "7",
       "when": 1800423500000,
-      "tag": "0085_invoice_discount_percent_seller",
+      "tag": "0085_fixed_assets",
       "breakpoints": true
     },
     {
       "idx": 86,
       "version": "7",
       "when": 1800423600000,
-      "tag": "0086_sales_commission",
+      "tag": "0086_invoice_discount_percent_seller",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1800423700000,
+      "tag": "0087_sales_commission",
       "breakpoints": true
     }
   ]

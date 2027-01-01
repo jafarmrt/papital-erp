@@ -94,7 +94,7 @@ export const personnelSalaryTerms = pgTable('personnel_salary_terms', {
 }));
 
 /**
- * v12: what a seller's commission is worked out from, from a day on (migration 0086): the percent of the money received on their
+ * v12: what a seller's commission is worked out from, from a day on (migration `sales_commission`): the percent of the money received on their
  * invoices, the sales of a month they are to reach and the amount they get for it. `src/lib/salesCommission/commissionTerms.ts`
  */
 export const salesCommissionTerms = pgTable('sales_commission_terms', {
@@ -233,7 +233,7 @@ export const pieceworkPayrolls = pgTable('piecework_payrolls', {
   eidiFromAccrual: moneyNumeric('eidi_from_accrual').notNull().default(sql`0`),
   eidiYear: integer('eidi_year'),
   isEidi: integer('is_eidi').notNull().default(0),
-  // v12 (migration 0086): the sales commission the payslip pays, what the calculation gave (empty when none was calculated) and
+  // v12 (migration `sales_commission`): the sales commission the payslip pays, what the calculation gave (empty when none was calculated) and
   // why another amount is paid
   salesCommission: moneyNumeric('sales_commission').notNull().default(sql`0`),
   salesCommissionCalculated: moneyNumeric('sales_commission_calculated'),
@@ -274,7 +274,7 @@ export const payrollStatutoryRates = pgTable('payroll_statutory_rates', {
   insuranceWageCap: moneyNumeric('insurance_wage_cap').notNull().default(sql`0`),
   taxBrackets: jsonb('tax_brackets').$type<TaxBracket[]>().notNull().default([]),
   isInsuranceDeductedFromTax: integer('is_insurance_deducted_from_tax').notNull().default(0),
-  /** v12 (migration 0086): whether a sales commission counts for insurance and for tax in the year */
+  /** v12 (migration `sales_commission`): whether a sales commission counts for insurance and for tax in the year */
   isCommissionInsured: integer('is_commission_insured').notNull().default(1),
   isCommissionTaxed: integer('is_commission_taxed').notNull().default(1),
   version: integer('version').notNull().default(1),

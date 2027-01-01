@@ -44,6 +44,10 @@ export const ACCOUNT_MAPPING_CONCEPTS = [
   { key: 'eidiExpenseAccountCode', label: 'هزینه عیدی و پاداش', description: 'سهم عیدی هر فیش حقوق و عیدی سالانه‌ای که انباشته نشده است', defaultCode: '7014', accountTypes: EXPENSE },
   // v12 evaluation: what a seller earns on their invoices, paid with the payslip
   { key: 'salesCommissionExpenseAccountCode', label: 'هزینه پورسانت فروش', description: 'پورسانت فروشنده در فیش حقوق', defaultCode: '7017', accountTypes: EXPENSE },
+  // v12: fixed assets; the accounts of each group of assets are in the group itself
+  { key: 'depreciationExpenseAccountCode', label: 'هزینه استهلاک', description: 'سند ماهانه استهلاک دارایی‌های ثابت', defaultCode: '7015', accountTypes: EXPENSE },
+  { key: 'assetDisposalGainAccountCode', label: 'سود فروش دارایی ثابت', description: 'فروش دارایی ثابت به بیش از ارزش باقی‌مانده آن', defaultCode: '5205', accountTypes: REVENUE },
+  { key: 'assetDisposalLossAccountCode', label: 'زیان فروش و کنار گذاشتن دارایی ثابت', description: 'فروش دارایی ثابت به کمتر از ارزش باقی‌مانده آن، یا کنار گذاشتن آن', defaultCode: '7016', accountTypes: EXPENSE },
   { key: 'chequeReceivableAccountCode', label: 'اسناد دریافتنی نزد صندوق', description: 'ثبت چک دریافتی و بازگشت آن از جریان وصول', defaultCode: '1101', accountTypes: ASSET },
   { key: 'chequeInCollectionAccountCode', label: 'اسناد در جریان وصول', description: 'فرستادن چک به بانک برای وصول، تا پاس یا برگشت', defaultCode: '1102', accountTypes: ASSET },
   { key: 'chequeProtestAccountCode', label: 'اسناد واخواستی', description: 'برگشت چک دریافتی', defaultCode: '1103', accountTypes: ASSET },

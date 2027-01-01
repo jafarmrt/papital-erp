@@ -17,7 +17,7 @@ import { runReservationCases } from './stockReservationTests.js';
 /**
  * v12 evaluation: the monthly target and the commission of a seller, from the money received on their invoices to the row
  * «پورسانت فروش» of the payslip and its voucher. Through the real Express routes on PostgreSQL. Mehr 1405 is 2026-09-23 to
- * 2026-10-22, Aban to 2026-11-21, Azar to 2026-12-21. Red before migration 0086: there was no commission.
+ * 2026-10-22, Aban to 2026-11-21, Azar to 2026-12-21. Red before migration `sales_commission`: there was no commission.
  */
 export async function runSalesCommissionTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runReservationCases(shouldRun, [

@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 778
+تعداد مسیرها: 792
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -46,6 +46,20 @@
 | GET | `/api/accounting/fiscal-closing/preview` | accounting.vouchers |
 | POST | `/api/accounting/fiscal-closing/reopen` | accounting.fiscal_reopen |
 | GET | `/api/accounting/fiscal-closing/years` | accounting.vouchers |
+| POST | `/api/accounting/fixed-asset-groups` | accounting.fixed_assets |
+| PUT | `/api/accounting/fixed-asset-groups/:id` | accounting.fixed_assets |
+| GET | `/api/accounting/fixed-assets` | accounting.fixed_assets |
+| POST | `/api/accounting/fixed-assets` | accounting.fixed_assets |
+| GET | `/api/accounting/fixed-assets/:id` | accounting.fixed_assets |
+| PUT | `/api/accounting/fixed-assets/:id` | accounting.fixed_assets |
+| POST | `/api/accounting/fixed-assets/:id/dispose` | accounting.fixed_assets |
+| POST | `/api/accounting/fixed-assets/:id/undo-disposal` | accounting.fixed_assets |
+| POST | `/api/accounting/fixed-assets/:id/unregister` | accounting.fixed_assets |
+| GET | `/api/accounting/fixed-assets/depreciation` | accounting.fixed_assets |
+| POST | `/api/accounting/fixed-assets/depreciation` | accounting.fixed_assets |
+| POST | `/api/accounting/fixed-assets/depreciation/:id/void` | accounting.fixed_assets |
+| GET | `/api/accounting/fixed-assets/setup` | accounting.fixed_assets |
+| GET | `/api/accounting/fixed-assets/vouchers` | accounting.fixed_assets |
 | GET | `/api/accounting/lock` | accounting.view \| accounting.vouchers |
 | PUT | `/api/accounting/lock` | accounting.fiscal_close \| accounting.fiscal_reopen |
 | GET | `/api/accounting/mappings` | accounting.coa \| accounting.view |

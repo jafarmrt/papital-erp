@@ -150,7 +150,7 @@ export interface PieceworkPayroll {
   /** v12 colleague sales part B (migration 0040): «کسر از حساب جاری همکار» */
   runningAccountDeduction?: number;
   totalBonuses: number;
-  /** v12 evaluation (migration 0086): «پورسانت فروش»، what the calculation gave it (null = none was calculated) and why another amount is paid */
+  /** v12 evaluation (migration `sales_commission`): «پورسانت فروش»، what the calculation gave it (null = none was calculated) and why another amount is paid */
   salesCommission?: number | string;
   salesCommissionCalculated?: number | string | null;
   salesCommissionReason?: string;
