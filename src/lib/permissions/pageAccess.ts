@@ -84,6 +84,8 @@ const MANAGEMENT_REPORT_TABS = {
   '/management-reports/inventory-value': { gate: anyOf('reports.inventory_value'), api: ['GET /api/reports/inventory-value', 'GET /api/categories'] },
   /** v12: the cost, sales and profit of each project, with their own key */
   '/management-reports/project-profit': { gate: anyOf('reports.project_profit'), api: ['GET /api/reports/project-profit'] },
+  /** v12: what production cost against the cost of its products, by month, with the key of the accounting reports */
+  '/management-reports/production-cost': { gate: anyOf('accounting.reports'), api: ['GET /api/reports/production-cost'] },
 } as const satisfies Record<string, PageAccessRule>;
 
 const MANAGEMENT_REPORT_KEYS = [...new Set(Object.values(MANAGEMENT_REPORT_TABS).flatMap(r => r.gate.anyOf))];
