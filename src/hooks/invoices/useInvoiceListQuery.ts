@@ -3,9 +3,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { extractDateString } from '../../utils';
 import { readStateOf } from '../../lib/readState';
 import { useSearch } from '../../SearchContext';
-import { useDocumentsQuery } from '../queries';
+import { useDocumentsQuery, useDocumentsSummaryQuery } from '../queries';
 import { QUERY_KEYS } from '../../lib/queryKeys';
-import { computeInvoiceListSummary, invoiceListSearchFromAddress, invoiceListTypeFilter, type InvoiceListDocument, type InvoiceListResponse } from '../../lib/invoices/invoiceListDocuments';
+import { NO_DOCUMENTS_SUMMARY } from '../../lib/documents/documentListSummary';
+import { invoiceListSearchFromAddress, invoiceListTypeFilter, type InvoiceListDocument, type InvoiceListResponse } from '../../lib/invoices/invoiceListDocuments';
 
 /**
  * TD-080 (بخش ۳): جستجو، فیلترها، صفحه‌بندی و کوئری لیست اسناد — منتقل‌شده بدون تغییر از InvoicesListPage.
@@ -44,9 +45,7 @@ export function useInvoiceListQuery() {
   // V4 Phase 6.2 (یافته U-1): تغذیه کوئری سرور با debouncedSearchQuery به جای کی‌استروک‌های خام
   // v9.0.344 (TD-800): «پیش‌فاکتور فروش» = وضعیت پیش‌فاکتور روی نوع‌های فاکتور و پیش‌فاکتور
   const typeFilter = invoiceListTypeFilter(filterType, filterStatus);
-  const docsQuery = useDocumentsQuery({
-    page,
-    limit: pageSize,
+  const filters = {
     search: debouncedSearchQuery,
     type: typeFilter.type,
     types: typeFilter.types,
@@ -55,7 +54,10 @@ export function useInvoiceListQuery() {
     awaitingApproval: typeFilter.awaitingApproval,
     startDate: extractDateString(startDate) || undefined,
     endDate: extractDateString(endDate) || undefined,
-  });
+  };
+  const docsQuery = useDocumentsQuery({ page, limit: pageSize, ...filters });
+  // v12: the cards add up every document of the filter, not the rows of this page
+  const summaryQuery = useDocumentsSummaryQuery(filters);
 
   const result = docsQuery.data as InvoiceListResponse | null | undefined;
   const totalPages = result?.totalPages || 1;
@@ -70,8 +72,6 @@ export function useInvoiceListQuery() {
     return Array.isArray(docs) ? docs : [];
   }, [result]);
   const totalItems = result?.total || safeDocs.length;
-
-  const summaryMetrics = useMemo(() => computeInvoiceListSummary(safeDocs), [safeDocs]);
 
   const hasActiveFilters = Boolean(startDate || endDate || search || filterType !== 'all' || filterStatus !== 'all');
   const clearFilters = () => {
@@ -93,7 +93,8 @@ export function useInvoiceListQuery() {
     safeDocs, totalItems, totalPages, loading,
     /** v9.0.342 (TD-797): a list the server did not answer for says so, never «no document»; full review, package 9: its counts too */
     read: readStateOf(docsQuery),
-    summaryMetrics,
+    summaryMetrics: { ...NO_DOCUMENTS_SUMMARY, ...summaryQuery.data },
+    summaryRead: readStateOf(summaryQuery),
     hasActiveFilters, clearFilters,
     loadData,
   };

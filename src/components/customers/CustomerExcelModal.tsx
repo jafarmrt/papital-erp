@@ -8,6 +8,7 @@ import type { PartyImportDecision, PlannedParty } from '../../lib/customers/part
 import {
   isWritingRow, partyImportPayload, planPartySheet, readPartySheet, type PartyRowDecisions, type PartySheetRow, type PlannedSheetRow,
 } from '../../lib/customers/partyExcelRows';
+import { PAYMENT_DAYS_LABEL } from '../../lib/customers/paymentDays';
 import { DialogLayer } from '../common/DialogLayer';
 import { downloadSheet, loadXlsx } from '../../lib/excel/downloadSheet';
 import { CustomerImportPreviewStep } from './CustomerImportPreviewStep';
@@ -98,6 +99,7 @@ export function CustomerExcelModal({
         { wch: 16 }, // شماره تماس
         { wch: 15 }, // نوع طرف حساب
         { wch: 18 }, // دسته تامین
+        { wch: 16 }, // مهلت پرداخت
         { wch: 12 }, // کشور
         { wch: 14 }, // استان
         { wch: 14 }, // شهر
@@ -131,6 +133,7 @@ export function CustomerExcelModal({
         'شماره تماس': '09121112233',
         'نوع طرف حساب': 'مشتری',
         'دسته تامین': '',
+        [PAYMENT_DAYS_LABEL]: 30,
         'کشور': 'ایران',
         'استان': 'تهران',
         'شهر': 'تهران',
@@ -150,6 +153,7 @@ export function CustomerExcelModal({
         'شماره تماس': '09355556677',
         'نوع طرف حساب': 'تامین‌کننده',
         'دسته تامین': 'سنگ، مهره و عقیق',
+        [PAYMENT_DAYS_LABEL]: '',
         'کشور': 'ایران',
         'استان': 'البرز',
         'شهر': 'کرج',
@@ -167,7 +171,7 @@ export function CustomerExcelModal({
 
     try {
       await downloadSheet(sampleRows, 'الگوی_طرفین_حساب', 'الگوی_استاندارد_ورود_طرفین_حساب.xlsx', [
-        { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 15 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 35 },
+        { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 15 }, { wch: 20 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 35 },
         { wch: 15 }, { wch: 18 }, { wch: 20 }, { wch: 26 }, { wch: 24 }, { wch: 26 }, { wch: 18 }, { wch: 28 },
       ]);
     } catch (err) {

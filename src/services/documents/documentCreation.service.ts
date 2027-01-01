@@ -60,7 +60,8 @@ import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { assertRecordVersion } from '../recordVersion.js';
 import { documentProjectInput, editedDocumentProject, lockLinkedProject } from './documentProjectLink.js';
 import { takesProjectLink } from '../../lib/transactions/documentProject.js';
-import { checkedDueDate, documentDueDateInput, editedDueDate } from './documentDueDate.js';
+import { checkedDueDate, customerDueDate, documentDueDateInput, editedDueDate } from './documentDueDate.js';
+import { documentPaperNumberInput } from './documentPaperNumber.js';
 
 type DocumentLineRow = typeof documentItems.$inferInsert;
 
@@ -298,6 +299,7 @@ export class DocumentCreationService {
         ...(nextRefFiscalYear !== undefined ? { refFiscalYear: nextRefFiscalYear } : {}),
         date: newDocDate ?? existingDoc.date,
         dueDate: editedDueDate(existingDoc, requestedDueDate, newDocDate),
+        paperNumber: documentPaperNumberInput(existingDoc.type, body.paperNumber) ?? (body.paperNumber === undefined ? existingDoc.paperNumber : null),
         validUntil: editedValidUntil(existingDoc, requestedValidUntil, newDocDate),
         user: user || existingDoc.user,
         notes: orderEdit?.note ? [nextNotes, orderEdit.note].filter(Boolean).join('\n') : nextNotes,
@@ -432,7 +434,9 @@ export class DocumentCreationService {
     // v8.0.50 (TD-313): تاریخ سند پیش از هر کاری نرمال و اعتبارسنجی می‌شود؛ سال شماره‌گذاری و گردش انبار از همین مقدار
     const normalizedDocDate = await resolveDocumentTimestamp(date, 'سند');
 
-    const dueDate = checkedDueDate(docType, normalizedDocDate, documentDueDateInput(body.dueDate));
+    const requestedDueDate = documentDueDateInput(body.dueDate);
+    const writtenDueDate = checkedDueDate(docType, normalizedDocDate, requestedDueDate);
+    const paperNumber = documentPaperNumberInput(docType, body.paperNumber) ?? null;
     const validUntil = checkedValidUntil({ type: docType, status: docStatus, date: normalizedDocDate }, validUntilInput(body.validUntil));
 
     // V3.1.46 (TD-070): لینک رسمی سند به پروژه — اعتبارسنجی وجود پروژه پیش از درج (FK انسانی)
@@ -550,7 +554,8 @@ export class DocumentCreationService {
         refNumber: String(finalRefNumber),
         refFiscalYear,
         date: normalizedDocDate,
-        dueDate,
+        dueDate: requestedDueDate === undefined && docStatus === 'final' ? await customerDueDate(tx, docType, party.partyId, normalizedDocDate) : writtenDueDate,
+        paperNumber,
         validUntil,
         createdById: actor.userId ?? null,
         user,

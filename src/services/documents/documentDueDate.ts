@@ -1,10 +1,10 @@
 import { and, eq, inArray, lt } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documents } from '../../db/schema.js';
+import { customers, documents } from '../../db/schema.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { nextVersion } from '../../lib/occHelper.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
-import { DUE_DATE_LABEL, dueDateError, isOverdue, OVERDUE_DOCUMENT_TYPES, takesDueDate } from '../../lib/transactions/documentDueDate.js';
+import { defaultDueDay, DUE_DATE_LABEL, dueDateError, isOverdue, OVERDUE_DOCUMENT_TYPES, takesDueDate } from '../../lib/transactions/documentDueDate.js';
 import { assertRecordVersion } from '../recordVersion.js';
 import { documentAuditSnapshot, type DocumentAuditChange } from './documentAudit.js';
 import { remainingOfDocuments } from './documentRemainingAmount.js';
@@ -46,6 +46,16 @@ export function editedDueDate(
   const day = newDate ?? doc.date;
   if (next === doc.dueDate && String(day).slice(0, 10) === String(doc.date).slice(0, 10)) return next;
   return checkedDueDate(doc.type, day, next);
+}
+
+/**
+ * The due day of a new final sales invoice nobody wrote one on: its own day and the payment days of its customer
+ * (`customers.payment_days`), or null when the customer has none.
+ */
+export async function customerDueDate(db: DbExecutor, docType: string, partyId: number | null, documentDate: string): Promise<string | null> {
+  if (docType !== 'invoice' || partyId === null) return null;
+  const [party] = await db.select({ paymentDays: customers.paymentDays }).from(customers).where(eq(customers.id, partyId));
+  return defaultDueDay(documentDate, party?.paymentDays) || null;
 }
 
 /** Changes the due day of a recorded document (`null`: no due day). Its amounts, stock and voucher stay as they are. */

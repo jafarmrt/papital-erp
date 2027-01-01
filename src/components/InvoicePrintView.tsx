@@ -10,6 +10,7 @@ import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTot
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
 import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
+import { PAPER_NUMBER_LABEL } from '../lib/transactions/paperNumber';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
 import { takesValidUntil, VALID_UNTIL_LABEL } from '../lib/documents/proformaValidity';
 import { hidesNotesLine, printedNotes } from '../lib/crm/leadProformaState';
@@ -97,7 +98,7 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
       </div>
 
       {/* Doc Ref and Date */}
-      <div className="flex justify-between items-center mb-3 text-xs border-b pb-2">
+      <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-2 mb-3 text-xs border-b pb-2">
         <div className="font-bold flex items-center gap-2">
           <span>شماره سند:</span>
           <span className="font-mono text-sm bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianCode(printedDoc.ref_number)}</span>
@@ -106,6 +107,12 @@ export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc
           <span>تاریخ ثبت:</span>
           <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.date)}</span>
         </div>
+        {printedDoc.paperNumber && (
+          <div className="font-bold flex items-center gap-2">
+            <span>{PAPER_NUMBER_LABEL}:</span>
+            <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200" dir="ltr">{formatPersianCode(printedDoc.paperNumber)}</span>
+          </div>
+        )}
         {printedDoc.dueDate && (
           <div className="font-bold flex items-center gap-2">
             <span>{DUE_DATE_LABEL}:</span>

@@ -36,7 +36,7 @@ const BEFORE_REFUSED = 'DOCUMENT_DUE_DATE_BEFORE_DOCUMENT';
 const codeOf = (res: { body?: unknown }) => String((res.body as { code?: unknown } | undefined)?.code ?? '');
 const daysAfter = (iso: string, days: number) => daysBefore(iso, -days);
 
-async function storedDueDate(h: Harness, docId: number): Promise<string | null> {
+export async function storedDueDate(h: Harness, docId: number): Promise<string | null> {
   return ((await h.q('SELECT due_date FROM documents WHERE id = $1', [docId]))[0]?.due_date ?? null) as string | null;
 }
 
@@ -144,7 +144,7 @@ async function changeCase(h: Harness, wrong: string[]): Promise<string> {
 }
 
 /** a customer, a bank account and the two steps that settle an invoice: a receipt and a return */
-async function salesWorld(h: Harness) {
+export async function salesWorld(h: Harness) {
   const f = await fixture(h);
   const { createTestCustomer } = await import('../fixtures/factories.js');
   const { BankAccountService } = await import('../../services/accounting/treasury/bankAccount.service.js');
@@ -168,7 +168,7 @@ async function salesWorld(h: Harness) {
 }
 
 /** corrects the price of the only line of a purchase, as «اصلاح بهای خرید» does */
-async function correctPrice(h: Harness, id: number, unitPrice: number, date?: string): Promise<void> {
+export async function correctPrice(h: Harness, id: number, unitPrice: number, date?: string): Promise<void> {
   const url = `/api/documents/${id}/price-corrections`;
   const sheet = (await h.get(url)).body as { version: number; lines: Array<{ documentItemId: number }> };
   const corrected = await h.post(url, { version: sheet.version, date, reason: 'the price of the supplier', lines: [{ documentItemId: sheet.lines[0].documentItemId, unitPrice, discount: 0 }] });

@@ -13,7 +13,7 @@ import { purchaseRefKeys } from '../../lib/treasury/purchaseRef.js';
 import { STOCK_OPENING_DAY } from '../../lib/historyImport/stockSheet.js';
 import {
   SALE_EURO_COLUMNS_MESSAGE, STOCK_IMPORT_INCOMING_KINDS, conversionSideOfKind, excelInvoiceNumber, stockImportDocumentKey,
-  chainedConversions, stockImportDuplicateKey, stockImportNotes, stockImportOrder,
+  PAPER_NUMBERS_DIFFER, chainedConversions, stockImportDuplicateKey, stockImportNotes, stockImportOrder,
   type StockImportAdvance, type StockImportEuroInvoice, type StockImportKind, type StockImportResult, type StockImportRow, type StockImportRowOutcome,
 } from '../../lib/historyImport/stockHistoryImport.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
@@ -32,6 +32,7 @@ import { ItemOpeningService, itemIdsWithOpeningVoucher } from '../inventory/item
 import { OPENING_KARDEX_ROW } from '../inventory/itemOpeningValue.js';
 import { recordWarehouseTransfer } from '../inventory/warehouseTransfer.service.js';
 import { LEDGER_ROW_FILTER } from '../inventory/stockMovementDate.js';
+import { cleanPaperNumber } from '../../lib/transactions/paperNumber.js';
 import { priceInMainUnit } from '../../lib/units/secondUnit.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { getDefaultWarehouseCode } from '../inventory/warehouseResolver.js';
@@ -190,6 +191,7 @@ function assertOneInvoice(group: PreparedRow[]): void {
   const leads = new Set(group.map(p => p.row.leadId ?? 0));
   if (days.size > 1) throw new ValidationError(`ردیف‌های فاکتور ${toPersianDigits(String(group[0].row.invoiceRef))} اکسل تاریخ‌های مختلف دارند (${[...days].map(faDate).join('، ')})؛ یک فاکتور یک تاریخ دارد.`);
   if (customers.size > 1) throw new ValidationError(`ردیف‌های فاکتور ${toPersianDigits(String(group[0].row.invoiceRef))} اکسل مشتری‌های مختلف دارند؛ یک فاکتور یک مشتری دارد.`);
+  if (new Set(group.map(p => cleanPaperNumber(p.row.paperNumber)).filter(Boolean)).size > 1) throw new ValidationError(`فاکتور ${toPersianDigits(String(group[0].row.invoiceRef))} اکسل: ${PAPER_NUMBERS_DIFFER}.`);
   if (leads.size > 1) throw new ValidationError(`ردیف‌های فاکتور ${toPersianDigits(String(group[0].row.invoiceRef))} اکسل «شماره پرونده»های مختلف دارند؛ یک فاکتور حداکثر یک پرونده فروش را می‌بندد.`);
 }
 
@@ -233,6 +235,7 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
     partyId: kind === 'purchase' ? first.row.supplierId ?? null : kind === 'sale' ? first.row.customerId ?? null : undefined,
     recipientPersonnelId: kind === 'consumption' ? first.row.recipientPersonnelId ?? null : undefined,
     returnOfDocumentId,
+    ...(kind === 'sale' ? { paperNumber: group.map(p => p.row.paperNumber).find(n => cleanPaperNumber(n)) } : {}),
     items: group.map(p => ({
       itemId: p.itemId,
       ...p.written,

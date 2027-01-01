@@ -22,6 +22,7 @@ import { isEmptyInvoiceDraft } from '../lib/invoices/invoiceForm';
 import { useInvoiceReferenceData, useItemPricesQuery } from '../hooks/invoices/useInvoiceReferenceData';
 import { recordedSalesType } from '../lib/documents/recordedSalesType';
 import { useInvoiceBuyer } from '../hooks/invoices/useInvoiceBuyer';
+import { savedDueDay, useInvoiceDueDay } from '../hooks/invoices/useInvoiceDueDay';
 import { useInvoiceSave } from '../hooks/invoices/useInvoiceSave';
 import { reservedQuantityText } from '../lib/inventory/warehouseSellable';
 import { getSellableStock } from '../lib/stockAvailability';
@@ -34,6 +35,8 @@ import { amountDecimalsOf } from '../lib/currencyScale';
 import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject } from '../lib/invoices/invoiceForm';
 import { selectedPartyId } from '../lib/documents/partySelection';
 import { dueDateError } from '../lib/transactions/documentDueDate';
+import { cleanPaperNumber } from '../lib/transactions/paperNumber';
+import { invoiceSubmitNeeds } from '../lib/invoices/invoiceSubmitNeeds';
 import { defaultValidUntil, validUntilError } from '../lib/documents/proformaValidity';
 import { PROFORMA_VALID_DAYS_KEY, readProformaValidDays } from '../lib/settings/settingValues';
 import { useSettingsQuery } from '../hooks/queries/useSettingsQueries';
@@ -81,7 +84,9 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const [notes, setNotes] = useState('');
   const [crmLeadId, setCrmLeadId] = useState<number | null>(null);
   const [project, setProject] = useState<InvoiceProject | null>(null);
-  const [dueDate, setDueDate] = useState('');
+  const dueDay = useInvoiceDueDay({ date, status, paymentDays: buyer.paymentDays });
+  const { dueDate, setWritten: setDueDate } = dueDay;
+  const [paperNumber, setPaperNumber] = useState('');
   // v12 evaluation: «معتبر تا» of a new proforma follows its day by the setting until the seller writes one (null: not written)
   const { data: settings, isError: settingsUnread } = useSettingsQuery();
   const validDays = readProformaValidDays(settings?.find(s => s.key === PROFORMA_VALID_DAYS_KEY)?.value) ?? null;
@@ -132,7 +137,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     serviceChargeText,
     docItems,
     project,
-    dueDate,
+    writtenDueDate: dueDay.written,
+    paperNumber,
     validUntil: validUntilOverride,
     // v8.0.111 (TD-388): پیوند پرونده CRM با پیش‌نویس نگه داشته می‌شود
     crmLeadId
@@ -165,7 +171,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       if (typeof loaded.serviceChargeText === 'string') setServiceChargeText(loaded.serviceChargeText);
       if (Number(loaded.crmLeadId) > 0) setCrmLeadId(Number(loaded.crmLeadId));
       setProject(invoiceProjectOf(loaded.project));
-      if (typeof loaded.dueDate === 'string') setDueDate(loaded.dueDate);
+      setDueDate(savedDueDay(loaded));
+      if (typeof loaded.paperNumber === 'string') setPaperNumber(loaded.paperNumber);
       if (typeof loaded.validUntil === 'string') setValidUntil(loaded.validUntil);
       if (Array.isArray(loaded.docItems) && loaded.docItems.length > 0) {
         setDocItems(loaded.docItems);
@@ -207,6 +214,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       if (form.partyId) setSelectedCustomerId(String(form.partyId));
       setProject(form.project);
       setDueDate(form.dueDate);
+      setPaperNumber(form.paperNumber);
       setValidUntil(form.validUntil);
       setNotes(form.notes);
       setCurrency(form.currency);
@@ -253,7 +261,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     setNotes('');
     setCrmLeadId(null);
     setProject(null);
-    setDueDate('');
+    setDueDate(null);
+    setPaperNumber('');
     setValidUntil(null);
     setCurrency('IRR');
     setExchangeRate(0);
@@ -474,7 +483,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       // v9.0.299 (TD-789): ویرایش پیش‌فاکتور پیوند پرونده فروش را دست نمی‌زند؛ فقط سند تازه با پرونده‌ای که از آن باز شده ثبت می‌شود
       crmLeadId: !editingDocId && crmLeadId ? Number(crmLeadId) : undefined,
       projectId: project?.id ?? null,
-      dueDate: dueDate || null,
+      dueDate: dueDay.sent,
+      paperNumber: cleanPaperNumber(paperNumber) || null,
       validUntil: status === 'final' ? null : validUntil || null,
       // v8.0.104 (TD-381): فقط درصد؛ مبلغ مالیات را سرور با همان قاعده جمع‌های فرم حساب می‌کند
       vatPercent: applyVat ? vatRate : 0,
@@ -552,7 +562,9 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
             status={status} onStatusChange={setStatus} finalDisabled={!canFinalizeSales || isEditing} finalOptionNote={finalOptionNote}
             currency={currency} onCurrencyChange={handleCurrencyChange} exchangeRate={exchangeRate} onExchangeRateChange={setExchangeRate}
             warehouses={warehouses} warehousesRead={warehousesRead} location={location} onLocationChange={handleLocationChange} multiWarehouseEdit={multiWarehouseEdit}
-            refNumber={refNumber} date={date} onDateChange={setDate} dueDate={dueDate} onDueDateChange={setDueDate} validUntil={validUntil} validDaysUnread={settingsUnread && validUntilOverride === null} onValidUntilChange={setValidUntil} project={project} onProjectChange={setProject}
+            refNumber={refNumber} date={date} onDateChange={setDate} dueDate={dueDate} onDueDateChange={setDueDate} dueDateFill={dueDay.filledBy}
+            paperNumber={paperNumber} onPaperNumberChange={setPaperNumber}
+            validUntil={validUntil} validDaysUnread={settingsUnread && validUntilOverride === null} onValidUntilChange={setValidUntil} project={project} onProjectChange={setProject}
           />
 
           <InvoiceBuyerFields
@@ -587,6 +599,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
           </div>
 
           <InvoiceSubmitBar isEditing={isEditing} refNumber={refNumber} disabled={docItems.length === 0 || !canRecordSales || isSaving}
+            needs={invoiceSubmitNeeds({ hasBuyer: Boolean(buyerName.trim()), lineCount: docItems.length, itemWaiting: Boolean(selectedItem), rateMissing: exchangeRateError(currency, exchangeRate) !== null, canRecord: canRecordSales })}
             isSaving={isSaving} onCancelEdit={handleCancelEdit} />
         </form>
       </div>

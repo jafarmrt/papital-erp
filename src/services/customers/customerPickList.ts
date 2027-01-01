@@ -72,6 +72,7 @@ export async function listCustomerPicks(user: { role?: string } | undefined, que
     city: customers.city,
     address: customers.address,
     contacts: customers.contacts,
+    paymentDays: customers.paymentDays,
     ...(withBankInfo ? { bankInfo: customers.bankInfo } : {}),
   };
   const base = orm.select(columns).from(customers)
