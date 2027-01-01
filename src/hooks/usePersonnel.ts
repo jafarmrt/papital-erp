@@ -5,7 +5,7 @@ import { toast as hotToast } from 'react-hot-toast';
 import { fetchJson } from '../api';
 import { errorMessageOf } from '../utils/formatters';
 import { getTodayIsoDate, validateIranianNationalId, validateIranianPhoneNumber, normalizeNationalId, normalizePhoneNumber } from '../utils';
-import { useDebounce } from './useDebounce';
+import { useSearch } from '../SearchContext';
 import { EMPTY_PERSONNEL_STATS } from '../lib/personnel/personnelList';
 import { accountCloseOffer, closesAccount, linkedAccountOffer } from '../lib/personnel/personnelAccountClose';
 import type { SalaryMonthDifference } from '../lib/payroll/fixedSalaryProration';
@@ -102,9 +102,16 @@ const INITIAL_FORM_DATA: PersonnelFormData = {
  * user account when the employment ends (`personnelAccountClose.ts`).
  */
 export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts?: boolean; ownUserId?: number | null } = {}) {
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  // v12: the page filter shared with the header, so a colleague found by the global search opens the list on their name
+  const { searchQuery, debouncedSearchQuery: debouncedSearch, setSearchQuery, searchHits } = useSearch();
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const debouncedSearch = useDebounce(searchQuery);
+
+  // the status chosen before never hides the colleague a new hit opens the list for
+  const [seenHits, setSeenHits] = useState(searchHits);
+  if (seenHits !== searchHits) {
+    setSeenHits(searchHits);
+    setStatusFilter('all');
+  }
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState<number>(1);

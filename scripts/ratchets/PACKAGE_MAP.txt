@@ -116,7 +116,7 @@ G  scripts/check-version-sync.ts
 2  src/services/system/activityLogQuery.service.ts
 2  src/components/settings/SystemOperationsTab.tsx
 # ۱۶ جست‌وجوی سراسری درون system
-16 src/services/system/globalSearch.service.ts
+16 src/services/system/globalSearch*.ts
 # ۱۵ idempotency درون middleware
 15 src/middleware/idempotency.ts
 15 src/services/idempotency.service.ts
