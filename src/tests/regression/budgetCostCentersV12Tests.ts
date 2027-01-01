@@ -298,7 +298,13 @@ async function costCenterReportCase(): Promise<string> {
   const cashRow = (await centreRows(bare.id)).find(row => row.accountId === cash)!;
   refused('a centre on a cash row', await move([cashRow.id], null, shop.id), 422, 'COST_CENTER_NOT_ON_EXPENSE');
   same('a move back to «عمومی»', (await move([bareRow.id], office.id, null)).body, { changed: 1 });
-  same('the moves are logged', (await auditsOf('مرکز هزینهٔ ردیف سند')).length, 2);
+  // at once: one row to two centres, and one name for two centres
+  const raced = await Promise.all([shop.id, office.id].map(id => move([bareRow.id], null, id)));
+  same('one row moved twice at once', raced.map(res => res.status).sort(), [200, 409]);
+  same('and back', (await move([bareRow.id], raced[0].status === 200 ? shop.id : office.id, null)).status, 200);
+  const twins = await Promise.all([1, 2].map(() => admin.post('/api/accounting/cost-centers', { name: 'انبار همزمان' })));
+  same('one name added twice at once', twins.map(res => res.status).sort(), [201, 409]);
+  same('the moves are logged', (await auditsOf('مرکز هزینهٔ ردیف سند')).length, 4);
 
   // the centres of the old Excel files: in the row, or only in the voucher of a petty cash line
   const old = (costCenter: string) => treasuryImportDescription({ description: 'خرید', costCenter });
