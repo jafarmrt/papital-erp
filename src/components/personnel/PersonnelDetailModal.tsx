@@ -140,7 +140,7 @@ export function PersonnelDetailModal({
             </div>
             {personnel.terminationReason && (
               <div className="pt-2 border-t border-amber-200/50">
-                <span className="text-[10px] text-rose-600 font-bold block">علت قطع همکاری:</span>
+                <span className="text-[10px] text-rose-700 font-bold block">علت قطع همکاری:</span>
                 <p className="text-slate-700 mt-0.5">{personnel.terminationReason}</p>
               </div>
             )}

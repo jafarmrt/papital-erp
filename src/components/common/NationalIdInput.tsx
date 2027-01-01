@@ -106,7 +106,7 @@ export const NationalIdInput: React.FC<NationalIdInputProps> = ({
                 validation.status === 'valid'
                   ? 'text-emerald-700 font-bold'
                   : validation.status === 'invalid'
-                  ? 'text-rose-500 font-bold'
+                  ? 'text-rose-600 font-bold'
                   : 'text-slate-500'
               }`}
             >

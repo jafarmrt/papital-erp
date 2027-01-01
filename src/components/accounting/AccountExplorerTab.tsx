@@ -481,7 +481,7 @@ export function AccountExplorerTab({
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
-                <span className="font-mono text-[11px] text-indigo-500">[<CodeText value={selectedGroupObj.code} />]</span>
+                <span className="font-mono text-[11px] text-indigo-600">[<CodeText value={selectedGroupObj.code} />]</span>
                 <span>{selectedGroupObj.name}</span>
               </button>
             </>
@@ -498,7 +498,7 @@ export function AccountExplorerTab({
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
-                <span className="font-mono text-[11px] text-indigo-500">[<CodeText value={selectedGeneralObj.code} />]</span>
+                <span className="font-mono text-[11px] text-indigo-600">[<CodeText value={selectedGeneralObj.code} />]</span>
                 <span>{selectedGeneralObj.name}</span>
               </button>
             </>

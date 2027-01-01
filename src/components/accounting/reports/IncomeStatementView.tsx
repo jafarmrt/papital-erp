@@ -18,7 +18,7 @@ interface IncomeStatementViewProps {
 }
 
 const GREEN = 'text-emerald-700 dark:text-emerald-400';
-const RED = 'text-rose-600 dark:text-rose-400';
+const RED = 'text-rose-700 dark:text-rose-400';
 
 // v9.0.114 (TD-563): همان کلیدهای پاسخ سرور (`totalRevenue`، `operatingExpenses`)، نه `totalRevenues` و `expenses`
 function StatementSection({ title, hint, total, rows, totalClassName }: { title: string; hint?: string; total: number | undefined; rows: unknown; totalClassName: string }) {

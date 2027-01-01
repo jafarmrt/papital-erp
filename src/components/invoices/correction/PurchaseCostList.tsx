@@ -67,7 +67,7 @@ export function PurchaseCostList({ sheet, cancel, busy, reason, onReasonChange }
                   <label htmlFor={`${fieldId}-reason`} className="block font-bold text-slate-700">دلیل لغو <span className="text-rose-500">*</span></label>
                   <input id={`${fieldId}-reason`} value={reason} maxLength={500} disabled={busy} onChange={e => { onReasonChange(e.target.value); setError(''); }}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-indigo-400" />
-                  {error && <p role="alert" className="font-bold text-rose-600">{error}</p>}
+                  {error && <p role="alert" className="font-bold text-rose-700">{error}</p>}
                   <div className="flex justify-end gap-2">
                     <button type="button" disabled={busy} onClick={() => ask(null)} className="px-3 py-1.5 font-bold border border-slate-200 rounded-xl bg-white cursor-pointer disabled:opacity-50">نه، بماند</button>
                     <button type="button" disabled={busy} onClick={() => void takeBack(cost)} className="px-3 py-1.5 font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer disabled:opacity-50">

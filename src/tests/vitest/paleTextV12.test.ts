@@ -15,6 +15,30 @@ describe('v12 evaluation: no text is paler than it can be read', () => {
     expect(gaps('<div className="text-slate-400"><Icon /><span className="text-slate-700">پایگاه‌داده</span></div>')).toEqual([]);
   });
 
+  it('a child in braces, in a list or in a fragment counts as words of the element around it', () => {
+    for (const inside of ['{city && <span>{city}</span>}', '{rows.map(r => <i key={r.id}>{r.name}</i>)}', '<>{city}</>', '<CodeText value={code} />', '<b className={on ? "text-slate-700" : ""}>{city}</b>', '<b className="text-inherit">{city}</b>']) {
+      expect(gaps(`<div className="text-slate-400">${inside}</div>`), inside).toEqual(['text-slate-400 text-slate-500']);
+    }
+    for (const inside of ['{on && <Star />}', '{rows.map(r => <Star key={r.id} />)}', '<Badge>{city}</Badge>', '<b className={tone}>{city}</b>', '<span className="sr-only">{city}</span>', '<b className={on ? "text-slate-700" : "text-slate-500"}>{city}</b>']) {
+      expect(gaps(`<div className="text-slate-400">${inside}</div>`), inside).toEqual([]);
+    }
+  });
+
+  it('a child without a colour is judged on its own background', () => {
+    expect(gaps('<div className="text-slate-300"><span className="bg-slate-900">نسخه</span></div>')).toEqual([]);
+    expect(gaps('<div className="text-slate-300"><span className={on ? "bg-slate-900" : ""}>نسخه</span></div>')).toEqual([]);
+    expect(gaps('<p className="text-slate-500">مقدار <code className="bg-slate-100">{name}</code></p>')).toEqual(['text-slate-500 text-slate-600']);
+  });
+
+  it('a red needs its 700 on a tinted or grey surface, a blue or purple its 600', () => {
+    expect(gaps('<p className="text-rose-500">{error}</p>')).toEqual(['text-rose-500 text-rose-600']);
+    expect(gaps('<p className="bg-white text-rose-600">{error}</p>')).toEqual([]);
+    expect(gaps('<p className="bg-rose-50 text-rose-600">{error}</p>')).toEqual(['text-rose-600 text-rose-700']);
+    expect(gaps('<div className="bg-slate-50"><b className="text-red-600">{sum}</b></div>')).toEqual(['text-red-600 text-red-700']);
+    expect(gaps('<a className="text-indigo-500">{name}</a>')).toEqual(['text-indigo-500 text-indigo-600']);
+    expect(gaps('<a className="bg-indigo-50 text-indigo-600">{name}</a>')).toEqual([]);
+  });
+
   it('an icon keeps its tint and a text on a dark surface stays light', () => {
     expect(gaps('<span className="text-amber-500"><Star /></span>')).toEqual([]);
     expect(gaps('<div className="bg-slate-900"><p className="text-slate-400">نسخه</p></div>')).toEqual([]);

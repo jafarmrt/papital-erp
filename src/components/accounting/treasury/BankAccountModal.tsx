@@ -298,7 +298,7 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
                 اتصال به سرفصل کدینگ حسابداری (معین)
                 {formData.initialBalance !== 0 && (
-                  <span className="text-rose-500 mr-1">* (الزامی برای موجودی اولیه)</span>
+                  <span className="text-rose-600 mr-1">* (الزامی برای موجودی اولیه)</span>
                 )}
               </label>
               <button

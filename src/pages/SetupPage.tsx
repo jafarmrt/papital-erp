@@ -250,9 +250,9 @@ export default function SetupPage({ onLogin }: SetupPageProps) {
                   />
                 </div>
                 {tokenError && (
-                  <p id="setup-token-error" role="alert" className="text-xs text-red-600 font-medium mt-1">{tokenError}</p>
+                  <p id="setup-token-error" role="alert" className="text-xs text-red-700 font-medium mt-1">{tokenError}</p>
                 )}
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-600 mt-1">
                   برای حفاظت از راه‌اندازی اولیه، رمزی را که در سرور تعیین شده است وارد کنید. این رمز مقدار{' '}
                   <code dir="ltr" className="font-mono bg-slate-100 px-1 rounded">ERP_SETUP_TOKEN</code> در پرونده{' '}
                   <code dir="ltr" className="font-mono bg-slate-100 px-1 rounded">.env</code> سرور است.

@@ -27,7 +27,7 @@ export function SafeImage({ src, alt, className, onClick, fallbackIcon, fallback
         onClick={onClick}
       >
         {fallbackIcon}
-        {fallbackText && <span className="text-[8px] font-bold leading-none">{fallbackText}</span>}
+        {fallbackText && <span className="text-[8px] font-bold leading-none text-slate-600">{fallbackText}</span>}
       </div>
     );
   }

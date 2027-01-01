@@ -97,7 +97,7 @@ export default function GalleryPage({ user }: { user: User }) {
             const stock = Number(item.current_stock || 0);
             const wacVal = Number(item.weighted_average_cost ?? (item as any).weightedAverageCost ?? 0);
             const itemCurrency = (item as any).currency as string | undefined;
-            const stockBadgeCls = stock > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-600 border-rose-200';
+            const stockBadgeCls = stock > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200';
             return (
             <div key={`gal-card-${item.id || idx}-${idx}`} className="bg-white rounded-xl shadow-sm border overflow-hidden flex flex-col hover:shadow-md transition-shadow group relative">
               <button aria-label={`بزرگ‌نمایی تصویر ${item.name}`} onClick={() => setLightboxImage(item.image || item.thumbnail || null)} className="aspect-square w-full bg-slate-50 flex items-center justify-center p-2 relative overflow-hidden cursor-zoom-in">

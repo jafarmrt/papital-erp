@@ -45,7 +45,7 @@ export function WebhookSecretRevealPanel({ secret, onClose }: { secret: Revealed
           {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
         </button>
       </div>
-      {copyFailed && <p className="text-rose-600">کپی ممکن نشد؛ کلید را دستی برگزینید و کپی کنید.</p>}
+      {copyFailed && <p className="text-rose-700">کپی ممکن نشد؛ کلید را دستی برگزینید و کپی کنید.</p>}
     </div>
   );
 }

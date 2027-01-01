@@ -202,7 +202,7 @@ export function AccountingDashboard({
             {canRecordCheque && (
               <button
                 onClick={() => onTabChange('cheques')}
-                className="text-xs text-amber-700 hover:text-amber-700 dark:text-amber-400 font-semibold"
+                className="text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400 font-semibold"
               >
                 مدیریت چک‌ها
               </button>

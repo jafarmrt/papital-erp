@@ -175,7 +175,7 @@ export const IranianPhoneInput: React.FC<IranianPhoneInputProps> = ({
                 validationState.status === 'valid'
                   ? 'text-emerald-700 font-bold'
                   : validationState.status === 'invalid'
-                  ? 'text-rose-500 font-bold'
+                  ? 'text-rose-600 font-bold'
                   : 'text-slate-500'
               }`}
             >

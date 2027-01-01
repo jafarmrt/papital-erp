@@ -511,7 +511,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <span className={`text-xs font-black ${isNetProfitPositive ? 'text-emerald-700' : 'text-rose-600'}`}>
+                <span className={`text-xs font-black ${isNetProfitPositive ? 'text-emerald-700' : 'text-rose-700'}`}>
                   {rial.amount(Math.abs(safeNetProfit))}
                 </span>
                 {expandedSections.step2 ? <ChevronUp className="w-5 h-5 text-slate-400" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}

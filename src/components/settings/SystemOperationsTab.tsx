@@ -277,7 +277,7 @@ export function ClearDataModal({
 
           <div className="pt-2 border-t border-slate-100">
             <label htmlFor={`${fieldId}-delete-confirm-text`} className="block font-medium mb-1.5 text-slate-700">
-              این کار برگشت‌پذیر نیست. برای ادامه، عبارت <span className="text-red-600 font-bold select-all bg-red-50 px-1.5 py-0.5 rounded border border-red-200">{FACTORY_RESET_CONFIRM_WORD}</span> را بنویسید:
+              این کار برگشت‌پذیر نیست. برای ادامه، عبارت <span className="text-red-700 font-bold select-all bg-red-50 px-1.5 py-0.5 rounded border border-red-200">{FACTORY_RESET_CONFIRM_WORD}</span> را بنویسید:
             </label>
             <input
               id={`${fieldId}-delete-confirm-text`}

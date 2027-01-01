@@ -156,7 +156,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
               <p className="mt-2 text-center font-mono font-black text-lg text-rose-900" dir="ltr" aria-live="polite" data-testid="lockout-countdown">
                 {formatLockoutCountdown(lockoutSecondsLeft)}
               </p>
-              <p className="text-center text-[10px] text-rose-600 mt-1">پس از پایان شمارش معکوس، فرم ورود دوباره باز می‌شود.</p>
+              <p className="text-center text-[10px] text-rose-700 mt-1">پس از پایان شمارش معکوس، فرم ورود دوباره باز می‌شود.</p>
             </div>
           </div>
         ) : error ? (

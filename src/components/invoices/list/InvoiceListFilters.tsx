@@ -91,7 +91,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         {hasActiveFilters && (
           <button 
             onClick={clearFilters}
-            className="text-xs text-rose-600 hover:text-rose-800 font-bold px-2.5 py-1.5 bg-rose-50 rounded-xl border border-rose-200 cursor-pointer transition-colors"
+            className="text-xs text-rose-700 hover:text-rose-800 font-bold px-2.5 py-1.5 bg-rose-50 rounded-xl border border-rose-200 cursor-pointer transition-colors"
           >
             پاک کردن شرط‌های جست‌وجو
           </button>

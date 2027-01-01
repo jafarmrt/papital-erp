@@ -115,7 +115,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
             {dl.selectedDateFilter && (
               <button
                 onClick={() => dl.setSelectedDateFilter(null)}
-                className="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
               >
                 پاکسازی
               </button>

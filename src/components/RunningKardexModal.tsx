@@ -199,7 +199,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                         <ShieldCheck size={13} /> کاملاً منطبق
                       </span>
                     ) : (
-                      <span className="text-rose-600 font-bold">مغایرت موجودی!</span>
+                      <span className="text-rose-700 font-bold">مغایرت موجودی!</span>
                     )}
                   </div>
                 </div>
@@ -347,7 +347,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                         const isValue = kardexMoveKind(entry.type) === 'value';
                         const label = runningKardexEntryLabel(entry);
                         return (
-                          <tr key={entry.transactionId || idx} className={`hover:bg-slate-50/60 transition-colors ${entry.isVoided ? 'text-slate-400 bg-slate-50' : ''}`}>
+                          <tr key={entry.transactionId || idx} className={`hover:bg-slate-50/60 transition-colors ${entry.isVoided ? 'text-slate-500 bg-slate-50' : ''}`}>
                             <td className="p-3 text-slate-500 font-mono">{formatPersianNumber(firstRowNumber + idx)}</td>
                             <td className="p-3 text-slate-700 font-mono">{formatPersianDate(entry.date)}</td>
                             <td className="p-3">

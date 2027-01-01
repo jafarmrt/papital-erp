@@ -276,7 +276,7 @@ export function AutoActionsSubTab() {
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
                   activeView === 'rules'
                     ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-700 dark:text-slate-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
                 }`}
               >
                 <Zap className="w-3.5 h-3.5" />
@@ -288,7 +288,7 @@ export function AutoActionsSubTab() {
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
                   activeView === 'logs'
                     ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-700 dark:text-slate-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />

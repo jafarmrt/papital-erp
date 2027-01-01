@@ -178,7 +178,7 @@ export function VoucherReversalModal({
                 <thead>
                   <tr className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] border-b border-slate-200 dark:border-slate-700">
                     <th className="py-2 px-2.5">عنوان حساب</th>
-                    <th className="py-2 px-2.5 text-left text-rose-600 dark:text-rose-400">بدهکار قبلی ← بستانکار جدید</th>
+                    <th className="py-2 px-2.5 text-left text-rose-700 dark:text-rose-400">بدهکار قبلی ← بستانکار جدید</th>
                     <th className="py-2 px-2.5 text-left text-emerald-700 dark:text-emerald-400">بستانکار قبلی ← بدهکار جدید</th>
                   </tr>
                 </thead>

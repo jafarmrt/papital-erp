@@ -376,7 +376,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
                     {txAccountFilter !== 'all' && (
                       <td className="py-3 px-3 text-left font-mono font-bold text-slate-700 dark:text-slate-200" data-label="مانده جاری">
                         {runningBal !== undefined ? (
-                          <span className={runningBal >= 0 ? 'text-slate-800 dark:text-slate-200' : 'text-rose-500'}>
+                          <span className={runningBal >= 0 ? 'text-slate-800 dark:text-slate-200' : 'text-rose-600'}>
                             {rial.money(runningBal, tx.currency)}
                           </span>
                         ) : '—'}

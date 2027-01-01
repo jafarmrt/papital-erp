@@ -647,7 +647,7 @@ export default function ActivityLogsPage() {
 
                             {selectedLog.details.lockoutMinutes && (
                               <div className="bg-white p-3 rounded-lg border border-rose-200 bg-rose-50/30">
-                                <span className="text-rose-500 block mb-0.5 text-2xs">مدت قفل حساب:</span>
+                                <span className="text-rose-700 block mb-0.5 text-2xs">مدت قفل حساب:</span>
                                 <span className="font-mono font-bold text-rose-800">{formatPersianNumber(selectedLog.details.lockoutMinutes)} دقیقه</span>
                               </div>
                             )}

@@ -90,7 +90,7 @@ export function AccountingAuditChecklistView() {
     if (score >= 90) return 'text-emerald-700 dark:text-emerald-400 border-emerald-500/40 bg-emerald-500/10';
     if (score >= 75) return 'text-sky-700 dark:text-sky-400 border-sky-500/40 bg-sky-500/10';
     if (score >= 50) return 'text-amber-700 dark:text-amber-400 border-amber-500/40 bg-amber-500/10';
-    return 'text-rose-600 dark:text-rose-400 border-rose-500/40 bg-rose-500/10';
+    return 'text-rose-700 dark:text-rose-400 border-rose-500/40 bg-rose-500/10';
   };
 
   const getCategoryIcon = (cat: HealthCheckTestResult['category']) => {
@@ -160,7 +160,7 @@ export function AccountingAuditChecklistView() {
                 <span className="text-xl font-black">{toPersianDigits(report.overallScore)}٪</span>
               </div>
               <div className="min-w-0">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block">
                   امتیاز جامع سلامت دفاتر
                 </span>
                 <span className="text-sm font-bold truncate block mt-0.5 text-slate-900 dark:text-white">
@@ -184,7 +184,7 @@ export function AccountingAuditChecklistView() {
                   </span>
                 )}
                 {report.summary.errorTestsCount > 0 && (
-                  <span className="text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                  <span className="text-rose-700 dark:text-rose-400 flex items-center gap-1">
                     <AlertOctagon className="w-3.5 h-3.5" />
                     {toPersianDigits(report.summary.errorTestsCount)} خطا
                   </span>
@@ -338,7 +338,7 @@ export function AccountingAuditChecklistView() {
                       </h4>
                       <PillBadge variants={HEALTH_STATUS_BADGES} value={test.status} />
                       {test.scoreImpact < 0 && (
-                        <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950 px-1.5 py-0.5 rounded">
                           {toPersianDigits(test.scoreImpact)} امتیاز
                         </span>
                       )}

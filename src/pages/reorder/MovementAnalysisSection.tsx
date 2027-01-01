@@ -118,7 +118,7 @@ export default function MovementAnalysisSection() {
               <Flame className="text-rose-500 shrink-0" size={18} />
               کالاهای تند گردش
             </h3>
-            <span className="text-[10px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full font-bold">کمتر از {formatPersianNumber(biStats?.fastDays ?? 30)} روز</span>
+            <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full font-bold">کمتر از {formatPersianNumber(biStats?.fastDays ?? 30)} روز</span>
           </div>
 
           {biStats && biStats.fastMoving.length > 0 ? (
@@ -126,7 +126,7 @@ export default function MovementAnalysisSection() {
               {biStats.fastMoving.map((item, idx) => (
                 <div key={item.id} className="py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors rounded-xl px-2">
                   <div className="flex items-center gap-2 overflow-hidden">
-                    <span className="w-5 h-5 bg-rose-100 text-rose-600 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
+                    <span className="w-5 h-5 bg-rose-100 text-rose-700 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
                       {formatPersianNumber(idx + 1)}
                     </span>
                     <div className="truncate">
@@ -188,7 +188,7 @@ export default function MovementAnalysisSection() {
               <AlertCircle className="text-rose-500 shrink-0" size={18} />
               کالاهای راکد
             </h3>
-            <span className="text-[10px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full font-bold">بیشتر از {formatPersianNumber(biStats?.deadDays ?? 180)} روز</span>
+            <span className="text-[10px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full font-bold">بیشتر از {formatPersianNumber(biStats?.deadDays ?? 180)} روز</span>
           </div>
 
           {biStats && biStats.deadStock.length > 0 ? (
@@ -196,7 +196,7 @@ export default function MovementAnalysisSection() {
               {biStats.deadStock.map((item, idx) => (
                 <div key={item.id} className="py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors rounded-xl px-2">
                   <div className="flex items-center gap-2 overflow-hidden">
-                    <span className="w-5 h-5 bg-rose-100 text-rose-600 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
+                    <span className="w-5 h-5 bg-rose-100 text-rose-700 flex items-center justify-center rounded-full text-[10px] font-bold shrink-0">
                       {formatPersianNumber(idx + 1)}
                     </span>
                     <div className="truncate">
@@ -206,7 +206,7 @@ export default function MovementAnalysisSection() {
                   </div>
                   <div className="text-left shrink-0">
                     <p className="text-xs font-bold text-rose-600">{formatPersianNumber(item.current_stock)} {item.unit}</p>
-                    <span className="text-[9px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full font-bold">راکد</span>
+                    <span className="text-[9px] text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-full font-bold">راکد</span>
                   </div>
                 </div>
               ))}

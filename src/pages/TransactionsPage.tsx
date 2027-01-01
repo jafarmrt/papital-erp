@@ -130,7 +130,7 @@ export default function TransactionsPage() {
              {(startDate || endDate || search || filterType !== 'all') && (
                 <button 
                   onClick={() => { setStartDate(''); setEndDate(''); clearSearch(); setFilterType('all'); }} 
-                  className="text-xs text-rose-600 hover:text-rose-800 font-medium px-2 py-1 cursor-pointer"
+                  className="text-xs text-rose-700 hover:text-rose-800 font-medium px-2 py-1 cursor-pointer"
                 >
                   پاک کردن پالایش
                 </button>

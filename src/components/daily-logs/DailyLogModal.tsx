@@ -179,7 +179,7 @@ export function DailyLogModal({
                 کارکرد: {formatPersianNumber(currentFormHours)} ساعت
               </span>
             </div>
-            {timeError && <p role="alert" className="text-[11px] font-bold text-rose-600">{timeError}</p>}
+            {timeError && <p role="alert" className="text-[11px] font-bold text-rose-700">{timeError}</p>}
 
             <div className="grid grid-cols-2 gap-2">
               <TimeOfDayInput label="ساعت شروع" value={formStartTime} onChange={setFormStartTime} />

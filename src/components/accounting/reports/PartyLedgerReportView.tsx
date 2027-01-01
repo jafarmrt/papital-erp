@@ -407,7 +407,7 @@ export function PartyLedgerReportView({
                             )}
                             <span className="truncate">{p.name}</span>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-400 font-mono">
+                          <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500 font-mono">
                             {p.city && <span>{p.city}</span>}
                             {p.phone && <span>{formatPersianCode(p.phone)}</span>}
                           </div>

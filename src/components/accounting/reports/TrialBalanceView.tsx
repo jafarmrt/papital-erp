@@ -173,7 +173,7 @@ export function TrialBalanceView({
               {(startDate || endDate) && (
                 <button
                   onClick={() => { setStartDate(''); setEndDate(''); onFetchTrialBalance(trialLevel); }}
-                  className="text-xs text-rose-500 hover:text-rose-700 font-medium px-1"
+                  className="text-xs text-rose-600 hover:text-rose-700 font-medium px-1"
                 >
                   حذف فیلتر
                 </button>

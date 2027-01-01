@@ -279,7 +279,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
                     ))}
                   </select>
                   {!loadingBanks && bankAccounts.length === 0 && (
-                    <p className="text-[10px] text-rose-500 mt-1">هیچ حساب خزانه‌ای یافت نشد؛ ابتدا در بخش حسابداری ← خزانه یک حساب تعریف کنید.</p>
+                    <p className="text-[10px] text-rose-600 mt-1">هیچ حساب خزانه‌ای یافت نشد؛ ابتدا در بخش حسابداری ← خزانه یک حساب تعریف کنید.</p>
                   )}
                 </div>
 

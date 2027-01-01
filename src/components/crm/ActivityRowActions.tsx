@@ -28,7 +28,7 @@ export function ActivityRowActions({ activity, onEdit, onDelete }: ActivityRowAc
     <span className="inline-flex items-center gap-1" data-testid={`activity-actions-${activity.id}`}>
       {canView && (
         <button type="button" onClick={() => setOpen(true)} title="پیوست‌ها" aria-label={`پیوست‌های اقدام (${formatPersianNumber(shownCount)})`}
-          className="p-1 rounded-md bg-slate-100 text-slate-500 hover:text-blue-700 cursor-pointer inline-flex items-center gap-0.5">
+          className="p-1 rounded-md bg-slate-100 text-slate-600 hover:text-blue-700 cursor-pointer inline-flex items-center gap-0.5">
           <Paperclip size={12} />
           {shownCount > 0 && <span className="text-[10px] font-bold">{formatPersianNumber(shownCount)}</span>}
         </button>

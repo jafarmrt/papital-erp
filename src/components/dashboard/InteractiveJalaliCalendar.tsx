@@ -201,7 +201,7 @@ export function InteractiveJalaliCalendar({ read, events = [], onSelectDate, onE
                     : isToday
                     ? 'bg-blue-50 text-blue-700 font-extrabold border border-blue-200'
                     : isFriday
-                    ? 'text-rose-500 hover:bg-rose-50'
+                    ? 'text-rose-600 hover:bg-rose-50'
                     : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >

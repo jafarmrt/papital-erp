@@ -76,7 +76,7 @@ export function ReorderAlarmBanner({ alarms, onOpen }: AlarmProps) {
       <div className="p-4 bg-rose-50/20 divide-y divide-rose-100">
         <div className="text-xs font-bold text-slate-600 mb-2 flex justify-between items-center">
           <span>پیش‌نمایش مهم‌ترین اقلام دارای کسری ({formatPersianNumber(Math.min(3, alarms.length))} مورد از {count} مورد):</span>
-          <button onClick={onOpen} className="text-rose-600 hover:underline font-bold text-xs">
+          <button onClick={onOpen} className="text-rose-700 hover:underline font-bold text-xs">
             مشاهده همه موارد ←
           </button>
         </div>
@@ -92,7 +92,7 @@ export function ReorderAlarmBanner({ alarms, onOpen }: AlarmProps) {
             <div className="flex items-center gap-4 text-xs font-mono shrink-0">
               <div>
                 <span className="text-slate-600 text-[10px] block font-sans">موجودی آزاد:</span>
-                <span className="font-bold text-rose-600">{formatPersianNumber(item.freeStock)} {item.unit}</span>
+                <span className="font-bold text-rose-700">{formatPersianNumber(item.freeStock)} {item.unit}</span>
               </div>
               <div>
                 <span className="text-slate-600 text-[10px] block font-sans">نقطه سفارش:</span>

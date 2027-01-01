@@ -130,7 +130,7 @@ export function PersonnelTable({
               type="button"
               onClick={onResetFilters}
               title="بازنشانی فیلترها"
-              className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center gap-1 shrink-0 transition-all cursor-pointer"
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center gap-1 shrink-0 transition-all cursor-pointer"
             >
               <RotateCcw size={13} />
               <span>بازنشانی</span>

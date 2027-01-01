@@ -66,7 +66,7 @@ export function ScheduleRecordedLogs({ recordedLogs, loadingLogs, onReload, tota
 
         <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200">
           <span className="text-amber-800 block text-[11px]">انحراف از برآورد اولیه:</span>
-          <span className={`font-bold font-mono text-sm mt-0.5 block ${totalActualRecordedCost > totalLaborBudget ? 'text-rose-600' : 'text-slate-700'}`}>
+          <span className={`font-bold font-mono text-sm mt-0.5 block ${totalActualRecordedCost > totalLaborBudget ? 'text-rose-700' : 'text-slate-700'}`}>
             {rial.amount(Math.abs(totalActualRecordedCost - totalLaborBudget))}
             <span className="text-[10px] font-sans mr-1">
               {totalActualRecordedCost > totalLaborBudget ? '(مازاد بر بودجه)' : '(باقی‌مانده تا سقف بودجه)'}

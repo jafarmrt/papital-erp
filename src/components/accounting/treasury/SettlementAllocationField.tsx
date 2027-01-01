@@ -105,7 +105,7 @@ export const SettlementAllocationList: React.FC<SettlementAllocationListProps> =
       ) : isLoading ? (
         <p className="text-[11px] text-slate-600">در حال خواندن فاکتورهای باز…</p>
       ) : isError ? (
-        <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">فاکتورهای باز خوانده نشد؛ پنجره را دوباره باز کنید{whole ? '' : ' یا «همه علی‌الحساب» را انتخاب کنید'}.</p>
+        <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400">فاکتورهای باز خوانده نشد؛ پنجره را دوباره باز کنید{whole ? '' : ' یا «همه علی‌الحساب» را انتخاب کنید'}.</p>
       ) : docs.length === 0 ? (
         <p className="text-[11px] text-slate-600 dark:text-slate-300">فاکتور بازی از این {partyLabel} با همین ارز نیست؛ {whole ? 'اول رسید این خرید را ثبت کنید' : 'مبلغ علی‌الحساب می‌ماند'}.</p>
       ) : (
@@ -166,7 +166,7 @@ export const SettlementAllocationList: React.FC<SettlementAllocationListProps> =
           {whole ? 'بی فاکتور' : 'علی‌الحساب'}: <span className="font-bold">{rial.money(onAccount.isPositive() ? onAccount.toNumber() : 0, currency)}</span>
         </p>
       )}
-      {problem && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{problem}</p>}
+      {problem && <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400">{problem}</p>}
     </div>
   );
 };

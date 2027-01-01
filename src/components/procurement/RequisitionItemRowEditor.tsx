@@ -78,7 +78,7 @@ export function RequisitionItemRowEditor({ row, index, errors, onSelectItem, onC
           onChange={e => onChange(row.id, 'unit', e.target.value)}
           readOnly={row.itemId !== null}
           title={row.itemId !== null ? 'واحد کالای فهرست؛ مقدار را به همین واحد بنویسید' : undefined}
-          className={`w-16 text-center ${inputClass(false)} ${row.itemId !== null ? 'bg-slate-100 text-slate-500' : ''}`}
+          className={`w-16 text-center ${inputClass(false)} ${row.itemId !== null ? 'bg-slate-100 text-slate-600' : ''}`}
         />
       </td>
       <td className="p-2.5 text-center">

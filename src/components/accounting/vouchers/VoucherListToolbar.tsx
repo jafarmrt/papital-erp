@@ -155,7 +155,7 @@ export function VoucherListToolbar({ filters, statusCounts, onChange }: VoucherL
           {(filters.startDate || filters.endDate) && (
             <button
               onClick={() => onChange({ startDate: '', endDate: '' })}
-              className="text-xs text-rose-500 hover:text-rose-700 font-medium px-1.5 py-1 cursor-pointer"
+              className="text-xs text-rose-700 hover:text-rose-800 font-medium px-1.5 py-1 cursor-pointer"
             >
               پاک‌کردن تاریخ
             </button>

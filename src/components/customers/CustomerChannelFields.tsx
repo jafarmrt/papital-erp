@@ -44,7 +44,7 @@ export function CustomerChannelFields({ value, onChange }: CustomerChannelFields
               aria-invalid={f.error ? true : undefined}
               className={`${INPUT_CLASS} ${f.error ? 'border-rose-400' : 'border-slate-200'}`}
             />
-            {f.error && <p className="mt-1 text-[11px] text-rose-600" role="alert">{f.error}</p>}
+            {f.error && <p className="mt-1 text-[11px] text-rose-700" role="alert">{f.error}</p>}
           </div>
         ))}
       </div>

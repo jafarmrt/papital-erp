@@ -29,7 +29,7 @@ export function AsOfDateField({ value, onChange }: { value: string; onChange: (i
       <span>تا تاریخ:</span>
       <JalaliDateInput ariaLabel="تا تاریخ" value={value} onChange={onChange} placeholder="امروز" className={INPUT_CLASS} containerClassName="inline-block" />
       {value && (
-        <button type="button" onClick={() => onChange('')} className="text-rose-500 hover:text-rose-700 px-1 cursor-pointer">
+        <button type="button" onClick={() => onChange('')} className="text-rose-600 hover:text-rose-700 px-1 cursor-pointer">
           امروز
         </button>
       )}
@@ -52,7 +52,7 @@ export function PeriodFields({ startDate, endDate, onChange }: PeriodFieldsProps
       <span>تا:</span>
       <JalaliDateInput ariaLabel="تا تاریخ" value={endDate} onChange={iso => onChange({ startDate, endDate: iso })} placeholder="امروز" className={INPUT_CLASS} containerClassName="inline-block" />
       {(startDate || endDate) && (
-        <button type="button" onClick={() => onChange({ startDate: '', endDate: '' })} className="text-rose-500 hover:text-rose-700 px-1 cursor-pointer">
+        <button type="button" onClick={() => onChange({ startDate: '', endDate: '' })} className="text-rose-600 hover:text-rose-700 px-1 cursor-pointer">
           پاک‌کردن
         </button>
       )}

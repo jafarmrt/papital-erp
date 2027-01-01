@@ -76,7 +76,7 @@ export const ProjectManagersField: React.FC<ProjectManagersFieldProps> = ({ mana
           disabled={disabled || full || usersQuery.isLoading}
           className="w-full"
         />
-        {usersQuery.isError && <p className="text-2xs text-red-600 mt-1">فهرست کاربران خوانده نشد.</p>}
+        {usersQuery.isError && <p className="text-2xs text-red-700 mt-1">فهرست کاربران خوانده نشد.</p>}
       </div>
     </div>
   );

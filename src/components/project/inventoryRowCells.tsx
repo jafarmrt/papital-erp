@@ -117,7 +117,7 @@ export function MaterialStatusCell({ state, status, procurementStatus, onProcure
   onProcurementChange: (procurementStatus: 'pending' | 'in_progress') => void;
 }) {
   const badge = state.kind === 'unknown'
-    ? { text: unknownText(status), className: 'bg-slate-100 text-slate-500 border-slate-200' }
+    ? { text: unknownText(status), className: 'bg-slate-100 text-slate-600 border-slate-200' }
     : STATUS_BADGE[state.kind];
   const fixedProcurement = procurementStatus ? PROCUREMENT_LABELS[procurementStatus] : undefined;
   const showOrder = !fixedProcurement && (rowNeedsAttention(state) || procurementStatus === 'in_progress');
@@ -126,7 +126,7 @@ export function MaterialStatusCell({ state, status, procurementStatus, onProcure
       <div className="flex flex-col gap-1">
         <span className={`px-2 py-1 rounded-xl font-bold text-xs border text-center ${badge.className}`}>{badge.text}</span>
         {state.kind === 'short' && (
-          <span className="text-[10px] font-mono font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 text-center">
+          <span className="text-[10px] font-mono font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 text-center">
             کسری کل پروژه: {formatPersianNumber(state.shortQty)} {state.unit}
           </span>
         )}
