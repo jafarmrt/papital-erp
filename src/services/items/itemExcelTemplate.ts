@@ -3,6 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { warehouses } from '../../db/schema.js';
 import { ITEM_WAC_COLUMN, priceExportCells, priceListMatcher } from '../../lib/items/excelPriceColumns.js';
 import { ITEM_REORDER_POINT_COLUMN, warehouseStockColumn } from '../../lib/items/itemExcelColumns.js';
+import { PRICE_START_COLUMN } from '../../lib/items/priceTimeline.js';
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { ItemPricingService } from './itemPricing.service.js';
 
@@ -43,5 +44,6 @@ export async function buildItemExcelTemplate(): Promise<{ rows: Array<Record<str
   row[PRODUCT_CARD_COLUMNS.productDescription] = '';
   row[PRODUCT_CARD_COLUMNS.technicalNotes] = '';
   Object.assign(row, priceExportCells(titles, () => ({ price: 2500000, currency: 'IRR' })));
+  row[PRICE_START_COLUMN] = '';
   return { rows: [row] };
 }

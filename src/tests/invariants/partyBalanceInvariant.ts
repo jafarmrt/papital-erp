@@ -34,7 +34,7 @@ export async function checkPartyBalances(partyIds: number[] | undefined): Promis
             (SELECT COUNT(*) FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id
               WHERE v.is_deleted = 0 AND i.is_deleted = 0 AND (i.account_id = $2 OR (i.account_id = ANY($3::int[]) AND i.detailed_type = 'customer'))
                 AND i.detailed_type IN ('customer', 'supplier') AND i.detailed_id = c.id)::text AS ledger_rows,
-            COALESCE((SELECT SUM(
+            (COALESCE((SELECT SUM(
                         (CASE WHEN d.type = 'return' THEN -1 ELSE 1 END)
                         * ROUND((COALESCE((SELECT SUM(GREATEST(di.quantity * di.unit_price - di.discount, 0)) FROM document_items di
                                             WHERE di.document_id = d.id AND di.is_deleted = 0), 0)
@@ -46,7 +46,11 @@ export async function checkPartyBalances(partyIds: number[] | undefined): Promis
                          AND d.type IN ('invoice', 'proforma', 'return')
                          -- v12 colleague sales: a stamped invoice (and its return) sits on the colleague's running account
                          AND COALESCE((SELECT o.running_account FROM documents o
-                                        WHERE o.id = CASE WHEN d.type = 'return' THEN d.return_of_document_id ELSE d.id END), '') = ''), 0)::text AS documents,
+                                        WHERE o.id = CASE WHEN d.type = 'return' THEN d.return_of_document_id ELSE d.id END), '') = ''), 0)
+            -- v12 request 9: and the corrections of the price of those invoices
+            + COALESCE((SELECT SUM(ROUND(k.amount * CASE WHEN k.currency = 'IRR' THEN 1 ELSE k.exchange_rate END, 0))
+                          FROM sales_corrections k JOIN documents d ON d.id = k.document_id
+                         WHERE d.party_id = c.id AND d.is_deleted = 0 AND COALESCE(d.running_account, '') = ''), 0))::text AS documents,
             COALESCE((SELECT SUM(
                         (CASE WHEN t.type = 'receipt' THEN -1 ELSE 1 END)
                         * ROUND(t.amount * CASE WHEN UPPER(COALESCE(NULLIF(t.currency, ''), 'IRR')) = 'IRR' THEN 1

@@ -213,7 +213,7 @@ export interface BankReconciliationReport {
   totalCashAndBankLedger: number;
   totalCashAndBankTreasury: number;
   totalDiscrepancy: number;
-  totalsByCurrency?: { currency: string; ledger: number; treasury: number; discrepancy: number }[];
+  totalsByCurrency?: { currency: string; ledger: number; treasury: number; discrepancy: number; pendingApproval?: number }[];
   accounts: {
     id: number;
     code: string;
@@ -573,7 +573,7 @@ export interface FiscalClosingYearsInfo {
   currentYear: number;
   /** سال‌های تمام‌شده، از قدیمی‌ترین سال دارای سند یا ثبت‌شده در fiscal_periods تا سال پیش از سال جاری */
   years: FiscalClosingYearRow[];
-  /** سالی که فرم بستن سال با آن باز می‌شود */
+  /** سالی که فرم بستن سال با آن باز می‌شود: قدیمی‌ترین سال باز دارای سند؛ null یعنی سالی برای بستن نمانده است */
   defaultYear: number | null;
   /** آخرین سال بسته (سال‌های پس از آن همه بازند)؛ فقط همین سال بازگشایی می‌شود */
   reopenableYear: number | null;
@@ -645,6 +645,8 @@ export interface FinancialHealthReport {
   scanDurationMs: number;
   scannedStats: {
     totalVouchers: number;
+    /** v12: how many of them wait for approval, so are in no report yet */
+    draftVouchers: number;
     totalVoucherItems: number;
     totalAccounts: number;
     totalDocuments: number;

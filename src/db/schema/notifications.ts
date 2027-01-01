@@ -34,7 +34,7 @@ export const notifications = pgTable('notifications', {
   // full review fixes, package 11 (migration 0072): one reminder per user, kind (days before, due day) and cheque
   uq_notifications_cheque_reminder: uniqueIndex('uq_notifications_cheque_reminder').on(table.userId, table.type, table.link)
     .where(sql`${table.type} IN ('cheque_due_soon', 'cheque_due')`),
-  // v12 (migration 0080): one notice per user, proforma and the day its validity ended
+  // v12 (migration 0083): one notice per user, proforma and the day its validity ended
   uq_notifications_proforma_expired: uniqueIndex('uq_notifications_proforma_expired').on(table.userId, table.type, table.link)
     .where(sql`${table.type} = 'proforma_expired'`),
 }));

@@ -29,7 +29,7 @@ const partyTypeOf = (c: Customer) => c.partyType ?? c.party_type ?? 'customer';
 const accountLabel = (a: ContraAccountOption) => `${codeInText(a.code)} — ${a.name}`;
 const SELECT_CLASS = 'w-full rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs';
 
-const encodeBank = (t?: BankTarget) => (!t ? '' : t.kind === 'skip' ? 'skip' : t.kind === 'personnel' ? `personnel:${t.personnelId}` : `bank:${t.bankAccountId}`);
+const encodeBank = (t?: BankTarget) => (!t ? '' : t.kind === 'skip' ? 'skip' : t.kind === 'personnel' ? `personnel:${t.personnelId}` : t.kind === 'supplier' ? `supplier:${t.partyId}` : `bank:${t.bankAccountId}`);
 const encodeParty = (t?: PartyTarget) => {
   if (!t) return '';
   switch (t.kind) {
@@ -61,6 +61,10 @@ export function TreasuryImportNames({ names, mapping, lists, onChange }: Props) 
       // tool 4: the colleague who paid from their own pocket (sheet «هزینه‌ها»)
       const person = personnel.find(p => p.id === Number(value.split(':')[1]));
       if (person) banksMap[name] = { kind: 'personnel', personnelId: person.id, name: person.fullName };
+    } else if (value.startsWith('supplier:')) {
+      // request 20: the supplier's own name means the purchase is on credit (sheet «هزینه‌ها»)
+      const partyId = Number(value.split(':')[1]);
+      banksMap[name] = { kind: 'supplier', partyId, name: nameOf(partyId) };
     } else banksMap[name] = { kind: 'bank', bankAccountId: Number(value.split(':')[1]) };
     onChange({ ...mapping, banks: banksMap });
   };
@@ -113,12 +117,13 @@ export function TreasuryImportNames({ names, mapping, lists, onChange }: Props) 
 
   return (
     <div className="space-y-5">
-      {section('حساب نقد و بانک', 'هر نام ستون «حساب نقد و بانک» به یک حساب بانکی یا صندوق برنامه وصل شود. ردیف دوم مساعده (پرداخت از «مساعده - …») را کنار بگذارید تا مساعده یک بار ثبت شود. اگر همکاری هزینه‌ای را از جیب خودش داده، نام او را به همان همکار وصل کنید: آن ردیف‌های «هزینه‌ها» «هزینهٔ پرداختی همکار» می‌شوند و به «حساب جاری همکاران» او می‌روند.', names.banks, name => (
+      {section('حساب نقد و بانک', 'هر نام ستون «حساب نقد و بانک» به یک حساب بانکی یا صندوق برنامه وصل شود. ردیف دوم مساعده (پرداخت از «مساعده - …») را کنار بگذارید تا مساعده یک بار ثبت شود. اگر همکاری هزینه‌ای را از جیب خودش داده، نام او را به همان همکار وصل کنید: آن ردیف‌های «هزینه‌ها» «هزینهٔ پرداختی همکار» می‌شوند و به «حساب جاری همکاران» او می‌روند. اگر نام خود تأمین‌کننده نوشته شده، آن را به همان تأمین‌کننده وصل کنید: آن ردیف‌ها «خرید نسیه» می‌شوند.', names.banks, name => (
         <select aria-label={`حساب ${name}`} className={SELECT_CLASS} value={encodeBank(mapping.banks[name])} onChange={e => setBank(name, e.target.value)}>
           <option value="">انتخاب کنید</option>
           <option value="skip">کنار گذاشته شود</option>
           <optgroup label="حساب بانکی یا صندوق">{bankOptions}</optgroup>
           <optgroup label="همکاری که از جیب خودش داده">{personnel.map(p => <option key={`bp${p.id}`} value={`personnel:${p.id}`}>{p.fullName}</option>)}</optgroup>
+          <optgroup label="تأمین‌کننده (خرید نسیه)">{suppliers.map(c => <option key={`bs${c.id}`} value={`supplier:${c.id}`}>{c.name}</option>)}</optgroup>
         </select>
       ))}
       {section('طرف حساب', 'مشتری، تأمین‌کننده، همکار، یکی از حساب‌های بانکی خودمان (انتقال) یا یک حساب (مانند کارمزد بانکی و سود بانکی).', names.parties, name => (

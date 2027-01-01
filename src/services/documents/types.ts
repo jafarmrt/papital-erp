@@ -4,6 +4,7 @@ import type { InvoiceApprovalRecord } from '../../lib/transactions/invoiceApprov
 import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
 import type { EnteredAmounts } from '../inventory/enteredUnits.js';
 import type { ConversionSide } from '../../lib/documents/itemConversion.js';
+import type { CorrectedLinePrice, DocumentSalesCorrection } from '../../lib/documents/salesCorrection.js';
 
 export type DbClient = DbExecutor;
 
@@ -178,6 +179,8 @@ export interface FormattedDocumentItem {
   donated?: boolean;
   /** v12: the part of a conversion of goods the line belongs to */
   conversionSide?: ConversionSide | null;
+  /** v12 request 9: the price of a corrected sales invoice now; `unit_price` and `discount` stay as issued */
+  corrected?: CorrectedLinePrice;
   /** v12: what was written in the second unit of the item; null for the main unit */
   enteredQuantity?: number | null;
   enteredUnit?: string | null;
@@ -258,8 +261,10 @@ export interface FormattedDocument {
   paidAmount?: number;
   /** v10.0.106 (TD-909): جمع مرجوعی‌های قطعی فاکتور که از مانده کم شده است */
   returnedAmount?: number;
-  /** v12: what the corrections of the purchase price added to `payableAmount` (a minus lowers it) */
+  /** v12: what the corrections of its prices added to `payableAmount` (a minus lowers it), of a purchase or of a sales invoice */
   correctedAmount?: number;
+  /** v12 request 9: of a sales invoice whose price was corrected, in the record of one document only */
+  salesCorrection?: DocumentSalesCorrection;
   remainingAmount?: number;
   settlementStatus?: 'unpaid' | 'partially_paid' | 'fully_paid';
   settlements?: Array<{

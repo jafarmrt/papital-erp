@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../../db/drizzle.js';
-import { cheques, documents, settlementAllocations, treasuryTransactions } from '../../../db/schema.js';
+import { cheques, creditPurchases, documents, settlementAllocations, treasuryTransactions } from '../../../db/schema.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../errors/customErrors.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { fin, type DecimalValue } from '../../../lib/financialDecimal.js';
@@ -8,8 +8,8 @@ import { assertSettlementOutsideClosedYears, changedSettlementDocuments } from '
 import { LockHierarchyLevel, validateLockOrder } from '../../../lib/lockOrder.js';
 import { money } from '../../../lib/money.js';
 import {
-  LAPSED_CHEQUE_STATUSES, MAX_SETTLEMENT_PARTS, SETTLEABLE_DOCUMENT_STATUSES,
-  type SettlementAllocationInput, type SettlementAllocationView, type SourceAllocations,
+  LAPSED_CHEQUE_STATUSES, MAX_SETTLEMENT_PARTS, SETTLEABLE_DOCUMENT_STATUSES, settlementTargetKey,
+  type SettlementAllocationInput, type SettlementAllocationView, type SettlementTarget, type SourceAllocations,
 } from '../../../lib/treasury/settlementAllocation.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { formatPersianCode, formatPersianNumber } from '../../../utils/persianNumber.js';
@@ -18,6 +18,8 @@ import { assertWithinDocumentRemaining, lockSettlementDocument } from './documen
 import { assertTreasuryDocumentLink, resolveTreasuryPartyName } from './treasuryLinks.js';
 import { exactTreasuryAmount } from './treasuryAmount.js';
 import { assertNoOpenSiteOrderSettlement } from './siteOrderSettlement.js';
+import { creditPurchaseTitle } from '../../../lib/treasury/creditPurchase.js';
+import { lockAndCheckCreditPurchasePart, lockCreditPurchase } from './creditPurchaseSettlement.js';
 import { settlingSide } from '../../../lib/treasury/foreignSettlement.js';
 
 /**
@@ -34,6 +36,8 @@ import { settlingSide } from '../../../lib/treasury/foreignSettlement.js';
  *   rest stays on account.
  * - A rial receipt or payment that settles a foreign balance (v12, `settlingSide`) is put on documents of that currency, in
  *   that currency: its parts together are at most the units its rials came to.
+ * - v12 request 20: a payment or a paid cheque also sits on a purchase on credit (`credit_purchases`), as on a document, by the
+ *   rule of `lockAndCheckCreditPurchasePart`; at the same lock level, after the documents.
  * - Writing a new set replaces the old one (old rows keep `is_deleted = 1`); a treasury row linked to one document
  *   directly leaves that link in the same transaction. An empty set puts the whole amount on account.
  * - Lock order: a treasury source locks its documents (60) and then its row (80); a cheque source its cheque (20) and
@@ -55,30 +59,36 @@ function notAllocatable(message: string): ConflictError {
   return new ConflictError(message, undefined, 'SETTLEMENT_SOURCE_NOT_ALLOCATABLE');
 }
 
+/** The lock order of the targets: the documents by id, then the credit purchases by id */
+const byLockOrder = (a: SettlementTarget, b: SettlementTarget): number =>
+  Number(a.creditPurchaseId !== undefined) - Number(b.creditPurchaseId !== undefined)
+  || Number(a.documentId ?? a.creditPurchaseId) - Number(b.documentId ?? b.creditPurchaseId);
+
 /**
- * The parts as sent: an array of `{ documentId, amount }` with exact amounts above zero, one per document, at most
- * `MAX_SETTLEMENT_PARTS`, together at most the source's amount. Sorted by document id, the lock order.
+ * The parts as sent: an array of `{ documentId | creditPurchaseId, amount }` with exact amounts above zero, one per target, at
+ * most `MAX_SETTLEMENT_PARTS`, together at most the source's amount. Sorted in the lock order.
  */
 export function normalizeAllocations(input: readonly SettlementAllocationInput[] | null | undefined, sourceAmount: number | string): SettlementAllocationInput[] {
   const parts = Array.isArray(input) ? input : [];
   if (parts.length > MAX_SETTLEMENT_PARTS) {
     throw new ValidationError(`یک دریافت یا چک حداکثر روی ${formatPersianNumber(MAX_SETTLEMENT_PARTS)} سند می‌نشیند.`, undefined, 'SETTLEMENT_ALLOCATION_INVALID');
   }
-  const seen = new Set<number>();
-  const normalized = parts.map(part => {
-    const documentId = Number(part?.documentId);
-    if (!Number.isInteger(documentId) || documentId <= 0) {
+  const seen = new Set<string>();
+  const normalized = parts.map((part): SettlementAllocationInput => {
+    const id = Number(part?.creditPurchaseId ?? part?.documentId);
+    if (!Number.isInteger(id) || id <= 0 || (part.creditPurchaseId && part.documentId)) {
       throw new ValidationError('سند هر سهم را از فهرست انتخاب کنید.', undefined, 'SETTLEMENT_ALLOCATION_INVALID');
     }
-    if (seen.has(documentId)) {
+    const target: SettlementTarget = part.creditPurchaseId ? { creditPurchaseId: id } : { documentId: id };
+    if (seen.has(settlementTargetKey(target))) {
       throw new ValidationError('هر سند فقط یک سهم از این دریافت یا چک می‌گیرد.', undefined, 'SETTLEMENT_ALLOCATION_INVALID');
     }
-    seen.add(documentId);
+    seen.add(settlementTargetKey(target));
     const amount = exactTreasuryAmount(part.amount, 'مبلغ سهم');
     if (!(amount > 0)) {
       throw new ValidationError('مبلغ هر سهم باید بزرگتر از صفر باشد.', undefined, 'SETTLEMENT_ALLOCATION_INVALID');
     }
-    return { documentId, amount };
+    return { ...target, amount };
   });
   const total = normalized.reduce((sum, p) => sum.add(p.amount), fin(0));
   if (total.greaterThan(fin(sourceAmount))) {
@@ -88,7 +98,7 @@ export function normalizeAllocations(input: readonly SettlementAllocationInput[]
       'SETTLEMENT_ALLOCATION_EXCEEDS_SOURCE',
     );
   }
-  return normalized.sort((a, b) => a.documentId - b.documentId);
+  return normalized.sort(byLockOrder);
 }
 
 /** A receipt settles sales documents of a customer, a payment purchase documents of a supplier */
@@ -118,6 +128,10 @@ export async function lockAndCheckAllocationTargets(
   kept: ReadonlyMap<number, DecimalValue> = new Map(),
 ): Promise<void> {
   for (const part of parts) {
+    if (part.creditPurchaseId !== undefined) {
+      await lockAndCheckCreditPurchasePart(tx, source, part);
+      continue;
+    }
     await lockSettlementDocument(tx, part.documentId);
     await assertTreasuryDocumentLink(tx, {
       type: source.direction,
@@ -152,46 +166,59 @@ export async function assertSettleableDocumentStatus(tx: DbExecutor, part: { doc
   );
 }
 
+/** Locks the targets of a new set in the lock order, before the source's own row */
+async function lockTargets(tx: DbExecutor, parts: readonly SettlementAllocationInput[]): Promise<void> {
+  for (const part of parts) {
+    if (part.creditPurchaseId !== undefined) await lockCreditPurchase(tx, part.creditPurchaseId);
+    else await lockSettlementDocument(tx, part.documentId);
+  }
+}
+
 /** What a source put on each document before a new set replaces it: its live parts, or its direct link */
 function keptAmounts(before: readonly SettlementAllocationView[], direct: { documentId: number | null; amount: DecimalValue } | null): Map<number, DecimalValue> {
-  const kept = new Map<number, DecimalValue>(before.map(p => [p.documentId, p.amount]));
+  const kept = new Map<number, DecimalValue>(before.flatMap(p => (p.documentId === null ? [] : [[p.documentId, p.amount] as const])));
   if (direct?.documentId) kept.set(direct.documentId, direct.amount);
   return kept;
 }
 
 export async function insertAllocations(
   tx: DbExecutor,
-  source: { treasuryTransactionId: number } | { chequeId: number },
+  source: { treasuryTransactionId: number } | { chequeId: number } | { colleagueExpenseId: number },
   parts: readonly SettlementAllocationInput[],
   userId: number | null | undefined,
 ): Promise<void> {
   if (parts.length === 0) return;
   await tx.insert(settlementAllocations).values(parts.map(part => ({
-    documentId: part.documentId,
+    documentId: part.documentId ?? null,
+    creditPurchaseId: part.creditPurchaseId ?? null,
     treasuryTransactionId: 'treasuryTransactionId' in source ? source.treasuryTransactionId : null,
     chequeId: 'chequeId' in source ? source.chequeId : null,
+    colleagueExpenseId: 'colleagueExpenseId' in source ? source.colleagueExpenseId : null,
     amount: money(part.amount),
     createdById: userId ?? null,
   })));
 }
 
-/** The current parts of one source with their document numbers (a source that is live has only live parts) */
+/** The current parts of one source with the numbers of what they sit on (a source that is live has only live parts) */
 export async function sourceAllocationViews(
   tx: DbExecutor,
   source: { kind: 'treasury' | 'cheque'; id: number; number: string; date: string; status: string },
 ): Promise<SettlementAllocationView[]> {
   const rows = await tx.select({
     id: settlementAllocations.id, documentId: settlementAllocations.documentId, amount: settlementAllocations.amount, refNumber: documents.refNumber,
+    creditPurchaseId: settlementAllocations.creditPurchaseId, reference: creditPurchases.reference,
   })
     .from(settlementAllocations)
-    .innerJoin(documents, eq(documents.id, settlementAllocations.documentId))
+    .leftJoin(documents, eq(documents.id, settlementAllocations.documentId))
+    .leftJoin(creditPurchases, eq(creditPurchases.id, settlementAllocations.creditPurchaseId))
     .where(and(
       source.kind === 'treasury' ? eq(settlementAllocations.treasuryTransactionId, source.id) : eq(settlementAllocations.chequeId, source.id),
       eq(settlementAllocations.isDeleted, 0),
     ))
-    .orderBy(asc(settlementAllocations.documentId));
+    .orderBy(asc(settlementAllocations.documentId), asc(settlementAllocations.creditPurchaseId));
   return rows.map(r => ({
-    id: r.id, documentId: r.documentId, refNumber: String(r.refNumber ?? r.documentId), amount: fin(r.amount).toNumber(),
+    id: r.id, documentId: r.documentId, creditPurchaseId: r.creditPurchaseId, amount: fin(r.amount).toNumber(),
+    refNumber: r.creditPurchaseId !== null ? purchaseTitle({ id: r.creditPurchaseId, reference: r.reference ?? '' }) : String(r.refNumber ?? r.documentId),
     source: source.kind, sourceId: source.id, sourceNumber: source.number, date: source.date, status: source.status,
   }));
 }
@@ -247,15 +274,18 @@ export async function hasLiveSourceAllocations(tx: DbExecutor, treasuryTransacti
   return Boolean(row);
 }
 
-function partsText(parts: readonly SettlementAllocationView[], refs: Map<number, string>): string {
+function partsText(parts: readonly SettlementAllocationView[]): string {
   if (parts.length === 0) return 'علی‌الحساب';
-  return parts.map(p => `«${refs.get(p.documentId) ?? p.refNumber}» ${formatPersianNumber(p.amount, 4)}`).join('، ');
+  return parts.map(p => `«${p.refNumber}» ${formatPersianNumber(p.amount, 4)}`).join('، ');
 }
 
+/** A part as the activity log keeps it */
+const partOf = (p: SettlementAllocationView) => (p.creditPurchaseId ? { creditPurchaseId: p.creditPurchaseId, amount: p.amount } : { documentId: p.documentId, amount: p.amount });
+
 /** The window replaces the whole set, so a set changed since it opened (another user, or an import that settled a receipt) is not overwritten unseen */
-function assertOpenedParts(openedWith: readonly SettlementAllocationInput[] | undefined, now: ReadonlyArray<{ documentId: number; amount: DecimalValue }>): void {
+function assertOpenedParts(openedWith: readonly SettlementAllocationInput[] | undefined, now: readonly SettlementAllocationView[]): void {
   if (!openedWith) return;
-  const key = (parts: ReadonlyArray<{ documentId: number; amount: DecimalValue }>) => parts.map(p => `${p.documentId}:${fin(p.amount).round(4).toString()}`).sort().join(' ');
+  const key = (parts: ReadonlyArray<{ documentId?: number | null; creditPurchaseId?: number | null; amount: DecimalValue }>) => parts.map(p => `${settlementTargetKey(p)}:${fin(p.amount).round(4).toString()}`).sort().join(' ');
   if (key(openedWith) === key(now)) return;
   throw new ConflictError('سهم سندها از وقتی این پنجره باز شد عوض شده است؛ پنجره را ببندید، دوباره باز کنید و سهم‌ها را از نو ببینید.', undefined, 'SETTLEMENT_PARTS_CHANGED');
 }
@@ -294,7 +324,7 @@ async function replaceTreasuryAllocations(
   if (!peek) throw new NotFoundError('تراکنش خزانه یافت نشد');
   const parts = normalizeAllocations(params.allocations, fin(settlingSide(peek).amount).toString());
   // the documents first (level 60), then the row (level 80); a void of the row waits here or is seen below
-  for (const part of parts) await lockSettlementDocument(tx, part.documentId);
+  await lockTargets(tx, parts);
   const [row] = await tx.select().from(treasuryTransactions)
     .where(and(eq(treasuryTransactions.id, id), eq(treasuryTransactions.isDeleted, 0)))
     .for('update');
@@ -332,10 +362,10 @@ async function replaceTreasuryAllocations(
   await insertAllocations(tx, { treasuryTransactionId: row.id }, parts, params.userId);
 
   const after = await sourceAllocationViews(tx, { kind: 'treasury', id: row.id, number: row.transactionNumber, date: String(row.date).slice(0, 10), status: row.method });
-  const refs = await documentRefs(tx, [...after.map(a => a.documentId), ...(previousDocumentId ? [previousDocumentId] : [])]);
+  const refs = await documentRefs(tx, previousDocumentId ? [previousDocumentId] : []);
   const beforeText = previousDocumentId !== null
     ? `«${refs.get(previousDocumentId) ?? previousDocumentId}» ${formatPersianNumber(fin(side.amount).toNumber(), 4)}`
-    : partsText(before, refs);
+    : partsText(before);
   await logActivity({
     tx,
     req: params.audit?.req,
@@ -343,10 +373,10 @@ async function replaceTreasuryAllocations(
     action: 'UPDATE',
     entity: 'treasury_transaction',
     entityId: String(row.id),
-    description: `نشاندن تراکنش ${row.transactionNumber} روی سندها: از ${beforeText} به ${partsText(after, refs)}`,
+    description: `نشاندن تراکنش ${row.transactionNumber} روی سندها: از ${beforeText} به ${partsText(after)}`,
     details: {
-      before: { documentId: previousDocumentId, allocations: before.map(a => ({ documentId: a.documentId, amount: a.amount })) },
-      after: { documentId: null, allocations: after.map(a => ({ documentId: a.documentId, amount: a.amount })) },
+      before: { documentId: previousDocumentId, allocations: before.map(partOf) },
+      after: { documentId: null, allocations: after.map(partOf) },
     },
   });
   return sourceSummary('treasury', row.id, side.amount, after, null);
@@ -389,7 +419,6 @@ async function replaceChequeAllocations(
   await insertAllocations(tx, { chequeId: cheque.id }, parts, params.userId);
 
   const after = await sourceAllocationViews(tx, view);
-  const refs = await documentRefs(tx, after.map(a => a.documentId));
   await logActivity({
     tx,
     req: params.audit?.req,
@@ -397,14 +426,25 @@ async function replaceChequeAllocations(
     action: 'UPDATE',
     entity: 'cheque',
     entityId: String(cheque.id),
-    description: `نشاندن چک ${cheque.chequeNumber} روی سندها: از ${partsText(before, refs)} به ${partsText(after, refs)}`,
+    description: `نشاندن چک ${cheque.chequeNumber} روی سندها: از ${partsText(before)} به ${partsText(after)}`,
     details: {
-      before: { allocations: before.map(a => ({ documentId: a.documentId, amount: a.amount })) },
-      after: { allocations: after.map(a => ({ documentId: a.documentId, amount: a.amount })) },
+      before: { allocations: before.map(partOf) },
+      after: { allocations: after.map(partOf) },
     },
   });
   return sourceSummary('cheque', cheque.id, cheque.amount, after, null);
 }
+
+/** What each part sits on, as a person reads it: the document's number, or the credit purchase with its number */
+export async function partTitles(tx: DbExecutor, parts: readonly SettlementTarget[]): Promise<string[]> {
+  const refs = await documentRefs(tx, parts.flatMap(p => (p.documentId !== undefined ? [p.documentId] : [])));
+  const purchaseIds = parts.flatMap(p => (p.creditPurchaseId !== undefined ? [p.creditPurchaseId] : []));
+  const purchases = purchaseIds.length === 0 ? [] : await tx.select({ id: creditPurchases.id, reference: creditPurchases.reference }).from(creditPurchases).where(inArray(creditPurchases.id, purchaseIds));
+  const titles = new Map(purchases.map(p => [p.id, purchaseTitle(p)]));
+  return parts.map(p => (p.creditPurchaseId !== undefined ? titles.get(p.creditPurchaseId) : refs.get(p.documentId)) ?? '');
+}
+
+const purchaseTitle = (purchase: { id: number; reference: string }) => `خرید نسیهٔ ${creditPurchaseTitle(purchase)}`;
 
 async function documentRefs(tx: DbExecutor, ids: number[]): Promise<Map<number, string>> {
   const unique = [...new Set(ids)];

@@ -55,12 +55,15 @@ async function countWhere(where: SQL): Promise<number> {
   return Number(row?.n ?? 0);
 }
 
-export async function countDueFollowups(): Promise<number> {
-  return countWhere(dueFollowupCondition(await businessTodayIsoDate()));
+/** Due today or before: everyone's, or one user's own */
+export async function countDueFollowups(ownerUserId?: number): Promise<number> {
+  const due = dueFollowupCondition(await businessTodayIsoDate());
+  return countWhere(ownerUserId === undefined ? due : and(due, await ownFollowupCondition(ownerUserId)) as SQL);
 }
 
-export async function countOpenFollowups(): Promise<number> {
-  return countWhere(openFollowupCondition());
+/** v12: the open ones of one user, the number of their «پیگیری‌های من» */
+export async function countOwnOpenFollowups(ownerUserId: number): Promise<number> {
+  return countWhere(and(openFollowupCondition(), await ownFollowupCondition(ownerUserId)) as SQL);
 }
 
 /**

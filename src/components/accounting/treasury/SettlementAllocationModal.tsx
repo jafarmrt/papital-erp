@@ -7,7 +7,7 @@ import {
   useReplaceSourceAllocations, useSettlementOptionsQuery, type SettlementSource,
 } from '../../../hooks/accounting/useSettlementAllocations';
 import {
-  settlementPartsFor, settlementPartsProblem, type SettlementAllocationInput, type SettlementMode,
+  settlementPartsFor, settlementPartsProblem, targetOfOpen, type SettlementAllocationInput, type SettlementMode,
 } from '../../../lib/treasury/settlementAllocation';
 import { DialogLayer } from '../../common/DialogLayer';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
@@ -48,7 +48,7 @@ export const SettlementAllocationModal: React.FC<{
   // the window opens on what the source settles now, or on the default when it settles nothing yet
   useEffect(() => {
     if (!targetKey || options.isFetching || options.isError || loadedFor === targetKey) return;
-    const current = docs.filter(d => d.allocatedHere > 0).map(d => ({ documentId: d.id, amount: d.allocatedHere }));
+    const current = docs.filter(d => d.allocatedHere > 0).map(d => ({ ...targetOfOpen(d), amount: d.allocatedHere }));
     setMode(current.length > 0 ? 'manual' : 'oldest');
     setManual(current);
     setOpenedWith(current);

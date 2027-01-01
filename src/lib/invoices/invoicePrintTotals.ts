@@ -30,7 +30,7 @@ export interface PrintTotals {
   vatAmount: number;
   vatPercent: number;
   serviceChargeAmount: number;
-  /** v12: what the corrections of the purchase price added to `payable`; the rows keep the price they were issued with */
+  /** v12: what the corrections of the purchase price added to `payable`, whose rows keep the price they were issued with; of a sales invoice see `correctedInvoice` */
   correctedAmount: number;
   /** مبلغ قابل پرداخت سرور (payableAmount)، وگرنه خالص اقلام + مالیات + هزینه خدمات */
   payable: number;

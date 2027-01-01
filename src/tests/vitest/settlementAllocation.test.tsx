@@ -6,7 +6,7 @@ vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...ar
 
 import { SettlementAllocationField, type SettlementFieldState } from '../../components/accounting/treasury/SettlementAllocationField';
 import {
-  canAllocateCheque, fillOldestFirst, settlementPartsFor, settlementPartsProblem, type OpenSettlementDocument,
+  canAllocateCheque, fillOldestFirst, namedCreditFirst, settlementPartsFor, settlementPartsProblem, type OpenSettlementDocument,
 } from '../../lib/treasury/settlementAllocation';
 import { renderWithQuery } from './helpers/queryWrapper';
 
@@ -43,6 +43,14 @@ describe('the default split puts the amount on the oldest documents first', () =
 
   it('keeps decimals exact', () => {
     expect(fillOldestFirst([doc(1, 0.1), doc(2, 0.2)], 0.3)).toEqual([{ documentId: 1, amount: 0.1 }, { documentId: 2, amount: 0.2 }]);
+  });
+});
+
+describe('a payment whose reference is the number of a purchase on credit (v12 request 20)', () => {
+  it('puts that purchase first, whatever its age, and leaves a document of the same number where it is', () => {
+    const docs = [doc(1, 300), { ...doc(2, 100), type: 'credit_purchase', refNumber: '۶۱' }, { ...doc(3, 200), refNumber: '61' }] as OpenSettlementDocument[];
+    expect(fillOldestFirst(namedCreditFirst(docs, '61'), 150)).toEqual([{ creditPurchaseId: 2, amount: 100 }, { documentId: 1, amount: 50 }]);
+    expect(namedCreditFirst(docs, '').map(d => d.id)).toEqual([1, 2, 3]);
   });
 });
 

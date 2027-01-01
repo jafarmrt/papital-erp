@@ -25,7 +25,7 @@ const TEXT = {
   customerPicker: 'جست‌وجو و انتخاب مشتری...',
   pickerSearch: 'جست‌وجو...',
   amount: '۵۰٬۰۰۰٬۰۰۰',
-  chequeSubmit: 'ثبت قطعی چک',
+  chequeSubmit: 'ثبت چک',
   chequeCreated: 'چک با موفقیت در سامانه ثبت شد',
   chequeSearch: 'جست‌وجو در شماره چک، شناسه صیاد ۱۶ رقمی، طرف حساب یا بانک...',
   statusReceived: 'دریافت شده',
@@ -180,7 +180,7 @@ test('run a received cheque to cleared and post each step', async ({ page }) => 
   await page.locator('li', { hasText: setup.customerName }).first().click();
   await page.getByPlaceholder(TEXT.amount).fill(String(CHEQUE_AMOUNT));
   const created = page.waitForResponse(r => r.url().endsWith('/api/accounting/cheques') && r.request().method() === 'POST');
-  await page.getByRole('button', { name: TEXT.chequeSubmit }).click();
+  await page.getByRole('button', { name: TEXT.chequeSubmit, exact: true }).click();
   expect((await created).status(), 'cheque registration').toBeLessThan(300);
   await expect(page.getByText(TEXT.chequeCreated)).toBeVisible();
 

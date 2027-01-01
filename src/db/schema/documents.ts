@@ -27,9 +27,9 @@ export const documents = pgTable('documents', {
   procurementRequisitionId: integer('procurement_requisition_id').references(baseRelations.purchaseRequisitionsId),
   /** The ISO day the document is to be paid by; NULL when none was agreed (src/lib/transactions/documentDueDate.ts) */
   dueDate: text('due_date'),
-  /** The last ISO day a sales proforma holds its goods; NULL holds them without an end (src/lib/documents/proformaValidity.ts, migration 0080) */
+  /** The last ISO day a sales proforma holds its goods; NULL holds them without an end (src/lib/documents/proformaValidity.ts, migration 0083) */
   validUntil: text('valid_until'),
-  /** The user who recorded the document (migration 0080); NULL on older ones and on what the system records itself */
+  /** The user who recorded the document (migration 0083); NULL on older ones and on what the system records itself */
   createdById: integer('created_by_id').references(() => users.id, { onDelete: 'set null' }),
   user: text('user'),
   notes: text('notes'),

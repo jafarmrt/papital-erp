@@ -112,12 +112,14 @@ async function openingVoucherAtomicCase(ctx: Ctx): Promise<string> {
     // v9.0.199 (TD-550): a mapped code with no account falls back to the concept's default code (4001), so the default is
     // hidden too for the opening voucher to have no capital account
     hiddenCapital = await q(`UPDATE accounts SET is_deleted = 1 WHERE code = '4001' AND is_deleted = 0 RETURNING id`);
+    // the Excel cases take their codes from the same 900, so a deleted item of theirs may hold this one
+    const before = new Set((await orm.select({ id: items.id }).from(items).where(eq(items.code, code))).map(row => row.id));
     const def = await defaultWarehouseCode();
     const res = await ctx.post('/api/items', {
       type: 'product', code, name: `گردنبند بی‌سند ${ctx.tag}`, unit: 'عدد', category: 'گردنبند', weighted_average_cost: 1000000, [`stock_${def}`]: 10,
     });
     if (res.status < 400) throw new Error(`POST /items with an opening voucher that cannot be issued was accepted (${res.status}, opening_voucher_id ${res.body?.opening_voucher_id})`);
-    const created = await orm.select({ id: items.id }).from(items).where(eq(items.code, code));
+    const created = (await orm.select({ id: items.id }).from(items).where(eq(items.code, code))).filter(row => !before.has(row.id));
     if (created.length > 0) {
       const kardex = await orm.select({ id: transactions.id }).from(transactions).where(inArray(transactions.itemId, created.map(c => c.id)));
       throw new Error(`refused POST left ${created.length} item row(s) and ${kardex.length} Kardex row(s)`);

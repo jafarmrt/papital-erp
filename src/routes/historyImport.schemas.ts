@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TREASURY_IMPORT_MAX_ROWS } from '../lib/historyImport/treasuryHistoryImport.js';
+import { NO_BANK_KINDS, TREASURY_IMPORT_MAX_ROWS } from '../lib/historyImport/treasuryHistoryImport.js';
 import { STOCK_IMPORT_MAX_ROWS } from '../lib/historyImport/stockHistoryImport.js';
 import { OLD_OPENING_WITHDRAW_MAX_ITEMS } from '../lib/historyImport/oldOpening.js';
 import { INVOICE_APPROVAL_TEXT_MAX } from '../lib/transactions/invoiceApproval.js';
@@ -13,8 +13,8 @@ const treasuryImportRowSchema = z.object({
   rowNo: z.coerce.number().int().positive(),
   sheet: z.string().trim().min(1).max(100),
   date: z.string().max(40),
-  kind: z.enum(['receipt', 'payment', 'transfer', 'payslip', 'colleague_expense']),
-  // tool 4: an expense a colleague paid from their own pocket moves no account of ours (0)
+  kind: z.enum(['receipt', 'payment', 'transfer', 'payslip', 'colleague_expense', 'credit_purchase', 'colleague_purchase']),
+  // tool 4 and request 20: a purchase on credit, or what a colleague paid from their own pocket, moves no account of ours (0)
   bankAccountId: z.coerce.number().int().nonnegative('حساب نقد و بانک ردیف مشخص نیست'),
   toBankAccountId: optionalId,
   // the amount is read again by the service, which names the row in its message
@@ -40,10 +40,16 @@ const treasuryImportRowSchema = z.object({
   advanceAccepted: z.string().max(40).optional(),
   // request 18: the purchase numbers whose goods have not come in, compared by the service with what it finds
   receiptAwaited: z.string().max(TEXT_MAX).optional(),
-}).strict().refine(row => (row.kind === 'colleague_expense') === (row.bankAccountId === 0), {
+  // request 20: the supplier an expense row names as its party, for a notice only
+  namedSupplierId: optionalId,
+}).strict().refine(row => NO_BANK_KINDS.includes(row.kind) === (row.bankAccountId === 0), {
   message: 'حساب نقد و بانک ردیف مشخص نیست', path: ['bankAccountId'],
 }).refine(row => row.kind !== 'colleague_expense' || (!!row.personnelId && !!row.contraAccountId), {
   message: 'همکار و حساب هزینهٔ ردیف مشخص نیست', path: ['personnelId'],
+}).refine(row => row.kind !== 'credit_purchase' || (!!row.partyId && !!row.contraAccountId), {
+  message: 'تأمین‌کننده و حساب خرید نسیهٔ ردیف مشخص نیست', path: ['partyId'],
+}).refine(row => row.kind !== 'colleague_purchase' || (!!row.personnelId && !!row.partyId), {
+  message: 'همکار و تأمین‌کنندهٔ ردیف مشخص نیست', path: ['personnelId'],
 });
 
 export const treasuryHistoryImportSchema = z.object({
@@ -72,6 +78,7 @@ const stockImportRowSchema = z.object({
   unitCost: decimalText.nullable().optional(),
   warehouse: warehouseCode,
   toWarehouse: warehouseCode,
+  together: z.boolean().optional(),
   supplierId: optionalId,
   recipientPersonnelId: optionalId,
   invoiceRef: z.string().max(100).optional(),

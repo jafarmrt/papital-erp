@@ -32,7 +32,7 @@ import { parsePagination } from '../lib/pagination.js';
 import { getStockCountSheetItems } from '../services/inventory/stockCountSheet.js';
 import { listOpenSettlementDocuments } from '../services/documents/openSettlementDocuments.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
-import { assertDocumentTypeReadable, documentForReader, readableDocumentTypes } from '../services/documents/documentReadScope.js';
+import { assertDocumentTypeReadable, assertMayEditDocumentAmounts, documentForReader, documentsForReader, readableDocumentTypes, unpaidReadableBy } from '../services/documents/documentReadScope.js';
 import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
@@ -489,13 +489,14 @@ router.get('/documents', authorizePermission(...READ_PERMISSIONS.documents, ...R
     endDate,
     projectId: req.query.projectId as string | undefined,
     overdue: req.query.overdue === 'true',
+    where: req.query.overdue === 'true' ? await unpaidReadableBy(req.user) : undefined,
     awaitingApproval: req.query.awaitingApproval === 'true',
     page: isExport ? undefined : page,
     limit: isExport ? undefined : limit,
     isExport
   });
 
-  res.json(result);
+  res.json(Array.isArray(result) ? await documentsForReader(req.user, result) : { ...result, data: await documentsForReader(req.user, result.data) });
 }));
 
 router.get('/documents/by-ref/:ref', authorizePermission(...READ_PERMISSIONS.documentRecord, ...READ_PERMISSIONS.stockCountDocuments), validate(paramsRefSchema), asyncHandler(async (req, res) => {
@@ -613,6 +614,7 @@ router.put('/documents/:id/finalize', authorizePermission('documents.finalize', 
 router.put('/documents/:id', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(documentUpdateSchema), asyncHandler(async (req, res) => {
   const docId = Number(req.params.id);
   await assertMayLinkLead(req.user, req.body.crmLeadId);
+  await assertMayEditDocumentAmounts(req.user, docId);
   // v9.0.323 (TD-776): پیوند پرونده فروش (`crmLeadId`، null = قطع) درون تراکنش ویرایش و زیر قفل پرونده؛ پیش‌تر پس از commit
   // ویرایش، بی قفل و بی قاعده «یک پیش‌فاکتور برای هر پرونده» نوشته می‌شد
   // v9.0.337 (TD-785): ویرایش و ردیف ممیزی‌اش در یک تراکنش، با سند پیش (زیر قفل ردیف) و پس از ویرایش از پایگاه‌داده؛

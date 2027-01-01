@@ -1,5 +1,6 @@
 import { fin } from '../financialDecimal.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
+import { purchaseRefKeys } from './purchaseRef.js';
 import { settlesDocuments } from './treasuryRelink.js';
 
 /**
@@ -27,22 +28,45 @@ type RoomDocument = Pick<OpenSettlementDocument, 'remaining' | 'allocatedHere'> 
 /** Most parts one receipt or cheque is split into */
 export const MAX_SETTLEMENT_PARTS = 50;
 
+/**
+ * What a part sits on: a document, or (v12 request 20) a purchase on credit that no warehouse receipt records. A receipt
+ * sits only on documents; a payment or a paid cheque on either.
+ */
+export type SettlementTarget =
+  | { documentId: number; creditPurchaseId?: undefined }
+  | { documentId?: undefined; creditPurchaseId: number };
+
 /** One part as the forms send it */
-export interface SettlementAllocationInput {
-  documentId: number;
-  amount: number;
-}
+export type SettlementAllocationInput = SettlementTarget & { amount: number };
+
+/** The type a credit purchase has in the list of what is open (`OpenSettlementDocument`) */
+export const CREDIT_PURCHASE_TYPE = 'credit_purchase';
+
+/** A text that is the same for the same target, for a map or a comparison of parts; documents sort before credit purchases */
+export const settlementTargetKey = (target: { documentId?: number | null; creditPurchaseId?: number | null }): string =>
+  (target.creditPurchaseId ? `purchase:${target.creditPurchaseId}` : `document:${target.documentId}`);
+
+/** The target of a line of the open list */
+export const targetOfOpen = (doc: { id: number; type?: string }): SettlementTarget =>
+  (doc.type === CREDIT_PURCHASE_TYPE ? { creditPurchaseId: doc.id } : { documentId: doc.id });
+
+const openKey = (doc: { id: number; type?: string }) => settlementTargetKey(targetOfOpen(doc));
 
 /** One live part, as the document page and the allocation window read it */
 export interface SettlementAllocationView {
   id: number;
-  documentId: number;
+  /** null for a part on a credit purchase (`creditPurchaseId`) */
+  documentId: number | null;
+  creditPurchaseId?: number | null;
   refNumber: string;
   amount: number;
-  /** v12 colleague sales: 'running_account' is the «تسویه از حساب جاری» of an invoice (`sourceId` the colleague's personnel id) */
-  source: 'treasury' | 'cheque' | 'running_account';
+  /**
+   * v12 colleague sales: 'running_account' is the «تسویه از حساب جاری» of an invoice (`sourceId` the colleague's personnel
+   * id); request 20: 'colleague_expense' is a purchase a colleague paid (`sourceId` the expense, `status` the colleague's name)
+   */
+  source: 'treasury' | 'cheque' | 'running_account' | 'colleague_expense';
   sourceId: number;
-  /** the treasury row's number, or the cheque's number ('' for the running account) */
+  /** the treasury row's number, the cheque's number or the voucher number of a colleague expense ('' for the running account) */
   sourceNumber: string;
   /** ISO day of the treasury row, or the cheque's issue day */
   date: string;
@@ -50,7 +74,7 @@ export interface SettlementAllocationView {
   status: string;
 }
 
-/** A document of the party that still has something left to settle (`GET /accounting/settlement/open-documents`) */
+/** A document or credit purchase of the party that still has something left to settle (`GET /documents/settlement-options`) */
 export interface OpenSettlementDocument {
   id: number;
   refNumber: string;
@@ -81,7 +105,7 @@ export interface SourceAllocations {
  * until the amount runs out. What is left of the amount stays on account.
  */
 export function fillOldestFirst(
-  docs: ReadonlyArray<RoomDocument & Pick<OpenSettlementDocument, 'id'>>,
+  docs: ReadonlyArray<RoomDocument & Pick<OpenSettlementDocument, 'id'> & { type?: string }>,
   amount: number,
 ): SettlementAllocationInput[] {
   let left = fin(amount);
@@ -91,7 +115,7 @@ export function fillOldestFirst(
     const room = fin(settlementRoom(doc));
     if (!room.isPositive()) continue;
     const part = left.greaterThan(room) ? room : left;
-    parts.push({ documentId: doc.id, amount: part.toNumber() });
+    parts.push({ ...targetOfOpen(doc), amount: part.toNumber() });
     left = left.subtract(part);
   }
   return parts;
@@ -106,6 +130,7 @@ export const SETTLEMENT_DOCUMENT_TYPE_LABELS: Readonly<Record<string, string>> =
   proforma: 'پیش‌فاکتور',
   purchase: 'فاکتور خرید',
   receipt: 'رسید ورود',
+  [CREDIT_PURCHASE_TYPE]: 'خرید نسیه',
 });
 
 /**
@@ -118,17 +143,24 @@ export function settlementRoom(doc: RoomDocument): number {
   return room.round(4).toNumber();
 }
 
+/** v12 request 20: the open purchases on credit whose number is the payment's own reference come first; the rest keeps its order */
+export function namedCreditFirst<T extends { type?: string; refNumber?: string }>(docs: readonly T[], reference: string): T[] {
+  const keys = purchaseRefKeys(reference);
+  const isNamed = (doc: T) => doc.type === CREDIT_PURCHASE_TYPE && purchaseRefKeys(doc.refNumber).some(key => keys.includes(key));
+  return keys.length === 0 ? [...docs] : [...docs.filter(isNamed), ...docs.filter(doc => !isNamed(doc))];
+}
+
 /** The parts the form sends in each mode; a manual part of a document no longer listed, or of zero, is dropped */
 export function settlementPartsFor(
   mode: SettlementMode,
-  docs: ReadonlyArray<RoomDocument & Pick<OpenSettlementDocument, 'id'>>,
+  docs: ReadonlyArray<RoomDocument & Pick<OpenSettlementDocument, 'id'> & { type?: string }>,
   amount: number,
   manual: ReadonlyArray<SettlementAllocationInput>,
 ): SettlementAllocationInput[] {
   if (mode === 'none') return [];
   if (mode === 'oldest') return fillOldestFirst(docs, amount);
-  const listed = new Set(docs.map(d => d.id));
-  return manual.filter(p => listed.has(p.documentId) && fin(p.amount || 0).isPositive()).map(p => ({ ...p }));
+  const listed = new Set(docs.map(openKey));
+  return manual.filter(p => listed.has(settlementTargetKey(p)) && fin(p.amount || 0).isPositive()).map(p => ({ ...p }));
 }
 
 /**
@@ -138,12 +170,12 @@ export function settlementPartsFor(
 export function settlementPartsProblem(
   parts: ReadonlyArray<SettlementAllocationInput>,
   amount: number,
-  docs: ReadonlyArray<RoomDocument & Pick<OpenSettlementDocument, 'id' | 'refNumber'>>,
+  docs: ReadonlyArray<RoomDocument & Pick<OpenSettlementDocument, 'id' | 'refNumber'> & { type?: string }>,
 ): string | null {
   if (parts.length > MAX_SETTLEMENT_PARTS) return `یک دریافت یا چک روی بیش از ${toPersianDigits(MAX_SETTLEMENT_PARTS)} سند نمی‌نشیند.`;
   if (fin(allocationTotal(parts)).greaterThan(amount || 0)) return 'جمع سهم سندها از مبلغ بیشتر است.';
   for (const part of parts) {
-    const doc = docs.find(d => d.id === part.documentId);
+    const doc = docs.find(d => openKey(d) === settlementTargetKey(part));
     if (!doc || !fin(part.amount).greaterThan(settlementRoom(doc))) continue;
     return isSettleableStatus(doc.status)
       ? `سهم سند «${toPersianDigits(doc.refNumber)}» از مانده آن بیشتر است.`
@@ -174,5 +206,6 @@ export function canAllocateCheque(cheque: { type?: string | null; partyType?: st
 export function settlementSourceLabel(source: SettlementAllocationView['source']): string {
   if (source === 'cheque') return 'چک';
   if (source === 'running_account') return 'تسویه از حساب جاری';
+  if (source === 'colleague_expense') return 'پرداخت همکار از جیب خود';
   return 'دریافت یا پرداخت';
 }

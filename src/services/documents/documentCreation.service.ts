@@ -502,20 +502,21 @@ export class DocumentCreationService {
       // یادداشت نوشته/از آن خوانده نمی‌شود (پیش‌تر سند حسابداری مبلغ مالیات را با Regex از یادداشت استخراج می‌کرد).
       const finalNotes = notes || '';
       // v9.0.273 (TD-788، تصمیم ت۱۰ الف): برگشت با فاکتور مرجع ارز، نرخ و قیمت خالص هر واحد را از همان فاکتور می‌گیرد؛
-      // مقدار دیگر در بدنه ۴۲۲. فاکتور نهایی دیگر عوض نمی‌شود و ابطالش با برگشت زنده رد می‌شود (TD-773)، پس خواندن بی قفل بس است
+      // مقدار دیگر در بدنه ۴۲۲. ابطال فاکتور با برگشت زنده رد می‌شود (TD-773)؛ v12: a price corrected between this read and the lock is refused by `assertReturnWithinSold`
       // v12: goods that go back to their supplier take the terms of their receipt, which is locked here
       const supplierReturn = docType === PURCHASE_RETURN_TYPE && returnOfDocumentId !== null
         ? await purchaseReturnTerms(tx, returnOfDocumentId, { date: normalizedDocDate, currency, rate: body, location: docLocation, lines: docLines || [] })
         : null;
       const soldInvoiceId = supplierReturn ? null : returnOfDocumentId;
-      const returnTerms = supplierReturn ?? (soldInvoiceId !== null
+      const soldTerms = soldInvoiceId !== null
         ? await enforceReturnInvoiceTerms(tx, soldInvoiceId, { currency, rate: body, lines: docLines || [] })
-        : null);
+        : null;
+      const returnTerms = supplierReturn ?? soldTerms;
       const docCurrency = returnTerms?.currency ?? (currency || 'IRR');
       const lines = returnTerms?.lines ?? docLines;
       // v8.0.8 (TD-253): برگشت نهایی با فاکتور مرجع از مانده قابل برگشت همان فاکتور بیشتر نمی‌شود؛ از v9.0.274 (TD-774) پیش از
       // مالیات، چون قفل فاکتور برگشت‌های هم‌زمان را پشت سر هم می‌گذارد و مالیات هر برگشت از خالص برگشت‌های نهایی قبلی است
-      if (soldInvoiceId !== null && docStatus === 'final') await assertReturnWithinSold(tx, soldInvoiceId, lines);
+      if (soldInvoiceId !== null && docStatus === 'final') await assertReturnWithinSold(tx, soldInvoiceId, lines, soldTerms?.invoiceVersion);
       // v9.0.274 (TD-774، تصمیم ت۵ الف): مالیات برگشتِ دارای فاکتور مرجع به نسبت از مالیات همان فاکتور
       const docVat = soldInvoiceId !== null
         ? await resolveReturnVatFromInvoice(tx, { invoiceId: soldInvoiceId, returnId: null, lines, input: body, currency: docCurrency })

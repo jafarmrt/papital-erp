@@ -83,4 +83,12 @@ describe('Accounting UI wording (TD-579)', () => {
     const form = readFileSync(join(ROOT, 'components/accounting/NewVoucherModal.tsx'), 'utf8');
     expect(form).not.toMatch(/ثبت قطعی/);
   });
+
+  it('an approved voucher is never called audited, in the list, its messages or the activity report (V12)', () => {
+    for (const file of ['components/accounting/vouchers/VoucherListToolbar.tsx', 'hooks/accounting/useVoucherQueries.ts', 'routes/accounting/vouchers.routes.ts']) {
+      const text = readFileSync(join(ROOT, file), 'utf8');
+      expect(text, file).toMatch(/approved(?:: |', label: )'تأیید شده'/);
+      expect(text, file).not.toContain('حسابرسی');
+    }
+  });
 });

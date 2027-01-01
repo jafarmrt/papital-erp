@@ -12,7 +12,7 @@ import { VOUCHER_DETAILED_TYPES } from '../../lib/accounting/voucherDetailedType
 import { VOUCHER_PAGE_MAX } from '../../lib/accounting/voucherList.js';
 import { PERSONNEL_PURPOSES } from '../../lib/treasury/partyPurpose.js';
 import { CHEQUE_STATUSES } from '../../lib/treasury/chequeTransitions.js';
-import { settlementParts } from './settlementAllocation.schemas.js';
+import { settlementParts } from '../../lib/treasury/settlementPartsSchema.js';
 import { openingRate, optionalPositiveRate, positiveTreasuryAmount, settlementCurrency, treasuryCurrency } from './treasuryFields.schemas.js';
 import { isReservedVoucherReference, MANUAL_CLOSING_TYPE_MESSAGE, RESERVED_REFERENCE_MESSAGE } from '../../lib/accounting/manualVoucherRules.js';
 import { ACCOUNT_CODE_FORMAT_MESSAGE, ACCOUNT_CODE_PATTERN } from '../../lib/accounting/accountCode.js';
@@ -230,8 +230,18 @@ export const batchFinalizeVouchersSchema = z.object({
 // Batch Approve Vouchers (تایید گروهی اسناد پیش‌نویس توسط حسابدار/مدیر مالی)
 export const batchApproveVouchersSchema = z.object({
   body: z.object({
-    ids: z.array(z.coerce.number().int().positive('شناسه سند نامعتبر است')).min(1, 'حداقل یک سند باید انتخاب شود')
-  })
+    ids: z.array(z.coerce.number().int().positive('شناسه سند نامعتبر است')).min(1, 'حداقل یک سند باید انتخاب شود'),
+    // v12: from the preview of a whole filter: the version of each voucher as the user saw it, in the order of `ids`
+    versions: z.array(z.number().int().positive()).optional(),
+  }).refine(body => !body.versions || body.versions.length === body.ids.length, { message: 'برای هر سند یک نسخه لازم است', path: ['versions'] })
+});
+
+// v12: the numbering of the draft vouchers the user saw in its preview
+export const draftNumberingSchema = z.object({ body: z.object({ fingerprint: z.string().min(1, 'اول خلاصه را ببینید').max(64) }) });
+
+// v12: the filters of the voucher list, whose drafts are approved together
+export const voucherApprovalPreviewSchema = z.object({
+  query: vouchersQuerySchema.shape.query.unwrap().pick({ search: true, voucherType: true, startDate: true, endDate: true, currency: true }).optional()
 });
 
 // Status change route (تغییر وضعیت سند حسابداری: پیش‌نویس، تایید شده، دائم و قطعی)

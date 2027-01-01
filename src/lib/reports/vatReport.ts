@@ -32,8 +32,9 @@ export const VAT_REPORT_EXPORT_LIMIT = 5000;
 /** بیشترین ردیف فهرست تفاوت‌ها در صفحه؛ بزرگ‌ترین تفاوت‌ها نخست */
 export const VAT_DIFFERENCE_PAGE_LIMIT = 100;
 
-export type VatDocumentKind = 'sale' | 'return';
-export const VAT_DOCUMENT_KIND_LABELS: Record<VatDocumentKind, string> = { sale: 'فاکتور فروش', return: 'برگشت از فروش' };
+/** v12 request 9: `correction` is a corrected price of an invoice, on its own day, with the signed difference */
+export type VatDocumentKind = 'sale' | 'return' | 'correction';
+export const VAT_DOCUMENT_KIND_LABELS: Record<VatDocumentKind, string> = { sale: 'فاکتور فروش', return: 'برگشت از فروش', correction: 'اصلاح قیمت فروش' };
 
 /**
  * هشدار یک سند (v10.1.19، TD-1269: فاکتور بی مالیات بر ارزش افزوده عادی است و هشدار ندارد، چون مالیات هر فاکتور اختیاری
@@ -120,6 +121,8 @@ export interface VatRateRow extends VatAmounts {
 export interface VatDocumentRow {
   id: number;
   kind: VatDocumentKind;
+  /** of a `correction` row; an invoice may have several in a range */
+  correctionId: number | null;
   /** v12: the row of the void, on its day: it takes the amounts back (`netOwn` … `vat` stay those of the document) */
   voided: boolean;
   refNumber: string;

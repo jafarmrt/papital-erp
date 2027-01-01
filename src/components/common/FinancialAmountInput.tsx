@@ -266,9 +266,12 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
             {label}
             {required && <span className="text-rose-500 mr-1">*</span>}
           </label>
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-            {curLabel}
-          </span>
+          {/* The field shows its currency once: beside the label only when it is not inside the field */}
+          {shouldHideAdornment && (
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              {curLabel}
+            </span>
+          )}
         </div>
       )}
 

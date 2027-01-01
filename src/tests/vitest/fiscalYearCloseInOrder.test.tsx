@@ -16,6 +16,7 @@ vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction: (...a: unk
 vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: (key: string) => perms.keys.includes(key) }));
 
 import { FiscalYearClosingTab } from '../../components/accounting/FiscalYearClosingTab';
+import { askClosingPreview } from './helpers/fiscalClosingPreview';
 
 function renderTab(ui: ReactNode = <FiscalYearClosingTab />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -64,6 +65,7 @@ describe('fiscal years close in order (TD-544)', () => {
   it('the form starts on the oldest open year with vouchers the server names', async () => {
     server();
     renderTab();
+    await askClosingPreview();
     await waitFor(() => expect(previewUrls()).toHaveLength(1));
     expect(previewUrls()[0]).toMatch(/^\/accounting\/fiscal-closing\/preview\?year=1402&/);
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('1402');
@@ -72,7 +74,7 @@ describe('fiscal years close in order (TD-544)', () => {
   it('a year with earlier open years with vouchers cannot be executed and names them', async () => {
     server({ earlierOpenYears: [1402, 1403] });
     renderTab();
-    await waitFor(() => expect(previewUrls()).toHaveLength(1));
+    await screen.findByRole('option', { name: 'سال مالی ۱۴۰۴' });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '1404' } });
     const run = await executeButton('۱۴۰۴');
     await waitFor(() => expect(run.disabled).toBe(true));

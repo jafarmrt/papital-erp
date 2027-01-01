@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth, useHasAnyPermission, useHasPermission } from '../contexts/AuthContext';
 import { useDashboardCrm } from '../hooks/useDashboardCrm';
@@ -10,6 +10,7 @@ import { CustomizableShortcuts } from '../components/dashboard/CustomizableShort
 import { InteractiveJalaliCalendar, CalendarEventItem } from '../components/dashboard/InteractiveJalaliCalendar';
 import { CRMTasksWidget } from '../components/dashboard/CRMTasksWidget';
 import { useCrmFollowups } from '../hooks/useCrmFollowups';
+import type { FollowupScope } from '../lib/crm/followupAddress';
 import { DailyLogsMentionsWidget } from '../components/dashboard/DailyLogsMentionsWidget';
 import { SalesSummaryWidget } from '../components/dashboard/SalesSummaryWidget';
 import { DASHBOARD_SALES_WIDGET_PERMISSIONS } from '../lib/permissions/reportPermissions';
@@ -56,7 +57,9 @@ export default function Dashboard() {
   const leadCapNotice = hasCrmPermission ? dashboardLeadCapNotice(leads.filter(isOpenLead).length) : null;
 
   // v9.0.14 (TD-428): ویجت «امروز و معوق» از پیگیری‌های باز سرور، بی بازه تاریخ اقدام
-  const openFollowups = useCrmFollowups({ status: 'pending', page: 1, limit: 200 }, hasCrmPermission);
+  // v12: the reader's own, or everyone's for who may see them
+  const [followupScope, setFollowupScope] = useState<FollowupScope>('mine');
+  const openFollowups = useCrmFollowups({ status: 'pending', assignedPersonnelId: followupScope, page: 1, limit: 200 }, hasCrmPermission);
 
   // v7.0.53 / v7.0.55 (audit P2-10): کارت «وضعیت انبار» برای دارندگان reports.view یا warehouse.view (مجوز آمار داشبورد انبار)
   const canViewWarehouseStatus = Boolean(
@@ -169,6 +172,9 @@ export default function Dashboard() {
               activities={openFollowups.data}
               dueCount={openFollowups.dueCount}
               openCount={openFollowups.openCount}
+              scope={openFollowups.read.known ? openFollowups.scope : followupScope}
+              everyoneDueCount={openFollowups.everyoneDueCount}
+              onScopeChange={setFollowupScope}
               loading={crmLoading}
               followupsRead={openFollowups.read}
               leadsRead={leadsRead}

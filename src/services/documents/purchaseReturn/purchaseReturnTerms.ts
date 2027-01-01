@@ -139,20 +139,20 @@ export function assertSupplierOfReceipt(receipt: { refNumber: string }, supplier
 /** The first value sent under any of its names */
 const sent = (...values: unknown[]) => values.find(v => v !== undefined && v !== null && v !== '') as DecimalValue | undefined;
 
-/** Refuses another price, currency or rate than the receipt's: the caller may leave them out, never change them */
+/** Refuses another price, currency or rate than the receipt's, without saying its figures: the caller may leave them out, never change them */
 function assertReceiptTerms(state: PurchaseReturnState, input: { currency?: unknown; rate?: ExchangeRateInput; lines: readonly DocumentLineItemInput[] }, completion: ReadonlyMap<number, FinancialDecimal>): void {
   const { receipt, currency, exchangeRate, goods } = state;
   const refuse = (what: string) => new ValidationError(`برگشت از خرید با ارز، نرخ و قیمت سند خرید «${receipt.refNumber}» ثبت می‌شود: ${what}`, { receiptId: receipt.id }, 'PURCHASE_RETURN_TERMS');
   if (sent(input.currency) !== undefined && normalizeCurrency(input.currency) !== currency) throw refuse(`ارز آن ${currency} است.`);
   const rate = parseExchangeRateInput(input.rate ?? {});
-  if (currency !== 'IRR' && rate && !fin(rate).equals(exchangeRate)) throw refuse(`نرخ آن ${amountText(exchangeRate)} ریال است.`);
+  if (currency !== 'IRR' && rate && !fin(rate).equals(exchangeRate)) throw refuse('نرخ آن را عوض نکنید.');
   for (const line of input.lines) {
     const own = goods.get(Number(line.itemId));
     if (!own) continue;
     const price = sent(line.unit_price, line.unitPrice, line.price);
     const last = completion.get(own.itemId);
     if (price !== undefined && !isInvoiceNetUnitPrice(price, own.terms.netUnitPrice) && !(last && isInvoiceNetUnitPrice(price, last))) {
-      throw refuse(`قیمت خالص هر واحد «${own.itemName}» در آن ${amountText(own.terms.netUnitPrice)} است.`);
+      throw refuse(`قیمت «${own.itemName}» را عوض نکنید.`);
     }
     if (!fin(sent(line.discount) ?? 0).isZero()) throw refuse(`تخفیف «${own.itemName}» در قیمت خالص آن آمده است.`);
   }

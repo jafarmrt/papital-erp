@@ -91,7 +91,7 @@ export function useControlAccountsQuery(enabled: boolean) {
 
 const STATUS_LABELS: Record<VoucherStatus, string> = {
   draft: 'پیش‌نویس (یادداشت اولیه)',
-  approved: 'تایید شده (حسابرسی‌شده)',
+  approved: 'تأیید شده',
   permanent: 'دائم و قطعی (قفل دفاتر)',
 };
 

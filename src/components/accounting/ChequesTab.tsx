@@ -1077,7 +1077,7 @@ export function ChequesTab({
                   disabled={isSaving}
                   className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-sm disabled:opacity-50 transition cursor-pointer"
                 >
-                  {isSaving ? 'در حال ثبت...' : 'ثبت قطعی چک'}
+                  {isSaving ? 'در حال ثبت...' : 'ثبت چک'}
                 </button>
               </div>
             </form>

@@ -164,6 +164,11 @@ export async function runFiscalYearOrderTests(shouldRun: ShouldRun): Promise<Tes
         await postApproved('2021-06-01', acc['1001'], acc['5001'], 500_000, 'TD-544 sale 1400');
         await FiscalYearService.executeFiscalYearClosing({ year: 1400, createOpeningVoucher: false, username: 'reg' })
           .catch((err: Error) => problems.push(`closing 1400 with only the empty 1399 open was refused: ${err.message}`));
+        // v12: only years without a voucher are left open, so the closing form starts on none of them
+        const left = await admin.get('/api/accounting/fiscal-closing/years');
+        const openWithVouchers = (left.body?.years ?? []).filter((y: { status: string; hasVouchers: boolean }) => y.status === 'open' && y.hasVouchers);
+        if (openWithVouchers.length !== 0) problems.push(`years left open with vouchers: ${JSON.stringify(openWithVouchers)}, expected none`);
+        if (left.body?.defaultYear !== null) problems.push(`with only empty years open the closing form starts on ${left.body?.defaultYear}, expected no year`);
       });
 
       // the health check lists years closed before an earlier year with vouchers

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { categories, itemPrices, items, warehouses } from '../../db/schema.js';
+import { categories, items, warehouses } from '../../db/schema.js';
 import { money, type Money } from '../../lib/money.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { ITEM_EXPORT_TIME_COLUMN } from '../../lib/items/itemExcelColumns.js';
@@ -14,7 +14,10 @@ import { formatPersianDateTime } from '../../utils/dateUtils.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { withCodeCard } from '../media/productCardWrite.js';
 import { categoryNameKey } from './itemCategoryIdentity.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { rowPriceStart } from '../../lib/items/priceTimeline.js';
 import { ItemPricingService } from './itemPricing.service.js';
+import { priceTimelines, type PriceRow } from './itemPriceTimeline.js';
 import { FIELD_LABELS, fieldChange, priceChanges, stockChanges } from './itemImportChanges.js';
 import { ImportItemIndex } from './itemImportIndex.js';
 import { AVERAGE_COST_KEPT_HINT, averageCostKept } from './itemAverageCost.js';
@@ -25,7 +28,7 @@ import {
 } from './itemExportStamp.js';
 import {
   codeFormatError, itemTypeChangeError, newItemType, planRowPrices, planStockChanges, readRowFields, readRowPrices, readRowStock,
-  stockWithoutCostError, type ActivePrice, type ItemRow, type Row, type RowFields, type RowPrice, type RowPriceChange, type RowStock,
+  stockWithoutCostError, type ItemRow, type Row, type RowFields, type RowPrice, type RowPriceChange, type RowStock,
   type StockChange, type Warehouse,
 } from './itemExcelRow.js';
 
@@ -97,7 +100,8 @@ interface PlanContext {
   index: ImportItemIndex;
   reads: ItemImportReads;
   stocks: Map<number, ItemStock>;
-  prices: Map<number, ActivePrice[]>;
+  prices: Map<number, PriceRow[]>;
+  today: string;
   categoryNames: string[];
 }
 
@@ -187,6 +191,8 @@ interface RowInput {
   fields: RowFields;
   stock: RowStock;
   rowPrices: Map<string, RowPrice>;
+  /** the day the prices of the row start, '' for today */
+  priceStart: string;
 }
 
 async function planExistingItem(ctx: PlanContext, start: ItemRowPlan, item: ItemRow, base: ItemExportBase | null, input: RowInput): Promise<ItemRowPlan> {
@@ -227,7 +233,7 @@ async function planExistingItem(ctx: PlanContext, start: ItemRowPlan, item: Item
 
   // the stock columns of an existing item count only with the user's tick; without it the row says that the file has another stock
   const stockPlan = stock.cellError && !applyStock ? { error: stock.cellError } : planStockChanges(stock, existing, ctx.whs, ctx.defaultWhCode, base);
-  const pricePlan = planRowPrices(ctx.prices.get(item.id) ?? [], input.rowPrices, base);
+  const pricePlan = planRowPrices(ctx.prices.get(item.id) ?? [], input.rowPrices, base, { today: ctx.today, start: input.priceStart });
   const conflicts = [...planned.conflicts, ...(applyStock && 'conflicts' in stockPlan ? stockPlan.conflicts : []), ...pricePlan.conflicts];
   if (base && conflicts.length > 0) return refuse(plan, staleRowMessage(base, input.row, conflicts));
   if (applyStock && 'error' in stockPlan) return refuse(plan, stockPlan.error);
@@ -252,6 +258,7 @@ async function planExistingItem(ctx: PlanContext, start: ItemRowPlan, item: Item
 
   const kept = [...planned.kept, ...(applyStock && 'kept' in stockPlan ? stockPlan.kept : []), ...pricePlan.kept];
   if (kept.length > 0) plan.notes.push(`پس از گرفتن این فایل در سامانه عوض شده و دست نمی‌خورد: ${kept.join('، ')}.`);
+  plan.notes.push(...pricePlan.notes);
   plan.changes = [
     ...ITEM_FIELD_KEYS.filter(k => plan.fields[k] !== undefined).map(k => fieldChange(k, item[k], plan.fields[k], false)),
     ...stockChanges(ctx.whs, plan.stock, existing.byCode, false),
@@ -314,7 +321,9 @@ function planNewItem(ctx: PlanContext, start: ItemRowPlan, base: ItemExportBase 
   };
   plan.action = 'create';
   plan.stock = opening.changes;
-  const prices = planRowPrices([], input.rowPrices, null).changes;
+  const pricePlan = planRowPrices([], input.rowPrices, null, { today: ctx.today, start: input.priceStart });
+  const prices = pricePlan.changes;
+  plan.notes.push(...pricePlan.notes);
   if (prices.length > 0 && !perms.editPrices) plan.errors.push(ITEM_IMPORT_DENIED_MESSAGES.editPrices);
   else plan.prices = prices;
   const created = plan.create as Partial<Record<ItemFieldKey, unknown>>;
@@ -359,16 +368,14 @@ async function planRow(ctx: PlanContext, row: Row, rowNum: number, sameItemRows:
   const rowPrices = readRowPrices(row, ctx.strategies, message => priceErrors.push(message), found.item ? base : null);
   plan.errors.push(...priceErrors);
   if (!rowPrices) return { ...plan, action: 'refused' };
-  const input: RowInput = { row, code, name, fields, stock, rowPrices };
+  const input: RowInput = { row, code, name, fields, stock, rowPrices, priceStart: rowPriceStart(row) ?? '' };
   return found.item ? planExistingItem(ctx, plan, found.item, base, input) : planNewItem(ctx, plan, base, input);
 }
 
-async function readPrices(tx: DbExecutor, itemIds: number[], lock: boolean): Promise<Map<number, ActivePrice[]>> {
-  const byItem = new Map<number, ActivePrice[]>();
+async function readPrices(tx: DbExecutor, itemIds: number[], lock: boolean): Promise<Map<number, PriceRow[]>> {
+  const byItem = new Map<number, PriceRow[]>();
   if (itemIds.length === 0) return byItem;
-  const query = tx.select({ id: itemPrices.id, itemId: itemPrices.itemId, title: itemPrices.title, price: itemPrices.price, currency: itemPrices.currency })
-    .from(itemPrices).where(and(inArray(itemPrices.itemId, itemIds), eq(itemPrices.isDeleted, 0))).orderBy(asc(itemPrices.id));
-  for (const row of await (lock ? query.for('update') : query)) byItem.set(row.itemId, [...(byItem.get(row.itemId) ?? []), row]);
+  for (const list of (await priceTimelines(tx, itemIds, { lock })).values()) byItem.set(list[0].itemId, [...(byItem.get(list[0].itemId) ?? []), ...list]);
   return byItem;
 }
 
@@ -437,6 +444,7 @@ export async function planItemFile(tx: DbExecutor, rows: Row[], options: ItemImp
     reads,
     stocks: await reads.stocks(tx, itemIds),
     prices: await readPrices(tx, itemIds, options.lock),
+    today: await businessTodayIsoDate(),
     categoryNames,
   };
   const plans: ItemRowPlan[] = [];

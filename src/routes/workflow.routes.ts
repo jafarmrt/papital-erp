@@ -10,6 +10,7 @@ import { validate, paramsIdSchema, numericIdString } from '../middleware/validat
 import { getErrorMessage } from '../utils.js';
 import { z } from 'zod';
 import { MY_TASK_FILTERS, MY_TASKS_MAX_LIMIT } from '../services/workflow/workflowTaskService.js';
+import { workflowSummariesForReader } from '../services/workflow/workflowSummaryScope.js';
 import { withUtcTimestamps } from '../services/workflow/workflowTimestamps.js';
 import { isSystemAdminRole } from '../lib/permissions/permissionCatalog.js';
 import { activateDefinitionSchema, canvasPositionsSchema, publishDraftSchema, revertVersionSchema, definitionFromTemplateSchema, definitionSwitchSchema, createDelegationSchema, delegationListSchema, executeTaskSchema, executeTransitionSchema, saveDefinitionSchema, terminateInstanceSchema } from './workflowRouteSchemas.js';
@@ -78,7 +79,7 @@ router.get('/tasks/my-tasks', authorizePermission(...WORKFLOW_INBOX_PERMISSIONS)
     entityType: query.entityType,
     search: query.search,
   });
-  res.json(result);
+  res.json({ ...result, data: await workflowSummariesForReader<object>(req.user, result.data) });
 }));
 
 /**
@@ -173,6 +174,11 @@ router.get('/instance/:entityType/:entityId', authorizePermission(...WORKFLOW_WI
       userRole,
       userPermissions
     );
+
+    if (instanceData && 'entityContext' in instanceData && instanceData.entityContext) {
+      const [entityContext] = await workflowSummariesForReader(req.user, [instanceData.entityContext]);
+      return res.json({ ...instanceData, entityContext });
+    }
 
     // v10.0.65 (TD-1142): بی نمونه، `startable` می‌گوید آغاز گردش کار ممکن است (تعریف فعالی برای این نوع موجودیت هست)
     res.json(instanceData || { instance: null });

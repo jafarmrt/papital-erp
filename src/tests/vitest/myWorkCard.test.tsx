@@ -36,6 +36,18 @@ describe('my work card', () => {
     expect(answer).toHaveBeenCalledWith('/dashboard/my-work');
   });
 
+  it('calls the maker\'s own drafts work to send, not approvals', async () => {
+    const said = async (count: number, toSend?: number) => {
+      cleanup();
+      answer.mockResolvedValue({ rows: [{ key: 'approvals', count, path: '/approval-inbox', toSend }] });
+      show();
+      return (await screen.findByRole('link')).textContent;
+    };
+    expect(await said(2, 2)).toBe('۲ پیش‌نویس خودتان که باید ارسال شود');
+    expect(await said(5, 2)).toBe('۵ مورد در کارتابل شما: ۳ تأیید و ۲ ارسال پیش‌نویس خودتان');
+    expect(await said(5)).toBe('۵ مورد منتظر تأیید شما');
+  });
+
   it('says that nothing waits, and is absent for a user whose role does none of these works', async () => {
     answer.mockResolvedValue({ rows: [{ key: 'approvals', count: 0, path: '/approval-inbox' }] });
     show();

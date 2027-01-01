@@ -2,7 +2,7 @@ import { dryRunNumber } from '../../lib/dryRunNumbering.js';
 import { maybeStartEntityWorkflow, terminateEntityWorkflows } from '../system/entityWorkflowPort.js';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { accounts, journalVouchers, journalVoucherItems } from '../../db/schema.js';
-import { eq, desc, asc, and, sql, inArray, gte, lte } from 'drizzle-orm';
+import { eq, desc, asc, and, sql, inArray } from 'drizzle-orm';
 import type { JournalVoucher, JournalVoucherItem, FinancialAttachment } from '../../types.js';
 import { VOUCHER_PAGE_MAX, VOUCHER_PAGE_SIZE, type JournalVoucherPage, type VoucherStatusCounts } from '../../lib/accounting/voucherList.js';
 import { updateRequestContext } from '../../lib/requestContext.js';
@@ -18,7 +18,6 @@ import { ACCOUNTS_LOCKED } from '../../lib/accounting/accountingLock.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { lockedPeriodRefusal } from './accountingLock.service.js';
 import { AttachmentStorageService } from '../attachments/attachmentStorage.service.js';
-import { foldedContains } from '../../lib/search/searchSql.js';
 import { assertVoucherRowsBalanced, automaticRowRate, isVoucherBalancedForFinalize, resolveManualVoucherRows } from './voucherRowBalance.js';
 
 // v7.0.49 (audit P2-5): ثابت یگانه تلورانس تراز؛ v7.0.76 به src/lib/voucherBalance.ts منتقل شد تا فرم‌ها هم آن را بخوانند
@@ -33,7 +32,7 @@ import { checkOccVersion } from '../../lib/occHelper.js';
 import { assertInvoiceApproved, awaitingInvoiceMessage, invoicesAwaitingApproval } from './invoiceApprovalGate.js';
 import { voucherMakerNames } from './voucherMakerNames.js';
 import type { BatchFinalizeResult } from '../../lib/accounting/voucherBatch.js';
-import { voucherHasCurrencyCondition } from './voucherItemAmount.js';
+import { voucherListConditions, type VoucherListFilterParams } from './voucherListFilter.js';
 import { assertVoucherNotInWorkflow, voucherInWorkflowMessage, vouchersInOpenWorkflow } from './voucherWorkflowLock.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 export { VOUCHER_BALANCE_TOLERANCE };
@@ -101,6 +100,12 @@ export class VoucherService {
     return refusal?.message ?? null;
   }
 
+  /** v12: the same question for a whole filter: no reason is asked for and nothing stops the rest; the year and the lock date are held */
+  private static async closedDayRefusal(date: string, tx: DbExecutor): Promise<string | null> {
+    if (await FiscalPeriodService.isClosedShared(date, tx)) return 'سال مالی سند بسته است';
+    return await FiscalPeriodService.isLocked(date.slice(0, 10), tx, { hold: true }) ? 'تاریخ سند در روزهای قفل‌شده است' : null;
+  }
+
   /**
    * Helper to check if a specific date or fiscal period is closed.
    */
@@ -108,40 +113,14 @@ export class VoucherService {
     return FiscalPeriodService.isClosed(date, tx);
   }
 
-  static async getJournalVouchers(params: {
-    page?: number;
-    limit?: number;
-    search?: string;
-    status?: string;
-    voucherType?: string;
-    startDate?: string;
-    endDate?: string;
-    currency?: string;
-  }): Promise<JournalVoucherPage> {
+  static async getJournalVouchers(params: VoucherListFilterParams & { page?: number; limit?: number; status?: string }): Promise<JournalVoucherPage> {
     const page = Math.max(1, Number(params.page) || 1);
     const limit = Math.max(1, Math.min(VOUCHER_PAGE_MAX, Number(params.limit) || VOUCHER_PAGE_SIZE));
     const offset = (page - 1) * limit;
 
     // v9.0.115 (TD-565): شمارنده‌های وضعیت با همه صافی‌ها جز خود وضعیت شمرده می‌شوند (برگه‌های وضعیت فهرست اسناد)
-    const conditions = [eq(journalVouchers.isDeleted, 0)];
+    const conditions = voucherListConditions(params);
     const status = params.status && params.status !== 'all' ? params.status : null;
-
-    if (params.voucherType && params.voucherType !== 'all') {
-      conditions.push(eq(journalVouchers.voucherType, params.voucherType));
-    }
-    if (params.startDate) {
-      conditions.push(gte(journalVouchers.date, params.startDate));
-    }
-    if (params.endDate) {
-      conditions.push(lte(journalVouchers.date, params.endDate));
-    }
-    const ofCurrency = voucherHasCurrencyCondition(params.currency);
-    if (ofCurrency) conditions.push(ofCurrency);
-    // v11 phase 6.3p (U8): one search rule (`foldedContains`)
-    const searched = foldedContains([
-      journalVouchers.description, journalVouchers.manualVoucherNumber, journalVouchers.referenceNumber, sql`CAST(${journalVouchers.voucherNumber} AS TEXT)`,
-    ], params.search);
-    if (searched) conditions.push(searched);
 
     const countRows = await orm.select({ status: journalVouchers.status, count: sql<string>`count(*)::text` })
       .from(journalVouchers)
@@ -1111,7 +1090,11 @@ export class VoucherService {
    * Batch Approve Vouchers (draft -> approved)
    * تایید حسابداری گروهی اسناد پیش‌نویس جهت اثرگذاری در تراز آزمایشی و دفاتر رسمی
    */
-  static async approveJournalVouchers(ids: number[], userId?: number, username?: string): Promise<{ approvedCount: number; ids: number[]; refused: BatchFinalizeResult['refused'] }> {
+  static async approveJournalVouchers(
+    ids: number[], userId?: number, username?: string,
+    /** v12: the versions a preview showed (`previewVoucherApproval`), by voucher id: a voucher that changed since stays a draft, and nothing stops the rest */
+    shown?: ReadonlyMap<number, number>,
+  ): Promise<{ approvedCount: number; ids: number[]; refused: BatchFinalizeResult['refused'] }> {
     if (!ids || ids.length === 0) return { approvedCount: 0, ids: [], refused: [] };
 
     // Deadlock Prevention: Always sort IDs in ascending order before row-level locking
@@ -1123,22 +1106,26 @@ export class VoucherService {
       const inWorkflow = await vouchersInOpenWorkflow(tx, sortedIds); // v10.1.11 (TD-1263)
       for (const id of sortedIds) {
         const [existing] = await tx.select().from(journalVouchers).where(eq(journalVouchers.id, id)).for('update');
-        if (existing && existing.isDeleted === 0 && existing.status === 'draft') {
-          if (inWorkflow.has(id)) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: voucherInWorkflowMessage(existing.voucherNumber) }); continue; }
-          // v10.0.27 (TD-965): ثبت‌کننده سند دستی آن را تأیید نمی‌کند؛ سند او کنار گذاشته و با دلیل گزارش می‌شود
-          const makerRefusal = await makerApprovalRefusal(tx, existing, 'approved', userId);
-          if (makerRefusal) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: makerRefusal }); continue; }
-          const awaiting = (await invoicesAwaitingApproval(tx, [id])).get(id); // v12 request 23
-          if (awaiting) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: awaitingInvoiceMessage(awaiting) }); continue; }
-          const locked = await this.lockedDayRefusal(existing, tx);
-          if (locked) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: locked }); continue; }
-          await tx.update(journalVouchers).set({
-            status: 'approved',
-            approvedById: userId || null,
-          }).where(eq(journalVouchers.id, id));
-          await closeReversedVoucherWorkflow(tx, existing, userId, username);
-          count++;
+        const refuse = (reason: string) => refused.push({ id, voucherNumber: existing?.voucherNumber ?? null, reason });
+        if (!existing || existing.isDeleted !== 0 || existing.status !== 'draft') {
+          if (shown) refuse('دیگر پیش‌نویس نیست');
+          continue;
         }
+        if (shown && shown.get(id) !== existing.version) { refuse('پس از خلاصه‌ای که دیدید ویرایش شده است'); continue; }
+        if (inWorkflow.has(id)) { refuse(voucherInWorkflowMessage(existing.voucherNumber)); continue; }
+        // v10.0.27 (TD-965): ثبت‌کننده سند دستی آن را تأیید نمی‌کند؛ سند او کنار گذاشته و با دلیل گزارش می‌شود
+        const makerRefusal = await makerApprovalRefusal(tx, existing, 'approved', userId);
+        if (makerRefusal) { refuse(makerRefusal); continue; }
+        const awaiting = (await invoicesAwaitingApproval(tx, [id])).get(id); // v12 request 23
+        if (awaiting) { refuse(awaitingInvoiceMessage(awaiting)); continue; }
+        const locked = shown ? await this.closedDayRefusal(existing.date, tx) : await this.lockedDayRefusal(existing, tx);
+        if (locked) { refuse(locked); continue; }
+        await tx.update(journalVouchers).set({
+          status: 'approved',
+          approvedById: userId || null,
+        }).where(eq(journalVouchers.id, id));
+        await closeReversedVoucherWorkflow(tx, existing, userId, username);
+        count++;
       }
     });
 
