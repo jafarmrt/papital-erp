@@ -23,6 +23,14 @@ export const DEFAULT_FIXED_ASSET_GROUPS = [
 /** 40 million toman, in rials (the owner's decision of 11 Dey 1405) */
 export const DEFAULT_FIXED_ASSET_MIN_COST = 400_000_000;
 
+/**
+ * v12 request 20: a fixed asset by the rule of the balance sheet (`accountingReport.service.ts`: an asset whose code does not
+ * begin with 1 is not a current one); accumulated depreciation, on the credit side, is not bought.
+ */
+export function isFixedAssetAccount(account: { code: string; accountType: string | null; nature?: string | null }): boolean {
+  return account.accountType === 'asset' && !account.code.startsWith('1') && account.nature !== 'credit';
+}
+
 // ---------------------------------------------------------------- months
 
 export const isMonthKey = (value: unknown): value is string => typeof value === 'string' && /^\d{4}\/(0[1-9]|1[0-2])$/.test(value);

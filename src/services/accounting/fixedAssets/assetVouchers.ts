@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import { orm, type DbExecutor } from '../../../db/drizzle.js';
+import type { DbExecutor } from '../../../db/drizzle.js';
 import { accounts, fixedAssetVouchers, fixedAssets, journalVoucherItems, journalVouchers } from '../../../db/schema.js';
 import { ConflictError, ValidationError } from '../../../errors/customErrors.js';
 import type { FixedAssetOpenVoucher, FixedAssetVoucherKind, FixedAssetVoucherPart } from '../../../lib/accounting/fixedAssets.js';
@@ -35,7 +35,7 @@ const sourceVoucherCondition: SQL = sql`${journalVouchers.isDeleted} = 0 AND ${j
 const signOf = (kind: FixedAssetVoucherKind) => (kind === 'purchase' ? sql`1` : sql`-1`);
 
 /** What stands on these accounts and no asset took yet, newest first */
-export async function listOpenAssetVouchers(filter: { kind: FixedAssetVoucherKind; accountIds: readonly number[] }, db: DbExecutor = orm): Promise<FixedAssetOpenVoucher[]> {
+export async function listOpenAssetVouchers(filter: { kind: FixedAssetVoucherKind; accountIds: readonly number[] }, db: DbExecutor): Promise<FixedAssetOpenVoucher[]> {
   if (filter.accountIds.length === 0) return [];
   const amount = sql<string>`(${netSql} * ${signOf(filter.kind)})`;
   const rows = await db.select({

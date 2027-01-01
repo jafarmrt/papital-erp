@@ -101,5 +101,5 @@ export async function fixedAssetDetail(id: number): Promise<FixedAssetDetail> {
 /** The money on the asset accounts no asset took yet; of one group, or of every group */
 export async function openFixedAssetVouchers(filter: { kind: FixedAssetVoucherKind; groupId?: number }): Promise<FixedAssetOpenVoucher[]> {
   const groups = await orm.selectDistinct({ accountId: fixedAssetGroups.assetAccountId }).from(fixedAssetGroups).where(filter.groupId ? eq(fixedAssetGroups.id, filter.groupId) : undefined);
-  return listOpenAssetVouchers({ kind: filter.kind, accountIds: groups.map(g => g.accountId) });
+  return listOpenAssetVouchers({ kind: filter.kind, accountIds: groups.map(g => g.accountId) }, orm);
 }

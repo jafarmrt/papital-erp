@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { addMonths, monthFirstDay, monthLastDay, monthOfDay, type DepreciationOverview, type FixedAssetDetail, type FixedAssetList, type FixedAssetOpenVoucher, type FixedAssetSetup } from '../../lib/accounting/fixedAssets.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
-import { seedFixedAssetGroups } from '../../services/accounting/fixedAssets/assetGroups.js';
 import { makeAutomaticDepreciation } from '../../services/accounting/fixedAssets/depreciation.js';
 import type { TestCaseResult } from '../types.js';
 import { type ShouldRun, inFiscalSandbox, runCase, sandboxAdminClient, sandboxClientWith } from './fiscalClosingTests.js';
@@ -29,7 +28,6 @@ type Res = { status: number; body: { code?: string; message?: string; data?: unk
 const brief = (res: Res) => `${res.status} ${JSON.stringify(res.body).slice(0, 260)}`;
 
 async function setup() {
-  await seedFixedAssetGroups();
   const admin = await sandboxAdminClient();
   const problems: string[] = [];
   const expect = (label: string, got: unknown, want: unknown) => expectIs(problems, label, got, want);
@@ -193,7 +191,16 @@ export async function runFixedAssetsV12Tests(shouldRun: ShouldRun): Promise<Test
     const kiln = await w.buy('kiln', 6);
     const laptop = await w.buy('laptop', 9);
     const soldOn = monthFirstDay(w.ago(0));
-    const receipt = await w.voucher(soldOn, '7010', '2001', 1_170_000_000);
+    // the money of the sale comes in through the treasury, on the same account its payment went out of
+    const contra = await w.admin.get('/api/accounting/treasury/contra-accounts');
+    w.expect('the treasury offers the asset account', (contra.body.data as Array<{ code: string }>).some(a => a.code === '2001'), true);
+    const sold = await w.admin.post('/api/accounting/treasury', {
+      type: 'receipt', method: 'bank_transfer', date: soldOn, amount: 1_170_000_000, currency: 'IRR', bankAccountId: await fundedBank(), partyType: 'other', partyName: 'buyer', contraAccountId: await w.accountId('2001'), description: 'test',
+    });
+    if (sold.status !== 201 && sold.status !== 200) throw new Error(`the receipt answered ${brief(sold)}`);
+    const transaction = num((sold.body.data ?? sold.body).id);
+    const receipt = num((await one(sql`SELECT voucher_id FROM treasury_transactions WHERE id = ${transaction}`)).voucher_id);
+    const voidReceipt = () => w.admin.post(`/api/accounting/treasury/${transaction}/void`, { reason: REASON });
     const sale = { kind: 'sale', date: soldOn, reason: REASON, vouchers: [{ voucherId: receipt, amount: 1_170_000_000 }] };
     w.refused('months still missing', await w.post('dispose', sale, kiln.id), 409, 'FIXED_ASSET_DEPRECIATION_MISSING');
     await w.press();
@@ -201,7 +208,7 @@ export async function runFixedAssetsV12Tests(shouldRun: ShouldRun): Promise<Test
     w.refused('a sale with no receipt', await w.post('dispose', { ...sale, vouchers: [] }, kiln.id), 422, 'FIXED_ASSET_VOUCHER_REQUIRED');
     w.expect('the profit', w.ok<{ result: number }>('the sale', await w.post('dispose', sale, kiln.id)).result, 20_000_000);
     w.expect('its accounts', [await w.balance('2001'), await w.balance('2101'), await w.balance('5205')], [0, 0, -20_000_000]);
-    w.refused('the receipt of the sale deleted', await w.admin.del(`/api/accounting/vouchers/${receipt}`), 409, 'VOUCHER_HAS_FIXED_ASSET');
+    w.refused('the receipt of the sale voided', await voidReceipt(), 409, 'VOUCHER_HAS_FIXED_ASSET');
     w.expect('the loss', w.ok<{ result: number }>('thrown away', await w.post('dispose', { kind: 'retired', reason: REASON }, laptop.id)).result, -560_000_000);
     w.expect('its accounts', [await w.balance('2003'), await w.balance('2102'), await w.balance('7016')], [0, 0, 560_000_000]);
     w.expect('nothing is active', (await w.get<FixedAssetList>(`${ASSETS}?status=active`)).total, 0);
@@ -209,7 +216,7 @@ export async function runFixedAssetsV12Tests(shouldRun: ShouldRun): Promise<Test
     w.refused('a month of a disposed asset voided', await w.admin.post(`${RUNS}/${last.id}/void`, { reason: REASON }), 409, 'DEPRECIATION_HAS_DISPOSED_ASSET');
     w.ok('the sale taken back', await w.post('undo-disposal', { reason: REASON }, kiln.id));
     w.expect('as before the sale', [await w.balance('2001'), await w.balance('2101'), await w.balance('5205'), (await w.detail(kiln.id)).status], [KILN - 1_170_000_000, -50_000_000, 0, 'active']);
-    w.expect('the receipt is free again', (await w.admin.del(`/api/accounting/vouchers/${receipt}`)).status, 200);
+    w.expect('the receipt is free again', (await voidReceipt()).status, 200);
     const outsider = await sandboxClientWith(['accounting.view', 'accounting.vouchers', 'accounting.treasury']);
     w.expect('without the permission', [(await outsider.get(ASSETS)).status, (await outsider.post(RUNS, {})).status], [403, 403]);
   });

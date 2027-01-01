@@ -39,7 +39,8 @@ import {
   ClipboardCheck,
   Store,
   SlidersHorizontal,
-  PanelTop
+  PanelTop,
+  Factory
 } from 'lucide-react';
 import { User } from '../../types';
 import { canOpenPage } from '../../lib/permissions/pageAccess';

@@ -3,9 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { orm, type DbExecutor } from '../../../db/drizzle.js';
 import { accounts, fixedAssetGroups, fixedAssets } from '../../../db/schema.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../errors/customErrors.js';
-import {
-  DEFAULT_FIXED_ASSET_GROUPS, DEFAULT_FIXED_ASSET_MIN_COST, fixedAssetLifeProblem, usefulLifeText, type FixedAssetGroup, type FixedAssetSetup,
-} from '../../../lib/accounting/fixedAssets.js';
+import { fixedAssetLifeProblem, isFixedAssetAccount, usefulLifeText, type FixedAssetGroup, type FixedAssetSetup } from '../../../lib/accounting/fixedAssets.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { businessTodayIsoDate } from '../../../lib/businessClock.js';
 import { fin } from '../../../lib/financialDecimal.js';
@@ -14,7 +12,6 @@ import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { assertRecordVersion } from '../../recordVersion.js';
 import { AccountMappingService } from '../accountMapping.service.js';
 import { assertPostingAccounts } from '../postingAccounts.js';
-import { isFixedAssetAccount } from '../treasury/expenseProject.js';
 import { openingMonthOfBooks } from './bookMonths.js';
 
 /** v12 evaluation: the groups of fixed assets: their two ledger accounts, usual useful life and the least cost of an asset */
@@ -32,30 +29,7 @@ export interface AssetGroupInput {
 const assetAccount = alias(accounts, 'asset_account');
 const accumulatedAccount = alias(accounts, 'accumulated_account');
 
-/** Called at start: an install with no group yet gets the four usual ones, on the accounts of the standard chart it has */
-export async function seedFixedAssetGroups(): Promise<number> {
-  return orm.transaction(async tx => {
-    const [any] = await tx.select({ id: fixedAssetGroups.id }).from(fixedAssetGroups).limit(1);
-    if (any) return 0;
-    const codes = [...new Set(DEFAULT_FIXED_ASSET_GROUPS.flatMap(g => [g.assetCode, g.accumulatedCode]))];
-    const chart = await tx.select({ id: accounts.id, code: accounts.code, accountType: accounts.accountType, nature: accounts.nature }).from(accounts)
-      .where(and(inArray(accounts.code, codes), eq(accounts.isDeleted, 0)));
-    // an install that gave one of these codes to something else gets no group on it: the accountant makes their own
-    const assetOf = (code: string) => chart.find(a => a.code === code && isFixedAssetAccount(a))?.id;
-    const accumulatedOf = (code: string) => chart.find(a => a.code === code && a.accountType === 'asset' && a.nature === 'credit')?.id;
-    const values = DEFAULT_FIXED_ASSET_GROUPS.flatMap(group => {
-      const assetAccountId = assetOf(group.assetCode);
-      const accumulatedAccountId = accumulatedOf(group.accumulatedCode);
-      return assetAccountId && accumulatedAccountId
-        ? [{ name: group.name, assetAccountId, accumulatedAccountId, usefulLifeMonths: group.usefulLifeMonths, minCost: money(DEFAULT_FIXED_ASSET_MIN_COST) }]
-        : [];
-    });
-    if (values.length === 0) return 0;
-    return (await tx.insert(fixedAssetGroups).values(values).onConflictDoNothing().returning({ id: fixedAssetGroups.id })).length;
-  });
-}
-
-export async function listFixedAssetGroups(db: DbExecutor = orm): Promise<FixedAssetGroup[]> {
+export async function listFixedAssetGroups(db: DbExecutor): Promise<FixedAssetGroup[]> {
   const rows = await db.select({
     group: fixedAssetGroups,
     assetCode: assetAccount.code, assetName: assetAccount.name, accumulatedCode: accumulatedAccount.code, accumulatedName: accumulatedAccount.name,
@@ -81,7 +55,7 @@ export async function fixedAssetSetup(): Promise<FixedAssetSetup> {
   const option = ({ id, code, name }: { id: number; code: string; name: string }) => ({ id, code, name });
   const expense = await AccountMappingService.resolveAccount('depreciationExpenseAccountCode');
   return {
-    groups: await listFixedAssetGroups(),
+    groups: await listFixedAssetGroups(orm),
     assetAccounts: posting.filter(isFixedAssetAccount).map(option),
     accumulatedAccounts: posting.filter(a => !a.code.startsWith('1') && a.nature === 'credit').map(option),
     expenseAccount: expense ? option(expense) : null,

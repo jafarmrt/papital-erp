@@ -164,3 +164,19 @@ JOIN LATERAL (
 ) parent ON true
 WHERE NOT EXISTS (SELECT 1 FROM accounts existing WHERE existing.code = wanted.code AND existing.is_deleted = 0)
 ORDER BY wanted.code;
+--> statement-breakpoint
+-- The usual groups, for an install whose chart is already there; `seedFixedAssetGroups` gives a new install the same ones with
+-- its chart. The useful lives and the least cost (40 million toman, in rials) are proposals the accountant changes on the page.
+INSERT INTO fixed_asset_groups (name, asset_account_id, accumulated_account_id, useful_life_months, min_cost)
+SELECT wanted.name, asset.id, accumulated.id, wanted.useful_life_months, 400000000
+FROM (VALUES
+  (1, 'ماشین‌آلات و تجهیزات', '2001', '2101', 120),
+  (2, 'ابزار و قالب', '2002', '2103', 60),
+  (3, 'اثاثیه اداری', '2003', '2102', 60),
+  (4, 'رایانه و تجهیزات دیجیتال', '2003', '2102', 36)
+) AS wanted(position, name, asset_code, accumulated_code, useful_life_months)
+JOIN accounts asset ON asset.code = wanted.asset_code AND asset.is_deleted = 0 AND asset.account_type = 'asset' AND asset.nature IS DISTINCT FROM 'credit'
+JOIN accounts accumulated ON accumulated.code = wanted.accumulated_code AND accumulated.is_deleted = 0 AND accumulated.account_type = 'asset' AND accumulated.nature = 'credit'
+WHERE NOT EXISTS (SELECT 1 FROM fixed_asset_groups)
+ORDER BY wanted.position
+ON CONFLICT (name) DO NOTHING;

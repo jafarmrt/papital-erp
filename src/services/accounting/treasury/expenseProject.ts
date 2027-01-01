@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/drizzle.js';
 import { accounts, productionProjects } from '../../../db/schema.js';
 import { ValidationError } from '../../../errors/customErrors.js';
+import { isFixedAssetAccount } from '../../../lib/accounting/fixedAssets.js';
 
 /**
  * v11 (the 1405 replay, tool 5, owner's decision 7 Aban 1405): an expense may name the production project it was spent
@@ -19,14 +20,6 @@ export const EXPENSE_ACCOUNT_TYPES = ['expense', 'cost_of_sales'] as const;
 export async function isExpenseAccount(tx: DbExecutor, accountId: number): Promise<boolean> {
   const [row] = await tx.select({ accountType: accounts.accountType }).from(accounts).where(eq(accounts.id, accountId));
   return !!row && (EXPENSE_ACCOUNT_TYPES as readonly string[]).includes(String(row.accountType));
-}
-
-/**
- * v12 request 20: a fixed asset by the rule of the balance sheet (`accountingReport.service.ts`: an asset whose code does not
- * begin with 1 is not a current one); accumulated depreciation, on the credit side, is not bought.
- */
-export function isFixedAssetAccount(account: { code: string; accountType: string | null; nature?: string | null }): boolean {
-  return account.accountType === 'asset' && !account.code.startsWith('1') && account.nature !== 'credit';
 }
 
 /** What a purchase on credit or a colleague's own purchase may sit on: an expense, a cost of sales or a fixed asset */

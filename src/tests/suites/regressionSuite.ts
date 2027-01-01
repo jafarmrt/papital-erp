@@ -6755,8 +6755,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
       // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
-      // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until
-      if (covered !== 40) violations.push(`number of validated date format constraints: ${covered} (expected 40)`);
+      // ۱ قید sales_corrections.date (v12، درخواست ۹)، ۱ قید documents.valid_until،
+      // ۳ قید دارایی‌های ثابت (fixed_assets: purchase_date، registered_on و disposal_date)
+      if (covered !== 43) violations.push(`number of validated date format constraints: ${covered} (expected 43)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
