@@ -37,13 +37,13 @@ export function CommissionMonthTable({ sellers, read, onDetail, onTerms }: {
               <td className={`${CELL} font-mono`} data-label="فروش ماه">{signed(seller.sales)}</td>
               <td className={CELL} data-label="هدف ماه"><TargetProgress seller={seller} /></td>
               <td className={`${CELL} font-mono`} data-label="دریافت‌شده برای کالا">{signed(seller.base)}</td>
-              <td className={CELL} data-label="درصد">{percentText(seller.percent)}</td>
+              <td className={`${CELL} whitespace-nowrap`} data-label="درصد">{percentText(seller.percent)}</td>
               <td className={`${CELL} font-mono`} data-label="پورسانت">{signed(seller.commission)}</td>
               <td className={`${CELL} font-mono`} data-label="پاداش هدف">{signed(seller.bonus)}</td>
               <td className={`${CELL} font-mono font-black text-emerald-700 dark:text-emerald-300`} data-label="جمع">{signed(seller.total)}</td>
               <td className={`${CELL} font-mono`} data-label="در فیش نیامده">{signed(seller.left)}</td>
               <td className={CELL} data-phone="actions">
-                <span className="inline-flex flex-wrap gap-1.5">
+                <span className="inline-flex gap-1.5 whitespace-nowrap">
                   <button type="button" onClick={() => onDetail(seller)} aria-label={`فاکتورهای ${seller.fullName}`} className={`${ACTION} border-slate-200 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700`}><ListTree size={13} aria-hidden="true" />فاکتورها</button>
                   {onTerms && <button type="button" onClick={() => onTerms(seller)} aria-label={`هدف و درصد ${seller.fullName}`} className={`${ACTION} border-emerald-200 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/30`}><Target size={13} aria-hidden="true" />هدف و درصد</button>}
                 </span>

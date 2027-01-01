@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { renderWithQuery } from './helpers/queryWrapper';
 
 let minePayslips: unknown[] = [];
-vi.mock('../../api', () => ({ fetchJson: async (url: string) => (url.startsWith('/piecework/payrolls/mine') ? minePayslips : []) }));
+vi.mock('../../api', () => ({ fetchJson: async (url: string) => (url.startsWith('/piecework/payrolls/mine') ? minePayslips : url.startsWith('/sales-commission/mine') ? { seller: null, terms: [], payslips: [] } : []) }));
 vi.mock('../../hooks/useAppCurrency', async () => {
   const { rialDisplayOf } = await vi.importActual<typeof import('../../lib/rialDisplay')>('../../lib/rialDisplay');
   return { useAppCurrency: () => 'IRR', useRialDisplay: () => rialDisplayOf('IRR') };

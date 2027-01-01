@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { User } from '../types';
 import { PageLoader } from './PageLoader';
@@ -6,29 +6,8 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import TimezoneProvider from './providers/TimezoneProvider';
 import { ConfirmDialogHost } from './ConfirmDialogHost';
 import { ErrorBoundary } from './ErrorBoundary';
-import { reloadOnceForNewVersion } from '../lib/system/chunkReload';
+import { lazyWithRetry } from './lazyWithRetry';
 import { NotFoundPage } from './NotFoundPage';
-
-// Helper for resilient lazy loading with auto-retry and cache-busting reload
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-) {
-  return lazy(async () => {
-    try {
-      return await factory();
-    } catch (error: any) {
-      console.warn('Dynamic import failed, retrying module load...', error);
-      try {
-        await new Promise(r => setTimeout(r, 400));
-        return await factory();
-      } catch (err: any) {
-        // OBS-R2-92: one automatic reload per guard window for a chunk that cannot be loaded, never a loop
-        if (reloadOnceForNewVersion(err)) return new Promise(() => {});
-        throw err;
-      }
-    }
-  });
-}
 
 import Dashboard from '../pages/Dashboard';
 

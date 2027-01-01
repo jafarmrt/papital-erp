@@ -1,0 +1,23 @@
+import { lazy, type ComponentType } from 'react';
+import { reloadOnceForNewVersion } from '../lib/system/chunkReload';
+
+// Helper for resilient lazy loading with auto-retry and cache-busting reload
+export function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (error: any) {
+      console.warn('Dynamic import failed, retrying module load...', error);
+      try {
+        await new Promise(r => setTimeout(r, 400));
+        return await factory();
+      } catch (err: any) {
+        // OBS-R2-92: one automatic reload per guard window for a chunk that cannot be loaded, never a loop
+        if (reloadOnceForNewVersion(err)) return new Promise(() => {});
+        throw err;
+      }
+    }
+  });
+}

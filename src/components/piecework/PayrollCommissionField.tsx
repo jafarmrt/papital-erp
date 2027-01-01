@@ -4,6 +4,7 @@ import { formatCurrencyLabel, formatPersianPrice } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { COMMISSION_REASON_MAX, commissionChanged, commissionNeedsReason, type PayslipCommissionEntry, type PayslipCommissionPreview } from '../../lib/salesCommission/payslipCommission';
 import type { ReadState } from '../../lib/readState';
+import type { PieceworkPayroll } from '../../types';
 import { DecimalInput } from '../common/DecimalInput';
 import { ReadNotice } from '../common/ListState';
 import { RialEquivalent } from '../common/RialEquivalent';
@@ -65,5 +66,18 @@ export function PayslipCommissionRow({ amount, reason }: { amount?: number | str
       <span>{`پورسانت فروش${reason ? ` (${reason})` : ''}:`}</span>
       <span className="font-mono">+{rial.amount(Number(amount) || 0)}</span>
     </div>
+  );
+}
+
+/** What the amounts of the payslip come from, said to the personnel under its rows */
+export function PayslipBasisNote({ payroll }: { payroll: PieceworkPayroll }) {
+  return (
+    <p className="text-[10px] text-slate-500 mt-1.5 leading-5">
+      {(Number(payroll.totalFixedAmount) || 0) > 0
+        ? `ردیف «حقوق ثابت ماهانه» بابت حقوق پایه ماهانه ثبت‌شده در پرونده پرسنلی (${payroll.personnelName}) برای دوره فوق اضافه شده است.`
+        : (Number(payroll.salesCommission) || 0) > 0
+          ? 'کارکرد این فیش بر اساس نرخ عناوین کاری حساب شده و پورسانت فروش جدا آمده است.'
+          : 'مبالغ این فیش صرفاً بر اساس ردیف‌های کارکرد کارمزدی (نرخ عناوین کاری) محاسبه شده است.'}
+    </p>
   );
 }

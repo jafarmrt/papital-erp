@@ -29,7 +29,7 @@ export function TargetProgress({ seller }: { seller: SellerMonthFigures }) {
 }
 
 /** v12 evaluation: the month of one seller, with the invoices behind the numbers; on the page of everyone and on the seller's own */
-export function SellerMonthPanel({ detail }: { detail: SellerMonthDetail }) {
+export function SellerMonthPanel({ detail, own = false }: { detail: SellerMonthDetail; own?: boolean }) {
   const rial = useRialDisplay();
   const { seller } = detail;
   const signed = (amount: string) => <span dir="ltr" className="font-mono">{rial.number(amount)}</span>;
@@ -47,7 +47,7 @@ export function SellerMonthPanel({ detail }: { detail: SellerMonthDetail }) {
           {Number(seller.left) > 0 && <Note>{`تا پایان این ماه ${rial.amount(seller.left)} پورسانت هنوز در فیشی نیامده است.`}</Note>}
           {Number(seller.left) < 0 && <Note>{`${rial.amount(Math.abs(Number(seller.left)))} بیش از پورسانت در فیش‌ها آمده است (برگشت فروش یا لغو دریافت پس از فیش) و از پورسانت فیش بعدی کم می‌شود.`}</Note>}
         </>
-      ) : <Note>در این ماه فروش یا پورسانتی به نام این شخص نیست.</Note>}
+      ) : <Note>{`در این ماه فروش یا پورسانتی به نام ${own ? 'شما' : 'این شخص'} نیست.`}</Note>}
 
       {detail.invoices.length > 0 && (
         <Section title="فاکتورهای پشت این عددها">

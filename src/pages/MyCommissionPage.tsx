@@ -16,9 +16,9 @@ export default function MyCommissionPage() {
     <div className="space-y-4 max-w-6xl mx-auto" dir="rtl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-2 text-xl font-black text-slate-900 dark:text-white"><BadgePercent className="w-6 h-6 text-emerald-600" aria-hidden="true" />پورسانت فروش من</h1>
-        <JalaliMonthSelect year={year} month={month} onChange={(y, m) => setMonth({ year: y, month: m ?? month })} />
+        <div className="flex items-center gap-2"><JalaliMonthSelect year={year} month={month} onChange={(y, m) => setMonth({ year: y, month: m ?? month })} /></div>
       </div>
-      {query.data ? <><ReadNotice read={read} title="این عددها تازه نشد" /><SellerMonthPanel detail={query.data} /></>
+      {query.data ? <><ReadNotice read={read} title="این عددها تازه نشد" /><SellerMonthPanel own detail={query.data} /></>
         : <ListState read={read} failedTitle="پورسانت شما خوانده نشد" empty="" />}
     </div>
   );

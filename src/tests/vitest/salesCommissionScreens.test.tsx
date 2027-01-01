@@ -75,7 +75,7 @@ describe('the page of every seller', () => {
 });
 
 describe('the seller\'s own page', () => {
-  it('is offered on «فیش‌های حقوقی من» only to a seller', async () => {
+  it('is offered on the payslips page only to a seller', async () => {
     answers.set('/piecework/payrolls/mine', []);
     answers.set('/sales-commission/mine', detail({ seller: null, invoices: [] }));
     renderWithQuery(<MemoryRouter><MyPayslipsPage /></MemoryRouter>);
@@ -114,7 +114,7 @@ describe('the numbers of a seller', () => {
   });
 });
 
-describe('«پورسانت فروش» of a draft payslip', () => {
+describe('the commission of a draft payslip', () => {
   const open = (payroll: PieceworkPayroll) => renderWithQuery(<PayrollDraftEditModal payroll={payroll} onClose={vi.fn()} onSaved={vi.fn()} />);
   const box = () => screen.findByLabelText<HTMLInputElement>('پورسانت فروش (ریال)');
   const save = () => button('ذخیره فیش پیش‌نویس');
@@ -131,7 +131,7 @@ describe('«پورسانت فروش» of a draft payslip', () => {
     expect([sent[0].body.salesCommission, sent[0].body.salesCommissionReason]).toEqual(['35', 'توافق']);
   });
 
-  it('an amount changed before is kept, and «مبلغ محاسبه‌شده» asks for the calculation again', async () => {
+  it('an amount changed before is kept, and its button asks for the calculation again', async () => {
     answers.set('/piecework/commission-preview', { calculated: '30', ofPeriod: '30', earlier: '0', carried: '0' });
     open({ ...draft, salesCommission: '35.0000', salesCommissionCalculated: '30.0000', salesCommissionReason: 'توافق' });
     await box();

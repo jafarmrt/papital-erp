@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 772
+تعداد مسیرها: 778
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -392,6 +392,7 @@
 | POST | `/api/piecework/categories` | piecework.manage_tasks |
 | DELETE | `/api/piecework/categories/:id` | piecework.manage_tasks |
 | PUT | `/api/piecework/categories/:id` | piecework.manage_tasks |
+| GET | `/api/piecework/commission-preview` | piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |
 | POST | `/api/piecework/eidi-payslips` | piecework.payroll |
 | GET | `/api/piecework/eidi-preview` | piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |
 | GET | `/api/piecework/eidi-rates` | payroll.rates_manage \| piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |
@@ -487,6 +488,11 @@
 | POST | `/api/roles` | roles.manage |
 | DELETE | `/api/roles/:id` | roles.manage |
 | PUT | `/api/roles/:id` | roles.manage |
+| GET | `/api/sales-commission` | sales_commission.view |
+| GET | `/api/sales-commission/mine` | login-only |
+| GET | `/api/sales-commission/sellers/:personnelId` | sales_commission.view |
+| GET | `/api/sales-commission/sellers/:personnelId/terms` | sales_commission.manage |
+| PUT | `/api/sales-commission/sellers/:personnelId/terms` | sales_commission.manage |
 | GET | `/api/settings` | login-only |
 | POST | `/api/settings` | settings.manage |
 | POST | `/api/setup` | public |
