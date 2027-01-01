@@ -466,7 +466,7 @@
 | POST | `/api/record-attachments/:entityType/:id` | documents.edit \| documents.create \| documents.finalize \| warehouse.in \| warehouse.out \| warehouse.transfer \| warehouse.production_receipt \| accounting.treasury \| accounting.cheques \| accounting.vouchers |
 | DELETE | `/api/record-attachments/:entityType/:id/:attachmentId` | documents.edit \| documents.create \| documents.finalize \| warehouse.in \| warehouse.out \| warehouse.transfer \| warehouse.production_receipt \| accounting.treasury \| accounting.cheques \| accounting.vouchers |
 | GET | `/api/reports/aging` | accounting.reports |
-| GET | `/api/reports/dashboard-summary` | reports.sales \| accounting.reports |
+| GET | `/api/reports/dashboard-summary` | reports.sales \| accounting.reports \| accounting.treasury \| accounting.view |
 | GET | `/api/reports/inventory-value` | reports.inventory_value |
 | GET | `/api/reports/project-profit` | reports.project_profit |
 | GET | `/api/reports/project-profit/:id` | reports.project_profit |

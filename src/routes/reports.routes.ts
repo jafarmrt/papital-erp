@@ -7,7 +7,7 @@ import { numericIdString, storageDateParam, validate } from '../middleware/valid
 import { businessTodayIsoDate } from '../lib/businessClock.js';
 import { ITEM_COST_READ_PERMISSIONS } from '../lib/inventory/reservedItemsReport.js';
 import {
-  AGING_REPORT_PERMISSION, DASHBOARD_SALES_WIDGET_PERMISSIONS, LEDGER_CHECK_PERMISSIONS, PURCHASE_REPORT_PERMISSION,
+  AGING_REPORT_PERMISSION, DASHBOARD_MONEY_PERMISSIONS, DASHBOARD_NUMBERS_PERMISSIONS, LEDGER_CHECK_PERMISSIONS, PURCHASE_REPORT_PERMISSION,
   SALES_REPORT_PERMISSION, VAT_REPORT_PERMISSION,
 } from '../lib/permissions/reportPermissions.js';
 import {
@@ -24,6 +24,7 @@ import {
 import {
   PURCHASE_DIMENSIONS, PURCHASE_REPORT_DEFAULT_LIMIT, PURCHASE_REPORT_EXPORT_LIMIT, PURCHASE_REPORT_MAX_LIMIT,
 } from '../lib/reports/purchaseReport.js';
+import { dashboardMoney } from '../services/dashboard/dashboardMoney.service.js';
 import { agingReport, openBalance } from '../services/reports/agingReport.service.js';
 import { purchaseReport } from '../services/reports/purchaseReport.service.js';
 import { dashboardSalesSummary, salesChartSeries } from '../services/reports/salesCharts.service.js';
@@ -234,13 +235,14 @@ router.get('/reports/purchases', requirePermission(PURCHASE_REPORT_PERMISSION), 
   }));
 }));
 
-router.get('/reports/dashboard-summary', requirePermission(...DASHBOARD_SALES_WIDGET_PERMISSIONS), asyncHandler(async (req, res) => {
+router.get('/reports/dashboard-summary', requirePermission(...DASHBOARD_NUMBERS_PERMISSIONS), asyncHandler(async (req, res) => {
   const today = await businessTodayIsoDate();
-  const [sales, receivables] = await Promise.all([
+  const [sales, money, receivables] = await Promise.all([
     can(req.user, SALES_REPORT_PERMISSION).then(ok => (ok ? dashboardSalesSummary(today) : null)),
+    can(req.user, ...DASHBOARD_MONEY_PERMISSIONS).then(ok => (ok ? dashboardMoney(today) : null)),
     can(req.user, AGING_REPORT_PERMISSION).then(ok => (ok ? openBalance('receivable', today) : null)),
   ]);
-  res.json({ sales, receivables });
+  res.json({ sales, money, receivables });
 }));
 
 export default router;
