@@ -14,6 +14,11 @@ import type { BankAccount, TreasuryTransaction } from '../../types';
 
 afterEach(cleanup);
 
+const SHOWN = {
+  receipt: { method: 'روش دریافت', save: 'ثبت دریافت' },
+  payment: { method: 'روش پرداخت', save: 'ثبت پرداخت' },
+};
+
 const unlinkedBank = { id: 5, code: '1003-01', title: 'صندوق بی سرفصل', type: 'cash', currency: 'IRR', currentBalance: 0, accountId: null } as unknown as BankAccount;
 
 // v9.0.106 (TD-515, B04-19): the form says a bank without a ledger account cannot be used (the server refuses it with 422),
@@ -41,6 +46,21 @@ describe('treasury form and export wording (TD-515)', () => {
       const values = Array.from(container.querySelectorAll('input')).map(i => i.value);
       expect(values.some(v => /^(1405|۱۴۰۵)\/(07|۰۷)\/(15|۱۵)$/.test(v))).toBe(true);
     });
+  });
+
+  // V12: the form named the receipt method a payment, showed two attachment titles, and called its save final although
+  // the voucher it records is a draft
+  it.each(['receipt', 'payment'] as const)('the %s form names its own method and save, with one attachment title', type => {
+    const { method, save } = SHOWN[type];
+    const { container } = render(
+      <TreasuryTransactionModal isOpen onClose={() => undefined} type={type} bankAccounts={[]} customers={[]}
+        personnelList={[]} appCurrency="IRR" onSave={async () => undefined} />,
+    );
+    const methodSelect = container.querySelector('option[value="pos"]')?.closest('select') as HTMLSelectElement;
+    expect(methodSelect.labels?.[0]?.textContent).toContain(method);
+    expect((container.querySelector('button[type="submit"]') as HTMLButtonElement).textContent).toBe(save);
+    expect(Array.from(container.querySelectorAll('h4')).filter(h => /پیوست/.test(h.textContent ?? ''))).toHaveLength(1);
+    expect(container.textContent).not.toMatch(/قطعی|کارتخوان|چارت|تامین/);
   });
 
   it('the Excel export has Persian party types and methods and a Jalali file name', () => {

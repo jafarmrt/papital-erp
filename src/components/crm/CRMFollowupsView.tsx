@@ -6,6 +6,7 @@ import { useClampPage, useCrmActivityPage, useFilterPage } from '../../hooks/use
 import { CRM_ACTIVITY_PAGE_SIZE } from '../../lib/crm/crmListPages';
 import { CrmPager } from './CrmPager';
 import { formatPersianNumber, formatPersianDate } from '../../utils';
+import { followupListAddress, type FollowupListStart } from '../../lib/crm/followupAddress';
 import { CRMFollowupsPanel } from './CRMFollowupsPanel';
 import { ActivityRowActions } from './ActivityRowActions';
 import { activityResultLabel } from '../../lib/crm/crmScreenText';
@@ -26,6 +27,8 @@ interface CRMFollowupsViewProps {
   onDeleteActivity?: (act: CRMActivity) => void;
   // V10-4.1: منبع مسئول تسک = پرسنل فعال
   personnelList?: any[];
+  /** v12: what a link asked the follow-up list to open on */
+  followupStart?: FollowupListStart | null;
 }
 
 const ACTIVITY_TYPE_STYLES: Readonly<Record<string, { icon: typeof PhoneCall; class: string }>> = {
@@ -52,7 +55,8 @@ export function CRMFollowupsView({
   onEditActivity,
   onDeleteActivity,
   // V10-4.1: منبع مسئول تسک = پرسنل
-  personnelList = []
+  personnelList = [],
+  followupStart = null,
 }: CRMFollowupsViewProps) {
   // v10.2 package 7 (OBS-R2-28): search, type and page are applied on the server; the search waits for a pause
   const [actSearch, setActSearch] = useState('');
@@ -230,7 +234,7 @@ export function CRMFollowupsView({
   }
 
   // v9.0.14 (TD-428): زبانه پیگیری‌ها از سرور (`CRMFollowupsPanel`)
-  return <CRMFollowupsPanel leads={leads} onToggleFollowup={onToggleFollowup} personnelList={personnelList} onEditActivity={onEditActivity} onDeleteActivity={onDeleteActivity} />;
+  return <CRMFollowupsPanel key={followupStart ? followupListAddress(followupStart) : 'own'} start={followupStart} leads={leads} onToggleFollowup={onToggleFollowup} personnelList={personnelList} onEditActivity={onEditActivity} onDeleteActivity={onDeleteActivity} />;
 }
 
 export default CRMFollowupsView;

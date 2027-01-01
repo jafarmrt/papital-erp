@@ -18,6 +18,7 @@ import {
   type AuditReportRows
 } from '../hooks/queries';
 import { DeviceBadge } from '../components/audit/DeviceBadge';
+import { AuditUserOptions, accountCount } from '../components/audit/AuditUserOptions';
 import { AuditDiffViewer } from '../components/audit/AuditDiffViewer';
 import { AuditPrintModal } from '../components/audit/AuditPrintModal';
 import { exportAuditLogsToExcel } from '../components/audit/auditExportUtils';
@@ -35,6 +36,10 @@ function logsLoadErrorMessage(error: unknown): string {
   }
   return `سجل رویدادها بارگذاری نشد: ${errorMessageOf(error)}`;
 }
+
+/** the browser of the event has its own card, so a row that holds nothing else has no «before and after» to show */
+const hasDetailsBesidesDevice = (details: unknown): boolean =>
+  typeof details === 'object' && details !== null && Object.keys(details).some(key => key !== 'userAgent');
 
 type LogCategory = 'all' | 'auth_security' | 'financial_docs' | 'inventory_items' | 'settings_system';
 
@@ -223,8 +228,8 @@ export default function ActivityLogsPage() {
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">تعداد کاربران ثبت‌شده</p>
-            <p className="text-2xl font-black text-emerald-600 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, filterOptions.users.length)}</p>
+            <p className="text-xs font-medium text-slate-500">کاربران دارای رویداد</p>
+            <p className="text-2xl font-black text-emerald-600 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, accountCount(filterOptions.users))}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <UserCheck className="w-5 h-5" />
@@ -304,11 +309,7 @@ export default function ActivityLogsPage() {
               className="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
             >
               <option value="">همه کاربران</option>
-              {filterOptions.users.map((u: any, idx: number) => (
-                <option key={`${u.username}-${idx}`} value={u.username}>
-                  {u.fullName ? `${u.fullName} (${u.username})` : u.username}
-                </option>
-              ))}
+              <AuditUserOptions users={filterOptions.users} />
             </select>
 
             <select
@@ -584,7 +585,7 @@ export default function ActivityLogsPage() {
               })()}
 
               {/* View Mode Switcher */}
-              {selectedLog.details && Object.keys(selectedLog.details).length > 0 && (
+              {hasDetailsBesidesDevice(selectedLog.details) && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                     <div className="flex items-center gap-2">

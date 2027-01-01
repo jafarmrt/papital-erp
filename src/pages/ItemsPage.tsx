@@ -1,16 +1,19 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Item } from '../types';
-import { useHasPermission } from '../contexts/AuthContext';
+import { useHasAnyPermission, useHasPermission } from '../contexts/AuthContext';
 import { Search, Plus, FileSpreadsheet, CheckSquare, Package, Box, AlertTriangle, Layers, Tag } from 'lucide-react';
 import { useSearch } from '../SearchContext';
 import { cn } from '../utils';
-import { parseItemListSort, type ItemListSort } from '../lib/items/itemListSort';
+import { NO_ITEM_LIST_FILTER, parseItemListSort, type ItemListFilter, type ItemListSort } from '../lib/items/itemListSort';
+import { ITEM_KARDEX_READ_PERMISSIONS } from '../lib/permissions/stockActionPermissions';
 import ConfirmModal from '../components/ConfirmModal';
 import ImagePreviewModal from '../components/items/ImagePreviewModal';
 import ItemsTable from '../components/items/ItemsTable';
 import { ItemCodeChangeModal } from '../components/items/ItemCodeChangeModal';
 import ItemFormModal from '../components/items/ItemFormModal';
+import { ItemListFilters } from '../components/items/ItemListFilters';
+import RunningKardexModal from '../components/RunningKardexModal';
 import { knownCount, readStateOf } from '../lib/readState';
 
 const UnifiedExcelModal = lazy(() => import('../components/UnifiedExcelModal'));
@@ -30,6 +33,7 @@ export default function ItemsPage() {
   const canDelete = useHasPermission('products.delete');
   const canSyncShop = useHasPermission('woocommerce.manage');
   const canChangeCode = useHasPermission('products.change_code');
+  const canOpenKardex = useHasAnyPermission(ITEM_KARDEX_READ_PERMISSIONS);
   const { searchQuery: search, debouncedSearchQuery, setSearchQuery: setSearch } = useSearch();
   const [page, setPage] = useState(1);
 
@@ -43,10 +47,13 @@ export default function ItemsPage() {
     if (nextType === type) return;
     setPage(1);
     setSortConfig(null);
+    setFilter(NO_ITEM_LIST_FILTER);
     setEditingItem(null);
     setSearchParams(nextType === 'raw_material' ? { type: nextType } : {});
   };
   const [sortConfig, setSortConfig] = useState<ItemListSort | null>(null);
+  const [filter, setFilter] = useState<ItemListFilter>(NO_ITEM_LIST_FILTER);
+  const [kardexItemId, setKardexItemId] = useState<number | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [showExcelModal, setShowExcelModal] = useState(false);
@@ -58,7 +65,7 @@ export default function ItemsPage() {
   const [codeChangeItem, setCodeChangeItem] = useState<Item | null>(null);
 
   // React Query Hooks (V4 Phase 6.2 U-1: اتصال به debouncedSearchQuery برای حذف بار شبکه غیرضروری)
-  const itemsQuery = useItemsQuery(type, page, 50, debouncedSearchQuery, sortConfig);
+  const itemsQuery = useItemsQuery(type, page, 50, debouncedSearchQuery, sortConfig, filter);
   const itemsRead = readStateOf(itemsQuery);
   const { data: itemsResponse, isLoading: loading } = itemsQuery;
   const refreshAfterItemChange = useItemChangeRefresh();
@@ -112,6 +119,7 @@ export default function ItemsPage() {
     setShowModal(true);
   };
 
+  const filtered = Boolean(filter.category || filter.stock || debouncedSearchQuery.trim());
   const lowStockCount = itemsResponse?.stats?.lowStock ?? 0;
 
   return (
@@ -196,7 +204,7 @@ export default function ItemsPage() {
               <Layers size={20} />
             </div>
             <div>
-              <p className="text-[11px] text-slate-400">کل اقلام ثبت‌شده</p>
+              <p className="text-[11px] text-slate-400">{filtered ? 'اقلام یافت‌شده' : 'کل اقلام ثبت‌شده'}</p>
               <p className="text-lg font-black text-white">{knownCount(itemsRead, totalItems || items.length)} مورد</p>
             </div>
           </div>
@@ -226,15 +234,18 @@ export default function ItemsPage() {
       {/* Main Table Card */}
       <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col min-h-[460px] overflow-hidden">
         <div className="p-4 bg-slate-50/70 border-b border-slate-200/80 flex justify-between items-center flex-wrap gap-4">
-          <div className="relative w-full max-w-md">
-            <Search className="absolute right-3.5 top-3 text-slate-400" size={17} />
-            <input 
-              type="text" 
-              placeholder="جست‌وجو بر اساس نام کالا، کد شناسایی یا دسته‌بندی..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-3 pr-10 py-2 rounded-xl border border-slate-300/80 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white shadow-2xs transition-all"
-            />
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            <div className="relative w-full max-w-md">
+              <Search className="absolute right-3.5 top-3 text-slate-400" size={17} />
+              <input 
+                type="text" 
+                placeholder="جست‌وجو بر اساس نام کالا، کد شناسایی یا دسته‌بندی..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-3 pr-10 py-2 rounded-xl border border-slate-300/80 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white shadow-2xs transition-all"
+              />
+            </div>
+            <ItemListFilters value={filter} categories={allCategories} onChange={(next) => { setFilter(next); setPage(1); }} />
           </div>
 
           <div className="text-xs font-bold text-slate-500 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -254,6 +265,8 @@ export default function ItemsPage() {
           onArchiveItem={canDelete ? (itemId) => setConfirmState({ isOpen: true, itemId }) : undefined}
           onSyncItem={canSyncShop ? handleSyncItem : undefined}
           onChangeCode={canChangeCode ? setCodeChangeItem : undefined}
+          onOpenKardex={canOpenKardex ? setKardexItemId : undefined}
+          filtered={filtered}
           syncingItemId={syncingItemId}
           page={page}
           totalPages={totalPages}
@@ -275,6 +288,8 @@ export default function ItemsPage() {
       {codeChangeItem && (
         <ItemCodeChangeModal item={codeChangeItem} onClose={() => setCodeChangeItem(null)} onChanged={refreshAfterItemChange} />
       )}
+
+      {kardexItemId !== null && <RunningKardexModal itemId={kardexItemId} isOpen onClose={() => setKardexItemId(null)} />}
 
       <ConfirmModal 
         isOpen={confirmState.isOpen}

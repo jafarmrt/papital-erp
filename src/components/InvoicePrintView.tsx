@@ -5,17 +5,22 @@ import { EnteredQuantity } from './common/UnitChoice';
 import { usePublicSettingsQuery, useSettingsQuery } from '../hooks/queries/useSettingsQueries';
 import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDocumentQueries';
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
+import { correctedAmountLabel, correctedInvoice, salesCorrectionNote } from '../lib/invoices/correctedInvoice';
 import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTotals';
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
 import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
 import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
 import { PAPER_NUMBER_LABEL } from '../lib/transactions/paperNumber';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
+import { takesValidUntil, VALID_UNTIL_LABEL } from '../lib/documents/proformaValidity';
+import { hidesNotesLine, printedNotes } from '../lib/crm/leadProformaState';
 
 const NO_SIGNATURES: DocSignature[] = [];
 const DEFAULT_COMPANY_NAME = 'سامانه جامع مدیریت کارگاه پاپیتال';
 
-export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
+export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc: any }) {
+  // v12 request 9: an invoice whose price was corrected is printed at its prices now
+  const printedDoc = issuedDoc && correctedInvoice(issuedDoc);
   // v10.0.128 (TD-1200): نام و نشان از `/public-settings`، ولی تلفن و نشانی فروشنده فقط در فهرست تنظیمات (`/settings`، با ورود)
   // هستند؛ پیش‌تر هر دو از مسیر عمومی خوانده می‌شدند که آن‌ها را ندارد و چاپ «-» نشان می‌داد.
   // 10.3 (ARCH review finding 3, part 15): both through the shared settings cache, read again on every opening of the print
@@ -48,7 +53,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
   const isSupplierReturn = printedDoc.type === PURCHASE_RETURN_TYPE;
   const isConversion = printedDoc.type === CONVERSION_TYPE;
   const isProforma = printedDoc.status === 'proforma' || printedDoc.type === 'proforma';
-  const hasMonetaryValues = isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0));
+  const hasMonetaryValues = !printedDoc.amountsHidden && (isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0)));
   const currencyLabel = formatCurrencyLabel(printedDoc.currency);
   
   let title = 'سند انبار';
@@ -114,8 +119,16 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
             <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.dueDate)}</span>
           </div>
         )}
+        {printedDoc.validUntil && takesValidUntil(printedDoc.type, printedDoc.status) && (
+          <div className="font-bold flex items-center gap-2">
+            <span>{VALID_UNTIL_LABEL}:</span>
+            <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.validUntil)}</span>
+          </div>
+        )}
       </div>
       
+      {printedDoc.salesCorrection && <p className="mb-3 text-xs font-bold">{salesCorrectionNote(printedDoc.salesCorrection.date)}</p>}
+
       {/* Parties Info Boxes */}
       {isInvoice ? (
         <table className="w-full mb-4 border-collapse print:text-[13px]">
@@ -232,13 +245,19 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
         </tbody>
       </table>
 
+      {hidesNotesLine(printedDoc.notes) && (
+        <p className="mt-2 p-2 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900 print:hidden">
+          «صادره از پرونده فروش …» و هرچه پس از آن در همان خط یادداشت است چاپ نمی‌شود. اگر چیزی برای خریدار در همان خط نوشته‌اید، آن را به خط بعد ببرید.
+        </p>
+      )}
+
       {/* Summary Footer */}
       <table className="w-full mt-2 border-collapse print:text-[13px] break-inside-avoid">
         <tbody>
           <tr>
             <td className="border p-2 align-top h-20" colSpan={hasMonetaryValues ? 4 : 1} rowSpan={hasMonetaryValues ? 3 + (vatAmount > 0 ? 1 : 0) + (serviceChargeAmount > 0 ? 1 : 0) + (correctedAmount !== 0 ? 1 : 0) : 1}>
               <div className="font-bold text-slate-700 mb-1">یادداشت‌ها و توضیحات سند:</div>
-              <p className="text-xs text-slate-600 leading-relaxed">{printedDoc.notes || 'توضیحات خاصی ثبت نشده است.'}</p>
+              <p className="text-xs text-slate-600 leading-relaxed">{printedNotes(printedDoc.notes) || 'توضیحات خاصی ثبت نشده است.'}</p>
             </td>
             {hasMonetaryValues && (
               <>
@@ -264,7 +283,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
           {hasMonetaryValues && correctedAmount !== 0 && (
             <tr>
               <td className="border p-2 bg-gray-50 font-bold text-slate-700 text-xs" style={{ backgroundColor: '#f9fafb', printColorAdjust: 'exact' }}>
-                اصلاح بهای خرید ({currencyLabel}):
+                {correctedAmountLabel(printedDoc)} ({currencyLabel}):
               </td>
               <td className="border p-2 text-left font-bold font-mono text-slate-700" dir="ltr">
                 {price(correctedAmount)}

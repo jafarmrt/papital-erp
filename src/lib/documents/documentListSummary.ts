@@ -8,11 +8,14 @@ export interface DocumentListSummary {
   salesCount: number;
   purchaseTotals: Record<string, number>;
   purchaseCount: number;
+  /** v12: how many of them the reader does not see the amount of, so the total leaves them out */
+  purchasesHidden: number;
   /** v12: what is still unpaid of these sales and purchases after their payment due day («سررسید گذشته») */
   overdueSales: Record<string, number>;
   overduePurchases: Record<string, number>;
   proformaTotals: Record<string, number>;
   proformaCount: number;
+  proformasHidden: number;
   otherCount: number;
 }
 
@@ -27,5 +30,5 @@ export function documentSummaryKind(doc: { type?: string | null; status?: string
 }
 
 export const NO_DOCUMENTS_SUMMARY: DocumentListSummary = {
-  salesTotals: {}, salesCount: 0, purchaseTotals: {}, purchaseCount: 0, overdueSales: {}, overduePurchases: {}, proformaTotals: {}, proformaCount: 0, otherCount: 0,
+  salesTotals: {}, salesCount: 0, purchaseTotals: {}, purchaseCount: 0, purchasesHidden: 0, overdueSales: {}, overduePurchases: {}, proformaTotals: {}, proformaCount: 0, proformasHidden: 0, otherCount: 0,
 };

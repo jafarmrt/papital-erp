@@ -241,9 +241,9 @@ export const QUERY_KEYS = {
     reservedItems: () => ['inventory', 'reserved-items'] as const,
     /** 10.3 (ARCH review finding 3): the warehouse stock against the stock ledger (stock reconciliation panel) */
     warehouseReconciliation: () => ['inventory', 'warehouse-stock-reconciliation'] as const,
-    // صفحه انبارگردانی: گزارش سلامت سه‌طرفه و اقلام شمارش یک انبار (زیر inventory تا هر تغییر موجودی تازه‌شان کند)
+    // صفحه انبارگردانی: گزارش سلامت سه‌طرفه و یک صفحه از اقلام شمارش یک انبار (زیر inventory تا هر تغییر موجودی تازه‌شان کند)
     integrityAudit: () => ['inventory', 'integrity-audit'] as const,
-    auditItems: (location: string) => ['inventory', 'audit-items', location] as const,
+    auditItems: (location: string, params: { page: number; search: string; category: string }) => ['inventory', 'audit-items', location, params] as const,
     /** 10.3 (ARCH review finding 3): one page of the material allocation list; under inventory, so a stock change refreshes it */
     allocations: (params: object) => ['inventory', 'allocations', params] as const,
     /** v12 (request 10): what a warehouse holds, for a transfer of all of it */
@@ -299,6 +299,8 @@ export const QUERY_KEYS = {
     purchases: (params: Record<string, unknown> | object) => ['reports', 'purchases', params] as const,
     // v12: the stock value of a day
     inventoryValue: (params: Record<string, unknown> | object) => ['reports', 'inventory-value', params] as const,
+    // v12: what production cost against the cost of its products, by month
+    productionCost: (params: Record<string, unknown> | object) => ['reports', 'production-cost', params] as const,
     // v12: the profit of the projects, and of one as it was read (its status and plan are part of the figures)
     projectProfit: (params: Record<string, unknown> | object) => ['reports', 'project-profit', params] as const,
     projectProfitOf: (projectId: number, readAs: string) => ['reports', 'project-profit-of', projectId, readAs] as const,

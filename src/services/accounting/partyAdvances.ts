@@ -6,7 +6,7 @@ import { toStorageDate } from '../../utils/calendarDate.js';
 import { AccountMappingService } from './accountMapping.service.js';
 import { accountSubtreeCondition } from './accountSubtree.js';
 import { ChartOfAccountsService } from './chartOfAccounts.service.js';
-import { countedVouchers } from './countedVouchers.js';
+import { countedVouchers, type VoucherChoice } from './countedVouchers.js';
 import { voucherItemCurrencyCondition, voucherItemReportAmountSql } from './voucherItemAmount.js';
 
 /**
@@ -31,7 +31,7 @@ export interface PartyAdvancesOfBothSides {
   toSuppliers: PartyAdvances;
 }
 
-interface AdvancesParams { date?: string; currency?: string; includeClosing?: boolean }
+interface AdvancesParams extends VoucherChoice { date?: string; currency?: string }
 
 /** the subsidiary account a balance sheet shows this account in: itself, or the one above it */
 async function rowCodeOf(accountId: number): Promise<string | null> {
@@ -51,7 +51,7 @@ async function advancesOf(accountId: number | undefined, side: 'credit' | 'debit
   const amount = sql`${voucherItemReportAmountSql(journalVoucherItems.debit, params.currency)} - ${voucherItemReportAmountSql(journalVoucherItems.credit, params.currency)}`;
   const isParty = sql`${journalVoucherItems.detailedType} IN ('customer', 'supplier')`;
   const counted = and(
-    eq(journalVoucherItems.isDeleted, 0), countedVouchers(toStorageDate(params.date) || undefined, params.includeClosing), voucherItemCurrencyCondition(params.currency),
+    eq(journalVoucherItems.isDeleted, 0), countedVouchers(toStorageDate(params.date) || undefined, params), voucherItemCurrencyCondition(params.currency),
     accountSubtreeCondition(journalVoucherItems.accountId, accountId),
   );
   const { rows } = await orm.execute(sql`

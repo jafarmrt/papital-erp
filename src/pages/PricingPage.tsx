@@ -479,11 +479,11 @@ export default function PricingPage() {
             <div className="w-12 h-12 bg-indigo-600/30 border border-indigo-400/30 rounded-2xl flex items-center justify-center text-amber-400 shadow-inner shrink-0">
               <Tag size={26} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h1 className="text-xl font-black text-white flex items-center gap-2">
                 مدیریت و تعیین قیمت کالاها
               </h1>
-              <p className="text-xs text-slate-300 mt-1">
+              <p className="text-xs text-slate-300 mt-1 wrap-anywhere">
                 تعیین سطوح و سیاست‌های قیمتی ({strategies.join('، ')})، ورود/خروج اکسل و ثبت چند ارزی
               </p>
             </div>
@@ -543,7 +543,7 @@ export default function PricingPage() {
         </div>
 
         {/* Stats Summary row in Hero */}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 mt-5 pt-5 border-t border-slate-800/80">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-5 pt-5 border-t border-slate-800/80">
           <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 flex items-center gap-3">
             <span className="text-xs text-slate-400 font-medium">کل اقلام فهرست:</span>
             <strong className="text-sm font-black text-white font-mono">{knownCount(pageRead, totalItems)} مورد</strong>
@@ -551,11 +551,12 @@ export default function PricingPage() {
 
           <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 flex items-center gap-3">
             <span className="text-xs text-slate-400 font-medium">سیاست‌های قیمتی فعال:</span>
-            <strong className="text-sm font-black text-indigo-300">{knownCount(pageRead, strategies.length)} سطح{strategies.length > 0 && ` (${strategies.join('، ')})`}</strong>
+            {/* a price list name may be one long word: it breaks inside the card, on a phone too */}
+            <strong className="min-w-0 wrap-anywhere text-sm font-black text-indigo-300">{knownCount(pageRead, strategies.length)} سطح{strategies.length > 0 && ` (${strategies.join('، ')})`}</strong>
           </div>
 
           {totalLocalEditsCount > 0 ? (
-            <div className="bg-amber-500/20 border border-amber-500/40 rounded-xl p-3 flex items-center gap-2 col-span-2 md:col-span-1">
+            <div className="bg-amber-500/20 border border-amber-500/40 rounded-xl p-3 flex items-center gap-2">
               <AlertCircle size={16} className="text-amber-400 shrink-0" />
               <span className="text-xs text-amber-200 font-bold">
                 {formatPersianNumber(totalLocalEditsCount)} تغییر ذخیره‌نشده در فرم

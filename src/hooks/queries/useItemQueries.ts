@@ -5,7 +5,7 @@ import { Item } from '../../types';
 import { toast } from 'react-hot-toast';
 import { QUERY_KEYS, itemKeys } from '../../lib/queryKeys';
 import { invalidateDomain, invalidatePreset } from '../../lib/queryInvalidation';
-import type { ItemListSort, ItemListStats } from '../../lib/items/itemListSort';
+import { NO_ITEM_LIST_FILTER, type ItemListFilter, type ItemListSort, type ItemListStats } from '../../lib/items/itemListSort';
 import { galleryItemsUrl, type GalleryQuery } from '../../lib/gallery/galleryItems';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 
@@ -37,9 +37,10 @@ export function useAllItemsQuery(type?: 'product' | 'raw_material') {
  */
 export function useItemsQuery(
   type: 'product' | 'raw_material' = 'product', page: number = 1, limit: number = 50, search?: string, sort: ItemListSort | null = null,
+  filter: ItemListFilter = NO_ITEM_LIST_FILTER,
 ) {
   return useQuery<ItemsResponse>({
-    queryKey: QUERY_KEYS.items.list({ type, page, limit, search: search?.trim() || '', sort: sort ? `${sort.key}:${sort.direction}` : '' }),
+    queryKey: QUERY_KEYS.items.list({ type, page, limit, search: search?.trim() || '', sort: sort ? `${sort.key}:${sort.direction}` : '', ...filter }),
     queryFn: async ({ signal }) => {
       const query = new URLSearchParams({
         page: page.toString(),
@@ -54,6 +55,8 @@ export function useItemsQuery(
         query.append('sort', sort.key);
         query.append('direction', sort.direction);
       }
+      if (filter.category) query.append('category', filter.category);
+      if (filter.stock) query.append('stock', filter.stock);
       const res = await fetchJson(`/items?${query.toString()}`, { signal });
       const lowStock = Number(res?.stats?.lowStock) || 0;
       if (res && Array.isArray(res.data)) {

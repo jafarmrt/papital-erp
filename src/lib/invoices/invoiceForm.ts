@@ -66,6 +66,8 @@ export interface InvoiceDocumentDetails {
   dueDate?: string | null;
   /** v12: the number printed on the paper invoice */
   paperNumber?: string | null;
+  /** v12: the last ISO day a proforma holds its goods */
+  validUntil?: string | null;
   /** v12: the production project the sale is for */
   projectId?: number | null;
   projectCode?: string | null;
@@ -109,10 +111,12 @@ export interface InvoiceSavePayload {
   currency: string;
   exchangeRate: number | null;
   crmLeadId: number | undefined;
-  /** v12: the ISO day the buyer is to pay by, null for none, undefined to take it from the payment days of the customer */
+  /** v12: the ISO day the buyer is to pay by, null for none; not sent, the customer's payment days fill it */
   dueDate: string | null | undefined;
   /** v12: the number printed on the paper invoice, null for none */
   paperNumber: string | null;
+  /** v12: the last ISO day a proforma holds its goods, null for no end; an invoice has none */
+  validUntil?: string | null;
   /** v12: the production project the sale is for, null for none */
   projectId: number | null;
   vatPercent: number;
@@ -214,6 +218,8 @@ export interface InvoiceFormValues extends BuyerFields {
   dueDate: string;
   /** '' for none */
   paperNumber: string;
+  /** '' for no end */
+  validUntil: string;
   project: InvoiceProject | null;
   /** v10.0.108 (TD-972): نسخه سند بارشده؛ ویرایش بدون آن ۴۰۰ و با نسخه کهنه ۴۰۹ می‌گیرد */
   version: number | null;
@@ -240,6 +246,7 @@ export function invoiceFormFromDocument(doc: InvoiceDocumentDetails, fallbackRef
     partyId: Number(doc.partyId) > 0 ? Number(doc.partyId) : null,
     dueDate: doc.dueDate ?? '',
     paperNumber: doc.paperNumber ?? '',
+    validUntil: doc.validUntil ?? '',
     project: invoiceProjectOf({ id: doc.projectId, label: projectLabelOf({ title: doc.projectTitle, projectCode: doc.projectCode }) }),
     version: Number(doc.version) > 0 ? Number(doc.version) : null,
     docItems: Array.isArray(doc.items)

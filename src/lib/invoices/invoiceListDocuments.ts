@@ -9,6 +9,7 @@ import { amountDecimalsOf } from '../currencyScale';
 import { fin } from '../financialDecimal';
 import { AWAITING_APPROVAL_FILTER, type InvoiceApprovalRecord } from '../transactions/invoiceApproval';
 import { CONVERSION_TITLE, CONVERSION_TYPE, valuedLines, type ConversionSide } from '../documents/itemConversion';
+import type { CorrectedLinePrice, DocumentSalesCorrection } from '../documents/salesCorrection';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
 import { PURCHASE_RETURN_TYPE } from '../transactions/correctedRowTypes';
 import { isRialCurrency, type RialDisplay } from '../rialDisplay';
@@ -31,6 +32,8 @@ export interface InvoiceListLine {
   enteredUnit?: string | null;
   /** v12: the part of a conversion of goods the line belongs to */
   conversionSide?: ConversionSide | null;
+  /** v12 request 9: the price of a corrected sales invoice now (the document page only) */
+  corrected?: CorrectedLinePrice;
 }
 
 /** یک سند در لیست GET /documents (و همان سند با اقلام کامل در مودال جزئیات) */
@@ -55,12 +58,18 @@ export interface InvoiceListDocument {
   dueDate?: string | null;
   /** v12: the number printed on the paper invoice of a sales document */
   paperNumber?: string | null;
+  /** v12: the last ISO day an open proforma holds its goods; null holds them without an end */
+  validUntil?: string | null;
+  /** v12: the user who recorded it */
+  createdById?: number | null;
   /** v12: the production project of a sales document; its name comes with the document's own record only */
   projectId?: number | null;
   projectCode?: string | null;
   projectTitle?: string | null;
   notes?: string;
   items?: InvoiceListLine[];
+  /** v12: the reader does not see the amounts of this document, so they came null (`src/lib/transactions/documentAmounts.ts`) */
+  amountsHidden?: boolean;
   itemsCount?: number;
   totalQuantity?: number | string;
   totalAmount?: number;
@@ -70,8 +79,10 @@ export interface InvoiceListDocument {
   /** v12: the extra cost of a conversion of goods, inside the value of the made goods */
   conversionExtraCost?: number;
   payableAmount?: number;
-  /** v12: what the corrections of the purchase price added to `payableAmount` */
+  /** v12: what the corrections of its prices added to `payableAmount` */
   correctedAmount?: number;
+  /** v12 request 9: of a sales invoice whose price was corrected (the document page only) */
+  salesCorrection?: DocumentSalesCorrection;
   /** v12: the number of the invoice or receipt a return is of */
   returnOfRefNumber?: string | null;
   paidAmount?: number;

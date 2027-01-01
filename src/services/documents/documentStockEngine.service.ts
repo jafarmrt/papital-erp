@@ -149,7 +149,7 @@ export class DocumentStockEngine {
       inOut,
       quantity: qty,
       warehouseId: whInfo.id,
-      warehouseCode: whInfo.code,
+      warehouseName: whInfo.name || whInfo.code,
       allowBackdate,
     });
 

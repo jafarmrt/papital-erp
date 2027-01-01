@@ -86,7 +86,7 @@ function renderList(client: QueryClient) {
   render(
     <QueryClientProvider client={client}>
       <SearchProvider>
-        <InvoicesListPage />
+        <MemoryRouter><InvoicesListPage /></MemoryRouter>
       </SearchProvider>
     </QueryClientProvider>,
   );

@@ -59,6 +59,7 @@ export const FinancialAttachmentUploader: React.FC<Props> = ({
         maxFiles={maxFiles}
         accept={accept}
         autoCompressImages={true}
+        hideTitle
       />
 
       {/* Lightbox / Preview Modal */}

@@ -4,9 +4,10 @@ import { CONVERSION_MAX_LINES, CONVERSION_PERMISSIONS, CONVERSION_SIDE_TITLES, t
 import { fin } from '../lib/financialDecimal.js';
 import { formatPersianNumber } from '../utils/persianNumber.js';
 import { actorDisplayName } from '../lib/auth/actorDisplayName.js';
+import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { authenticateToken } from '../middleware/auth.js';
-import { authorizePermission, userHasRoleOrPermission } from '../middleware/authorize.js';
+import { authorizePermission, can, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { decimalInput, enteredUnitFields, storageDateParam, validate } from '../middleware/validate.js';
 import { ItemConversionService } from '../services/documents/itemConversion/itemConversion.service.js';
@@ -50,13 +51,13 @@ router.post(
   validate(recordConversionSchema),
   asyncHandler(async (req, res) => {
     const username = actorDisplayName(req.user, 'مدیر سیستم');
-    const result = await ItemConversionService.record(req.body as ConversionInput, {
+    const { totalCost, ...recorded } = await ItemConversionService.record(req.body as ConversionInput, {
       userId: req.user?.id,
       username,
       allowBackdate: await userHasRoleOrPermission(req.user, BACKDATE_PERMISSION),
       audit: { req, userId: req.user?.id, username: req.user?.username, userFullName: username },
     });
-    res.json({ success: true, ...result });
+    res.json({ success: true, ...recorded, ...(await can(req.user, ...READ_PERMISSIONS.documentCosts) ? { totalCost } : {}) });
   }),
 );
 

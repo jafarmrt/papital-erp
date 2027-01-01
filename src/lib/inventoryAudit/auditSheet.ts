@@ -2,6 +2,7 @@ import type { User } from '../../types';
 import { getTodayIsoDate, parseCleanNumber } from '../../utils';
 import { enteredUnitFields, mainQuantityOf, type EnteredUnitInput } from '../units/secondUnit';
 import { DECIMAL_PATTERN, normalizeDecimalString } from '../numericInput';
+import { searchMatches } from '../search/searchText';
 
 /**
  * صفحه انبارگردانی: انواع داده و محاسبات خالص برگه شمارش و گزارش سلامت موجودی.
@@ -151,13 +152,33 @@ export function buildAuditPayload(
   };
 }
 
+/** The counted items of the review, by the same search and category as the sheet (an empty category is every one) */
 export function filterAuditItems(items: AuditSheetItem[], categoryFilter: string, searchQuery: string): AuditSheetItem[] {
-  return items.filter(i => {
-    if (categoryFilter !== 'all' && i.category !== categoryFilter) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return i.name?.toLowerCase().includes(q) || i.code?.toLowerCase().includes(q);
-  });
+  return items.filter(i => (!categoryFilter || i.category === categoryFilter) && searchMatches(searchQuery, i.name, i.code));
+}
+
+/** A count on the row the server has now */
+export function countOnRow(counted: AuditSheetItem, row: AuditItemRow): AuditSheetItem {
+  return { ...row, physical_stock: counted.physical_stock, enteredUnit: counted.enteredUnit };
+}
+
+/** The book stock a count was typed beside is not the one of now: something moved in between, so the count is looked at again */
+export function bookStockMoved(counted: AuditItemRow, now: AuditItemRow): boolean {
+  return counted.system_stock_computed !== now.system_stock_computed;
+}
+
+/**
+ * v12: the rows of the review when the count ends: every counted item with the book stock read now; the ones to look at
+ * (moved since the count, or different from it) come first. An item the server no longer has keeps the row it was counted on.
+ */
+export function reviewRowsOf(counted: AuditedItemsMap, fresh: readonly AuditItemRow[]): AuditItemRow[] {
+  const byId = new Map(fresh.map(row => [row.id, row]));
+  const toLookAt = (row: AuditItemRow) => bookStockMoved(counted[row.id], row) || countedStock(countOnRow(counted[row.id], row)) !== row.system_stock_computed;
+  return Object.values(counted)
+    .map(c => byId.get(c.id) ?? c)
+    .map(row => ({ row, rank: toLookAt(row) ? 0 : 1 }))
+    .sort((a, b) => a.rank - b.rank || String(a.row.code).localeCompare(String(b.row.code)))
+    .map(({ row }) => row);
 }
 
 export function auditCategories(items: AuditSheetItem[]): string[] {

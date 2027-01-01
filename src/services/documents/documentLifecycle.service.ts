@@ -43,10 +43,12 @@ import { assertVoidOutsideClosedYears } from './voidClosedYear.js';
 import { countVoidOnItsOwnDay } from './voidCountedOn.js';
 import { assertOutflowWithinSellable } from './documentSellableGate.js';
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
+import { correctAfterReturnVoid, lockChequesOfReturnedInvoice } from './salesCorrection/returnVoidCorrection.js';
 import { documentAuditSnapshot, type DocumentAuditChange, type DocumentAuditSnapshot, type DocumentVoidAudit } from './documentAudit.js';
 import { assertNameNotOtherKind, hasPricedLine, linkKnownDocumentParty } from './documentParty.js';
 import { assertLinkedLeadUnchanged, assertNoLeadLinkedMeanwhile, lockLinkedLead, markLinkedLeadSold, releaseLinkedLead } from './linkedLeadHooks.js';
 import { assertNoOpenSiteOrder } from './siteOrderLock.js';
+import { assertOpenProforma } from './openProformaGuard.js';
 import { lockRequisitionOfOrder, releaseVoidedProcurementOrder } from './procurementOrderVoid.js';
 import { documentVoidVoucherReason } from '../../lib/documents/documentTypeName.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
@@ -218,7 +220,7 @@ export class DocumentLifecycleService {
           // v7.0.81 (TD-230): برگشت از فروش با بهای خروج فاکتور اصلی (یا WAC جاری بدون فاکتور مرجع)، نه قیمت فروش
           // v8.0.8 (TD-253): نهایی‌سازی برگشت با فاکتور مرجع از مانده قابل برگشت همان فاکتور بیشتر نمی‌شود
           if (targetType === 'return' && doc.returnOfDocumentId) {
-            await assertReturnWithinSold(tx, Number(doc.returnOfDocumentId), docLines);
+            await assertReturnWithinSold(tx, Number(doc.returnOfDocumentId), docLines, returnTerms?.invoiceVersion);
           }
           const returnUnitCosts = targetType === 'return'
             ? await resolveSalesReturnUnitCosts(tx, doc.returnOfDocumentId ?? null, docLines.map(l => l.itemId))
@@ -335,9 +337,9 @@ export class DocumentLifecycleService {
    */
   static async deleteDocument(id: number, user?: string, externalTx?: DbExecutor, audit?: DocumentVoidAudit): Promise<void> {
     const execute = async (tx: DbExecutor): Promise<void> => {
-      const [peek] = await tx.select({ projectId: documents.projectId, procurementRequisitionId: documents.procurementRequisitionId, refNumber: documents.refNumber }).from(documents)
-        .where(and(eq(documents.id, id), eq(documents.isDeleted, 0)));
+      const [peek] = await tx.select().from(documents).where(and(eq(documents.id, id), eq(documents.isDeleted, 0)));
       if (!peek) return;
+      const lockedCheques = await lockChequesOfReturnedInvoice(tx, peek);
       // v9.0.12 (TD-423), v12 (request 24): the lead first (lead, items, project, document), on every path that voids
       const leadNote = await releaseLinkedLead(tx, { id, refNumber: peek.refNumber }, audit?.actor?.userFullName || user || 'سیستم');
       // v10.0.99 (TD-1195): درخواست خرید سفارش پیش از کالاها و سند، همان ترتیب تحویل سفارش
@@ -356,15 +358,14 @@ export class DocumentLifecycleService {
       // v7.0.105 (TD-237): پروژه پیش از سند قفل می‌شود (سلسله‌مراتب PRODUCTION → DOCUMENTS)، چون رزرو کسرشده حواله نهایی
       // در همین تراکنش برمی‌گردد؛ از v8.0.67 بی‌توجه به وضعیت پیش از قفل، چون نهایی‌سازی هم‌زمان می‌تواند آن را نهایی کند
       if (peek.projectId) {
-        await tx.select({ id: productionProjects.id }).from(productionProjects)
-          .where(eq(productionProjects.id, Number(peek.projectId)))
-          .for('update');
+        await tx.select({ id: productionProjects.id }).from(productionProjects).where(eq(productionProjects.id, Number(peek.projectId))).for('update');
       }
 
       const [doc] = await tx.select().from(documents)
         .where(and(eq(documents.id, id), eq(documents.isDeleted, 0)))
         .for('update');
       if (!doc) return;
+      if (audit?.openOnly) assertOpenProforma(doc, audit.openOnly);
       await assertNoLeadLinkedMeanwhile(tx, id);
       // v12 phase 7: an open site order's proforma is voided only by cancelling the order (its SMS, discount use and
       // receipts). A document that is no longer a proforma (finalized or made a draft before this guard) may still be
@@ -383,7 +384,7 @@ export class DocumentLifecycleService {
       // v12 request 18: the payment made before the goods of this receipt waits for its number again
       await releaseAdvancesOfReceipt(tx, { id: doc.id, refNumber: doc.refNumber }, { username: user, ...audit?.actor });
       // v9.0.272 (TD-779، ت۴ الف): و نه سندی که دریافت یا پرداخت زنده خزانه دارد (۴۰۹ با فهرست آن‌ها)
-      await assertVoidHasNoTreasuryRows(tx, { id: doc.id, refNumber: doc.refNumber });
+      await assertVoidHasNoTreasuryRows(tx, { id: doc.id, type: doc.type, refNumber: doc.refNumber });
       // v9.0.337 (TD-785): سند و ردیف‌هایش پیش از ابطال برای تنها ردیف ممیزی ابطال
       const auditBefore = await documentAuditSnapshot(tx, id);
 
@@ -520,9 +521,9 @@ export class DocumentLifecycleService {
         }
         await postPriceShareReturn(tx, { sourceId: id, refNumber: doc.refNumber || String(id), date: today, username: deletedByUser }, returnedShares);
         // v10.0.84 (TD-1147, ت۱۵ الف): the value left behind goes to «کسری و اضافات انبار» as a draft voucher
-        await postVoidResidueVoucher({
-          documentId: id, refNumber: doc.refNumber || String(id), date: today, username: deletedByUser,
-        }, residues, tx);
+        await postVoidResidueVoucher({ documentId: id, refNumber: doc.refNumber || String(id), date: today, username: deletedByUser }, residues, tx);
+        // v12 request 9: goods that are out again stand at the price of the last correction of their invoice
+        await correctAfterReturnVoid(tx, doc, { day: today, lockedCheques, username: deletedByUser, actor: audit?.actor });
       }
 
       // v11 phase 6.1ث (decision ت۵۲-۳): a project remittance takes out of the project's 1402 only what its receipts left

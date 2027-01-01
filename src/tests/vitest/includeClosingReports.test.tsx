@@ -52,17 +52,17 @@ describe('reports leave year-end closing vouchers out unless the box is ticked (
     const box = () => screen.getByLabelText(BOX) as HTMLInputElement;
     expect(box().checked).toBe(false);
     fireEvent.click(box());
-    expect(p.onFetchTrialBalance).toHaveBeenLastCalledWith('all', undefined, undefined, true);
+    expect(p.onFetchTrialBalance).toHaveBeenLastCalledWith('all', undefined, undefined, { includeClosing: true, includeDrafts: false });
 
     fireEvent.click(screen.getByText('صورت سود و زیان'));
-    expect(p.onFetchIncomeStatement).toHaveBeenLastCalledWith(undefined, undefined, true);
+    expect(p.onFetchIncomeStatement).toHaveBeenLastCalledWith(undefined, undefined, { includeClosing: true, includeDrafts: false });
     fireEvent.click(box());
-    expect(p.onFetchIncomeStatement).toHaveBeenLastCalledWith(undefined, undefined, false);
+    expect(p.onFetchIncomeStatement).toHaveBeenLastCalledWith(undefined, undefined, { includeClosing: false, includeDrafts: false });
 
     fireEvent.click(screen.getByText('ترازنامه اساسی'));
-    expect(p.onFetchBalanceSheet).toHaveBeenLastCalledWith(undefined, false);
+    expect(p.onFetchBalanceSheet).toHaveBeenLastCalledWith(undefined, { includeClosing: false, includeDrafts: false });
     fireEvent.click(box());
-    expect(p.onFetchBalanceSheet).toHaveBeenLastCalledWith(undefined, true);
+    expect(p.onFetchBalanceSheet).toHaveBeenLastCalledWith(undefined, { includeClosing: true, includeDrafts: false });
   });
 
   it('ratios: the box goes to the server', async () => {

@@ -23,7 +23,7 @@ const PURCHASE_SETTLED_TYPES: readonly string[] = ['purchase', 'receipt'];
 export async function readDocumentPayableAndSettled(
   tx: DbExecutor,
   documentId: number,
-): Promise<{ refNumber: string | null; payable: FinancialDecimal; settled: FinancialDecimal; returned: FinancialDecimal } | null> {
+): Promise<{ type: string; refNumber: string | null; payable: FinancialDecimal; settled: FinancialDecimal; returned: FinancialDecimal } | null> {
   const [doc] = await tx.select({ type: documents.type, refNumber: documents.refNumber })
     .from(documents).where(eq(documents.id, documentId));
   if (!doc) return null;
@@ -40,7 +40,7 @@ export async function readDocumentPayableAndSettled(
     ));
   const settled = settledAmount(rows, PURCHASE_SETTLED_TYPES.includes(doc.type)).add(await allocatedAmountOf(tx, documentId));
   const returned = (await fetchReturnCredits([documentId], tx)).get(documentId) ?? fin(0);
-  return { refNumber: doc.refNumber, payable, settled, returned };
+  return { type: doc.type, refNumber: doc.refNumber, payable, settled, returned };
 }
 
 /**

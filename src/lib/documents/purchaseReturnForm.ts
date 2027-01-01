@@ -45,7 +45,8 @@ export function returnAmount(sheet: PurchaseReturnSheet, draft: PurchaseReturnDr
 
 /** Of `amount`, what the receipt no longer owes, so the supplier owes it; 0 when nothing is */
 export function owedBySupplier(sheet: PurchaseReturnSheet, amount: number): number {
-  const over = fin(amount).subtract(fin(sheet.payable).isPositive() ? sheet.payable : 0);
+  const payable = fin(sheet.payable ?? 0);
+  const over = fin(amount).subtract(payable.isPositive() ? payable : 0);
   return over.greaterThan('0.01') ? over.round(4).toNumber() : 0;
 }
 

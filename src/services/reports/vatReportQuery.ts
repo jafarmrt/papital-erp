@@ -5,7 +5,7 @@ import type { ReportRange } from '../../lib/reports/reportPeriods.js';
 import type { VatListFilter } from '../../lib/reports/vatReport.js';
 import { accountSubtreeCondition } from '../accounting/accountSubtree.js';
 import { voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
-import { countedDocumentsCte, countedLine } from './countedDocuments.js';
+import { countedDocumentsCte, countedLine, salesCorrectionEvents } from './countedDocuments.js';
 import { voucherChainCte } from './voucherChain.js';
 
 /**
@@ -19,6 +19,9 @@ import { voucherChainCte } from './voucherChain.js';
  *   ریالی با مبلغ خالص و بی مالیات. برگشت مالیات را به نسبت از فاکتور مرجع می‌گیرد (TD-774)، پس درصدش سنجیده نمی‌شود.
  * - v12: a document voided after its day was locked stays there and has a second row on the day of the void (`voided`), which
  *   takes its base and VAT back (`countedDocuments.ts`). What is wrong with it was told on its own day, so that row has no warning.
+ * - v12 request 9: a corrected price of a sales invoice is a row of its own on the day of the correction (`kind` 'correction'):
+ *   what it added to the base and the VAT of the invoice, at the invoice's percent, signed and without a warning. Its voucher
+ *   goes with its invoice in the comparison with the ledger.
  * - دفتر (`vatLedgerRowsCte`): ردیف زنده سند زنده (پیش‌نویس، تأییدشده و دائم) روی حساب مالیات و زیرحساب‌هایش، به تاریخ
  *   سند حسابداری، مبلغ به ریال (TD-260)؛ اسناد بستن سال و افتتاحیه پس از آن (`source_fiscal_year`) شمرده نمی‌شوند.
  *   منبع: سند فروش یا برگشت (`source_document_id`)، خزانه و چک (`source_cheque_id`، یا ردیف خزانه یا چکی که به این سند
@@ -30,25 +33,31 @@ const isoDay = sql`COALESCE(erp_text_date_to_iso(journal_vouchers.date), journal
 
 function vatDocsCte(range: ReportRange): SQL {
   return sql`${countedDocumentsCte(range, ['invoice', 'proforma', 'return'])},
+  vat_events AS (
+    SELECT cd.id, cd.day, cd.sign, cd.voided, cd.later, NULL::int AS correction_id, NULL::numeric AS net, NULL::numeric AS vat FROM counted_documents cd
+    UNION ALL
+    ${salesCorrectionEvents(range, sql`c.gross_amount - c.discount_amount, c.vat_amount`)}
+  ),
   vat_base AS (
-    SELECT d.id, cd.voided, cd.later,
+    SELECT d.id, cd.correction_id, cd.voided, cd.later,
            CASE WHEN d.type = 'return' THEN -cd.sign ELSE cd.sign END AS sign,
-           CASE WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
+           CASE WHEN cd.correction_id IS NOT NULL THEN 'correction' WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
            d.ref_number,
            cd.day,
            COALESCE(c.name, NULLIF(btrim(COALESCE(d.buyer_name, '')), '')) AS party,
            UPPER(COALESCE(NULLIF(btrim(d.currency), ''), 'IRR')) AS currency,
            NULLIF(d.exchange_rate, 0) AS rate,
            COALESCE(d.vat_percent, 0)::numeric AS percent,
-           COALESCE(d.vat_amount, 0) AS vat_own,
-           GREATEST(ROUND(COALESCE(l.gross, 0), 4) - ROUND(COALESCE(l.discount, 0), 4), 0) AS net_own
-      FROM counted_documents cd
+           COALESCE(d.vat_amount, 0) AS vat_issued,
+           COALESCE(cd.vat, d.vat_amount, 0) AS vat_own,
+           COALESCE(cd.net, GREATEST(ROUND(COALESCE(l.gross, 0), 4) - ROUND(COALESCE(l.discount, 0), 4), 0)) AS net_own
+      FROM vat_events cd
       JOIN documents d ON d.id = cd.id
       LEFT JOIN customers c ON c.id = d.party_id
       LEFT JOIN LATERAL (
         SELECT SUM(di.quantity * COALESCE(di.unit_price, 0)) AS gross, SUM(COALESCE(di.discount, 0)) AS discount
           FROM document_items di
-         WHERE di.document_id = d.id AND ${countedLine(sql`di`)}
+         WHERE cd.correction_id IS NULL AND di.document_id = d.id AND ${countedLine(sql`di`)}
       ) l ON true
   ),
   vat_docs AS (
@@ -56,14 +65,14 @@ function vatDocsCte(range: ReportRange): SQL {
            (b.currency = 'IRR' OR b.rate IS NOT NULL) AS converted,
            CASE WHEN b.currency = 'IRR' THEN b.net_own WHEN b.rate IS NULL THEN NULL ELSE ROUND(b.net_own * b.rate, 0) END AS net,
            CASE WHEN b.currency = 'IRR' THEN b.vat_own WHEN b.rate IS NULL THEN NULL ELSE ROUND(b.vat_own * b.rate, 0) END AS vat,
-           CASE WHEN b.percent = 0 AND b.vat_own <> 0 THEN 'unknown' ELSE (b.percent::float8)::text END AS rate_key,
+           CASE WHEN b.percent = 0 AND b.vat_issued <> 0 THEN 'unknown' ELSE (b.percent::float8)::text END AS rate_key,
            CASE WHEN b.kind = 'sale' AND b.percent > 0
                 THEN ROUND(b.net_own * b.percent / 100, CASE WHEN b.currency = 'IRR' THEN 0 ELSE 2 END) END AS expected_vat_own
       FROM vat_base b
   ),
   vat_flagged AS (
     SELECT v.*,
-           CASE WHEN v.voided THEN NULL
+           CASE WHEN v.voided OR v.kind = 'correction' THEN NULL
                 WHEN NOT v.converted THEN 'unconverted'
                 WHEN v.expected_vat_own IS NOT NULL AND v.vat_own <> v.expected_vat_own THEN 'rate_mismatch'
                 WHEN v.kind = 'sale' AND v.percent = 0 AND v.vat_own <> 0 THEN 'rate_missing'
@@ -77,8 +86,8 @@ export function vatRatesSql(range: ReportRange): SQL {
   return sql`WITH ${vatDocsCte(range)}
     SELECT f.rate_key,
            COUNT(*) FILTER (WHERE f.kind = 'sale' AND NOT f.voided)::int AS invoice_count,
-           COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'sale' AND NOT f.voided), 0)::text AS sales_base,
-           COALESCE(SUM(f.vat) FILTER (WHERE f.kind = 'sale' AND NOT f.voided), 0)::text AS sales_vat,
+           COALESCE(SUM(f.net) FILTER (WHERE f.kind IN ('sale', 'correction') AND NOT f.voided), 0)::text AS sales_base,
+           COALESCE(SUM(f.vat) FILTER (WHERE f.kind IN ('sale', 'correction') AND NOT f.voided), 0)::text AS sales_vat,
            COUNT(*) FILTER (WHERE f.kind = 'return' AND NOT f.voided)::int AS return_count,
            COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'return' AND NOT f.voided), 0)::text AS return_base,
            COALESCE(SUM(f.vat) FILTER (WHERE f.kind = 'return' AND NOT f.voided), 0)::text AS return_vat,
@@ -101,13 +110,13 @@ export function vatWarningsSql(range: ReportRange): SQL {
 export function vatDocumentsSql(range: ReportRange, list: VatListFilter, limit: number, offset: number): SQL {
   const where = list === 'warnings' ? sql`WHERE f.warning IS NOT NULL` : sql``;
   return sql`WITH ${vatDocsCte(range)}
-    SELECT f.id, f.kind, f.voided, f.ref_number, f.day::text AS day, f.party, f.currency, f.rate::text AS rate,
+    SELECT f.id, f.kind, f.correction_id, f.voided, f.ref_number, f.day::text AS day, f.party, f.currency, f.rate::text AS rate,
            f.net_own::text AS net_own, f.vat_own::text AS vat_own, f.net::text AS net, f.vat::text AS vat,
            f.percent::float8 AS percent, f.expected_vat_own::text AS expected_vat_own, f.warning,
            COUNT(*) OVER () AS total_rows
       FROM vat_flagged f
       ${where}
-     ORDER BY f.day ASC, f.id ASC, f.voided ASC
+     ORDER BY f.day ASC, f.id ASC, f.voided ASC, f.correction_id ASC NULLS FIRST
      LIMIT ${limit} OFFSET ${offset}`;
 }
 
@@ -139,11 +148,12 @@ function vatLedgerRowsCte(accountId: number): SQL {
   ${voucherChainCte(sql`vat_chain`, sql`SELECT DISTINCT r.voucher_id FROM vat_rows r`)},
   vat_origin AS (
     SELECT DISTINCT ON (c.voucher_id) c.voucher_id,
-           x.source_document_id AS doc_id,
-           CASE WHEN x.source_document_id IS NOT NULL THEN 'document' ELSE 'treasury' END AS source
+           COALESCE(x.source_document_id, sc.document_id) AS doc_id,
+           CASE WHEN x.source_document_id IS NOT NULL OR sc.id IS NOT NULL THEN 'document' ELSE 'treasury' END AS source
       FROM vat_chain c
       JOIN journal_vouchers x ON x.id = c.cur_id
-     WHERE x.source_document_id IS NOT NULL OR x.source_cheque_id IS NOT NULL OR ${treasuryLinked('x')}
+      LEFT JOIN sales_corrections sc ON sc.voucher_id = x.id
+     WHERE x.source_document_id IS NOT NULL OR sc.id IS NOT NULL OR x.source_cheque_id IS NOT NULL OR ${treasuryLinked('x')}
      ORDER BY c.voucher_id, c.depth
   ),
   vat_ledger AS (

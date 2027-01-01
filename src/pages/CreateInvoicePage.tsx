@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useId } from 'react';
+import React, { useEffect, useEffectEvent, useState, useId } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { isCancelledError } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
@@ -37,6 +37,9 @@ import { selectedPartyId } from '../lib/documents/partySelection';
 import { dueDateError } from '../lib/transactions/documentDueDate';
 import { cleanPaperNumber } from '../lib/transactions/paperNumber';
 import { invoiceSubmitNeeds } from '../lib/invoices/invoiceSubmitNeeds';
+import { defaultValidUntil, validUntilError } from '../lib/documents/proformaValidity';
+import { PROFORMA_VALID_DAYS_KEY, readProformaValidDays } from '../lib/settings/settingValues';
+import { useSettingsQuery } from '../hooks/queries/useSettingsQueries';
 import { WAREHOUSES_NOT_READ } from '../lib/readState';
 import type { InvoiceListDocument } from '../lib/invoices/invoiceListDocuments';
 import { exchangeRateError } from '../components/documents/ExchangeRateField';
@@ -84,6 +87,11 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const dueDay = useInvoiceDueDay({ date, status, paymentDays: buyer.paymentDays });
   const { dueDate, setWritten: setDueDate } = dueDay;
   const [paperNumber, setPaperNumber] = useState('');
+  // v12 evaluation: «معتبر تا» of a new proforma follows its day by the setting until the seller writes one (null: not written)
+  const { data: settings, isError: settingsUnread } = useSettingsQuery();
+  const validDays = readProformaValidDays(settings?.find(s => s.key === PROFORMA_VALID_DAYS_KEY)?.value) ?? null;
+  const [validUntilOverride, setValidUntil] = useState<string | null>(null);
+  const validUntil = validUntilOverride ?? defaultValidUntil(date, validDays, getTodayIsoDate());
   const [currency, setCurrency] = useState('IRR');
   const [exchangeRate, setExchangeRate] = useState(0);
 
@@ -131,6 +139,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     project,
     writtenDueDate: dueDay.written,
     paperNumber,
+    validUntil: validUntilOverride,
     // v8.0.111 (TD-388): پیوند پرونده CRM با پیش‌نویس نگه داشته می‌شود
     crmLeadId
   };
@@ -164,6 +173,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       setProject(invoiceProjectOf(loaded.project));
       setDueDate(savedDueDay(loaded));
       if (typeof loaded.paperNumber === 'string') setPaperNumber(loaded.paperNumber);
+      if (typeof loaded.validUntil === 'string') setValidUntil(loaded.validUntil);
       if (Array.isArray(loaded.docItems) && loaded.docItems.length > 0) {
         setDocItems(loaded.docItems);
       }
@@ -178,7 +188,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const saveMutation = useInvoiceSave({ loadDocument, discardDraft });
   const isSaving = saveMutation.isPending;
 
-  const handleEditProforma = async (p: InvoiceListDocument) => {
+  const handleEditProforma = async (p: Pick<InvoiceListDocument, 'id' | 'ref_number'>) => {
     // the warehouse of each line is kept only when the list of warehouses knows it, so nothing is opened before that list is read
     if (!warehousesRead.known) { toast.error(WAREHOUSES_NOT_READ); return; }
     if (editDirty && !(await confirmLeaveUnsaved())) return;
@@ -205,6 +215,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       setProject(form.project);
       setDueDate(form.dueDate);
       setPaperNumber(form.paperNumber);
+      setValidUntil(form.validUntil);
       setNotes(form.notes);
       setCurrency(form.currency);
       setExchangeRate(form.exchangeRate);
@@ -252,6 +263,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     setProject(null);
     setDueDate(null);
     setPaperNumber('');
+    setValidUntil(null);
     setCurrency('IRR');
     setExchangeRate(0);
     setApplyVat(false);
@@ -275,8 +287,19 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const locationState = useLocation();
   const navigate = useNavigate();
 
+  // v12 evaluation: the window of a sales file opens its proforma here for editing, once the warehouses are read
+  const openAskedDocument = useEffectEvent((asked: { id: number; refNumber: string }) => {
+    void navigate(locationState.pathname, { replace: true, state: null });
+    void handleEditProforma({ id: asked.id, ref_number: asked.refNumber });
+  });
+  const askedDocument = (locationState.state as { editDocument?: { id: number; refNumber: string } } | null)?.editDocument;
+  const warehousesAnswered = !warehousesRead.loading;
   useEffect(() => {
-    if (locationState.state) {
+    if (askedDocument && warehousesAnswered) openAskedDocument(askedDocument);
+  }, [askedDocument, warehousesAnswered]);
+
+  useEffect(() => {
+    if (locationState.state && !(locationState.state as { editDocument?: unknown }).editDocument) {
       const s = locationState.state as Record<string, string | number | undefined>;
       const str = (v: string | number | undefined) => (v === undefined ? '' : String(v));
       if (s.buyerName) setBuyerName(str(s.buyerName));
@@ -432,6 +455,11 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       toast.error(dueProblem);
       return;
     }
+    const validProblem = status === 'final' ? null : validUntilError(validUntil, formattedDate);
+    if (validProblem) {
+      toast.error(validProblem);
+      return;
+    }
 
     const payload = {
       docType,
@@ -457,6 +485,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       projectId: project?.id ?? null,
       dueDate: dueDay.sent,
       paperNumber: cleanPaperNumber(paperNumber) || null,
+      validUntil: status === 'final' ? null : validUntil || null,
       // v8.0.104 (TD-381): فقط درصد؛ مبلغ مالیات را سرور با همان قاعده جمع‌های فرم حساب می‌کند
       vatPercent: applyVat ? vatRate : 0,
       serviceChargeAmount: serviceCharge.amount,
@@ -534,7 +563,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
             currency={currency} onCurrencyChange={handleCurrencyChange} exchangeRate={exchangeRate} onExchangeRateChange={setExchangeRate}
             warehouses={warehouses} warehousesRead={warehousesRead} location={location} onLocationChange={handleLocationChange} multiWarehouseEdit={multiWarehouseEdit}
             refNumber={refNumber} date={date} onDateChange={setDate} dueDate={dueDate} onDueDateChange={setDueDate} dueDateFill={dueDay.filledBy}
-            paperNumber={paperNumber} onPaperNumberChange={setPaperNumber} project={project} onProjectChange={setProject}
+            paperNumber={paperNumber} onPaperNumberChange={setPaperNumber}
+            validUntil={validUntil} validDaysUnread={settingsUnread && validUntilOverride === null} onValidUntilChange={setValidUntil} project={project} onProjectChange={setProject}
           />
 
           <InvoiceBuyerFields
@@ -581,6 +611,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
         page={proformasPage}
         onPageChange={setProformasPage}
         editingDocId={editingDocId}
+        currentUserId={currentUser.id}
         onPrint={handlePrintProforma}
         onEdit={handleEditProforma}
         onWorkflowStateChange={refreshProformas}

@@ -91,12 +91,13 @@ export const awaitedReceiptKey = (refs: readonly string[]): string => refs.join(
 
 export type TreasuryImportRowStatus = 'ok' | 'error' | 'duplicate';
 
-/** What a wages row becomes when a part of it (or all of it) has no approved payslip: the payslips it pays and the advance. */
+/** What a wages row becomes: the payslips it pays, and the advance when a part of it (or all of it) has no approved payslip. */
 export interface TreasuryImportWageSplit {
-  payslips: Array<{ payrollNumber: string; amount: string }>;
-  /** the rest, recorded as the colleague's advance once the user accepts it (decimal text) */
+  /** `month`: the Jalali month the payslip's period ends in, `YYYY/MM`; `isEidi`: the payslip pays the eidi of its year */
+  payslips: Array<{ payrollNumber: string; month: string; amount: string; isEidi?: boolean }>;
+  /** the rest, recorded as the colleague's advance once the user accepts it (decimal text); `0` when the payslips take it all */
   advance: string;
-  /** what the user may want to do first: a draft payslip, or an approved one dated after the payment */
+  /** a reference that was not understood, why money became an advance, and what the user may want to do first: a draft payslip, one dated after the payment, a paid one */
   notes: string[];
 }
 

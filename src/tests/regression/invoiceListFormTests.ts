@@ -59,7 +59,8 @@ async function importCase(): Promise<string> {
   return `the invoice of the sheet holds the paper number ${stored?.paperNumber} and is due on ${stored?.dueDate}`;
 }
 
-interface Row { id: number; type: string; status: string; currency: string; payableAmount: number; remainingAmount: number; dueDate: string | null }
+interface Row { id: number; type: string; status: string; currency: string; payableAmount: number; remainingAmount: number; dueDate: string | null; amountsHidden?: boolean }
+type Session = Awaited<ReturnType<Harness['sessionWith']>>;
 const codeOf = (res: { body?: unknown }) => String((res.body as { code?: unknown } | undefined)?.code ?? '');
 const daysAfter = (iso: string, days: number) => daysBefore(iso, -days);
 const sorted = (totals: unknown) => JSON.stringify(Object.entries((totals ?? {}) as Record<string, number>).sort());
@@ -85,27 +86,28 @@ async function summaryCase(h: Harness, wrong: string[]): Promise<string> {
 
   const tag = encodeURIComponent(h.tag);
   /** what the rows of the filter say, added up here */
-  const byRows = async (query: string) => {
-    const res = await h.get(`/api/documents?search=${tag}&limit=100${query}`);
+  const byRows = async (query: string, session?: Session) => {
+    const res = await h.get(`/api/documents?search=${tag}&limit=100${query}`, session);
     const rows = (res.body as { data: Row[] }).data;
-    const add = (of: Row[], amount: (r: Row) => number) => of.reduce<Record<string, number>>((sum, r) => ({ ...sum, [r.currency]: Math.round(((sum[r.currency] ?? 0) + amount(r)) * 1e4) / 1e4 }), {});
+    const add = (of: Row[], amount: (r: Row) => number) => of.filter(r => !r.amountsHidden).reduce<Record<string, number>>((sum, r) => ({ ...sum, [r.currency]: Math.round(((sum[r.currency] ?? 0) + amount(r)) * 1e4) / 1e4 }), {});
     const proformas = rows.filter(r => r.status === 'proforma');
     const sales = rows.filter(r => r.type === 'invoice' && r.status === 'final');
     const purchases = rows.filter(r => r.type === 'receipt' && r.status === 'final');
+    const unseen = (of: Row[]) => of.filter(r => r.amountsHidden).length;
     const late = (of: Row[]) => add(of.filter(r => r.dueDate && r.dueDate < f.today && r.remainingAmount > 0.01), r => r.remainingAmount);
     return {
-      salesTotals: add(sales, r => r.payableAmount), salesCount: sales.length, purchaseTotals: add(purchases, r => r.payableAmount), purchaseCount: purchases.length,
+      salesTotals: add(sales, r => r.payableAmount), salesCount: sales.length, purchaseTotals: add(purchases, r => r.payableAmount), purchaseCount: purchases.length, purchasesHidden: unseen(purchases), proformasHidden: unseen(proformas),
       overdueSales: late(sales), overduePurchases: late(purchases), proformaTotals: add(proformas, r => r.payableAmount), proformaCount: proformas.length,
       otherCount: rows.length - sales.length - purchases.length - proformas.length,
     };
   };
-  const cards = async (query: string) => {
-    const res = await h.get(`/api/documents/summary?search=${tag}${query}`);
+  const cards = async (query: string, session?: Session) => {
+    const res = await h.get(`/api/documents/summary?search=${tag}${query}`, session);
     if (res.status !== 200) throw new Error(`the totals answered ${brief(res)}`);
     return res.body as Awaited<ReturnType<typeof byRows>>;
   };
-  const compare = async (query: string) => {
-    const [got, expected] = [await cards(query), await byRows(query)];
+  const compare = async (query: string, session?: Session) => {
+    const [got, expected] = [await cards(query, session), await byRows(query, session)];
     for (const key of Object.keys(expected) as Array<keyof typeof expected>) expectEqual(wrong, `${key} of «${query}»`, sorted2(got[key]), sorted2(expected[key]));
     return got;
   };
@@ -114,6 +116,12 @@ async function summaryCase(h: Harness, wrong: string[]): Promise<string> {
   expectEqual(wrong, 'the purchases', sorted(whole.purchaseTotals), sorted({ IRR: 55_000 }));
   expectEqual(wrong, 'the overdue sales', sorted(whole.overdueSales), sorted({ IRR: 50_000, USD: 0.1 }));
   expectEqual(wrong, 'the counts', [whole.salesCount, whole.purchaseCount, whole.proformaCount, whole.otherCount].join(), '4,2,1,1');
+  // the totals answer by the keys of the rows
+  const reader = await h.sessionWith(['documents.view']);
+  const read = await compare('', reader);
+  expectEqual(wrong, 'the cards of documents.view', [sorted(read.purchaseTotals), read.purchaseCount, read.purchasesHidden, sorted(read.salesTotals)].join(), ['[]', 2, 2, sorted(whole.salesTotals)].join());
+  expectEqual(wrong, 'the unpaid purchases of documents.view', sorted((await compare('&overdue=true', reader)).overduePurchases), '[]');
+  expectEqual(wrong, 'what is left out for a full reader', whole.purchasesHidden + whole.proformasHidden, 0);
   for (const query of ['&type=receipt', '&types=invoice,proforma&status=proforma', '&overdue=true', `&startDate=${d(1)}`, '&type=invoice&status=final']) await compare(query);
   // the page and its size change nothing, and a filter that finds nothing says so
   expectEqual(wrong, 'one row of the second page', JSON.stringify(await cards('&page=2&limit=1')), JSON.stringify(whole));
@@ -180,6 +188,8 @@ async function paperNumberCase(h: Harness, wrong: string[]): Promise<string> {
 
   const found = (await h.get(`/api/documents?search=${encodeURIComponent(number.toLowerCase())}`)).body as { data: Array<{ id: number; paperNumber: string | null }> };
   expectEqual(wrong, 'what the search finds by the paper number', found.data.map(r => `${r.id}:${r.paperNumber}`).join(), `${invoice}:${number}`);
+  const everywhere = (await h.get(`/api/global-search?q=${encodeURIComponent(number)}`)).body as { documents: Array<{ id: number }> };
+  expectEqual(wrong, 'what the search of the top bar finds by it', everywhere.documents.map(r => r.id).join(), String(invoice));
   const audits = await h.q(`SELECT id FROM activity_logs WHERE action = 'UPDATE' AND entity_id = $1 AND details::text LIKE '%paperNumber%'`, [String(invoice)]);
   expectEqual(wrong, 'activity rows', audits.length, 1);
 

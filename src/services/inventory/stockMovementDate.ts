@@ -3,8 +3,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { warehouses } from '../../db/schema.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { InsufficientStockError, ValidationError } from '../../errors/customErrors.js';
-import { isoToJalaliDate } from '../../utils/calendarDate.js';
-import { normalizeDateToDbTimestamp } from '../../utils.js';
+import { formatPersianDate, formatPersianNumber, normalizeDateToDbTimestamp } from '../../utils.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { STOCK_BACKDATE_PERMISSION } from '../../lib/permissions/documentPermissions.js';
 import { createLedgerLocationResolver } from './warehouseResolver.js';
@@ -41,7 +40,8 @@ export interface StockMovementDateCheck {
   quantity: number;
   /** انباری که خروج از آن انجام می‌شود (برای کنترل موجودی تا تاریخ) */
   warehouseId: number;
-  warehouseCode: string;
+  /** the warehouse as the user knows it, for the message */
+  warehouseName: string;
   allowBackdate?: boolean;
 }
 
@@ -169,7 +169,7 @@ export async function assertStockMovementDate(tx: DbExecutor, check: StockMoveme
   const day = normalizeDateToDbTimestamp(check.date).slice(0, 10) || today;
   if (day > today) {
     throw new ValidationError(
-      `تاریخ گردش کالای ${check.itemLabel} (${isoToJalaliDate(day)}) پس از امروز (${isoToJalaliDate(today)}) است. ` +
+      `تاریخ گردش کالای ${check.itemLabel} (${formatPersianDate(day)}) پس از امروز (${formatPersianDate(today)}) است. ` +
       'گردش انبار با تاریخ آینده ثبت نمی‌شود؛ تاریخ سند را اصلاح کنید.',
       { code: FUTURE_MOVEMENT_CODE, itemId: check.itemId, date: day, today }
     );
@@ -183,7 +183,7 @@ export async function assertStockMovementDate(tx: DbExecutor, check: StockMoveme
 
   if (!check.allowBackdate) {
     throw new ValidationError(
-      `تاریخ گردش کالای ${check.itemLabel} (${isoToJalaliDate(day)}) پیش از آخرین گردش همین کالا (${isoToJalaliDate(lastDay)}) است. ` +
+      `تاریخ گردش کالای ${check.itemLabel} (${formatPersianDate(day)}) پیش از آخرین گردش همین کالا (${formatPersianDate(lastDay)}) است. ` +
       'سند انبار با تاریخ گذشته فقط با مجوز «ثبت سند انبار با تاریخ گذشته» ثبت می‌شود؛ تاریخ سند را اصلاح کنید.',
       { code: 'STOCK_MOVEMENT_BACKDATED', itemId: check.itemId, date: day, lastMovementDay: lastDay }
     );
@@ -193,8 +193,8 @@ export async function assertStockMovementDate(tx: DbExecutor, check: StockMoveme
   const available = await minimumStockFromDay(tx, check.itemId, day, check.warehouseId);
   if (available + QTY_TOLERANCE < check.quantity) {
     throw new InsufficientStockError(
-      `خروج ${check.quantity} از کالای ${check.itemLabel} با تاریخ ${isoToJalaliDate(day)} ثبت نمی‌شود: موجودی انبار «${check.warehouseCode}» ` +
-      `از آن تاریخ به بعد در جایی به ${Math.max(available, 0)} می‌رسد و با این خروج منفی می‌شود.`,
+      `خروج ${formatPersianNumber(check.quantity, 4)} از کالای ${check.itemLabel} با تاریخ ${formatPersianDate(day)} ثبت نمی‌شود: موجودی انبار «${check.warehouseName}» ` +
+      `از آن تاریخ به بعد در جایی به ${formatPersianNumber(Math.max(available, 0), 4)} می‌رسد و با این خروج منفی می‌شود.`,
       { code: 'STOCK_NEGATIVE_AS_OF_DATE', itemId: check.itemId, date: day, available }
     );
   }

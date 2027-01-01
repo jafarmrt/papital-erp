@@ -1,7 +1,7 @@
 import { eq, and, inArray } from 'drizzle-orm';
 import { assertProjectNotCancelled } from '../accounting/projectCancelledGuard.js';
 import { type DbExecutor } from '../../db/drizzle.js';
-import { documents, documentItems, items, productionProjects } from '../../db/schema.js';
+import { documents, documentItems, items, productionProjects, warehouses } from '../../db/schema.js';
 import { resolveJalaliFiscalYear } from '../../lib/businessClock.js';
 import { requireDocumentTimestamp, resolveDocumentTimestamp } from '../../lib/storageDate.js';
 import { checkOccVersion, nextVersion, OptimisticLockError } from '../../lib/occHelper.js';
@@ -20,6 +20,7 @@ import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { countsInMainUnit } from '../inventory/enteredUnits.js';
 import { documentLinesInMainUnit, enteredColumns } from './enteredLines.js';
 import { DocumentRefNumberService } from './documentRefNumber.service.js';
+import { checkedValidUntil, editedValidUntil, validUntilInput } from './proformaValidity.js';
 import { assertManualRefAllowed } from './documentRecordRule.js';
 import { editLinkedOrder, lockLinkedRequisition, recordLinkedOrderPrice } from './linkedOrderHooks.js';
 import { isAutoRefNumber } from '../../lib/documents/documentRefRules.js';
@@ -110,6 +111,7 @@ export class DocumentCreationService {
     const requestedPartyId = parseDocumentPartyId(body.partyId);
     const requestedProjectId = documentProjectInput(body.projectId);
     const requestedDueDate = documentDueDateInput(body.dueDate);
+    const requestedValidUntil = validUntilInput(body.validUntil);
 
     const execute = async (tx: DbExecutor): Promise<DocumentAuditChange> => {
       // v10.0.238 (TD-913): درخواست خرید سفارشی که سطرهایش ویرایش می‌شود پیش از ردیف سند قفل می‌شود (ترتیب تبدیل و تحویل)
@@ -298,6 +300,7 @@ export class DocumentCreationService {
         date: newDocDate ?? existingDoc.date,
         dueDate: editedDueDate(existingDoc, requestedDueDate, newDocDate),
         paperNumber: documentPaperNumberInput(existingDoc.type, body.paperNumber) ?? (body.paperNumber === undefined ? existingDoc.paperNumber : null),
+        validUntil: editedValidUntil(existingDoc, requestedValidUntil, newDocDate),
         user: user || existingDoc.user,
         notes: orderEdit?.note ? [nextNotes, orderEdit.note].filter(Boolean).join('\n') : nextNotes,
         projectId,
@@ -434,6 +437,7 @@ export class DocumentCreationService {
     const requestedDueDate = documentDueDateInput(body.dueDate);
     const writtenDueDate = checkedDueDate(docType, normalizedDocDate, requestedDueDate);
     const paperNumber = documentPaperNumberInput(docType, body.paperNumber) ?? null;
+    const validUntil = checkedValidUntil({ type: docType, status: docStatus, date: normalizedDocDate }, validUntilInput(body.validUntil));
 
     // V3.1.46 (TD-070): لینک رسمی سند به پروژه — اعتبارسنجی وجود پروژه پیش از درج (FK انسانی)
     const rawProjectId = body.projectId ?? body.project_id;
@@ -502,20 +506,21 @@ export class DocumentCreationService {
       // یادداشت نوشته/از آن خوانده نمی‌شود (پیش‌تر سند حسابداری مبلغ مالیات را با Regex از یادداشت استخراج می‌کرد).
       const finalNotes = notes || '';
       // v9.0.273 (TD-788، تصمیم ت۱۰ الف): برگشت با فاکتور مرجع ارز، نرخ و قیمت خالص هر واحد را از همان فاکتور می‌گیرد؛
-      // مقدار دیگر در بدنه ۴۲۲. فاکتور نهایی دیگر عوض نمی‌شود و ابطالش با برگشت زنده رد می‌شود (TD-773)، پس خواندن بی قفل بس است
+      // مقدار دیگر در بدنه ۴۲۲. ابطال فاکتور با برگشت زنده رد می‌شود (TD-773)؛ v12: a price corrected between this read and the lock is refused by `assertReturnWithinSold`
       // v12: goods that go back to their supplier take the terms of their receipt, which is locked here
       const supplierReturn = docType === PURCHASE_RETURN_TYPE && returnOfDocumentId !== null
         ? await purchaseReturnTerms(tx, returnOfDocumentId, { date: normalizedDocDate, currency, rate: body, location: docLocation, lines: docLines || [] })
         : null;
       const soldInvoiceId = supplierReturn ? null : returnOfDocumentId;
-      const returnTerms = supplierReturn ?? (soldInvoiceId !== null
+      const soldTerms = soldInvoiceId !== null
         ? await enforceReturnInvoiceTerms(tx, soldInvoiceId, { currency, rate: body, lines: docLines || [] })
-        : null);
+        : null;
+      const returnTerms = supplierReturn ?? soldTerms;
       const docCurrency = returnTerms?.currency ?? (currency || 'IRR');
       const lines = returnTerms?.lines ?? docLines;
       // v8.0.8 (TD-253): برگشت نهایی با فاکتور مرجع از مانده قابل برگشت همان فاکتور بیشتر نمی‌شود؛ از v9.0.274 (TD-774) پیش از
       // مالیات، چون قفل فاکتور برگشت‌های هم‌زمان را پشت سر هم می‌گذارد و مالیات هر برگشت از خالص برگشت‌های نهایی قبلی است
-      if (soldInvoiceId !== null && docStatus === 'final') await assertReturnWithinSold(tx, soldInvoiceId, lines);
+      if (soldInvoiceId !== null && docStatus === 'final') await assertReturnWithinSold(tx, soldInvoiceId, lines, soldTerms?.invoiceVersion);
       // v9.0.274 (TD-774، تصمیم ت۵ الف): مالیات برگشتِ دارای فاکتور مرجع به نسبت از مالیات همان فاکتور
       const docVat = soldInvoiceId !== null
         ? await resolveReturnVatFromInvoice(tx, { invoiceId: soldInvoiceId, returnId: null, lines, input: body, currency: docCurrency })
@@ -551,6 +556,8 @@ export class DocumentCreationService {
         date: normalizedDocDate,
         dueDate: requestedDueDate === undefined && docStatus === 'final' ? await customerDueDate(tx, docType, party.partyId, normalizedDocDate) : writtenDueDate,
         paperNumber,
+        validUntil,
+        createdById: actor.userId ?? null,
         user,
         notes: finalNotes,
         partyId: party.partyId,
@@ -600,6 +607,7 @@ export class DocumentCreationService {
         const counted = await countsInMainUnit(tx, docLines, line => line.physical_stock,
           line => auditStockMap.get(Number(line.itemId))?.byCode[resolveWh(line.location || docLocation || '')] ?? 0);
 
+        const warehouseNames = new Map((await tx.select({ code: warehouses.code, name: warehouses.name }).from(warehouses)).map(w => [w.code, w.name]));
         // v9.0.324 (TD-777): هر ردیف شمارش دارد و هر (کالا، انبار) یک ردیف؛ پیش از هر گردش انبار
         assertStockCountLines(docLines.map(line => {
           const target = auditItemMap.get(Number(line.itemId));
@@ -608,6 +616,7 @@ export class DocumentCreationService {
             code: target?.code ?? String(line.itemId),
             name: target?.name ?? String(line.itemId),
             location: resolveWh(line.location || docLocation || ''),
+            locationName: warehouseNames.get(resolveWh(line.location || docLocation || '')),
             physical: line.physical_stock,
           };
         }));

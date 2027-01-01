@@ -27,6 +27,15 @@ export function countedDocumentsCte(range: ReportRange, types: readonly string[]
   )`;
 }
 
+/**
+ * v12 request 9: the price corrections of sales invoices recorded in the range, as rows beside `counted_documents`: id, day,
+ * sign, voided, later, correction_id and then `columns` of the correction (`c`).
+ */
+export const salesCorrectionEvents = (range: ReportRange, columns: SQL): SQL => sql`
+    SELECT c.document_id, c.date::date, 1, false, false, c.id, ${columns}
+      FROM sales_corrections c
+     WHERE c.date >= ${range.from} AND c.date <= ${range.to}`;
+
 /** The document counts on its own day: not voided, or voided after that day was locked */
 export const standsOnItsDay = (document: SQL): SQL => sql`(${document}.is_deleted = 0 OR ${document}.void_counted_on IS NOT NULL)`;
 

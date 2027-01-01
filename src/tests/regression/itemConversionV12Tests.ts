@@ -79,7 +79,9 @@ async function costCase(h: Harness, wrong: string[]): Promise<string> {
   is('the document', JSON.stringify([doc.type, doc.status, doc.totalAmount, doc.payableAmount, (doc.items as Q[]).map(l => [l.conversionSide, l.quantity, l.unit_price])]),
     JSON.stringify(['conversion', 'final', 1000, 1000, [['out', 5, 200], ['in', 10, 100]]]));
   const list = await getOk<{ data: Q[] }>(h, '/api/documents?type=conversion&page=1&limit=5');
-  is('the list', JSON.stringify(list.data.map(d => [d.id, d.totalAmount, d.itemsCount])), JSON.stringify([[first.documentId, 1000, 2]]));
+  // the newest comes first; other tests may have left their own conversions behind it
+  is('the list', JSON.stringify(list.data.slice(0, 1).map(d => [d.id, d.totalAmount, d.itemsCount])), JSON.stringify([[first.documentId, 1000, 2]]));
+  is('kinds in the list', [...new Set(list.data.map(d => d.type))].join(), 'conversion');
   const audit = await h.q(`SELECT count(*)::int AS n FROM activity_logs WHERE entity_id = $1 AND action = 'CREATE' AND entity LIKE '%تبدیل%'`, [String(first.documentId)]);
   is('rows of the activity log', audit[0]?.n, 1);
 

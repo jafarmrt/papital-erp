@@ -51,6 +51,7 @@ import { MESSAGES_PER_VISITOR_HOUR, MESSAGE_TRIES_PER_MINUTE } from '../lib/stor
 import { FORM_STAMP } from '../services/storefront/storefrontFormStamp.js';
 import { BUYER_TOKEN_MAX } from '../services/storefront/storefrontBuyerSecrets.js';
 import { PASSWORD_MAX } from '../lib/storefront/storefrontBuyerRules.js';
+import { updateRequestContext } from '../lib/requestContext.js';
 import { PHONE_PROOF_MAX } from '../lib/storefront/storefrontSmsRules.js';
 
 /**
@@ -63,6 +64,12 @@ import { PHONE_PROOF_MAX } from '../lib/storefront/storefrontSmsRules.js';
  */
 const router = Router();
 router.use(storefrontApiGuard);
+// the caller is the site's own server, never the buyer's device: an audit row of a buyer's act names neither its address nor
+// its program (and the buyer's own are not kept)
+router.use((_req, _res, next) => {
+  updateRequestContext({ client: undefined });
+  next();
+});
 
 /**
  * v11 phase 8.2a: the writes (a quote, an order, a receipt) have a tighter limit of their own, per buyer: the app's server
