@@ -150,6 +150,20 @@ export async function runFixedAssetsV12Tests(shouldRun: ShouldRun): Promise<Test
     for (const id of ids) w.ok('the registration taken back', await w.post('unregister', { reason: REASON }, id));
     w.expect('the payment voided after that', (await voidIt()).status, 200);
     w.expect('the books are empty again', [await w.balance('2002'), await w.balance('7015'), await w.balance('2103')], [0, 0, 0]);
+
+    // a cheque on the asset account that comes back posts a voucher of its own, so it is held too
+    const cheque = await w.admin.post('/api/accounting/cheques', {
+      type: 'paid', chequeNumber: 'FA-1', bankName: 'bank', issueDate: day, dueDate: w.today, amount: 4_800_000, partyType: 'other', partyName: 'shop', contraAccountId: await w.accountId('2002'), bankAccountId: bank,
+    });
+    if (cheque.status !== 201 && cheque.status !== 200) throw new Error(`the cheque answered ${brief(cheque)}`);
+    const free = () => w.get<FixedAssetOpenVoucher[]>(`${ASSETS}/vouchers?groupId=${group.id}`);
+    const [byCheque] = await free();
+    const bought = w.ok<{ id: number }>('bought with the cheque', await w.register({ ...body, vouchers: [{ voucherId: byCheque.voucherId, amount: 4_800_000 }] }));
+    const bounce = () => w.admin.put(`/api/accounting/cheques/${num(cheque.body.id)}/status`, { status: 'bounced' });
+    w.refused('the cheque bounced', await bounce(), 409, 'VOUCHER_HAS_FIXED_ASSET');
+    w.ok('the registration taken back', await w.post('unregister', { reason: REASON }, bought.id));
+    w.expect('bounced after that', (await bounce()).status, 200);
+    w.expect('nothing of it is left to register', [(await free()).length, await w.balance('2002')], [0, 0]);
   });
 
   await scenario('reg_fixed_assets_old_and_locked_v12', 'v12: an asset older than the books enters with an opening draft voucher and the depreciation of the years before; a locked month goes into the voucher of the first open month after it; another useful life changes only the months to come; the timer makes the month just ended once', 'the old asset and the locked months agree with the ledger', async w => {

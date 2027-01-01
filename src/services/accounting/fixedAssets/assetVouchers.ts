@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/drizzle.js';
-import { accounts, fixedAssetVouchers, fixedAssets, journalVoucherItems, journalVouchers } from '../../../db/schema.js';
+import { accounts, cheques, fixedAssetVouchers, fixedAssets, journalVoucherItems, journalVouchers } from '../../../db/schema.js';
 import { ConflictError, ValidationError } from '../../../errors/customErrors.js';
 import type { FixedAssetOpenVoucher, FixedAssetVoucherKind, FixedAssetVoucherPart } from '../../../lib/accounting/fixedAssets.js';
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
@@ -17,20 +17,25 @@ import { voucherItemReportAmountSql } from '../voucherItemAmount.js';
  */
 export const FIXED_ASSET_MODULE = 'fixed_asset';
 export const DEPRECIATION_MODULE = 'fixed_asset_depreciation';
-const OPEN_VOUCHER_LIMIT = 100;
+const OPEN_VOUCHER_LIMIT = 500;
 
 /** debit less credit of one account in one voucher, in rials */
 const netSql = sql<string>`SUM(${voucherItemReportAmountSql(journalVoucherItems.debit)} - ${voucherItemReportAmountSql(journalVoucherItems.credit)})`;
 const takenSql = sql<string>`COALESCE((SELECT SUM(l.amount) FROM fixed_asset_vouchers l
   WHERE l.voucher_id = ${journalVouchers.id} AND l.account_id = ${journalVoucherItems.accountId} AND l.is_deleted = 0), 0)`;
 
-/** vouchers that hold money of a purchase or a sale: neither a reversal, nor the year-end ones, nor what the assets post themselves */
+/**
+ * vouchers that hold money of a purchase or a sale: neither a reversal, nor the year-end ones, nor what the assets post themselves,
+ * nor one of a cheque that came back, whose own voucher took the money off the account again
+ */
 const sourceVoucherCondition: SQL = sql`${journalVouchers.isDeleted} = 0 AND ${journalVoucherItems.isDeleted} = 0
   AND ${journalVouchers.sourceFiscalYear} IS NULL
   AND COALESCE(${journalVouchers.referenceModule}, '') NOT IN (${FIXED_ASSET_MODULE}, ${DEPRECIATION_MODULE})
   AND COALESCE(${journalVouchers.referenceNumber}, '') !~ '^(REV-V|VOID-REPOST-V|RE-REV-V)'
   AND NOT EXISTS (SELECT 1 FROM journal_vouchers r WHERE r.is_deleted = 0 AND r.reference_id = ${journalVouchers.id}
-                   AND r.reference_number IN ('REV-V' || ${journalVouchers.voucherNumber}, 'VOID-REPOST-V' || ${journalVouchers.voucherNumber}))`;
+                   AND r.reference_number IN ('REV-V' || ${journalVouchers.voucherNumber}, 'VOID-REPOST-V' || ${journalVouchers.voucherNumber}))
+  AND NOT EXISTS (SELECT 1 FROM cheques c WHERE (c.voucher_id = ${journalVouchers.id} OR c.id = ${journalVouchers.sourceChequeId})
+                   AND (c.status = 'returned' OR (c.type = 'paid' AND c.status = 'bounced')))`;
 
 const signOf = (kind: FixedAssetVoucherKind) => (kind === 'purchase' ? sql`1` : sql`-1`);
 
@@ -121,3 +126,13 @@ export async function assertNoFixedAssetOnVoucher(tx: DbExecutor, voucher: { id:
   );
 }
 
+/** The same for a cheque that comes back: its voucher stays, and another one takes its money off the account it was on */
+export async function assertNoFixedAssetOnCheque(tx: DbExecutor, chequeId: number): Promise<void> {
+  const vouchers = await tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber }).from(journalVouchers)
+    .where(and(eq(journalVouchers.isDeleted, 0), or(
+      eq(journalVouchers.sourceChequeId, chequeId),
+      inArray(journalVouchers.id, tx.select({ id: cheques.voucherId }).from(cheques).where(eq(cheques.id, chequeId))),
+    )))
+    .orderBy(asc(journalVouchers.id)).for('update');
+  for (const voucher of vouchers) await assertNoFixedAssetOnVoucher(tx, voucher);
+}

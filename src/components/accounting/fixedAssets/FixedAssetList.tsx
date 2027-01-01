@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { useFixedAssets, useOpenAssetVouchers } from '../../../hooks/accounting/useFixedAssetQueries';
 import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { useDebounce } from '../../../hooks/useDebounce';
-import { usefulLifeText, type FixedAssetOpenVoucher, type FixedAssetSetup, type FixedAssetStatus } from '../../../lib/accounting/fixedAssets';
+import { usefulLifeText, type FixedAssetGroup, type FixedAssetOpenVoucher, type FixedAssetSetup, type FixedAssetStatus } from '../../../lib/accounting/fixedAssets';
 import { knownCount, readStateOf } from '../../../lib/readState';
 import { formatPersianCode, formatPersianDate, formatPersianNumber } from '../../../utils';
 import { ListPager } from '../../common/ListPager';
@@ -32,7 +32,7 @@ export const FixedAssetList: React.FC<{ setup?: FixedAssetSetup }> = ({ setup })
 
   return (
     <div className="space-y-4">
-      {(free.data?.length ?? 0) > 0 && setup && <FreePayments vouchers={free.data ?? []} onRegister={from => setRegistering({ from })} />}
+      {(free.data?.length ?? 0) > 0 && setup && <FreePayments vouchers={free.data ?? []} groups={setup.groups} onRegister={from => setRegistering({ from })} />}
       <section aria-label="فهرست دارایی‌ها" className={`${cardClass} space-y-4`}>
         <div className="flex flex-wrap items-end gap-3">
           <div className="grow basis-48">
@@ -92,13 +92,17 @@ export const FixedAssetList: React.FC<{ setup?: FixedAssetSetup }> = ({ setup })
 };
 
 /** Money that sits on a fixed asset account while no asset names it: it would never be depreciated */
-const FreePayments: React.FC<{ vouchers: FixedAssetOpenVoucher[]; onRegister: (voucher: FixedAssetOpenVoucher) => void }> = ({ vouchers, onRegister }) => {
+const FreePayments: React.FC<{ vouchers: FixedAssetOpenVoucher[]; groups: FixedAssetGroup[]; onRegister: (voucher: FixedAssetOpenVoucher) => void }> = ({ vouchers, groups, onRegister }) => {
   const rial = useRialDisplay();
   const [isAll, setIsAll] = useState(false);
-  const shown = isAll ? vouchers : vouchers.slice(0, NEWEST_SHOWN);
+  // below the least cost of every group of the account it is no asset by itself: counted, not listed
+  const leastCost = (accountId: number) => Math.min(...groups.filter(g => g.isActive && g.assetAccountId === accountId).map(g => g.minCost));
+  const dear = vouchers.filter(v => v.remaining >= leastCost(v.accountId));
+  const cheap = vouchers.filter(v => v.remaining < leastCost(v.accountId));
+  const shown = isAll ? dear : dear.slice(0, NEWEST_SHOWN);
   return (
     <section aria-label="خریدهای بی دارایی" className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4 space-y-2 text-xs">
-      <h3 className="font-bold text-amber-900 dark:text-amber-200">{formatPersianNumber(vouchers.length)} سند روی حساب دارایی ثابت هست که هنوز دارایی‌اش ثبت نشده است</h3>
+      {dear.length > 0 && <h3 className="font-bold text-amber-900 dark:text-amber-200">{formatPersianNumber(dear.length)} سند روی حساب دارایی ثابت هست که هنوز دارایی‌اش ثبت نشده است</h3>}
       <ul className="divide-y divide-amber-200/60 dark:divide-amber-800/60">
         {shown.map(v => (
           <li key={`${v.voucherId}-${v.accountId}`} className="py-2 flex flex-wrap items-center justify-between gap-2">
@@ -108,7 +112,12 @@ const FreePayments: React.FC<{ vouchers: FixedAssetOpenVoucher[]; onRegister: (v
           </li>
         ))}
       </ul>
-      {vouchers.length > NEWEST_SHOWN && !isAll && <button type="button" onClick={() => setIsAll(true)} className="font-bold text-amber-900 dark:text-amber-200">دیدن همه</button>}
+      {cheap.length > 0 && (
+        <p className="leading-6 text-slate-600 dark:text-slate-300">
+          {formatPersianNumber(cheap.length)} خرید ارزان‌تر از کمترین بهای گروه هم روی این حساب‌هاست، جمعاً {rial.amount(cheap.reduce((sum, v) => sum + v.remaining, 0))}. اگر چند پرداخت یک دارایی نیست، حسابدار آن‌ها را به حساب هزینه ببرد.
+        </p>
+      )}
+      {dear.length > NEWEST_SHOWN && !isAll && <button type="button" onClick={() => setIsAll(true)} className="font-bold text-amber-900 dark:text-amber-200">دیدن همه</button>}
     </section>
   );
 };

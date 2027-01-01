@@ -137,6 +137,11 @@ export const FixedAssetFormModal: React.FC<Props> = ({ setup, from, onClose }) =
             <p className="text-[11px] leading-6 text-slate-500 dark:text-slate-400">
               این دارایی پیش از {formatPersianDate(openingDay)} خریده شده است. یک سند پیش‌نویس با تاریخ همان روز ساخته می‌شود: بهای خرید و استهلاک سال‌های قبل، و مانده‌اش به «سرمایه اولیه».
             </p>
+            {offered.some(v => v.date <= openingDay) && (
+              <p className="text-[11px] leading-6 font-bold text-amber-700 dark:text-amber-300">
+                روی حساب «{group?.assetAccountName}» از اول دوره مبلغی هست که دارایی ندارد. اگر بهای این دارایی را قبلاً در سند افتتاحیهٔ خودتان نوشته‌اید، اول آن ردیف را از آن سند بردارید تا دو بار شمرده نشود.
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="asset-cost" className={labelClass}>بهای خرید (ریال) *</label>

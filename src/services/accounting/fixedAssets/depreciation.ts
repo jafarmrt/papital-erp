@@ -147,6 +147,9 @@ export async function voidDepreciationRun(id: number, params: { reason: string; 
     const rows = await tx.select({ assetId: fixedAssetDepreciations.assetId }).from(fixedAssetDepreciations)
       .where(and(inArray(fixedAssetDepreciations.runId, runs.map(r => r.id)), eq(fixedAssetDepreciations.isDeleted, 0)));
     const touched = new Set(rows.map(r => r.assetId));
+    if ([...touched].some(assetId => !assets.some(a => a.id === assetId))) {
+      throw new ConflictError('همین حالا سند استهلاک دیگری ساخته شد؛ فهرست را تازه کنید و دوباره لغو کنید.', undefined, 'DEPRECIATION_CHANGED');
+    }
     const gone = assets.filter(a => touched.has(a.id) && a.status === 'disposed');
     if (gone.length > 0) {
       throw new ConflictError(
