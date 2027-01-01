@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, FormEvent } from 're
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../api';
 import { CRMLead, CRMActivity } from '../types';
-import { getTodayJalaliDate, getFutureJalaliDate, errorMessageOf, isoToJalaliDate } from '../utils';
+import { getTodayJalaliDate, errorMessageOf } from '../utils';
 import toast from 'react-hot-toast';
 import { confirmAction } from '../components/ConfirmDialogHost';
 import { useCRMFilters, buildLeadQueryParams } from './useCRMFilters';
@@ -16,7 +16,10 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { activityPayload } from '../lib/crm/activityPayload';
 import { useLeadDrawerActivities } from './useLeadDrawerActivities';
 import { activityEditForm, activityEditPayload } from '../lib/crm/activityEdit';
-import { LOST_LEAD_PROFORMA_CODE, type LostLeadProformaDecision } from '../lib/crm/lostLeadProforma';
+import { LOST_LEAD_PROFORMA_CODE } from '../lib/crm/lostLeadProforma';
+import { leadFormOf, newLeadForm, type LeadForm } from '../lib/crm/leadForm';
+import { firstFollowupError } from '../lib/crm/leadFollowup';
+import { isClosedLead } from '../lib/crm/leadProformaRule';
 import { useLostLeadProforma } from './crm/useLostLeadProforma';
 import type { LostLeadAnswer } from '../components/crm/LostReasonFields';
 import { lostReasonError } from '../lib/crm/leadFields';
@@ -81,26 +84,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
   const [isSubmittingFollowupResult, setIsSubmittingFollowupResult] = useState<boolean>(false);
 
   // Form states
-  const [leadForm, setLeadForm] = useState({
-    title: '',
-    customerId: '',
-    customerName: '',
-    phone: '',
-    company: '',
-    contacts: [] as any[],
-    source: 'تماس تلفنی',
-    stage: 'lead',
-    estimatedValue: 0,
-    currency: 'IRR',
-    probability: 50,
-    assignedTo: currentLoggedInUser,
-    assignedPersonnelId: null as number | null,
-    expectedCloseDate: getFutureJalaliDate(30),
-    notes: '',
-    lostReason: '',
-    lostReasonNote: '',
-    proformaDecision: '' as LostLeadProformaDecision | ''
-  });
+  const [leadForm, setLeadForm] = useState<LeadForm>(() => newLeadForm({ name: currentLoggedInUser, personnelId: null }));
 
   const [activityForm, setActivityForm] = useState({
     type: 'call',
@@ -146,7 +130,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
 
   // v10.2 package 11 part 5a (TD-1329, OBS-R2-102): the statistics, the board and the pick lists come from React Query;
   // the pick lists (parties, personnel, users for mentions) share the other forms' cache, load once and a failure is shown
-  const statsQuery = useCrmStatsQuery(withLists);
+  const statsQuery = useCrmStatsQuery(leadFilterQuery, withLists);
   const boardQuery = useCrmBoardLeadsQuery(leadFilterQuery, withLists);
   const customersQuery = useCustomerOptionsQuery();
   // V10-4.1: فروشنده مسئول از پرسنل؛ v10.2.0: everyone but a personnel who left, asked of the server (TD-1321)
@@ -187,54 +171,9 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
   const currentPersonnelId: number | null = currentPersonnel ? currentPersonnel.id : null;
 
   const openLeadModal = (lead?: CRMLead) => {
-    const defaultSellerId = lead?.assignedPersonnelId ?? currentPersonnelId;
-    const defaultSellerName = lead?.assignedTo || (currentPersonnel?.fullName ?? currentLoggedInUser);
-    if (lead) {
-      setEditingLead(lead);
-      setLeadForm({
-        title: lead.title,
-        customerId: lead.customerId ? String(lead.customerId) : '',
-        customerName: lead.customerName || '',
-        phone: lead.phone || '',
-        company: lead.company || '',
-        contacts: Array.isArray(lead.contacts) ? lead.contacts : [],
-        source: lead.source || 'تماس تلفنی',
-        stage: lead.stage || 'lead',
-        estimatedValue: lead.estimatedValue || 0,
-        currency: lead.currency || 'IRR',
-        probability: lead.probability ?? 50,
-        assignedTo: defaultSellerName,
-        assignedPersonnelId: defaultSellerId,
-        // v7.0.132 (TD-232): تاریخ ذخیره‌شده میلادی ISO است؛ فرم شمسی می‌گیرد
-        expectedCloseDate: isoToJalaliDate(lead.expectedCloseDate) || getFutureJalaliDate(30),
-        notes: lead.notes || '',
-        lostReason: lead.lostReason || '',
-        lostReasonNote: lead.lostReasonNote || '',
-        proformaDecision: ''
-      });
-    } else {
-      setEditingLead(null);
-      setLeadForm({
-        title: '',
-        customerId: '',
-        customerName: '',
-        phone: '',
-        company: '',
-        contacts: [],
-        source: 'تماس تلفنی',
-        stage: 'lead',
-        estimatedValue: 0,
-        currency: 'IRR',
-        probability: 50,
-        assignedTo: defaultSellerName,
-        assignedPersonnelId: defaultSellerId,
-        expectedCloseDate: getFutureJalaliDate(30),
-        notes: '',
-        lostReason: '',
-        lostReasonNote: '',
-        proformaDecision: '' as LostLeadProformaDecision | ''
-      });
-    }
+    const seller = { name: lead?.assignedTo || (currentPersonnel?.fullName ?? currentLoggedInUser), personnelId: lead?.assignedPersonnelId ?? currentPersonnelId };
+    setEditingLead(lead ?? null);
+    setLeadForm(lead ? leadFormOf(lead, seller) : newLeadForm(seller));
     setIsLeadModalOpen(true);
   };
 
@@ -251,13 +190,21 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     }
 
     // v10.1.18 (N-02 بخش ۲، ت۶): رفتن به «از دست رفته» دلیل از فهرست می‌خواهد؛ دلیل فقط با همین مرحله فرستاده می‌شود
-    const { lostReason, lostReasonNote, proformaDecision: _picked, ...leadFields } = leadForm;
+    const { lostReason, lostReasonNote, proformaDecision: _picked, nextFollowUpDate, nextFollowUpTask, ...leadFields } = leadForm;
     if (leadForm.stage === 'lost' && (enteringLost || lostReason)) {
       const lostError = lostReasonError(lostReason, lostReasonNote);
       if (lostError) {
         toast.error(lostError);
         return;
       }
+    }
+
+    // v12 evaluation: the next follow-up goes with a new open file only
+    const followup = !editingLead && !isClosedLead({ stage: leadForm.stage }) ? { nextFollowUpDate, nextFollowUpTask: nextFollowUpTask.trim() } : null;
+    const followupProblem = followup && firstFollowupError({ date: followup.nextFollowUpDate, task: followup.nextFollowUpTask, closed: false });
+    if (followupProblem) {
+      toast.error(followupProblem);
+      return;
     }
 
     // unanswered (its answer could not be read), the server asks and nothing is saved
@@ -268,9 +215,10 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
         ...leadFields,
         ...(leadForm.stage === 'lost' && lostReason ? { lostReason, lostReasonNote } : {}),
         ...(decision ? { proformaDecision: decision } : {}),
+        ...followup,
         estimatedValue: Number(leadForm.estimatedValue || 0),
         // v10.1.51 (OBS-R2-26): a probability of 0 stays 0
-        probability: Number(leadForm.probability ?? 50),
+        probability: leadForm.probability,
         contacts: Array.isArray(leadForm.contacts) ? leadForm.contacts : []
       };
 

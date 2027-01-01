@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
+import type { DocumentListSummary } from '../../lib/documents/documentListSummary';
 import type { DocumentLineStock } from '../../lib/documents/documentLineStock';
 
 export interface DocumentFilters {
@@ -22,22 +23,28 @@ export interface DocumentFilters {
   limit?: number;
 }
 
+/** The address of a filter: the list and the cards above it name the same documents */
+function documentFilterParams(filters: DocumentFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.type && filters.type !== 'all') params.set('type', filters.type);
+  if (filters.types) params.set('types', filters.types);
+  if (filters.status && filters.status !== 'all') params.set('status', filters.status);
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.startDate) params.set('startDate', filters.startDate);
+  if (filters.endDate) params.set('endDate', filters.endDate);
+  if (filters.projectId) params.set('projectId', String(filters.projectId));
+  if (filters.overdue) params.set('overdue', 'true');
+  if (filters.awaitingApproval) params.set('awaitingApproval', 'true');
+  return params;
+}
+
 // v10.0.216 (OBS-R1-97): درخواست فهرست اسناد و داده‌های پایه صفحه اسناد انبار با ترک صفحه لغو می‌شود (`signal`)
 /** `keepPrevious`: the rows stay while the next page or search is read (a list inside another page) */
 export function useDocumentsQuery(filters: DocumentFilters, { keepPrevious = false }: { keepPrevious?: boolean } = {}) {
   return useQuery({
     queryKey: QUERY_KEYS.documents.list(filters),
     queryFn: async ({ signal }) => {
-      const params = new URLSearchParams();
-      if (filters.type && filters.type !== 'all') params.set('type', filters.type);
-      if (filters.types) params.set('types', filters.types);
-      if (filters.status && filters.status !== 'all') params.set('status', filters.status);
-      if (filters.search?.trim()) params.set('search', filters.search.trim());
-      if (filters.startDate) params.set('startDate', filters.startDate);
-      if (filters.endDate) params.set('endDate', filters.endDate);
-      if (filters.projectId) params.set('projectId', String(filters.projectId));
-      if (filters.overdue) params.set('overdue', 'true');
-      if (filters.awaitingApproval) params.set('awaitingApproval', 'true');
+      const params = documentFilterParams(filters);
       if (filters.page) params.set('page', String(filters.page));
       if (filters.limit) params.set('limit', String(filters.limit));
 
@@ -45,6 +52,20 @@ export function useDocumentsQuery(filters: DocumentFilters, { keepPrevious = fal
       return res ?? null;
     },
     placeholderData: keepPrevious ? keepPreviousData : undefined,
+    staleTime: 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** v12: the cards above the list for every document of the filter; a new page of the same filter reads nothing again */
+export function useDocumentsSummaryQuery(filters: Omit<DocumentFilters, 'page' | 'limit'>) {
+  return useQuery({
+    queryKey: QUERY_KEYS.documents.summary(filters),
+    queryFn: async ({ signal }) => {
+      const params = documentFilterParams(filters).toString();
+      return fetchJson<DocumentListSummary>(`/documents/summary${params ? `?${params}` : ''}`, { signal });
+    },
     staleTime: 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,

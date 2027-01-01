@@ -1,5 +1,6 @@
 import { fin, type DecimalValue } from '../financialDecimal.js';
 import type { FollowupScope } from './followupAddress.js';
+import { leadAmount, type LeadAmountSource } from './leadAmount.js';
 
 /**
  * v9.0.11 (TD-422، تصمیم مالک محصول ت۷): ارزش پرونده‌های فروش همیشه به تفکیک ارز جمع می‌شود (قاعده TD-260: مبلغ ارزی
@@ -13,6 +14,8 @@ export interface CurrencyTotal {
 
 /** پاسخ `GET /crm/stats` */
 export interface CrmStats {
+  /** the figures are only of the files under the page's search conditions, `openFollowupsCount` apart */
+  filtered: boolean;
   activeLeadsCount: number;
   pipelineByCurrency: CurrencyTotal[];
   wonLeadsCount: number;
@@ -36,12 +39,14 @@ export function sortCurrencyTotals<T extends { currency: string }>(totals: T[]):
   return [...totals].sort((a, b) => (a.currency === 'IRR' ? -1 : b.currency === 'IRR' ? 1 : a.currency.localeCompare(b.currency)));
 }
 
-export function sumByCurrency(leads: ReadonlyArray<{ currency?: string | null; estimatedValue?: DecimalValue }>): CurrencyTotal[] {
+/** The amounts of files (`leadAmount`: of a won one, its invoice) in each currency */
+export function sumByCurrency(leads: ReadonlyArray<LeadAmountSource<DecimalValue>>): CurrencyTotal[] {
   const totals = new Map<string, { count: number; value: ReturnType<typeof fin> }>();
   for (const lead of leads) {
-    const currency = leadCurrency(lead.currency);
+    const amount = leadAmount(lead);
+    const currency = leadCurrency(amount.currency);
     const current = totals.get(currency) ?? { count: 0, value: fin(0) };
-    totals.set(currency, { count: current.count + 1, value: current.value.add(lead.estimatedValue ?? 0) });
+    totals.set(currency, { count: current.count + 1, value: current.value.add(amount.value) });
   }
   return sortCurrencyTotals([...totals].map(([currency, t]) => ({ currency, count: t.count, value: t.value.toNumber() })));
 }

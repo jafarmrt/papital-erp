@@ -158,7 +158,8 @@ export const QUERY_KEYS = {
   // CRM
   crm: {
     all: ['crm'] as const,
-    stats: () => ['crm', 'stats'] as const,
+    /** v12 evaluation: the cards of one set of the page's search conditions; without it, of every set */
+    stats: (filterQuery?: string) => (filterQuery === undefined ? ['crm', 'stats'] : ['crm', 'stats', filterQuery]) as readonly string[],
     leads: (filters?: Record<string, unknown> | object) => ['crm', 'leads', filters ?? {}] as const,
     activities: (filters?: Record<string, unknown> | object) => ['crm', 'activities', filters ?? {}] as const,
   },
@@ -230,6 +231,7 @@ export const QUERY_KEYS = {
   documents: {
     all: ['documents'] as const,
     list: (filters?: Record<string, unknown> | object) => ['documents', 'list', filters ?? {}] as const,
+    summary: (filters: object) => ['documents', 'summary', filters] as const,
     detail: (id: number) => ['documents', 'detail', id] as const,
     // صفحه صدور فاکتور: شماره بعدی سند و پیش‌فاکتورهای باز (زیر documents تا ابطال دامنه اسناد آن‌ها را هم تازه کند)
     nextRef: (type: string) => ['documents', 'next-ref', type] as const,

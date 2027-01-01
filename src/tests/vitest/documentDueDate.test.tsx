@@ -34,7 +34,8 @@ import type { InvoiceListActions } from '../../hooks/invoices/useInvoiceListActi
 import { useDocumentsQuery } from '../../hooks/queries/useDocumentQueries';
 import { invoiceFormFromDocument, type InvoiceDocumentDetails } from '../../lib/invoices/invoiceForm';
 import { PURCHASE_CORRECTION_PERMISSION } from '../../lib/documents/purchaseCorrection';
-import { computeInvoiceListSummary, invoiceListTypeFilter, OVERDUE_FILTER, SALES_PROFORMA_FILTER, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
+import { NO_DOCUMENTS_SUMMARY } from '../../lib/documents/documentListSummary';
+import { invoiceListTypeFilter, OVERDUE_FILTER, SALES_PROFORMA_FILTER, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { daysBetween, dueDateError, isOverdue, OVERDUE_LABEL, takesDueDate } from '../../lib/transactions/documentDueDate';
 import { toPersianDigits } from '../../utils';
 import type { Item, User } from '../../types';
@@ -96,16 +97,8 @@ describe('the list of documents', () => {
     expect(show(invoice)).not.toContain('مهلت پرداخت');
   });
 
-  it('sums what is overdue of the sales and the purchases of the page on their cards', () => {
-    const docs: InvoiceListDocument[] = [
-      late, { ...late, id: 10, remainingAmount: 500 }, { ...late, id: 11, currency: 'USD', remainingAmount: 0.5 }, { ...invoice, id: 12, dueDate: '2027-01-01' },
-      { ...late, id: 13, type: 'receipt', remainingAmount: 700 }, { ...late, id: 14, status: 'proforma' },
-      // the old kind of purchase is in no total of the card
-      { ...late, id: 15, type: 'purchase', remainingAmount: 90 },
-    ];
-    const summary = computeInvoiceListSummary(docs, TODAY);
-    expect([summary.overdueSales, summary.overduePurchases]).toEqual([{ IRR: 2_000, USD: 0.5 }, { IRR: 700 }]);
-    render(<InvoiceListKpiCards read={READ_OK} summaryMetrics={summary} />);
+  it('shows what is overdue of the sales and the purchases on their cards', () => {
+    render(<InvoiceListKpiCards read={READ_OK} summaryMetrics={{ ...NO_DOCUMENTS_SUMMARY, overdueSales: { IRR: 2_000, USD: 0.5 }, overduePurchases: { IRR: 700 } }} />);
     expect(screen.getAllByText(/^سررسید گذشته:/).map(line => line.textContent?.replace(/[^۰-۹٫]/g, ''))).toEqual(['۲۰۰۰', '۰٫۵', '۷۰۰'].map(text => expect.stringContaining(text)));
   });
 

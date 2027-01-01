@@ -3,6 +3,7 @@ import { voucherListAddress } from '../../lib/accounting/voucherList.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { followupListAddress } from '../../lib/crm/followupAddress.js';
 import { DUE_CHEQUE_DAYS_AHEAD, MY_WORK_ROWS, type MyWorkKey, type MyWorkRow } from '../../lib/dashboard/myWork.js';
+import { LATE_PROJECTS_PATH } from '../../lib/projects/projectList.js';
 import { requisitionListAddress } from '../../lib/procurement/procurementLists.js';
 import { chequeListAddress, UNSETTLED_CHEQUES_FILTER } from '../../lib/treasury/chequeList.js';
 import { canReportTask, WORKSHOP_TO_REPORT_PATH } from '../../lib/workshop/workshopView.js';
@@ -11,6 +12,7 @@ import { countOpenChequesDueBy } from '../accounting/treasury/dueCheques.js';
 import { VoucherService } from '../accounting/voucher.service.js';
 import { countDueFollowups } from '../crm/crmFollowups.js';
 import { listReorderAlerts } from '../items/reorderAlerts.service.js';
+import { countLateProjects } from '../projects/projectList.js';
 import { countRequisitions } from '../procurement/requisitionList.js';
 import { WorkflowEngineService } from '../workflow/workflowEngineService.js';
 import { findLinkedPersonnel, workshopUserOf } from '../workshop/workshopAccess.js';
@@ -32,6 +34,12 @@ export const COUNTS: Record<MyWorkKey, (user: MyWorkUser) => Promise<Counted | n
     return { count: pendingCount, path: '/approval-inbox', ...(toSendCount ? { toSend: toSendCount } : {}) };
   },
   due_followups: async user => ({ count: await countDueFollowups(user.id), path: followupListAddress({ dueOnly: true, scope: 'mine' }) }),
+  // the same number as the user's own adds nothing to the row above it
+  team_followups: async user => {
+    const [everyone, own] = await Promise.all([countDueFollowups(), countDueFollowups(user.id)]);
+    return everyone === own ? null : { count: everyone, path: followupListAddress({ dueOnly: true, scope: 'all' }) };
+  },
+  late_projects: async () => ({ count: await countLateProjects(), path: LATE_PROJECTS_PATH }),
   draft_vouchers: async () => ({
     count: (await VoucherService.getJournalVouchers({ status: 'draft', limit: 1 })).total,
     path: voucherListAddress({ status: 'draft' }),

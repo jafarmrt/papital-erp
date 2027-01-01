@@ -23,6 +23,8 @@ export interface OpenBalance {
   openDocuments: string;
   /** the part of them older than 90 days */
   over90: string;
+  /** the part of them whose payment due day has passed; zero while no document has a due day */
+  pastDue: string;
   /** received (or paid) cheques that have not cleared */
   pendingCheques: string;
   /** received cheques that bounced and were not given back; a paid one goes back to the supplier's account by itself */
@@ -48,6 +50,7 @@ export function openBalanceOf(kind: AgingKind, totals: AgingTotals): OpenBalance
     total: openDocuments.add(pending).add(bounced).subtract(inDocuments).round(4).toString(),
     openDocuments: openDocuments.round(4).toString(),
     over90: sumOf(AGING_OVERDUE_BUCKETS).round(4).toString(),
+    pastDue: totals.pastDue,
     pendingCheques: pending.toString(),
     bouncedCheques: bounced.toString(),
     chequesInDocuments: inDocuments.toString(),

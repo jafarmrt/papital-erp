@@ -463,6 +463,8 @@ export class WooOrderSyncService {
           buyer_address: buyer.buyerAddress,
           notes: notesTag(wcOrderId),
           currency,
+          // v12: an order of the shop is paid there, so the payment days of a customer it matches give it no due day
+          dueDate: null,
           vatAmount: orderVat.toNumber(),
           // v10.0.231 (TD-936): درصد مالیات از خود سفارش، وقتی همان مالیات را می‌سازد
           vatPercent: wooOrderVatPercent(docLines, orderVat, currency),

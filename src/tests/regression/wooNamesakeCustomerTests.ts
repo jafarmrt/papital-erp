@@ -70,9 +70,15 @@ export async function runWooNamesakeCustomerTests(shouldRun: (id: string, ...ext
     }
 
     // 2. the same buyer again: found by phone, no third customer
+    // v12: a shop order is paid in the shop, so the payment days of its customer give its invoice no due day
+    await orm.update(customers).set({ paymentDays: 30 }).where(eq(customers.name, distinct));
     const r2 = await WooOrderSyncService.handleOrder(order(orderIds[1], first, last, namesakePhone));
     if (r2.status !== 'processed' || !r2.docId) wrong.push(`second order: ${r2.status} ${r2.message}`);
-    else if (await buyerOf(r2.docId) !== distinct) wrong.push(`second order buyer: ${await buyerOf(r2.docId)}`);
+    else {
+      if (await buyerOf(r2.docId) !== distinct) wrong.push(`second order buyer: ${await buyerOf(r2.docId)}`);
+      const [invoice2] = await orm.select({ dueDate: documents.dueDate }).from(documents).where(eq(documents.id, r2.docId));
+      if (invoice2.dueDate !== null) wrong.push(`the invoice of a shop order is due on ${invoice2.dueDate}, expected no due day`);
+    }
     const sameName = await orm.select({ id: customers.id }).from(customers).where(and(eq(customers.name, distinct), eq(customers.isDeleted, 0)));
     if (sameName.length !== 1) wrong.push(`customers named «${distinct}»: ${sameName.length}`);
 

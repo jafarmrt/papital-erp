@@ -25,7 +25,8 @@ import { useApprovalTaskEntity } from '../../hooks/useApprovalTaskEntity';
 import { HIDDEN_AMOUNTS_TEXT, SALES_AMOUNT_DOCUMENT_TYPES, showsCost, withoutAmounts } from '../../lib/transactions/documentAmounts';
 import { sheetWithoutAmounts, type PurchaseReturnSheet } from '../../lib/documents/purchaseReturn';
 import { DOCUMENT_TYPE_TITLES } from '../../lib/documents/documentTypeTitles';
-import { computeInvoiceListSummary, OVERDUE_FILTER, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
+import { NO_DOCUMENTS_SUMMARY, type DocumentListSummary } from '../../lib/documents/documentListSummary';
+import { OVERDUE_FILTER, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { formatPersianPrice } from '../../utils';
 import { READ_OK } from './helpers/readStates';
 
@@ -34,7 +35,6 @@ const receipt: InvoiceListDocument = {
   items: [{ id: 1, item_id: 7, code: 'R-7', name: 'نخ', unit: 'متر', quantity: 7, unit_price: 48_619, discount: 0 }],
   itemsCount: 1, totalQuantity: 7, totalAmount: 340_333, vatAmount: 0, payableAmount: 340_333, paidAmount: 0, remainingAmount: 340_333, settlementStatus: 'unpaid',
 };
-const invoice: InvoiceListDocument = { ...receipt, id: 32, type: 'invoice', payableAmount: 500_000, remainingAmount: 0, settlementStatus: 'fully_paid' };
 const unseen = withoutAmounts(receipt) as InvoiceListDocument;
 const row = (doc: InvoiceListDocument) => {
   cleanup();
@@ -61,15 +61,13 @@ describe('a document read without its amounts', () => {
   });
 
   it('is left out of the total of its card, which says so', () => {
-    const card = (docs: InvoiceListDocument[]) => {
+    const card = (totals: Partial<DocumentListSummary>) => {
       cleanup();
-      renderWithQuery(<InvoiceListKpiCards summaryMetrics={computeInvoiceListSummary(docs)} read={READ_OK} />);
+      renderWithQuery(<InvoiceListKpiCards summaryMetrics={{ ...NO_DOCUMENTS_SUMMARY, purchaseCount: 1, ...totals }} read={READ_OK} />);
       return screen.getByText('ورودی انبار / خرید کالا و مواد').parentElement?.textContent ?? '';
     };
-    expect(card([unseen, invoice])).toMatch(/—.*۱ رسید خرید ثبت‌شده.*مبلغ ۱ سند نشان داده نمی‌شود/);
-    expect(card([receipt])).not.toContain('نشان داده نمی‌شود');
-    const summary = computeInvoiceListSummary([unseen, { ...unseen, id: 33, status: 'proforma' }, invoice]);
-    expect(summary).toMatchObject({ purchaseTotals: {}, purchasesHidden: 1, proformaTotals: {}, proformasHidden: 1, salesTotals: { IRR: 500_000 } });
+    expect(card({ purchasesHidden: 1 })).toMatch(/—.*۱ رسید خرید ثبت‌شده.*مبلغ ۱ سند نشان داده نمی‌شود/);
+    expect(card({ purchaseTotals: { IRR: 340_333 } })).not.toContain('نشان داده نمی‌شود');
   });
 
   it('opens with its goods and quantities, and one sentence in place of the amounts', () => {

@@ -10523,6 +10523,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.11، TD-422): آمار پرونده‌های فروش به تفکیک ارز
   const { runCrmStatsCurrencyTests } = await import('../regression/crmStatsCurrencyTests.js');
   results.push(...await runCrmStatsCurrencyTests(shouldRun));
+  // v12 evaluation: the sales page (cards under the filters, sale of a won file, chance, phone, next follow-up)
+  const { runSalesPageFilesV12Tests } = await import('../regression/salesPageFilesV12Tests.js');
+  results.push(...await runSalesPageFilesV12Tests(shouldRun));
   // بسته ۹ (v9.0.12، TD-423): ابطال پیش‌فاکتور «فروش موفق» را برمی‌گرداند
   const { runLeadProformaVoidTests } = await import('../regression/leadProformaVoidTests.js');
   results.push(...await runLeadProformaVoidTests(shouldRun));
@@ -11010,6 +11013,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentProjectLinkTests(shouldRun));
   const { runDocumentDueDateTests } = await import('../regression/documentDueDateTests.js');
   results.push(...await runDocumentDueDateTests(shouldRun));
+  const { runInvoiceListFormTests } = await import('../regression/invoiceListFormTests.js');
+  results.push(...await runInvoiceListFormTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));

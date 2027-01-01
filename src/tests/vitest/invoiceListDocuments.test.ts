@@ -5,7 +5,6 @@ import {
   addLineGross,
   addLineNet,
   addLineQuantity,
-  computeInvoiceListSummary,
   detailsRemainingOf,
   detailsSettlementViewOf,
   detailsTitleOf,
@@ -17,6 +16,7 @@ import {
   type InvoiceListDocument,
   type InvoiceListLine,
 } from '../../lib/invoices/invoiceListDocuments';
+import { documentSummaryKind } from '../../lib/documents/documentListSummary';
 
 // Characterization (TD-080 part 3): expected values follow the expressions of the original InvoicesListPage.
 const lines: InvoiceListLine[] = [
@@ -53,37 +53,12 @@ describe('documentAmountOf', () => {
   });
 });
 
-describe('computeInvoiceListSummary', () => {
-  it('groups totals by currency and counts proforma before invoice/receipt', () => {
-    const docs: InvoiceListDocument[] = [
-      { id: 1, type: 'invoice', status: 'final', totalAmount: 1000 },
-      { id: 2, type: 'invoice', status: 'final', currency: 'IRR', totalAmount: 500 },
-      { id: 3, type: 'invoice', status: 'final', currency: 'USD', totalAmount: 20 },
-      { id: 4, type: 'invoice', status: 'proforma', totalAmount: 300 },
-      { id: 5, type: 'proforma', status: 'final', currency: 'EUR', totalAmount: 7 },
-      { id: 6, type: 'receipt', status: 'final', items: lines },
-      { id: 7, type: 'remittance', status: 'final', totalAmount: 99 },
-      { id: 8, type: 'waste', status: 'draft' },
-    ];
-    expect(computeInvoiceListSummary(docs)).toEqual({
-      salesTotals: { IRR: 1500, USD: 20 },
-      salesCount: 3,
-      purchaseTotals: { IRR: 215 },
-      purchaseCount: 1,
-      overdueSales: {},
-      overduePurchases: {},
-      proformaTotals: { IRR: 300, EUR: 7 },
-      proformaCount: 2,
-      purchasesHidden: 0,
-      proformasHidden: 0,
-      otherCount: 2,
-    });
-  });
-
-  it('returns empty buckets for an empty page', () => {
-    expect(computeInvoiceListSummary([])).toEqual({
-      salesTotals: {}, salesCount: 0, purchaseTotals: {}, purchaseCount: 0, overdueSales: {}, overduePurchases: {}, proformaTotals: {}, proformaCount: 0, purchasesHidden: 0, proformasHidden: 0, otherCount: 0,
-    });
+describe('documentSummaryKind', () => {
+  it('counts a proforma before its type, and neither a draft nor a stock document as a sale or a purchase', () => {
+    const kind = (type: string, status: string) => documentSummaryKind({ type, status });
+    expect([kind('invoice', 'final'), kind('receipt', 'final')]).toEqual(['sales', 'purchase']);
+    expect([kind('invoice', 'proforma'), kind('receipt', 'proforma'), kind('proforma', 'final')]).toEqual(['proforma', 'proforma', 'proforma']);
+    expect([kind('invoice', 'draft'), kind('receipt', 'draft'), kind('remittance', 'final'), kind('waste', 'draft'), kind('purchase', 'final')]).toEqual(Array(5).fill('other'));
   });
 });
 

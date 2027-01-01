@@ -62,7 +62,7 @@ async function documentsOfAmount(amount: SectionSearch['amount'], costs: boolean
 const VOUCHER_NUMBER = sql`CAST(${journalVouchers.voucherNumber} AS TEXT)`;
 const ITEM_TEXTS = [items.name, items.code, items.category, items.material, items.color];
 const CUSTOMER_TEXTS = [customers.name, customers.city, customers.province, customers.phone];
-const DOCUMENT_TEXTS = [documents.refNumber, documents.buyerName, documents.notes];
+const DOCUMENT_TEXTS = [documents.refNumber, documents.buyerName, documents.notes, documents.paperNumber];
 const PROJECT_TEXTS = [productionProjects.title, productionProjects.projectCode, productionProjects.customerName];
 const PERSON_TEXTS = [personnel.fullName, personnel.personnelCode, personnel.jobTitle];
 const VOUCHER_TEXTS = [VOUCHER_NUMBER, journalVouchers.manualVoucherNumber, journalVouchers.referenceNumber, journalVouchers.description];
@@ -120,7 +120,7 @@ const readDocuments: Reader<'documents'> = async (search, scope) => {
   })
     .from(documents)
     .where(and(eq(documents.isDeleted, 0), or(matchesAny(DOCUMENT_TEXTS, search.texts), ofAmount)))
-    .orderBy(matchRank([documents.refNumber, documents.buyerName], DOCUMENT_TEXTS, search, ofAmount), desc(documents.date), asc(documents.id))
+    .orderBy(matchRank([documents.refNumber, documents.buyerName, documents.paperNumber], DOCUMENT_TEXTS, search, ofAmount), desc(documents.date), asc(documents.id))
     .limit(SECTION_LIMIT);
 };
 

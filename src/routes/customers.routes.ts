@@ -22,6 +22,7 @@ import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { partyRowsForUser } from '../services/customers/partyBankInfoAccess.js';
 import { customerListConditions, listCustomerPicks } from '../services/customers/customerPickList.js';
 import { customerTagNames, setCustomerTags, tagsByCustomer } from '../services/customers/customerTags.service.js';
+import { PAYMENT_DAYS_ERROR, PAYMENT_DAYS_LABEL, PAYMENT_DAYS_MAX } from '../lib/customers/paymentDays.js';
 import { CUSTOMER_TAGS_PER_PARTY_MAX } from '../lib/customers/customerTags.js';
 
 const router = Router();
@@ -96,6 +97,9 @@ const bankInfoSchema = z.object({
   cardNumber: z.string().max(100).optional().default(''),
 }).optional().default({ bankName: '', accountNumber: '', shaba: '', cardNumber: '' });
 
+/** v12: after how many days its sales invoices are to be paid; null for none, not sent for no change */
+const paymentDaysInput = z.number(PAYMENT_DAYS_ERROR).int(PAYMENT_DAYS_ERROR).min(0, PAYMENT_DAYS_ERROR).max(PAYMENT_DAYS_MAX, PAYMENT_DAYS_ERROR).nullable().optional();
+
 const customerSchema = z.object({
   name: z.string().min(1, 'نام طرف حساب الزامی است').max(150),
   contactName: z.string().max(100).optional().default(''),
@@ -115,6 +119,7 @@ const customerSchema = z.object({
   // v12 colleague sales: the colleague or partner this party stands for, and the running account its invoices go to
   personnelId: z.coerce.number().int().positive('همکار معتبر نیست').max(2147483647).nullable().optional(),
   runningAccount: z.enum(['', 'colleague', 'partner']).nullable().optional(),
+  paymentDays: paymentDaysInput,
   ...contactChannelFields,
 });
 
@@ -163,6 +168,7 @@ const customerPatchSchema = z.object({
   // v12 colleague sales: the colleague or partner this party stands for, and the running account its invoices go to
   personnelId: z.coerce.number().int().positive('همکار معتبر نیست').max(2147483647).nullable().optional(),
   runningAccount: z.enum(['', 'colleague', 'partner']).nullable().optional(),
+  paymentDays: paymentDaysInput,
   ...contactChannelFields,
 });
 
@@ -257,6 +263,7 @@ router.get('/customers/export-excel', authorizePermission(...READ_PERMISSIONS.cu
       'شماره تماس': c.phone || '',
       'نوع طرف حساب': pType,
       'دسته تامین': c.supplierCategory || '',
+      [PAYMENT_DAYS_LABEL]: c.paymentDays ?? '',
       'کشور': c.country || 'ایران',
       'استان': c.province || '',
       'شهر': c.city || '',
@@ -351,6 +358,7 @@ router.post('/customers', authorizePermission('customers.manage'), validate(crea
       instagram: req.body.instagram,
       personnelId: req.body.personnelId,
       runningAccount: req.body.runningAccount,
+      paymentDays: req.body.paymentDays,
     }, tx);
     const tagNames = tagIds === undefined ? [] : (await setCustomerTags(tx, row.id, tagIds, req.user?.id ?? null)).after;
 
@@ -402,6 +410,7 @@ router.put('/customers/:id', authorizePermission('customers.manage'), validate(u
       instagram: req.body.instagram,
       personnelId: req.body.personnelId,
       runningAccount: req.body.runningAccount,
+      paymentDays: req.body.paymentDays,
       version: req.body.version,
       expectedVersion: req.body.expectedVersion
     }, tx);

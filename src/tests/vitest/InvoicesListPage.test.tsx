@@ -49,7 +49,13 @@ const fullInvoice = {
   ],
 };
 
+/** v12: what the server adds up for the whole filter */
+const listTotals = {
+  salesTotals: { IRR: 1500000 }, salesCount: 1, purchaseTotals: { USD: 200 }, purchaseCount: 1, overdueSales: {}, overduePurchases: {}, proformaTotals: { IRR: 900000 }, proformaCount: 1, otherCount: 1,
+};
+
 function apiResponse(url: string, init?: { method?: string }): unknown {
+  if (url.startsWith('/documents/summary')) return listTotals;
   if (url.startsWith('/documents?')) return { data: [invoice, receipt, proforma, remittance], total: 4, page: 1, totalPages: 1 };
   if (url === '/documents/1' && !init?.method) return fullInvoice;
   if (url.startsWith('/workflow/instance/')) return { instance: null };
@@ -91,6 +97,7 @@ describe('InvoicesListPage — invoices list (TD-080 part 3 characterization)', 
     expect(screen.getByText('فهرست اسناد، فاکتورها و رسیدهای انبار')).toBeTruthy();
     expect(await screen.findByText('INV-۱۰۰۱')).toBeTruthy();
     expect(fetchJson).toHaveBeenCalledWith('/documents?page=1&limit=50', { signal: expect.any(AbortSignal) });
+    expect(fetchJson).toHaveBeenCalledWith('/documents/summary', { signal: expect.any(AbortSignal) });
 
     // KPI cards: totals grouped by currency
     expect(screen.getByText('۱ فاکتور فروش نهایی')).toBeTruthy();
@@ -125,6 +132,8 @@ describe('InvoicesListPage — invoices list (TD-080 part 3 characterization)', 
     expect(screen.queryByText('پاک کردن شرط‌های جست‌وجو')).toBeNull();
     fireEvent.change(screen.getByDisplayValue('همه انواع سند (خرید، فروش، انبار)'), { target: { value: 'invoice' } });
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/documents?type=invoice&page=1&limit=50', { signal: expect.any(AbortSignal) }));
+    // v12: the cards follow the filter, not the page
+    await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/documents/summary?type=invoice', { signal: expect.any(AbortSignal) }));
     fireEvent.click(screen.getByText('پاک کردن شرط‌های جست‌وجو'));
     expect(screen.queryByText('پاک کردن شرط‌های جست‌وجو')).toBeNull();
     expect(screen.getByDisplayValue('همه انواع سند (خرید، فروش، انبار)')).toBeTruthy();

@@ -12,6 +12,8 @@ export interface Customer {
   /** v12 colleague sales: the colleague or partner this party stands for, and the running account its invoices go to */
   personnelId?: number | null;
   runningAccount?: '' | 'colleague' | 'partner';
+  /** v12: after how many days its sales invoices are to be paid; null for none */
+  paymentDays?: number | null;
   id: number;
   name: string;
   code?: string;
@@ -93,6 +95,11 @@ export interface CRMLead {
   document?: LeadDocumentView | null;
   /** v10.1.24 (N-02 بخش ۳): نزدیک‌ترین سررسید پیگیری باز پرونده (ISO)، از فهرست پرونده‌ها */
   nextFollowUpDate?: string | null;
+  /** v12 evaluation: the numbers to call, of the file or else of its party; `phone` stays what the file itself says */
+  contactPhones?: string;
+  /** v12 evaluation: what a won file was sold for, by its final invoice; null without one, or for who may not read a document */
+  saleAmount?: number | null;
+  saleCurrency?: string | null;
   createdAt?: string;
   updatedAt?: string;
   createdBy?: string;

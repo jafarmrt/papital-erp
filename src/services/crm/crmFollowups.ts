@@ -55,9 +55,9 @@ async function countWhere(where: SQL): Promise<number> {
   return Number(row?.n ?? 0);
 }
 
-/** Due today or before: everyone's, or one user's own */
-export async function countDueFollowups(ownerUserId?: number): Promise<number> {
-  const due = dueFollowupCondition(await businessTodayIsoDate());
+/** Due today or before: everyone's, or one user's own; `among` narrows them, as to the files a page shows */
+export async function countDueFollowups(ownerUserId?: number, among?: SQL): Promise<number> {
+  const due = and(dueFollowupCondition(await businessTodayIsoDate()), among) as SQL;
   return countWhere(ownerUserId === undefined ? due : and(due, await ownFollowupCondition(ownerUserId)) as SQL);
 }
 
