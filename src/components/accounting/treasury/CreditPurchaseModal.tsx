@@ -6,6 +6,7 @@ import { useProjectPickQuery } from '../../../hooks/queries/useProjectQueries';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { useOnlineStatus } from '../../../lib/pwa/useOnlineStatus';
 import { OFFLINE_SUBMIT_TITLE } from '../../../lib/pwa/phoneLayout';
+import { sentCostCenter } from '../../../lib/accounting/costCenters';
 import { readStateOf } from '../../../lib/readState';
 import { rialDisplayOf } from '../../../lib/rialDisplay';
 import { creditPurchaseProblem } from '../../../lib/treasury/creditPurchase';
@@ -17,13 +18,14 @@ import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { Modal } from '../../common/Modal';
 import { RialEquivalent } from '../../common/RialEquivalent';
 import { AccountSearchSelect } from '../AccountSearchSelect';
+import { CostCenterSelect } from '../CostCenterSelect';
 import { FinancialAttachmentUploader } from '../FinancialAttachmentUploader';
 import { CreditPurchaseTable } from './CreditPurchaseTable';
 import { SupplierPickField, type PickedSupplier } from './SupplierPickField';
 
 const fieldClass = 'w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl';
 const labelClass = 'block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1';
-const emptyForm = () => ({ reference: '', accountId: null as number | null, projectId: null as number | null, amount: '', description: '' });
+const emptyForm = () => ({ reference: '', accountId: null as number | null, projectId: null as number | null, costCenterId: null as number | null, amount: '', description: '' });
 
 /**
  * v12 request 20: «خرید نسیه», a purchase on credit that does not come into the warehouse (freight, a service, equipment). The
@@ -46,7 +48,8 @@ export const CreditPurchaseModal: React.FC<{ parties: Customer[]; appCurrency: s
   const listQuery = useCreditPurchasesQuery(true);
   const mutation = useCreditPurchaseMutation();
   const accounts = useMemo(() => (Array.isArray(accountsQuery.data) ? accountsQuery.data : []).map(postingAccountOption), [accountsQuery.data]);
-  const mayNameProject = takesProject(accounts.find(a => a.id === form.accountId));
+  const account = accounts.find(a => a.id === form.accountId);
+  const mayNameProject = takesProject(account);
 
   // the supplier and the day stay for the next purchase after a save, so they are not counted as unsaved work
   const close = useAskBeforeClose(onClose, { form, attachments, voidReason });
@@ -59,7 +62,7 @@ export const CreditPurchaseModal: React.FC<{ parties: Customer[]; appCurrency: s
     setFormError(problem);
     if (problem || !supplier || !form.accountId) return;
     try {
-      const saved = await mutation.mutateAsync({ ...form, supplierId: supplier.id, accountId: form.accountId, projectId: mayNameProject ? form.projectId : null, date, attachments });
+      const saved = await mutation.mutateAsync({ ...form, supplierId: supplier.id, accountId: form.accountId, projectId: mayNameProject ? form.projectId : null, costCenterId: sentCostCenter(accounts, form), date, attachments });
       toast.success(saved.settled > 0 ? `خرید نسیه ثبت شد و ${rial.amount(saved.settled)} از پرداخت‌های قبلی با همین شماره روی آن نشست.` : 'خرید نسیه با سند حسابداری ثبت شد.');
       setForm(emptyForm());
       setAttachments([]);
@@ -116,6 +119,7 @@ export const CreditPurchaseModal: React.FC<{ parties: Customer[]; appCurrency: s
               </select>
             </div>
           )}
+          <CostCenterSelect id="credit-purchase-cost-center" accountType={account?.accountType} value={form.costCenterId} onChange={costCenterId => change({ costCenterId })} className={fieldClass} labelClassName={labelClass} />
         </div>
         <div>
           <label htmlFor="credit-purchase-description" className={labelClass}>شرح</label>

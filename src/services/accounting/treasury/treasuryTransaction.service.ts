@@ -302,6 +302,8 @@ export class TreasuryTransactionService {
     allocations?: SettlementAllocationInput[];
     /** v11 tool 5: a miscellaneous («متفرقه») receipt or payment spent on a production project; its counter line's detail */
     projectId?: number | null;
+    /** v12: the cost centre of a miscellaneous expense, on its counter row */
+    costCenterId?: number | null;
     /** v12 colleague sales part B2: rials per euro of a rial «حساب جاری شریک» row (its euros = amount / rate) */
     partnerEuroRate?: number | string | null;
     /** v12: the foreign currency a rial row settles for a customer or supplier, and the agreed rials per unit */
@@ -328,6 +330,9 @@ export class TreasuryTransactionService {
     const party = normalizePartyPurpose(partyType, data.purpose, data.contraAccountId);
     if (data.projectId && (partyType !== 'other' || data.createVoucher === false)) {
       throw new ValidationError('پروژه فقط روی دریافت و پرداخت «متفرقه» با سند حسابداری می‌نشیند (ردیف حساب مقابل).', undefined, 'TREASURY_PROJECT_NOT_ALLOWED');
+    }
+    if (data.costCenterId && (partyType !== 'other' || data.createVoucher === false)) {
+      throw new ValidationError('مرکز هزینه فقط روی دریافت و پرداخت «متفرقه» با سند حسابداری می‌نشیند (ردیف حساب مقابل).', undefined, 'TREASURY_COST_CENTER_NOT_ALLOWED');
     }
     // v12 colleague sales part B2: a partner's euro account is settled by the partner's invoices themselves; a move of it
     // sits on no document
@@ -417,8 +422,8 @@ export class TreasuryTransactionService {
       // v11 tool 5: a miscellaneous expense spent on a project carries the project as its counter line's detail
       const project = data.projectId ? (await resolveExpenseProjects(txEngine, [data.projectId])).get(data.projectId) : undefined;
       const partyRow = (accountId: number) => (project
-        ? { accountId, ...expenseLineDetail(project) }
-        : { accountId, detailedType: data.partyType || 'other', detailedId: partyId, detailedName: partyName });
+        ? { accountId, ...expenseLineDetail(project), costCenterId: data.costCenterId }
+        : { accountId, detailedType: data.partyType || 'other', detailedId: partyId, detailedName: partyName, costCenterId: data.costCenterId });
 
       // v12 colleague sales part B2: a partner's move is in euros, at the average rate of their open balance, with the exchange row
       // review of #511: a foreign row on a personnel's detail of the partners' account goes only through «حساب جاری شریک», which

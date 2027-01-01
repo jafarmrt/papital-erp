@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
 import { users } from './auth';
 import { baseRelations, registerColumnRef } from './baseRelations';
+import { costCenters } from './costCenters';
 import { moneyNumeric } from './moneyColumn';
 
 export const accounts = pgTable('accounts', {
@@ -167,9 +168,12 @@ export const journalVoucherItems = pgTable('journal_voucher_items', {
   currency: text('currency').default('IRR'),
   exchangeRate: moneyNumeric('exchange_rate').default(sql`1`),
   description: text('description').default(''),
+  // v12: the part of the business an expense row was for (`costCenters.ts`), only on expense and cost of sales accounts
+  costCenterId: integer('cost_center_id').references(() => costCenters.id),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
 }, (table) => ({
+  idx_cost_center: index('idx_journal_voucher_items_cost_center_id').on(table.costCenterId).where(sql`${table.costCenterId} IS NOT NULL`),
   idx_jvi_voucher: index('idx_jvi_voucher').on(table.voucherId),
   idx_jvi_account: index('idx_jvi_account').on(table.accountId),
   idx_jvi_detailed: index('idx_jvi_detailed').on(table.detailedType, table.detailedId),

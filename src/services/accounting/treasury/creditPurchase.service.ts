@@ -37,6 +37,8 @@ export interface CreditPurchaseInput {
   reference?: string;
   accountId: number;
   projectId?: number | null;
+  /** v12: on the voucher row of the purchase */
+  costCenterId?: number | null;
   amount: number | string;
   description?: string;
   attachments?: unknown[];
@@ -82,7 +84,7 @@ export async function createCreditPurchase(input: CreditPurchaseInput, executor?
       userId: input.userId,
       username: input.username,
       items: [
-        { ...line, accountId: input.accountId, ...expenseLineDetail(project), debit: amount, credit: 0 },
+        { ...line, accountId: input.accountId, ...expenseLineDetail(project), costCenterId: input.costCenterId, debit: amount, credit: 0 },
         { ...line, accountId: payable.id, detailedType: 'supplier', detailedId: input.supplierId, detailedName: supplierName, debit: 0, credit: amount },
       ],
     }, tx);

@@ -77,6 +77,10 @@ export const CRITICAL_AUDIT_ENTITIES = [
   'سال مالی',
   // v12: the lock date of the accounts, and what was recorded up to it with a reason
   'تاریخ قفل حساب‌ها',
+  // v12: the budget of a year, the list of cost centres and the centre of recorded voucher rows
+  'بودجه',
+  'مرکز هزینه',
+  'مرکز هزینهٔ ردیف سند',
   // حقوق و پرسنل
   'پرسنل',
   'فیش حقوقی',

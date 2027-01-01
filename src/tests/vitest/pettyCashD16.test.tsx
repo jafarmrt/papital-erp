@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 const mutateAsync = vi.fn(async (_vars: unknown) => ({ id: 1 }));
 
+vi.mock('../../hooks/accounting/useCostCenters', () => ({ useCostCenters: () => ({ data: [] }) }));
 vi.mock('../../api', () => ({ fetchJson: vi.fn(async () => ({})) }));
 vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../../hooks/queries/useProjectQueries', async (importOriginal) => ({ ...(await importOriginal<object>()), useProjectPickQuery: () => ({ data: [], isLoading: false }) }));
