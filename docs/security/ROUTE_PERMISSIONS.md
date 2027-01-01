@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 745
+تعداد مسیرها: 760
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -78,11 +78,16 @@
 | GET | `/api/accounting/treasury/colleague-expenses` | accounting.treasury |
 | POST | `/api/accounting/treasury/colleague-expenses` | accounting.treasury |
 | POST | `/api/accounting/treasury/colleague-expenses/:id/void` | accounting.treasury |
+| POST | `/api/accounting/treasury/colleague-purchases` | accounting.treasury |
 | GET | `/api/accounting/treasury/contra-accounts` | accounting.treasury \| accounting.cheques |
+| GET | `/api/accounting/treasury/credit-purchases` | accounting.treasury |
+| POST | `/api/accounting/treasury/credit-purchases` | accounting.treasury |
+| POST | `/api/accounting/treasury/credit-purchases/:id/void` | accounting.treasury |
 | POST | `/api/accounting/treasury/history-import` | accounting.history_import |
 | POST | `/api/accounting/treasury/petty-cash/:id/expenses` | accounting.treasury |
 | GET | `/api/accounting/treasury/petty-cash/expense-accounts` | accounting.treasury |
 | POST | `/api/accounting/treasury/preview-voucher` | accounting.treasury |
+| GET | `/api/accounting/treasury/purchase-accounts` | accounting.treasury |
 | GET | `/api/accounting/treasury/purchase-advances` | accounting.treasury \| accounting.reports \| accounting.view |
 | POST | `/api/accounting/treasury/reconcile` | accounting.treasury |
 | GET | `/api/accounting/treasury/reconcile-balance` | accounting.treasury |
@@ -196,6 +201,9 @@
 | POST | `/api/documents/:id/purchase-costs/:costId/cancel` | accounting.purchase_correction |
 | POST | `/api/documents/:id/purchase-costs/preview` | accounting.purchase_correction |
 | GET | `/api/documents/:id/purchase-return` | documents.view \| documents.create \| documents.edit \| workflow.view |
+| GET | `/api/documents/:id/sales-corrections` | accounting.sales_correction |
+| POST | `/api/documents/:id/sales-corrections` | accounting.sales_correction |
+| POST | `/api/documents/:id/sales-corrections/preview` | accounting.sales_correction |
 | GET | `/api/documents/audit-items` | audit.view |
 | GET | `/api/documents/by-ref/:ref` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
 | POST | `/api/documents/conversions` | warehouse.out & warehouse.in |
@@ -282,6 +290,7 @@
 | GET | `/api/inventory/report` | warehouse.view \| inventory.reconcile \| audit.view |
 | GET | `/api/inventory/reserved-items` | products.view \| reports.view \| warehouse.view \| warehouse.in \| documents.view \| documents.create |
 | POST | `/api/inventory/transfer` | warehouse.transfer |
+| GET | `/api/inventory/transfer/goods` | warehouse.transfer |
 | GET | `/api/inventory/warehouse-stock-reconciliation` | warehouse.view \| inventory.reconcile \| audit.view |
 | POST | `/api/inventory/warehouse-stock-reconciliation/repair` | inventory.reconcile |
 | GET | `/api/items` | products.view \| products.edit_price |
@@ -295,6 +304,8 @@
 | POST | `/api/items/:id/opening-corrections/preview` | accounting.purchase_correction |
 | GET | `/api/items/:id/prices` | products.view \| products.edit_price \| documents.create \| documents.edit |
 | POST | `/api/items/:id/prices` | products.edit_price |
+| POST | `/api/items/:id/prices/:priceId/start-day` | products.edit_price |
+| POST | `/api/items/:id/prices/:priceId/withdraw` | products.edit_price |
 | GET | `/api/items/:id/prices/history` | products.view \| products.edit_price |
 | GET | `/api/items/excel-template` | products.view \| products.edit_price |
 | GET | `/api/items/next-code` | products.view \| products.edit_price |
@@ -302,6 +313,7 @@
 | GET | `/api/items/options` | products.view \| documents.view \| documents.create \| documents.finalize \| warehouse.view \| warehouse.in \| warehouse.out \| audit.view \| projects.view \| crm.view \| procurement.view \| reports.sales \| reports.purchases |
 | GET | `/api/items/prices/all` | products.view \| products.edit_price |
 | POST | `/api/items/prices/batch-update` | products.edit_price |
+| GET | `/api/items/prices/for-items` | products.view \| products.edit_price \| documents.create \| documents.edit |
 | GET | `/api/items/pricing-page` | products.view \| products.edit_price |
 | GET | `/api/items/reorder-alerts` | products.view \| warehouse.view |
 | GET | `/api/items/unified-export` | products.view |
@@ -389,8 +401,11 @@
 | POST | `/api/piecework/payrolls/:id/register-payment` | piecework.pay |
 | PUT | `/api/piecework/payrolls/:id/status` | piecework.payroll \| piecework.payroll_approve |
 | POST | `/api/piecework/payrolls/:id/sync-voucher` | piecework.payroll |
+| POST | `/api/piecework/payrolls/approve-selected` | piecework.payroll_approve |
 | POST | `/api/piecework/payrolls/generate` | piecework.payroll |
 | GET | `/api/piecework/payrolls/mine` | login-only |
+| POST | `/api/piecework/payrolls/month` | piecework.payroll |
+| POST | `/api/piecework/payrolls/month/preview` | piecework.payroll |
 | POST | `/api/piecework/personnel-rates` | piecework.manage_tasks |
 | GET | `/api/piecework/personnel-rates/:personnelId` | piecework.view \| piecework.log \| piecework.manage_tasks \| piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |
 | GET | `/api/piecework/personnel/:id/advance-balance` | piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |

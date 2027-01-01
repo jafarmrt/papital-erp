@@ -16,6 +16,8 @@ interface PettyCashLineFieldsProps {
   canRemove: boolean;
   /** v11 tool 5: the production projects a line may be spent on (no select when the list is empty) */
   projects?: ProjectPick[];
+  /** v12 request 20: a colleague's own expense also buys equipment, so its accounts hold fixed assets too */
+  accountLabel?: string;
   onChange: (change: Partial<PettyCashLineDraft>) => void;
   onRemove: () => void;
 }
@@ -27,7 +29,7 @@ const fieldClass = 'w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 borde
  * مالیات بر ارزش افزوده ردیف جدایی ندارد (در مبلغ همان هزینه است).
  */
 export const PettyCashLineFields: React.FC<PettyCashLineFieldsProps> = ({
-  line, lineNo, accounts, accountsLoading, canRemove, projects = [], onChange, onRemove,
+  line, lineNo, accounts, accountsLoading, canRemove, projects = [], accountLabel = 'حساب هزینه', onChange, onRemove,
 }) => (
   <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2" data-testid="petty-cash-line">
     <div className="flex items-center justify-between">
@@ -46,13 +48,13 @@ export const PettyCashLineFields: React.FC<PettyCashLineFieldsProps> = ({
     </div>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
       <div>
-        <label htmlFor={`petty-account-${line.key}`} className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">حساب هزینه *</label>
+        <label htmlFor={`petty-account-${line.key}`} className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">{accountLabel} *</label>
         <AccountSearchSelect
           id={`petty-account-${line.key}`}
           accounts={accounts}
           value={line.accountId ?? ''}
           onChange={id => onChange({ accountId: id === '' ? null : Number(id) })}
-          placeholder={accountsLoading ? 'در حال بارگذاری حساب‌ها...' : 'جست‌وجو و انتخاب حساب هزینه...'}
+          placeholder={accountsLoading ? 'در حال بارگذاری حساب‌ها...' : `جست‌وجو و انتخاب ${accountLabel}...`}
         />
       </div>
       <div>

@@ -199,6 +199,13 @@ export function AccountingAuditChecklistView() {
                 <div>
                   {toPersianDigits(report.scannedStats.totalVouchers)} سند ({toPersianDigits(report.scannedStats.totalVoucherItems)} ردیف)
                 </div>
+                {report.scannedStats.draftVouchers > 0 && (
+                  <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                    {report.scannedStats.draftVouchers === report.scannedStats.totalVouchers
+                      ? 'همه پیش‌نویس‌اند و هنوز هیچ سندی تأیید نشده است'
+                      : `${toPersianDigits(report.scannedStats.draftVouchers)} سند از این‌ها پیش‌نویس است`}
+                  </div>
+                )}
                 <div className="text-[10px] text-slate-500">
                   {toPersianDigits(report.scannedStats.totalDocuments)} فاکتور | {toPersianDigits(report.scannedStats.totalCheques)} چک | {toPersianDigits(report.scannedStats.totalItems)} کالا
                 </div>

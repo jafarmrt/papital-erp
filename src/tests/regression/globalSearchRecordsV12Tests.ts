@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { appSettings, bankAccounts, documentItems, journalVoucherItems, personnel, pieceworkPayrolls, productionProjects, treasuryTransactions } from '../../db/schema.js';
+import { appSettings, bankAccounts, documentItems, journalVoucherItems, personnel, pieceworkPayrolls, productionProjects, salesCorrections, treasuryTransactions } from '../../db/schema.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { createTestDocument, createTestItem, createTestVoucher } from '../fixtures/factories.js';
 import { TestCaseResult } from '../types.js';
@@ -92,6 +92,12 @@ export async function runGlobalSearchRecordsV12Tests(shouldRun: ShouldRun): Prom
       await mustFind('27655300 ریال', 'treasury', r.receipt.id);
       // 2 × 5,600,000 − 200,000 + VAT 1,000,000 + charge 250,000
       await mustFind('12,250,000', 'documents', r.invoice.id);
+      // a price correction changes the amount its list shows: 12,250,000 − 1,090,000
+      await orm.insert(salesCorrections).values({
+        documentId: r.invoice.id, date: '2026-05-12', reason: 'تخفیف پس از فروش', grossAmount: -1_000_000 as never, discountAmount: 0 as never, vatAmount: -90_000 as never, amount: -1_090_000 as never,
+      });
+      await mustFind('11,160,000', 'documents', r.invoice.id);
+      if (ids(await searchOf(admin, '12,250,000'), 'documents').includes(r.invoice.id)) problems.push('the corrected invoice was found by its amount before the correction');
       const euro = await mustFind('912.345', 'vouchers', r.euro.id);
       if (euro.vouchers[0]?.currency !== 'EUR') problems.push(`the euro voucher shows ${JSON.stringify(euro.vouchers[0])}`);
       await mustFind('۹۱۲٫۳۴۵ یورو', 'vouchers', r.euro.id);

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef } from 'react';
 import { ADD_ROW_SHORTCUT_TITLE, isAddRowShortcut, windowOpenOverPage } from '../../../lib/addRowShortcut';
 import { Plus } from 'lucide-react';
 import type { Item, ItemPrice } from '../../../types';
-import { formatCurrencyLabel, codeInText, formatPersianNumber, formatPersianPrice } from '../../../utils';
+import { formatCurrencyLabel, codeInText, formatPersianDate, formatPersianNumber, formatPersianPrice } from '../../../utils';
 import { SearchableSelect } from '../../SearchableSelect';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../../common/DecimalInput';
 import { reservedQuantityText } from '../../../lib/inventory/warehouseSellable';
@@ -34,6 +34,8 @@ interface InvoiceLinePickerProps {
   onItemSelect: (value: string, raw?: Item) => void;
   /** قیمت‌های فهرست قیمت کالای برگزیده به ارز سند (`pricesForCurrency`) */
   prices: ItemPrice[];
+  /** the day of the document (ISO), whose prices these are */
+  date?: string;
   quantity: Amount;
   onQuantityChange: (value: Amount) => void;
   unitPrice: Amount;
@@ -61,8 +63,10 @@ const amountOf = (text: string): Amount => (text ? Number(text) : '');
  */
 export function InvoiceLinePicker(props: InvoiceLinePickerProps) {
   const id = useId();
-  const { location, status, editingDocId, warehouses, currency, selectedItem, onItemSelect, prices,
+  const { location, status, editingDocId, warehouses, currency, selectedItem, onItemSelect, prices, date,
     quantity, onQuantityChange, unitPrice, onUnitPriceChange, discount, onDiscountChange, onAdd } = props;
+  // v12 (request 25): lists with no price on the day of the document are offered at today's price, and the form says so
+  const missingDay = selectedItem ? prices.filter(p => p.forDay === false) : [];
   const currencyLabel = formatCurrencyLabel(currency);
   // v11 phase 6.3 (U3): a rial price is typed in rial; its toman equivalent sits beside the label (the row aligns at the bottom)
   const isRial = isRialCurrency(currency);
@@ -107,7 +111,7 @@ export function InvoiceLinePicker(props: InvoiceLinePickerProps) {
           disabled={!selectedItem || prices.length === 0}>
           <option value="">{INVOICE_LINE_TEXT.manualPrice}</option>
           {prices.map((p, i) => (
-            <option key={`price-opt-${p.id || i}-${i}`} value={p.price}>{p.title} - {formatPersianPrice(p.price, undefined, amountDecimalsOf(p.currency))} {formatCurrencyLabel(p.currency)}</option>
+            <option key={`price-opt-${p.id || i}-${i}`} value={p.price}>{p.title} - {formatPersianPrice(p.price, undefined, amountDecimalsOf(p.currency))} {formatCurrencyLabel(p.currency)}{p.forDay === false ? ` (قیمت جاری، از ${formatPersianDate(p.effectiveFrom)})` : ''}</option>
           ))}
         </select>
       </div>
@@ -135,6 +139,11 @@ export function InvoiceLinePicker(props: InvoiceLinePickerProps) {
           <Plus size={16} aria-hidden="true" /> {INVOICE_LINE_TEXT.add}
         </button>
       </div>
+      {missingDay.length > 0 && (
+        <p role="status" className="col-span-full text-xs text-amber-800">
+          برای {formatPersianDate(date)} در {missingDay.map(p => `«${p.title}»`).join('، ')} قیمتی ثبت نشده است؛ قیمت جاری پیشنهاد می‌شود.
+        </p>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { errorMessageOf, safeExtractArray } from '../../utils';
 import type { DetailedPartyLedgerResult, PartyOption } from '../../types';
+import type { UncountedDrafts } from '../../lib/accounting/uncountedDrafts';
 import { ACCOUNTING_REPORT_QUERY_OPTIONS } from './accountingQueryConfig';
 import { reportFromResponse, useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
 
@@ -83,29 +84,39 @@ export interface ProjectDetailRow {
   debit: number;
   credit: number;
   runningBalance: number;
+  isDraft?: boolean;
 }
 
-export function useProjectSummaryQuery() {
-  return useQuery<ProjectSummaryRow[]>({
-    queryKey: QUERY_KEYS.accounting.report('project-summary'),
-    queryFn: async ({ signal }) => safeExtractArray<ProjectSummaryRow>(
-      await fetchJson<unknown>('/accounting/reports/project-summary', { signal }),
-    ),
+/** the drafts are those with a project row; `counted` when they are in the rows («با پیش‌نویس‌ها») */
+export interface ProjectSummary { rows: ProjectSummaryRow[]; drafts?: UncountedDrafts }
+
+export function useProjectSummaryQuery(includeDrafts = false) {
+  return useQuery<ProjectSummary>({
+    queryKey: QUERY_KEYS.accounting.report('project-summary', { includeDrafts }),
+    queryFn: async ({ signal }) => {
+      const res = await fetchJson<{ drafts?: UncountedDrafts } | null>(`/accounting/reports/project-summary${includeDrafts ? '?includeDrafts=true' : ''}`, { signal });
+      return { rows: safeExtractArray<ProjectSummaryRow>(res), drafts: res?.drafts };
+    },
     ...REPORT_OPTIONS,
+    // another choice of drafts, or another project, is read again when it is chosen
+    staleTime: 0,
+    placeholderData: keepPreviousData,
   });
 }
 
 /** ریز گردش یک پروژه؛ فقط وقتی پروژه‌ای انتخاب شده است */
-export function useProjectDetailQuery(projectId: number | null) {
+export function useProjectDetailQuery(projectId: number | null, includeDrafts = false) {
   return useQuery<ProjectDetailRow[]>({
     queryKey: projectId === null
       ? QUERY_KEYS.accounting.report('project-detail', { idle: true })
-      : QUERY_KEYS.accounting.report('project-detail', { projectId }),
+      : QUERY_KEYS.accounting.report('project-detail', { projectId, includeDrafts }),
     queryFn: projectId === null ? skipToken : async ({ signal }) => {
-      const res = await fetchJson<{ detail?: unknown } | null>(`/accounting/reports/project-detail?projectId=${projectId}`, { signal });
+      const res = await fetchJson<{ detail?: unknown } | null>(`/accounting/reports/project-detail?projectId=${projectId}${includeDrafts ? '&includeDrafts=true' : ''}`, { signal });
       return Array.isArray(res?.detail) ? (res.detail as ProjectDetailRow[]) : [];
     },
     ...REPORT_OPTIONS,
+    // another choice of drafts, or another project, is read again when it is chosen
+    staleTime: 0,
     placeholderData: keepPreviousData,
   });
 }

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Ban, Eye } from 'lucide-react';
+import { ArrowLeftRight, Ban, Eye, Undo2 } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import type { DocumentListPager as Pager } from '../../hooks/inventoryAudit/useInventoryAuditQueries';
 import { DocumentListPager } from './DocumentListPager';
@@ -13,6 +13,8 @@ interface WarehouseTransfersListTabProps {
   handleViewTransfer: (docId: number) => void;
   /** v10.0.249 (TD-1130): بی مجوز `warehouse.transfer` / `documents.delete` داده نمی‌شوند و دکمه نیست */
   onOpenTransferModal?: () => void;
+  /** v12 (request 10): a transfer of all that is left in a warehouse; like the button above, not given without the permission */
+  onReturnAll?: () => void;
   /** v9.0.80 (TD-489): ابطال حواله با مسیر ابطال اسناد */
   onVoidTransfer?: (transfer: { id: number; refNumber?: string }) => void;
   voidingId: number | null;
@@ -26,6 +28,7 @@ export function WarehouseTransfersListTab({
   transfers,
   handleViewTransfer,
   onOpenTransferModal,
+  onReturnAll,
   onVoidTransfer,
   voidingId,
   pager
@@ -33,11 +36,21 @@ export function WarehouseTransfersListTab({
   const rowOffset = pager ? (pager.page - 1) * pager.pageSize : 0;
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-      <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+      <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ArrowLeftRight className="text-blue-600" size={18} />
           <h3 className="font-bold text-slate-800 text-sm">سوابق حواله‌های جابه‌جایی و انتقال بین انبارها</h3>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {onReturnAll && (
+        <button
+          onClick={onReturnAll}
+          className="px-3.5 py-1.5 border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+        >
+          <Undo2 size={14} />
+          برگشت همهٔ مانده
+        </button>
+        )}
         {onOpenTransferModal && (
         <button
           onClick={onOpenTransferModal}
@@ -46,6 +59,7 @@ export function WarehouseTransfersListTab({
           ثبت حواله انتقال جدید
         </button>
         )}
+        </div>
       </div>
 
       <div className="overflow-x-auto">

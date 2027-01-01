@@ -2,10 +2,11 @@ import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { documentItems, documents } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { currencyScale } from '../../lib/currencyScale.js';
-import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { computeNetAmount, parseVatInput, type DocumentVat, type VatInput, type VatLine } from './documentVat.js';
+import { lineNet, readSalesInvoice, sumOf } from './salesCorrection/salesCorrectionState.js';
 import type { DbClient } from './types.js';
 
 /**
@@ -36,16 +37,14 @@ export async function resolveReturnVatFromInvoice(
     .select({ refNumber: documents.refNumber, vatPercent: documents.vatPercent, vatAmount: documents.vatAmount })
     .from(documents)
     .where(eq(documents.id, params.invoiceId));
-  const invoiceLines = await tx
-    .select({ quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount })
-    .from(documentItems)
-    .where(and(eq(documentItems.documentId, params.invoiceId), eq(documentItems.isDeleted, 0)));
-  const invoiceVat = fin(invoice?.vatAmount);
-  const invoiceNet = computeNetAmount(invoiceLines);
+  // v12 request 9: what the invoice is worth now, with the corrections of its prices and of its VAT
+  const { lines, vatCorrected, corrections, returned } = await readSalesInvoice(tx, params.invoiceId);
+  const invoiceVat = fin(invoice?.vatAmount).add(vatCorrected);
+  const invoiceNet = sumOf(lines.map(lineNet)).round(4);
   const vatPercent = Number(invoice?.vatPercent) || 0;
 
   const earlier = await tx
-    .select({ id: documents.id })
+    .select({ id: documents.id, vatAmount: documents.vatAmount })
     .from(documents)
     .where(and(
       eq(documents.returnOfDocumentId, params.invoiceId),
@@ -71,7 +70,13 @@ export async function resolveReturnVatFromInvoice(
     return share.greaterThan(invoiceVat) ? invoiceVat : share;
   };
   const thisNet = computeNetAmount(params.lines);
-  const diff = shareOf(earlierNet.add(thisNet)).subtract(shareOf(earlierNet));
+  let diff = shareOf(earlierNet.add(thisNet)).subtract(shareOf(earlierNet));
+  if (corrections.length > 0) {
+    // the VAT stands in another proportion than the one the earlier returns took, so the return that brings the last goods takes what they left
+    const left = invoiceVat.subtract(sumOf(earlier.map(r => fin(r.vatAmount))));
+    const back = sumOf([...returned.values()].map(r => r.quantity)).add(sumOf(params.lines.map(l => fin(l.quantity as DecimalValue))));
+    if (back.equals(sumOf(lines.map(l => l.quantity))) || diff.greaterThan(left)) diff = left;
+  }
   const vatAmount = diff.isNegative() ? fin(0) : diff;
 
   const sent = parseVatInput(params.input);

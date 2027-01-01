@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { cheques, documents, settlementAllocations, treasuryTransactions } from '../../db/schema.js';
+import { cheques, colleagueExpenses, documents, journalVouchers, personnel, settlementAllocations, treasuryTransactions } from '../../db/schema.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
-import { LAPSED_CHEQUE_STATUSES, type SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
+import type { SettlementAllocationView } from '../../lib/treasury/settlementAllocation.js';
+import { liveAllocationCondition } from '../accounting/treasury/liveAllocations.js';
 
 /**
  * v11 phase 6.1t (M11 / U2, decision ت۵۲-۵): the live parts of receipts, payments and cheques that settle documents
@@ -10,23 +11,7 @@ import { LAPSED_CHEQUE_STATUSES, type SettlementAllocationView } from '../../lib
  * not deleted and not itself a reversal (its void makes it `voided`), the cheque not deleted and not bounced or returned.
  * A document's paid amount is its direct-linked treasury rows (`settledAmount`) plus these parts.
  */
-export const liveAllocationCondition = and(
-  eq(settlementAllocations.isDeleted, 0),
-  or(
-    and(
-      eq(treasuryTransactions.isDeleted, 0),
-      eq(treasuryTransactions.status, 'completed'),
-      isNull(treasuryTransactions.reversalOfId),
-    ),
-    and(
-      eq(cheques.isDeleted, 0),
-      // a cheque without a status (imported rows) is live, as the window of its parts treats it (review of M11)
-      or(isNull(cheques.status), notInArray(cheques.status, [...LAPSED_CHEQUE_STATUSES])),
-    ),
-    // v12 colleague sales: the «تسویه از حساب جاری» of a stamped invoice is live while it is not replaced
-    isNotNull(settlementAllocations.runningAccountPersonnelId),
-  ),
-);
+export { liveAllocationCondition };
 
 /** The live parts on these documents, in the order they were made */
 export async function fetchLiveAllocations(executor: DbExecutor, docIds: number[]): Promise<SettlementAllocationView[]> {
@@ -46,11 +31,18 @@ export async function fetchLiveAllocations(executor: DbExecutor, docIds: number[
     chequeStatus: cheques.status,
     runningAccountPersonnelId: settlementAllocations.runningAccountPersonnelId,
     documentDate: documents.date,
+    colleagueExpenseId: settlementAllocations.colleagueExpenseId,
+    expenseDate: colleagueExpenses.date,
+    expenseVoucher: journalVouchers.voucherNumber,
+    colleagueName: personnel.fullName,
   })
     .from(settlementAllocations)
     .innerJoin(documents, eq(documents.id, settlementAllocations.documentId))
     .leftJoin(treasuryTransactions, eq(treasuryTransactions.id, settlementAllocations.treasuryTransactionId))
     .leftJoin(cheques, eq(cheques.id, settlementAllocations.chequeId))
+    .leftJoin(colleagueExpenses, eq(colleagueExpenses.id, settlementAllocations.colleagueExpenseId))
+    .leftJoin(personnel, eq(personnel.id, colleagueExpenses.personnelId))
+    .leftJoin(journalVouchers, eq(journalVouchers.id, colleagueExpenses.voucherId))
     .where(and(inArray(settlementAllocations.documentId, docIds), liveAllocationCondition))
     .orderBy(asc(settlementAllocations.id));
   return rows.map(r => r.runningAccountPersonnelId !== null
@@ -59,6 +51,13 @@ export async function fetchLiveAllocations(executor: DbExecutor, docIds: number[
       source: 'running_account' as const, sourceId: r.runningAccountPersonnelId, sourceNumber: '',
       // the invoice's own business date (Tehran wall clock): the part is made with it, at its finalize
       date: String(r.documentDate ?? '').slice(0, 10), status: '',
+    }
+    : r.colleagueExpenseId !== null
+    ? {
+      // v12 request 20: a purchase of this receipt that a colleague paid from their own pocket
+      id: r.id, documentId: r.documentId, refNumber: String(r.refNumber ?? r.documentId), amount: fin(r.amount).toNumber(),
+      source: 'colleague_expense' as const, sourceId: r.colleagueExpenseId, sourceNumber: String(r.expenseVoucher ?? ''),
+      date: r.expenseDate ?? '', status: r.colleagueName ?? '',
     }
     : r.treasuryId !== null
     ? {
@@ -76,7 +75,7 @@ export async function fetchLiveAllocations(executor: DbExecutor, docIds: number[
 /** The sum of the live parts of each document */
 export function allocatedAmounts(rows: ReadonlyArray<Pick<SettlementAllocationView, 'documentId' | 'amount'>>): Map<number, FinancialDecimal> {
   const sums = new Map<number, FinancialDecimal>();
-  for (const row of rows) sums.set(row.documentId, (sums.get(row.documentId) ?? fin(0)).add(row.amount));
+  for (const row of rows) if (row.documentId !== null) sums.set(row.documentId, (sums.get(row.documentId) ?? fin(0)).add(row.amount));
   return sums;
 }
 

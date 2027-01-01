@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { bankAccounts, customers, journalVoucherItems, personnel, productionProjects } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
@@ -112,15 +112,16 @@ export async function resolveManualRowDetails<T extends ManualVoucherRowDetail>(
   const personIds = idsOf(['personnel']);
   const projectIds = idsOf(['project']);
   const bankIds = idsOf(['bank_account']);
+  // the bank accounts first, as every treasury write takes them before a party
+  const banks = bankIds.length === 0 ? [] : await tx.select({ id: bankAccounts.id, title: bankAccounts.title })
+    .from(bankAccounts).where(and(inArray(bankAccounts.id, bankIds), eq(bankAccounts.isDeleted, 0))).orderBy(asc(bankAccounts.id)).for('key share');
   const parties = partyIds.length === 0 ? [] : await tx.select({ id: customers.id, name: customers.name, partyType: customers.partyType })
     .from(customers).where(and(inArray(customers.id, partyIds), eq(customers.isDeleted, 0))).for('key share');
   const people = personIds.length === 0 ? [] : await tx.select({
     id: personnel.id, fullName: personnel.fullName, firstName: personnel.firstName, lastName: personnel.lastName,
-  }).from(personnel).where(and(inArray(personnel.id, personIds), eq(personnel.isDeleted, 0))).for('key share');
+  }).from(personnel).where(and(inArray(personnel.id, personIds), eq(personnel.isDeleted, 0))).orderBy(asc(personnel.id)).for('key share');
   const projects = projectIds.length === 0 ? [] : await tx.select({ id: productionProjects.id, title: productionProjects.title, projectCode: productionProjects.projectCode })
     .from(productionProjects).where(and(inArray(productionProjects.id, projectIds), eq(productionProjects.isDeleted, 0))).for('key share');
-  const banks = bankIds.length === 0 ? [] : await tx.select({ id: bankAccounts.id, title: bankAccounts.title })
-    .from(bankAccounts).where(and(inArray(bankAccounts.id, bankIds), eq(bankAccounts.isDeleted, 0))).for('key share');
   const partyById = new Map(parties.map(p => [p.id, p]));
   const personById = new Map(people.map(p => [p.id, p]));
   const projectById = new Map(projects.map(p => [p.id, p]));

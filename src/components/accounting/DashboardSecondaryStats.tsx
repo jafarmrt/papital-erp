@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CreditCard, FileText, TrendingUp } from 'lucide-react';
 import type { FinancialSummaryStats } from '../../types';
+import { isDraftPreview } from '../../lib/accounting/uncountedDrafts';
 import { formatPersianNumber, formatPersianPrice } from '../../utils';
 
 function StatCard({ label, valueClassName, iconClassName, icon, children }: { label: string; valueClassName: string; iconClassName: string; icon: ReactNode; children: ReactNode }) {
@@ -23,7 +24,7 @@ export function DashboardSecondaryStats({ stats }: { stats: FinancialSummaryStat
       <StatCard label="چک‌های در جریان وصول" valueClassName="text-slate-800 dark:text-slate-200" iconClassName="bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400" icon={<CreditCard className="w-5 h-5" />}>
         {formatPersianPrice(stats?.totalChequesInCollection || 0)}
       </StatCard>
-      <StatCard label="مجموع درآمدهای شناسایی شده" valueClassName="text-emerald-600 dark:text-emerald-400" iconClassName="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400" icon={<TrendingUp className="w-5 h-5" />}>
+      <StatCard label={`مجموع درآمدهای شناسایی شده${isDraftPreview(stats?.drafts) ? ' (پیش‌نمایش)' : ''}`} valueClassName="text-emerald-600 dark:text-emerald-400" iconClassName="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400" icon={<TrendingUp className="w-5 h-5" />}>
         {formatPersianPrice(stats?.totalRevenues || 0)}
       </StatCard>
       <StatCard label="کل اسناد ثبت‌شده در سامانه" valueClassName="text-slate-800 dark:text-slate-200" iconClassName="bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400" icon={<FileText className="w-5 h-5" />}>

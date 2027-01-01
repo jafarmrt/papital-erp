@@ -1,7 +1,7 @@
 import { eq, and, or, asc, desc, inArray, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import {
-  bankAccounts, customers, documentItems, documents, items, journalVouchers, personnel, pieceworkPayrolls, productionProjects, treasuryTransactions,
+  bankAccounts, customers, documentItems, documents, items, journalVouchers, personnel, pieceworkPayrolls, productionProjects, salesCorrections, treasuryTransactions,
 } from '../../db/schema.js';
 import type { RialDisplayUnit } from '../../lib/rialDisplay.js';
 import { parseGlobalSearch, type SectionSearch } from '../../lib/search/globalSearchQuery.js';
@@ -36,7 +36,8 @@ const SECTION_LIMIT = 5;
 /** a sales document's payable amount, as its list shows it, over its joined lines */
 const SALES_DOCUMENT_TYPES = ['invoice', 'proforma', 'return'];
 const salesPayable: SQL = sql`(coalesce(sum(${documentItems.quantity} * coalesce(${documentItems.unitPrice}, 0) - coalesce(${documentItems.discount}, 0)), 0)
-  + ${documents.vatAmount} + ${documents.serviceChargeAmount})`;
+  + ${documents.vatAmount} + ${documents.serviceChargeAmount}
+  + coalesce((SELECT sum(${salesCorrections.amount}) FROM ${salesCorrections} WHERE ${salesCorrections.documentId} = ${documents.id}), 0))`;
 
 /** the newest sales documents of the searched amount, read apart, so the text search never sums the lines of every document */
 async function salesOfAmount(amount: SectionSearch['amount']): Promise<number[]> {

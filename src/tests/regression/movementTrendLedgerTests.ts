@@ -25,7 +25,7 @@ export async function runMovementTrendLedgerTests(shouldRun: (id: string, ...ext
     const { getDefaultWarehouseCode } = await import('../../services/inventory/warehouseResolver.js');
     const { businessTodayIsoDate } = await import('../../lib/businessClock.js');
     const { DocumentService } = await import('../../services/document.service.js');
-    const { InventoryStockRepairService } = await import('../../services/inventory/inventoryStockRepair.service.js');
+    const { recordWarehouseTransfer } = await import('../../services/inventory/warehouseTransfer.service.js');
     const { getMonthlyMovementTrends } = await import('../../services/inventory/monthlyMovementTrend.js');
     const { isoToJalaliDate } = await import('../../utils/calendarDate.js');
 
@@ -50,7 +50,7 @@ export async function runMovementTrendLedgerTests(shouldRun: (id: string, ...ext
     });
     await receipt(10);
     const voided = await receipt(2);
-    await InventoryStockRepairService.executeWarehouseTransfer({ itemId: a.id, fromLocation: main, toLocation: wh2.code, quantity: 4, date: today, user: 'td492' });
+    await recordWarehouseTransfer({ itemId: a.id, fromLocation: main, toLocation: wh2.code, quantity: 4, date: today, user: 'td492' });
     await DocumentService.createDocument({
       docType: 'remittance', status: 'final', inOut: 'out', date: today, user: 'td492', buyerName: 'td492',
       location: main, items: [{ itemId: a.id, quantity: 3, unit_price: 0, location: main }],

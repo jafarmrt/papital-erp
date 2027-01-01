@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documentItems, documents, purchaseCorrectionLines, purchaseCorrections, treasuryTransactions } from '../../db/schema.js';
+import { documentItems, documents, purchaseCorrectionLines, purchaseCorrections, salesCorrectionLines, salesCorrections, treasuryTransactions } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
 import { COUNT_DOCUMENT_TYPE } from '../../lib/documents/purchaseCorrection.js';
 import { PURCHASE_RETURN_TYPE } from '../../lib/documents/purchaseReturn.js';
@@ -63,9 +63,10 @@ export async function assertVoidHasNoReturns(tx: DbExecutor, doc: { id: number; 
  * v12: a receipt or purchase whose price is corrected now is not voided: its own voucher and Kardex rows hold the old price,
  * so the void would leave the correction behind in the supplier's account, the stock and the cost of what left. Corrected back
  * to the price it was issued with, it is voided as before. The same goes for a cost beside the price, until it is taken back,
- * and for the cost that goods found at a stock count were given, until it is set back to zero.
+ * and for the cost that goods found at a stock count were given, until it is set back to zero. A sales invoice has its own check.
  */
 export async function assertVoidHasNoPriceCorrection(tx: DbExecutor, doc: { id: number; type: string; refNumber: string | null }): Promise<void> {
+  if (doc.type === 'invoice') return assertVoidHasNoSalesCorrection(tx, doc);
   const [net] = await tx.select({
     price: sql<string>`COALESCE(SUM(ABS(line.amount) + ABS(line.goods)) FILTER (WHERE line.kind = 'price'), 0)::text`,
     cost: sql<string>`COALESCE(SUM(ABS(line.goods)) FILTER (WHERE line.kind = 'cost'), 0)::text`,
@@ -92,6 +93,27 @@ export async function assertVoidHasNoPriceCorrection(tx: DbExecutor, doc: { id: 
   throw new ConflictError(
     `قیمت سند «${doc.refNumber || doc.id}» بعد از ورود کالا اصلاح شده است و باطل نمی‌شود. اول در صفحهٔ همین سند، «اصلاح بهای خرید»، قیمت‌ها را به قیمت خود سند برگردانید.`,
     { documentId: doc.id }, 'DOCUMENT_HAS_PRICE_CORRECTION',
+  );
+}
+
+/**
+ * v12 request 9: the same for a sales invoice whose price is corrected now: the void takes back the voucher the invoice was
+ * issued with, and would leave the difference on the customer. Put back to its first prices, it is voided as before; its
+ * corrections stay in the books and the reports, where they are nothing together.
+ */
+async function assertVoidHasNoSalesCorrection(tx: DbExecutor, doc: { id: number; refNumber: string | null }): Promise<void> {
+  const byLine = tx.select({
+    gross: sql<string>`SUM(${salesCorrectionLines.grossAmount})`.as('gross'), discount: sql<string>`SUM(${salesCorrectionLines.discountAmount})`.as('discount'),
+  }).from(salesCorrectionLines)
+    .innerJoin(salesCorrections, eq(salesCorrections.id, salesCorrectionLines.correctionId))
+    .where(eq(salesCorrections.documentId, doc.id))
+    .groupBy(salesCorrectionLines.documentItemId).as('line');
+  const [lines] = await tx.select({ left: sql<string>`COALESCE(SUM(ABS(line.gross) + ABS(line.discount)), 0)::text` }).from(byLine);
+  const [vat] = await tx.select({ left: sql<string>`COALESCE(SUM(${salesCorrections.vatAmount}), 0)::text` }).from(salesCorrections).where(eq(salesCorrections.documentId, doc.id));
+  if (fin(lines?.left ?? 0).isZero() && fin(vat?.left ?? 0).isZero()) return;
+  throw new ConflictError(
+    `قیمت فاکتور «${doc.refNumber || doc.id}» بعد از صدور اصلاح شده است و باطل نمی‌شود. اول در صفحهٔ همین فاکتور، «اصلاح قیمت فروش»، قیمت‌ها را به قیمت خود فاکتور برگردانید.`,
+    { documentId: doc.id }, 'DOCUMENT_HAS_SALES_CORRECTION',
   );
 }
 
@@ -141,6 +163,15 @@ export async function assertVoidHasNoTreasuryRows(tx: DbExecutor, doc: { id: num
   // v12 colleague sales: the «تسویه از حساب جاری» of an invoice goes with its void (`syncRunningAccountSettlement`)
   const parts = (await fetchLiveAllocations(tx, [doc.id])).filter(p => p.source !== 'running_account');
   if (rows.length === 0 && parts.length === 0) return;
+  const ofColleague = parts.filter(p => p.source === 'colleague_expense');
+  if (ofColleague.length > 0) {
+    // v12 request 20: that voucher debits the supplier for this very receipt, so its money can't be put on account
+    throw new ConflictError(
+      `سند «${doc.refNumber || doc.id}» با پول همکار پرداخت شده است و باطل نمی‌شود: ${ofColleague.map(p => `${p.status} (${formatPersianNumber(p.amount, 4)})`).join('، ')}. اول آن خرید را در خزانه، «هزینهٔ پرداختی همکار»، ابطال کنید.`,
+      { allocations: ofColleague.map(p => ({ id: p.id, source: p.source, sourceId: p.sourceId, amount: p.amount })) },
+      'DOCUMENT_PAID_BY_COLLEAGUE',
+    );
+  }
   const listed = [
     ...(rows.length > 0 ? [treasuryRowsListText(rows)] : []),
     ...parts.map(p => `سهم ${p.source === 'cheque' ? 'چک' : 'تراکنش'} «${p.sourceNumber}» (${formatPersianNumber(p.amount, 4)})`),

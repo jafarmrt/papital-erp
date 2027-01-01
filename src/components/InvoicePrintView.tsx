@@ -5,6 +5,7 @@ import { EnteredQuantity } from './common/UnitChoice';
 import { usePublicSettingsQuery, useSettingsQuery } from '../hooks/queries/useSettingsQueries';
 import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDocumentQueries';
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
+import { correctedAmountLabel, correctedInvoice, salesCorrectionNote } from '../lib/invoices/correctedInvoice';
 import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTotals';
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
 import { CONVERSION_TYPE, documentParts } from '../lib/documents/itemConversion';
@@ -14,7 +15,9 @@ import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
 const NO_SIGNATURES: DocSignature[] = [];
 const DEFAULT_COMPANY_NAME = 'سامانه جامع مدیریت کارگاه پاپیتال';
 
-export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
+export default function InvoicePrintView({ printedDoc: issuedDoc }: { printedDoc: any }) {
+  // v12 request 9: an invoice whose price was corrected is printed at its prices now
+  const printedDoc = issuedDoc && correctedInvoice(issuedDoc);
   // v10.0.128 (TD-1200): نام و نشان از `/public-settings`، ولی تلفن و نشانی فروشنده فقط در فهرست تنظیمات (`/settings`، با ورود)
   // هستند؛ پیش‌تر هر دو از مسیر عمومی خوانده می‌شدند که آن‌ها را ندارد و چاپ «-» نشان می‌داد.
   // 10.3 (ARCH review finding 3, part 15): both through the shared settings cache, read again on every opening of the print
@@ -109,6 +112,8 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
         )}
       </div>
       
+      {printedDoc.salesCorrection && <p className="mb-3 text-xs font-bold">{salesCorrectionNote(printedDoc.salesCorrection.date)}</p>}
+
       {/* Parties Info Boxes */}
       {isInvoice ? (
         <table className="w-full mb-4 border-collapse print:text-[13px]">
@@ -257,7 +262,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
           {hasMonetaryValues && correctedAmount !== 0 && (
             <tr>
               <td className="border p-2 bg-gray-50 font-bold text-slate-700 text-xs" style={{ backgroundColor: '#f9fafb', printColorAdjust: 'exact' }}>
-                اصلاح بهای خرید ({currencyLabel}):
+                {correctedAmountLabel(printedDoc)} ({currencyLabel}):
               </td>
               <td className="border p-2 text-left font-bold font-mono text-slate-700" dir="ltr">
                 {price(correctedAmount)}

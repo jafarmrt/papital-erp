@@ -124,12 +124,13 @@ export function DecimalInput({ value, onValueChange, min, max, step, grouped = t
 
 /**
  * دکمه‌ای که فرم را ارسال نمی‌کند (مثل «افزودن ردیف») اعتبار کادرهای عدد ناحیهٔ خود (`data-decimal-scope`) را نمی‌بیند؛
- * اگر کادری نامعتبر یا نیمه‌کاره باشد پیامش را نشان می‌دهد، آن را برمی‌گزیند و true برمی‌گرداند تا کار انجام نشود.
+ * اگر کادری نامعتبر یا نیمه‌کاره باشد پیامش را نشان می‌دهد، آن را برمی‌گزیند و true برمی‌گرداند تا کار انجام نشود. کادر غیرفعال،
+ * مثل فرم خود مرورگر، سنجیده نمی‌شود: کاربر نمی‌تواند درستش کند.
  */
 export function refuseInvalidDecimalInputs(from: Element | null): boolean {
   const scope = from?.closest('[data-decimal-scope]');
   if (!scope) return false;
-  const invalid = Array.from(scope.querySelectorAll<HTMLInputElement>('input[data-decimal-input]')).find(input => !input.validity.valid);
+  const invalid = Array.from(scope.querySelectorAll<HTMLInputElement>('input[data-decimal-input]')).find(input => !input.disabled && !input.validity.valid);
   if (!invalid) return false;
   invalid.reportValidity();
   invalid.focus();
