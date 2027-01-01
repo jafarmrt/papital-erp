@@ -12,6 +12,8 @@ const VatReportTab = lazy(() => import('../components/reports/vat/VatReportTab')
 const PurchaseReportTab = lazy(() => import('../components/reports/purchases/PurchaseReportTab').then(m => ({ default: m.PurchaseReportTab })));
 const InventoryValueTab = lazy(() => import('../components/reports/inventoryValue/InventoryValueTab').then(m => ({ default: m.InventoryValueTab })));
 const ProjectProfitTab = lazy(() => import('../components/reports/projectProfit/ProjectProfitTab').then(m => ({ default: m.ProjectProfitTab })));
+const BudgetTab = lazy(() => import('../components/reports/budget/BudgetTab').then(m => ({ default: m.BudgetTab })));
+const CostCentersTab = lazy(() => import('../components/reports/costCenters/CostCentersTab').then(m => ({ default: m.CostCentersTab })));
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۵): صفحه «گزارش‌های مدیریتی». فقط زبانه‌هایی دیده می‌شوند که کاربر کلید رابطشان
@@ -24,6 +26,8 @@ const TAB_CONTENT: Record<ManagementReportTabId, ComponentType> = {
   purchases: PurchaseReportTab,
   'inventory-value': InventoryValueTab,
   'project-profit': ProjectProfitTab,
+  budget: BudgetTab,
+  'cost-centers': CostCentersTab,
 };
 
 export default function ManagementReportsPage() {

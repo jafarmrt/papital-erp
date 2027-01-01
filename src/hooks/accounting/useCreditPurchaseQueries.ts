@@ -34,6 +34,7 @@ export interface CreditPurchasePayload {
   reference?: string;
   accountId: number;
   projectId?: number | null;
+  costCenterId?: number | null;
   amount: string;
   description?: string;
   attachments?: unknown[];

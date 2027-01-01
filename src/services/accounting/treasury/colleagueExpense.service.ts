@@ -79,6 +79,7 @@ export async function createColleagueExpense(input: ColleagueExpenseInput, execu
     sellerName: (line.sellerName ?? '').trim(),
     invoiceNumber: toLatinDigits(line.invoiceNumber ?? '').trim(),
     projectId: line.projectId ?? null,
+    costCenterId: line.costCenterId ?? null,
   }));
   const date = await resolveTreasuryWriteDate(input.date, 'تاریخ هزینه');
   const description = (input.description ?? '').trim();
@@ -132,6 +133,8 @@ export interface ColleagueExpensePosting {
     invoiceNumber: string;
     projectId: number | null;
     projectTitle: string;
+    /** v12: on the voucher row only */
+    costCenterId?: number | null;
   }>;
 }
 
@@ -155,6 +158,7 @@ export async function postColleagueExpense(
       ...lines.map(line => ({
         accountId: line.accountId,
         ...line.detail,
+        costCenterId: line.costCenterId,
         debit: line.amount,
         credit: 0,
         currency: CURRENCY,

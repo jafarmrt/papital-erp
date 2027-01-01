@@ -15,6 +15,10 @@ export const PURCHASE_REPORT_PERMISSION = 'reports.purchases';
 export const INVENTORY_VALUE_PERMISSION = 'reports.inventory_value';
 /** v12: the tab «سود پروژه‌ها», the card of a project's page and `GET /reports/project-profit`; it shows the cost and the wages total of a project */
 export const PROJECT_PROFIT_PERMISSION = 'reports.project_profit';
+/** v12: the tabs «بودجه» and «مرکز هزینه»: the sales and every kind of expense of the business by month, wages too */
+export const BUDGET_REPORT_PERMISSION = 'reports.budget';
+/** v12: writing the budget of a year (`PUT /accounting/budget/:year`) */
+export const BUDGET_WRITE_PERMISSION = 'reports.budget_write';
 /**
  * ابزارک فروش پیشخوان و `GET /reports/dashboard-summary` (v10.1.15، ت۱۴): بخش فروش با کلید گزارش فروش و بخش مطالبات با
  * کلید گزارش سن؛ ابزارک برای دارنده هر یک از این دو دیده می‌شود و فقط بخش خودش را می‌گیرد.

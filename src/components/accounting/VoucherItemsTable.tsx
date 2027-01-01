@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Scale, ArrowRightLeft, Trash2 } from 'lucide-react';
 import { formatPersianPrice, formatCurrencyLabel, formatPersianNumber } from '../../utils';
 import { AccountSearchSelect } from './AccountSearchSelect';
+import { CostCenterSelect } from './CostCenterSelect';
 import { VoucherRowCurrencyCell } from './VoucherCurrencyInputs';
 import { voucherFormBalance, voucherRowCurrencyRate, type VoucherHeaderCurrency } from '../../lib/accounting/voucherFormCurrency';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
@@ -21,6 +22,8 @@ export interface VoucherItemDraft extends KeyedRow {
   debit: number;
   credit: number;
   description: string;
+  /** v12: the part of the business an expense row was for */
+  costCenterId?: number | null;
   /** v9.0.191 (TD-564): خالی = ارز سند */
   currency?: string;
   /** v9.0.191 (TD-564): خالی = نرخ ارز سند */
@@ -126,6 +129,13 @@ export function VoucherItemsTable({
                         }
                       }}
                       placeholder="کد یا عنوان حساب..."
+                    />
+                    <CostCenterSelect
+                      accountType={selectableAccounts.find(a => a.id === it.accountId)?.accountType}
+                      ariaLabel={`مرکز هزینه ردیف ${formatPersianNumber(idx + 1)}`}
+                      value={it.costCenterId}
+                      onChange={costCenterId => updateItem(idx, { costCenterId })}
+                      className="mt-1 w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-700 dark:text-slate-200"
                     />
                   </td>
 

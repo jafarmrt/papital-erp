@@ -14,6 +14,9 @@ import { useHasPermission } from '../../../contexts/AuthContext';
 import { NO_VOUCHER_TREASURY_PERMISSION } from '../../../lib/noVoucherPermission';
 import { needsChosenContraAccount, type PersonnelPurpose } from '../../../lib/treasury/partyPurpose';
 import { PartyPurposeFields } from './PartyPurposeFields';
+import { CostCenterSelect } from '../CostCenterSelect';
+import { sentCostCenter } from '../../../lib/accounting/costCenters';
+import { useContraAccountsQuery } from '../../../hooks/accounting/useTreasuryQueries';
 import { useProjectPickQuery } from '../../../hooks/queries/useProjectQueries';
 import { readTreasuryVoucherPreview, type TreasuryVoucherPreview } from '../../../lib/treasury/treasuryVoucherPreview';
 import { personnelPartyName, personnelPartyOption } from '../../../lib/treasury/personnelPartyName';
@@ -70,6 +73,8 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
     contraAccountId: null as number | null,
     // v11 tool 5: a miscellaneous expense may name the production project it was spent on
     projectId: null as number | null,
+    // v12: and the part of the business it was for
+    costCenterId: null as number | null,
     // v8.0.26 (TD-278، تصمیم مالک محصول): روش «چک» حذف شد؛ چک فقط از «مدیریت چک‌های صیادی» ثبت می‌شود
     method: 'bank_transfer' as 'bank_transfer' | 'pos' | 'cash',
     amount: 0,
@@ -122,6 +127,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
         trackingNumber: '',
         description: '',
         projectId: null,
+        costCenterId: null,
         settlementCurrency: '',
         settlementRate: 0,
         attachments: [],
@@ -202,6 +208,11 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
   const close = useAskBeforeClose(onClose, formData, { open: isOpen });
   if (!isOpen) return null;
 
+  // a miscellaneous expense with a voucher, as for the project
+  const takesCenter = formData.partyType === 'other' && formData.createVoucher;
+  const contraQuery = useContraAccountsQuery(isOpen && takesCenter);
+  const contraAccounts = Array.isArray(contraQuery.data) ? contraQuery.data : [];
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (bankWithoutLedger) return;
@@ -223,6 +234,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
         purpose: formData.partyType === 'personnel' ? formData.purpose : undefined,
         contraAccountId: needsContra ? formData.contraAccountId : null,
         projectId: formData.partyType === 'other' && formData.createVoucher && formData.projectId ? formData.projectId : undefined,
+        costCenterId: takesCenter ? sentCostCenter(contraAccounts, { accountId: formData.contraAccountId, costCenterId: formData.costCenterId }) ?? undefined : undefined,
         currency: bankCurrency,
         exchangeRate: bankCurrency !== 'IRR' && formData.exchangeRate > 0 ? formData.exchangeRate : undefined,
         partnerEuroRate: formData.partyType === 'personnel' && formData.purpose === 'partner_account' && bankCurrency === 'IRR' && formData.partnerEuroRate > 0
@@ -501,6 +513,16 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                 </select>
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">فقط وقتی حساب مقابل حساب هزینه یا بهای تمام‌شده است.</p>
               </div>
+            )}
+            {takesCenter && (
+              <CostCenterSelect
+                id={`${fieldId}-cost-center`}
+                accountType={contraAccounts.find(a => a.id === formData.contraAccountId)?.accountType}
+                value={formData.costCenterId}
+                onChange={costCenterId => setFormData(prev => ({ ...prev, costCenterId }))}
+                labelClassName="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1"
+                className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl"
+              />
             )}
 
             <div className="grid grid-cols-2 gap-3 items-start">

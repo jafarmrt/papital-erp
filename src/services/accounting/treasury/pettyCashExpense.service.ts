@@ -121,6 +121,7 @@ export async function createPettyCashExpense(input: PettyCashExpenseInput): Prom
     // شماره فاکتور مانند شماره چک با ارقام لاتین ذخیره می‌شود (TD-385)
     invoiceNumber: toLatinDigits(line.invoiceNumber ?? '').trim(),
     projectId: line.projectId ?? null,
+    costCenterId: line.costCenterId ?? null,
   }));
   const total = lines.reduce((sum, line) => sum.add(line.amount), fin(0)).round(4);
   const date = await resolveTreasuryWriteDate(input.date, 'تاریخ صورت‌هزینه');
@@ -166,6 +167,7 @@ export async function createPettyCashExpense(input: PettyCashExpenseInput): Prom
           ...lines.map(line => ({
             accountId: line.accountId,
             ...expenseLineDetail(projects.get(line.projectId ?? 0)),
+            costCenterId: line.costCenterId,
             debit: line.amount,
             credit: 0,
             currency: PETTY_CASH_CURRENCY,

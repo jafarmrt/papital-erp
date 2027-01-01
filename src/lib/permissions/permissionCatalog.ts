@@ -282,6 +282,8 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       { key: 'reports.purchases', title: 'مشاهده گزارش خرید', description: 'گزارش خرید به تفکیک تأمین‌کننده، کالا، دسته و دوره در «گزارش‌های مدیریتی»، با بهای خرید هر کالا' },
       { key: 'reports.inventory_value', title: 'مشاهده ارزش انبار', description: 'موجودی، بهای تمام‌شده و ارزش هر کالا در هر روز و انبار، و کالاهای بی خروج، در «گزارش‌های مدیریتی»' },
       { key: 'reports.project_profit', title: 'مشاهده سود پروژه', description: 'هزینهٔ مواد، هزینه‌های ثبت‌شده، جمع کارمزد، فروش و سود هر پروژه، در صفحهٔ پروژه و در «گزارش‌های مدیریتی»' },
+      { key: 'reports.budget', title: 'مشاهده بودجه و مرکز هزینه', description: 'فروش و هر نوع هزینه در هر ماه (حقوق هم) در برابر بودجه، و هزینهٔ هر مرکز هزینه، در «گزارش‌های مدیریتی»' },
+      { key: 'reports.budget_write', title: 'نوشتن بودجه', description: 'نوشتن و عوض کردن بودجهٔ ماه‌های هر سال؛ بودجه جلوی هیچ پرداختی را نمی‌گیرد', requires: ['reports.budget'] },
     ]
   },
   {

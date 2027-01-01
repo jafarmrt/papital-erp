@@ -3,6 +3,8 @@ import { Plus, Trash2, CheckCircle2, AlertCircle, FileText, Calendar, Save, X, S
 import { formatPersianPrice, formatPersianNumber, getTodayIsoDate, errorMessageOf, toPersianDigits, formatCurrencyLabel } from '../../utils';
 import type { Account, Customer, Personnel, JournalVoucher } from '../../types';
 import { AccountSearchSelect } from './AccountSearchSelect';
+import { CostCenterSelect } from './CostCenterSelect';
+import { sentCostCenter } from '../../lib/accounting/costCenters';
 import {
   voucherBalancingAmount, voucherFormBalance, voucherFormCurrency, voucherHeaderRateFromRows, voucherRowDraftFromStored,
   withVoucherRowCurrency, type VoucherHeaderCurrency, type VoucherRowCurrencyDraft,
@@ -43,6 +45,7 @@ interface VoucherItemDraft extends VoucherRowCurrencyDraft {
   debit: number;
   credit: number;
   description: string;
+  costCenterId?: number | null;
 }
 
 const COMMON_CORRECTION_REASONS = [
@@ -97,6 +100,7 @@ export function VoucherCorrectionModal({
           debit: it.debit || 0,
           credit: it.credit || 0,
           description: it.description || '',
+          costCenterId: it.costCenterId ?? null,
         }))));
       } else {
         setItems(withFreshRowKeys([
@@ -207,6 +211,7 @@ export function VoucherCorrectionModal({
           currency: it.currency,
           ...(it.exchangeRate !== undefined ? { exchangeRate: it.exchangeRate } : {}),
           description: it.description || newDescription,
+          costCenterId: sentCostCenter(selectableAccounts, it),
         }))
       });
       onClose();
@@ -386,6 +391,13 @@ export function VoucherCorrectionModal({
                             onChange={next => setItems(prev => prev.map((row, i) => (i === idx ? { ...row, ...next } : row)))}
                             customers={safeCustomers}
                             personnelList={safePersonnelList}
+                          />
+                          <CostCenterSelect
+                            accountType={selectableAccounts.find(a => a.id === item.accountId)?.accountType}
+                            ariaLabel={`مرکز هزینه ردیف ${formatPersianNumber(idx + 1)}`}
+                            value={item.costCenterId}
+                            onChange={costCenterId => handleItemChange(idx, 'costCenterId', costCenterId)}
+                            className="w-full text-[11px] bg-slate-50 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-600 rounded px-2 py-1"
                           />
                         </div>
                       </td>

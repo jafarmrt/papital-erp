@@ -104,8 +104,8 @@ export const ColleagueExpenseModal: React.FC<ColleagueExpenseModalProps> = ({ is
     setLines(prev => prev.map(line => {
       if (line.key !== key) return line;
       const next = { ...line, ...change };
-      // an asset takes no project, so its select is not shown and nothing is sent
-      return takesProject(accounts.find(a => a.id === next.accountId)) ? next : { ...next, projectId: null };
+      // an asset takes no project and no cost centre, so their selects are not shown and nothing is sent
+      return takesProject(accounts.find(a => a.id === next.accountId)) ? next : { ...next, projectId: null, costCenterId: null };
     }));
     setFormError('');
   };
