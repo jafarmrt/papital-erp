@@ -25,6 +25,7 @@ export function SalesCharts({ params, money }: { params: SalesReportParams; mone
     projectId: params.projectId,
     category: params.category,
     channel: params.channel,
+    sellerId: params.sellerId,
   });
   if (error && !data) {
     return <p className="text-xs text-rose-700 dark:text-rose-300 no-print">نمودارهای فروش ساخته نشد؛ جدول گزارش درست است.</p>;

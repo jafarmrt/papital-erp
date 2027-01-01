@@ -6,11 +6,13 @@ import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import { ExchangeRateField } from '../../documents/ExchangeRateField';
 import { DocumentDueDateInput } from '../../documents/DocumentDueDateInput';
 import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
+import { DocumentSellerPicker } from '../../documents/DocumentSellerPicker';
+import { SELLER_LABEL } from '../../../lib/reports/saleSeller';
 import { DUE_DATE_LABEL, isDueDay } from '../../../lib/transactions/documentDueDate';
 import { PAPER_NUMBER_LABEL, PAPER_NUMBER_MAX } from '../../../lib/transactions/paperNumber';
 import { UNREADABLE_VALID_DAY, VALID_DAY_PASSED, VALID_UNTIL_LABEL } from '../../../lib/documents/proformaValidity';
 import type { InvoiceDueDayFill } from '../../../hooks/invoices/useInvoiceDueDay';
-import type { InvoiceProject } from '../../../lib/invoices/invoiceForm';
+import type { InvoiceProject, InvoiceSeller } from '../../../lib/invoices/invoiceForm';
 import { ListState } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
@@ -57,6 +59,9 @@ interface InvoiceHeaderFieldsProps {
   onValidUntilChange: (iso: string) => void;
   project: InvoiceProject | null;
   onProjectChange: (project: InvoiceProject | null) => void;
+  /** v12 evaluation: the personnel who made the sale */
+  seller: InvoiceSeller | null;
+  onSellerChange: (seller: InvoiceSeller | null) => void;
 }
 
 /**
@@ -68,7 +73,7 @@ export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
   const id = useId();
   const { status, onStatusChange, finalDisabled, finalOptionNote, currency, onCurrencyChange, exchangeRate, onExchangeRateChange,
     warehouses, warehousesRead, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, dueDateFill,
-    paperNumber, onPaperNumberChange, validUntil, validDaysUnread, onValidUntilChange, project, onProjectChange } = props;
+    paperNumber, onPaperNumberChange, validUntil, validDaysUnread, onValidUntilChange, project, onProjectChange, seller, onSellerChange } = props;
   return (
     <InvoiceFormSection icon={FileText} title="مشخصات سند">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -156,6 +161,11 @@ export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
           <label htmlFor={`${id}-project`} className={INVOICE_LABEL}>پروژه (اختیاری)</label>
           <DocumentProjectPicker id={`${id}-project`} project={project} onChange={onProjectChange} />
           <p className="mt-1 text-[11px] text-slate-500">اگر این فروش از یک پروژهٔ تولید است، آن را انتخاب کنید.</p>
+        </div>
+        <div>
+          <label htmlFor={`${id}-seller`} className={INVOICE_LABEL}>{SELLER_LABEL} (اختیاری)</label>
+          <DocumentSellerPicker id={`${id}-seller`} seller={seller} onChange={onSellerChange} />
+          <p className="mt-1 text-[11px] text-slate-500">کسی که این فروش را انجام داده است؛ در گزارش فروش دیده می‌شود و روی فاکتور چاپ نمی‌شود.</p>
         </div>
       </div>
     </InvoiceFormSection>

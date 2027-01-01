@@ -92,6 +92,7 @@ function scopeOf(params: SalesReportParams, range: ReportRange): SalesScope {
     category: params.category,
     projectId: params.projectId,
     channel: params.channel,
+    sellerId: params.sellerId,
   };
 }
 
@@ -221,7 +222,7 @@ export async function salesReport(params: SalesReportParams, access: SalesReport
     orm.execute(unconvertedDocsSql(scope)),
   ]);
 
-  const filtered = Boolean(params.partyId || params.itemId || params.projectId || params.channel)
+  const filtered = Boolean(params.partyId || params.itemId || params.projectId || params.channel || params.sellerId)
     || (params.category !== undefined && params.category !== null);
   const ledgerUnavailable = !access.ledger ? 'no_access' : filtered ? 'filtered' : null;
   const ledger = ledgerUnavailable ? null : await salesLedgerCheck({

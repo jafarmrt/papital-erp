@@ -12,6 +12,8 @@ interface InvoiceTotalsPanelProps {
   onVatRateChange: (rate: number) => void;
   /** کادر هزینه ارسال و خدمات (`InvoiceServiceChargeField`) */
   serviceChargeField: ReactNode;
+  /** v12: the percent discount of the whole invoice (`InvoiceDiscountPercentField`) */
+  discountPercentField: ReactNode;
   gross: number;
   discount: number;
   vatAmount: number;
@@ -27,7 +29,7 @@ interface InvoiceTotalsPanelProps {
  */
 export function InvoiceTotalsPanel(props: InvoiceTotalsPanelProps) {
   const id = useId();
-  const { applyVat, onApplyVatChange, vatRate, onVatRateChange, serviceChargeField, gross, discount, vatAmount, serviceCharge, payable, currency, amountDecimals } = props;
+  const { applyVat, onApplyVatChange, vatRate, onVatRateChange, serviceChargeField, discountPercentField, gross, discount, vatAmount, serviceCharge, payable, currency, amountDecimals } = props;
   const price = (n: number) => formatPersianPrice(n, undefined, amountDecimals);
   const rows: Array<{ label: string; value: string; tone?: string }> = [
     { label: 'مبلغ ناخالص', value: price(gross) },
@@ -39,6 +41,7 @@ export function InvoiceTotalsPanel(props: InvoiceTotalsPanelProps) {
     <InvoiceFormSection icon={Calculator} title="جمع و مالیات">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="space-y-3">
+          {discountPercentField}
           <div className="flex flex-wrap items-center gap-3 bg-white p-3 rounded-xl border border-slate-200">
             <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-bold text-slate-700 min-h-[32px]">
               <input type="checkbox" checked={applyVat} onChange={e => onApplyVatChange(e.target.checked)}

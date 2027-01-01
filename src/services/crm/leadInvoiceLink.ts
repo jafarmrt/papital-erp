@@ -42,17 +42,24 @@ export async function leadInvoiceRefusal(
   return marked || other ? { reason: 'has_document', refNumber: other?.refNumber || null } : null;
 }
 
-/** The invoice takes the locked file's proforma place and the file moves to «فروش موفق» with its history, note and notice */
+/**
+ * The invoice takes the locked file's proforma place and the file moves to «فروش موفق» with its history, note and notice. An
+ * invoice that names no seller takes the one of the file; the answer is the seller it has now.
+ */
 export async function linkInvoiceToLead(
   tx: DbTransaction,
   lead: Lead,
   invoice: { id: number; refNumber: string | null },
   actor: { id?: number | null; name: string },
   holders: PermissionHolders,
-): Promise<void> {
-  await tx.update(documents).set({ crmLeadId: lead.id, version: sql`${documents.version} + 1` }).where(eq(documents.id, invoice.id));
+): Promise<{ sellerPersonnelId: number | null }> {
+  const sellerOfFile = sql`(SELECT p.id FROM personnel p WHERE p.id = ${lead.assignedPersonnelId} AND p.is_deleted = 0)`;
+  const [linked] = await tx.update(documents)
+    .set({ crmLeadId: lead.id, sellerPersonnelId: sql`COALESCE(${documents.sellerPersonnelId}, ${sellerOfFile})`, version: sql`${documents.version} + 1` })
+    .where(eq(documents.id, invoice.id)).returning({ sellerPersonnelId: documents.sellerPersonnelId });
   await tx.update(crmLeads).set({ hasProforma: 1, proformaId: invoice.id }).where(eq(crmLeads.id, lead.id));
   await markLeadWonByInvoice(tx, lead, invoice, actor, holders, 'linked');
+  return { sellerPersonnelId: linked?.sellerPersonnelId ?? null };
 }
 
 /** Another live sales file has this row of `documents`: the document names the file, or is the file's proforma */
@@ -82,14 +89,14 @@ export async function linkRecordedInvoice(
   input: { documentId: number; version: number },
   actor: { id?: number | null; name: string },
   holders: PermissionHolders,
-): Promise<{ before: Lead; after: Lead; invoice: { id: number; refNumber: string; crmLeadId: number | null; version: number } }> {
+): Promise<{ before: Lead; after: Lead; invoice: { id: number; refNumber: string; crmLeadId: number | null; version: number; seller: { before: number | null; after: number | null } } }> {
   const [lead] = await tx.select().from(crmLeads).where(and(eq(crmLeads.id, leadId), eq(crmLeads.isDeleted, 0))).for('update');
   if (!lead) throw new NotFoundError('پرونده فروش یافت نشد');
   assertRecordVersion(lead, input.version, `پروندهٔ فروش «${lead.title}»`);
 
   const [doc] = await tx.select({
     id: documents.id, type: documents.type, status: documents.status, isDeleted: documents.isDeleted, refNumber: documents.refNumber,
-    partyId: documents.partyId, buyerName: documents.buyerName, crmLeadId: documents.crmLeadId, version: documents.version,
+    partyId: documents.partyId, buyerName: documents.buyerName, crmLeadId: documents.crmLeadId, sellerPersonnelId: documents.sellerPersonnelId, version: documents.version,
   }).from(documents).where(eq(documents.id, input.documentId)).for('update');
   if (!doc || doc.isDeleted !== 0 || doc.status === 'voided') return refuse('این فاکتور در برنامه نیست یا باطل شده است؛ فاکتور دیگری انتخاب کنید.', 'CRM_LEAD_INVOICE_NOT_FOUND');
   const ref = toPersianDigits(doc.refNumber || String(doc.id));
@@ -113,7 +120,7 @@ export async function linkRecordedInvoice(
   const [taken] = await tx.select({ id: documents.id }).from(documents).where(and(eq(documents.id, doc.id), heldByAnotherLead(lead.id)));
   if (taken) return refuse(`فاکتور ${ref} به پرونده فروش دیگری وصل است.`, 'CRM_LEAD_INVOICE_TAKEN');
 
-  await linkInvoiceToLead(tx, lead, doc, actor, holders);
+  const { sellerPersonnelId } = await linkInvoiceToLead(tx, lead, doc, actor, holders);
   const [after] = await tx.select().from(crmLeads).where(eq(crmLeads.id, lead.id));
-  return { before: lead, after, invoice: { id: doc.id, refNumber: doc.refNumber, crmLeadId: doc.crmLeadId, version: Number(doc.version) } };
+  return { before: lead, after, invoice: { id: doc.id, refNumber: doc.refNumber, crmLeadId: doc.crmLeadId, version: Number(doc.version), seller: { before: doc.sellerPersonnelId, after: sellerPersonnelId } } };
 }

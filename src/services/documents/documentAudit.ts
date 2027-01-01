@@ -18,6 +18,8 @@ export interface DocumentAuditLine {
   quantity: string;
   unitPrice: string;
   discount: string;
+  /** v12: only on a line whose discount was made from a percent */
+  discountPercent?: string;
   location: string;
   /** v12: only on a line the user confirmed as donated goods */
   donated?: true;
@@ -39,6 +41,9 @@ export interface DocumentAuditSnapshot {
   dueDate?: string;
   /** v12: the paper invoice number; left out when the document has none */
   paperNumber?: string;
+  /** v12: the percent discount of the whole document and its seller; left out when it has none */
+  discountPercent?: string;
+  sellerPersonnelId?: number;
   validUntil?: string;
   partyId: number | null;
   buyerName: string;
@@ -93,7 +98,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
   if (!doc) return null;
   const lines = await db.select({
     itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice,
-    discount: documentItems.discount, location: documentItems.location, donated: documentItems.donated,
+    discount: documentItems.discount, discountPercent: documentItems.discountPercent, location: documentItems.location, donated: documentItems.donated,
     conversionSide: documentItems.conversionSide, enteredQuantity: documentItems.enteredQuantity, enteredUnit: documentItems.enteredUnit,
   }).from(documentItems)
     .where(and(eq(documentItems.documentId, docId), eq(documentItems.isDeleted, 0)))
@@ -107,6 +112,8 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
     date: text(doc.date),
     ...(doc.dueDate ? { dueDate: doc.dueDate } : {}),
     ...(doc.paperNumber ? { paperNumber: doc.paperNumber } : {}),
+    ...(doc.discountPercent !== null ? { discountPercent: text(doc.discountPercent) } : {}),
+    ...(doc.sellerPersonnelId !== null ? { sellerPersonnelId: doc.sellerPersonnelId } : {}),
     ...(doc.validUntil ? { validUntil: doc.validUntil } : {}),
     partyId: optionalId(doc.partyId),
     buyerName: text(doc.buyerName),
@@ -130,6 +137,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
       quantity: text(line.quantity),
       unitPrice: text(line.unitPrice ?? 0),
       discount: text(line.discount ?? 0),
+      ...(line.discountPercent !== null ? { discountPercent: text(line.discountPercent) } : {}),
       location: text(line.location),
       ...(line.donated === 1 ? { donated: true as const } : {}),
       ...(line.conversionSide ? { conversionSide: line.conversionSide } : {}),

@@ -23,6 +23,8 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   dueDate: 'سررسید',
   paperNumber: 'شماره فاکتور کاغذی',
   paymentDays: 'مهلت پرداخت (روز)',
+  discountPercent: 'درصد تخفیف',
+  sellerPersonnelId: 'فروشنده',
   validUntil: 'معتبر تا',
   awaitingApproval: 'منتظر تأیید',
   amount: 'مبلغ',

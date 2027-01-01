@@ -4,7 +4,7 @@ import { isCancelledError } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { Item, User } from '../types';
 import { Package, Printer, ReceiptText, Sparkles } from 'lucide-react';
-import { formatPersianNumber, getTodayIsoDate, toStorageDate, formatPersianCode, codeInText } from '../utils';
+import { formatPersianNumber, formatPersianPrice, getTodayIsoDate, toStorageDate, formatPersianCode, codeInText } from '../utils';
 import InvoicePrintView from '../components/InvoicePrintView';
 import { OpenProformasPanel } from '../components/invoices/create/OpenProformasPanel';
 import { InvoiceFormSection } from '../components/invoices/create/InvoiceFormSection';
@@ -23,16 +23,22 @@ import { useInvoiceReferenceData, useItemPricesQuery } from '../hooks/invoices/u
 import { recordedSalesType } from '../lib/documents/recordedSalesType';
 import { useInvoiceBuyer } from '../hooks/invoices/useInvoiceBuyer';
 import { savedDueDay, useInvoiceDueDay } from '../hooks/invoices/useInvoiceDueDay';
+import { useInvoiceDiscount } from '../hooks/invoices/useInvoiceDiscount';
+import { useFormUnderListPrice } from '../hooks/invoices/useUnderListPrice';
 import { useInvoiceSave } from '../hooks/invoices/useInvoiceSave';
 import { reservedQuantityText } from '../lib/inventory/warehouseSellable';
 import { getSellableStock } from '../lib/stockAvailability';
 import { proformaLineShortages } from '../lib/invoices/proformaLineShortage';
 import { computeInvoiceTotals } from '../lib/invoiceTotals';
 import { serviceChargeInputOf } from '../lib/invoices/serviceChargeInput';
+import { UnderListPanel } from '../components/documents/UnderListNotice';
+import { InvoiceDiscountPercentField } from '../components/invoices/create/InvoiceDiscountPercentField';
 import { InvoiceServiceChargeField } from '../components/invoices/create/InvoiceServiceChargeField';
 import { currencyChangeError, lineDiscountError, pricesForCurrency } from '../lib/invoices/invoiceLine';
 import { amountDecimalsOf } from '../lib/currencyScale';
-import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject } from '../lib/invoices/invoiceForm';
+import { discountedLines, ownDiscountOf, sentDiscount, type LineDiscountKind } from '../lib/invoices/invoiceDiscount';
+import { DISCOUNT_PERCENT_ERROR, readDiscountPercent } from '../lib/transactions/discountPercent';
+import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, invoiceSellerOf, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject, type InvoiceSeller } from '../lib/invoices/invoiceForm';
 import { selectedPartyId } from '../lib/documents/partySelection';
 import { dueDateError } from '../lib/transactions/documentDueDate';
 import { cleanPaperNumber } from '../lib/transactions/paperNumber';
@@ -106,7 +112,11 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const [selectedItemObj, setSelectedItemObj] = useState<Item | null>(null);
   const [quantity, setQuantity] = useState<number | ''>('');
   const [unitPrice, setUnitPrice] = useState<number | ''>('');
-  const [discount, setDiscount] = useState<number | ''>(0);
+  const [discount, setDiscount] = useState<number | ''>('');
+  const [discountKind, setDiscountKind] = useState<LineDiscountKind>('amount');
+  const invoiceDiscount = useInvoiceDiscount(buyer.discountPercent);
+  // v12 evaluation: who made the sale; undefined until it is chosen here or comes from a sales file
+  const [seller, setSeller] = useState<InvoiceSeller | null | undefined>(undefined);
   const itemPricesQuery = useItemPricesQuery(selectedItem, date);
   const itemPrices = selectedItem ? (itemPricesQuery.data ?? []) : [];
 
@@ -139,6 +149,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     project,
     writtenDueDate: dueDay.written,
     paperNumber,
+    writtenDiscountPercent: invoiceDiscount.written,
+    seller,
     validUntil: validUntilOverride,
     // v8.0.111 (TD-388): پیوند پرونده CRM با پیش‌نویس نگه داشته می‌شود
     crmLeadId
@@ -174,6 +186,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       setDueDate(savedDueDay(loaded));
       if (typeof loaded.paperNumber === 'string') setPaperNumber(loaded.paperNumber);
       if (typeof loaded.validUntil === 'string') setValidUntil(loaded.validUntil);
+      if (typeof loaded.writtenDiscountPercent === 'string') invoiceDiscount.setWritten(loaded.writtenDiscountPercent);
+      if (loaded.seller !== undefined) setSeller(invoiceSellerOf(loaded.seller));
       if (Array.isArray(loaded.docItems) && loaded.docItems.length > 0) {
         setDocItems(loaded.docItems);
       }
@@ -216,6 +230,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       setDueDate(form.dueDate);
       setPaperNumber(form.paperNumber);
       setValidUntil(form.validUntil);
+      invoiceDiscount.setWritten(form.discountPercent === null ? '' : String(form.discountPercent));
+      setSeller(form.seller);
       setNotes(form.notes);
       setCurrency(form.currency);
       setExchangeRate(form.exchangeRate);
@@ -264,6 +280,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     setDueDate(null);
     setPaperNumber('');
     setValidUntil(null);
+    invoiceDiscount.setWritten(null);
+    setSeller(undefined);
     setCurrency('IRR');
     setExchangeRate(0);
     setApplyVat(false);
@@ -274,7 +292,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     setSelectedItemObj(null);
     setQuantity('');
     setUnitPrice('');
-    setDiscount(0);
+    setDiscount('');
   };
 
   const handleCancelEdit = async () => {
@@ -311,6 +329,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       else if (s.buyerCity) setBuyerCity(str(s.buyerCity));
       if (s.notes) setNotes(str(s.notes));
       if (Number(s.crmLeadId) > 0) setCrmLeadId(Number(s.crmLeadId));
+      if (Number(s.sellerPersonnelId) > 0) setSeller(invoiceSellerOf({ id: s.sellerPersonnelId, name: s.sellerName }));
       if (isSalesFormDocType(str(s.type))) { setDocType(str(s.type)); setStatus('proforma'); }
       if (s.status === 'proforma' || (s.status === 'final' && canFinalizeSales)) setStatus(s.status);
       if (s.currency) setCurrency(str(s.currency));
@@ -323,7 +342,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const handleItemSelect = (val: string, rawItem?: Item) => {
     setSelectedItem(val);
     setSelectedItemObj(rawItem || null);
-    setDiscount(0);
+    setDiscount('');
     setUnitPrice(0);
   };
 
@@ -338,7 +357,12 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     }
     const it = selectedItemObj;
     // v8.0.103 (TD-380): تخفیف ردیف حداکثر برابر مبلغ همان ردیف (همان قاعده سرور)
-    const discountError = lineDiscountError(Number(quantity), Number(unitPrice || 0), Number(discount || 0));
+    const own = ownDiscountOf(discountKind, discount);
+    if (readDiscountPercent(own.discountPercent) === 'invalid') {
+      toast.error(DISCOUNT_PERCENT_ERROR);
+      return;
+    }
+    const discountError = lineDiscountError(Number(quantity), Number(unitPrice || 0), own.discount);
     if (discountError) {
       toast.error(discountError);
       return;
@@ -357,13 +381,13 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       }
     }
 
-    const newLine = { item: it, quantity: Number(quantity), unitPrice: Number(unitPrice || 0), discount: Number(discount || 0) };
+    const newLine = { item: it, quantity: Number(quantity), unitPrice: Number(unitPrice || 0), ...own };
     setDocItems(prev => addInvoiceLine(prev, newLine, location));
     setSelectedItem('');
     setSelectedItemObj(null);
     setQuantity('');
     setUnitPrice('');
-    setDiscount(0);
+    setDiscount('');
   };
 
   // v8.0.107 (TD-384): ارز فاکتور دارای ردیف عوض نمی‌شود (فی ردیف‌ها به ارز فعلی است)
@@ -416,6 +440,10 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     }
     if (serviceCharge.error) {
       toast.error(serviceCharge.error);
+      return;
+    }
+    if (invoiceDiscount.invalid) {
+      toast.error(DISCOUNT_PERCENT_ERROR);
       return;
     }
 
@@ -486,11 +514,13 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       dueDate: dueDay.sent,
       paperNumber: cleanPaperNumber(paperNumber) || null,
       validUntil: status === 'final' ? null : validUntil || null,
+      discountPercent: invoiceDiscount.percent,
+      sellerPersonnelId: seller === undefined ? undefined : seller?.id ?? null,
       // v8.0.104 (TD-381): فقط درصد؛ مبلغ مالیات را سرور با همان قاعده جمع‌های فرم حساب می‌کند
       vatPercent: applyVat ? vatRate : 0,
       serviceChargeAmount: serviceCharge.amount,
       ...(editingDocId && editingVersion ? { version: editingVersion } : {}),
-      items: docItems.map(d => ({ itemId: d.item.id, quantity: d.quantity, unit_price: d.unitPrice, discount: d.discount, location: lineLocationOf(d, location) }))
+      items: docItems.map(d => ({ itemId: d.item.id, quantity: d.quantity, unit_price: d.unitPrice, ...sentDiscount(d, invoiceDiscount.percent), location: lineLocationOf(d, location) }))
     };
 
     // ثبت/ویرایش، شروع گردش‌کار پیش‌فاکتور تازه، بارگذاری سند برای چاپ و ابطال کش صفحات دیگر در useInvoiceSave
@@ -503,8 +533,10 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     });
   };
 
+  const pricedItems = discountedLines(docItems, invoiceDiscount.percent, currency);
+  const underList = useFormUnderListPrice(pricedItems, { day: date, currency, customerPercent: buyer.discountPercent });
   // v7.0.76 (P3-6): Decimal و همان قاعده مالیات سرور (قبلاً ضرب و جمع اعشاری جاوااسکریپت)
-  const { gross: totalSum, discount: totalDiscount, vatAmount, serviceCharge: serviceChargeTotal, payable: finalPrice } = computeInvoiceTotals(docItems, applyVat ? vatRate : 0, currency, serviceCharge.error ? 0 : serviceCharge.amount);
+  const { gross: totalSum, discount: totalDiscount, vatAmount, serviceCharge: serviceChargeTotal, payable: finalPrice } = computeInvoiceTotals(pricedItems, applyVat ? vatRate : 0, currency, serviceCharge.error ? 0 : serviceCharge.amount);
   // v8.0.106 (TD-383): مبالغ فاکتور ارزی با دو رقم اعشار، همان مقدار ذخیره‌شده (پیش‌تر ۲۰۰٫۵ دلار «۲۰۱»)
   const amountDecimals = amountDecimalsOf(currency);
 
@@ -565,6 +597,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
             refNumber={refNumber} date={date} onDateChange={setDate} dueDate={dueDate} onDueDateChange={setDueDate} dueDateFill={dueDay.filledBy}
             paperNumber={paperNumber} onPaperNumberChange={setPaperNumber}
             validUntil={validUntil} validDaysUnread={settingsUnread && validUntilOverride === null} onValidUntilChange={setValidUntil} project={project} onProjectChange={setProject}
+            seller={seller ?? null} onSellerChange={setSeller}
           />
 
           <InvoiceBuyerFields
@@ -578,15 +611,17 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
               location={location} status={status} editingDocId={editingDocId} warehouses={warehouses} currency={currency}
               selectedItem={selectedItem} onItemSelect={handleItemSelect} prices={priceOptions} date={date}
               quantity={quantity} onQuantityChange={setQuantity} unitPrice={unitPrice} onUnitPriceChange={setUnitPrice}
-              discount={discount} onDiscountChange={setDiscount} onAdd={handleAddItem}
+              discount={discount} onDiscountChange={setDiscount} discountKind={discountKind} onDiscountKindChange={setDiscountKind}
+              invoicePercent={invoiceDiscount.percent} onAdd={handleAddItem}
             />
-            <InvoiceLinesList lines={docItems} currency={currency} amountDecimals={amountDecimals} warehouses={warehouses} onRemove={handleRemove}
-              shortages={proformaLineShortages(docItems, { docType, status, headerLocation: location })} />
+            <InvoiceLinesList lines={pricedItems} currency={currency} amountDecimals={amountDecimals} warehouses={warehouses} onRemove={handleRemove}
+              shortages={proformaLineShortages(docItems, { docType, status, headerLocation: location })} underList={underList} />
           </InvoiceFormSection>
 
           {docItems.length > 0 && (
             <InvoiceTotalsPanel
               applyVat={applyVat} onApplyVatChange={setApplyVat} vatRate={vatRate} onVatRateChange={setVatRate}
+              discountPercentField={<InvoiceDiscountPercentField value={invoiceDiscount.text} onChange={invoiceDiscount.setWritten} filledBy={invoiceDiscount.filledBy} />}
               serviceChargeField={<InvoiceServiceChargeField value={serviceChargeText} onChange={setServiceChargeText} error={serviceCharge.error} currency={currency} />}
               gross={totalSum} discount={totalDiscount} vatAmount={vatAmount} serviceCharge={serviceChargeTotal} payable={finalPrice}
               currency={currency} amountDecimals={amountDecimals}
@@ -598,6 +633,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
             <textarea id={`${fieldId}-notes`} value={notes} onChange={e => setNotes(e.target.value)} rows={3} className={INVOICE_FIELD}></textarea>
           </div>
 
+          <UnderListPanel lines={underList.filter(line => line !== null)} customerPercent={buyer.discountPercent} money={amount => formatPersianPrice(amount, currency)} />
           <InvoiceSubmitBar isEditing={isEditing} refNumber={refNumber} disabled={docItems.length === 0 || !canRecordSales || isSaving}
             needs={invoiceSubmitNeeds({ hasBuyer: Boolean(buyerName.trim()), lineCount: docItems.length, itemWaiting: Boolean(selectedItem), rateMissing: exchangeRateError(currency, exchangeRate) !== null, canRecord: canRecordSales })}
             isSaving={isSaving} onCancelEdit={handleCancelEdit} />

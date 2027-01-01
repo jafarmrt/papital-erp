@@ -96,7 +96,7 @@ describe('TD-1292 the sales invoice form is laid out like the other forms (optio
     const onApply = vi.fn();
     render(
       <InvoiceTotalsPanel applyVat={false} onApplyVatChange={onApply} vatRate={10} onVatRateChange={() => undefined}
-        serviceChargeField={null} gross={2000} discount={100} vatAmount={0} serviceCharge={0} payable={1900} currency="IRR" amountDecimals={0} />
+        serviceChargeField={null} discountPercentField={null} gross={2000} discount={100} vatAmount={0} serviceCharge={0} payable={1900} currency="IRR" amountDecimals={0} />
     );
     expect(screen.getByRole('region', { name: TEXT.totals })).toBeTruthy();
     const vat = screen.getByRole('checkbox', { name: TEXT.vat }) as HTMLInputElement;
@@ -125,7 +125,7 @@ describe('TD-1292 the sales invoice form is laid out like the other forms (optio
         onCurrencyChange={() => undefined} exchangeRate={0} onExchangeRateChange={() => undefined} warehouses={[]} warehousesRead={READ_OK} location=""
         onLocationChange={() => undefined} multiWarehouseEdit={false} refNumber="PF-1" date="2026-10-18" onDateChange={() => undefined}
         dueDate="" onDueDateChange={() => undefined} dueDateFill={null} paperNumber="" onPaperNumberChange={() => undefined}
-        validUntil="" onValidUntilChange={() => undefined} project={null} onProjectChange={() => undefined} />
+        validUntil="" onValidUntilChange={() => undefined} project={null} onProjectChange={() => undefined} seller={null} onSellerChange={() => undefined} />
     );
     expect(screen.getByRole('status', { name: TEXT.warehouse })).toBeTruthy();
     const labelled = Array.from(document.querySelectorAll('label[for]')).map(l => document.getElementById(l.getAttribute('for') ?? ''));

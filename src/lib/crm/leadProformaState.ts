@@ -10,6 +10,8 @@ export interface LeadForProforma {
   company?: string | null;
   phone?: string | null;
   currency?: string | null;
+  assignedPersonnelId?: number | null;
+  assignedTo?: string | null;
 }
 
 export interface CustomerForProforma {
@@ -28,6 +30,9 @@ export interface LeadProformaState {
   buyerAddress: string;
   status: 'proforma';
   currency: string;
+  /** v12: the personnel the file is assigned to, the seller the proforma starts with */
+  sellerPersonnelId?: number;
+  sellerName?: string;
 }
 
 /** What the notes of a proforma opened from a sales file began with before this */
@@ -55,5 +60,6 @@ export function leadProformaState(lead: LeadForProforma, customer: CustomerForPr
     buyerAddress: customer?.address || '',
     status: 'proforma',
     currency: lead.currency || 'IRR',
+    ...(lead.assignedPersonnelId ? { sellerPersonnelId: lead.assignedPersonnelId, sellerName: lead.assignedTo ?? '' } : {}),
   };
 }

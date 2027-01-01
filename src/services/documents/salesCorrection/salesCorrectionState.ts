@@ -17,6 +17,8 @@ export interface SalesLineState {
   quantity: FinancialDecimal;
   /** what was written, for a line in the second unit of the item; every price here is of the main one */
   entered: WrittenLine['entered'];
+  /** the percent the discount was made from when the invoice was written */
+  discountPercent: number | null;
   issued: SalesPrice;
   /** of the last correction */
   now: SalesPrice;
@@ -66,7 +68,7 @@ export async function readSalesInvoice(tx: DbExecutor, invoiceId: number): Promi
   const rows = await tx.select({
     id: documentItems.id, itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount,
     itemName: items.name, itemCode: items.code, unit: items.unit,
-    enteredQuantity: documentItems.enteredQuantity, enteredUnit: documentItems.enteredUnit,
+    enteredQuantity: documentItems.enteredQuantity, enteredUnit: documentItems.enteredUnit, discountPercent: documentItems.discountPercent,
   }).from(documentItems)
     .innerJoin(items, eq(items.id, documentItems.itemId))
     .where(and(eq(documentItems.documentId, invoiceId), eq(documentItems.isDeleted, 0)))
@@ -80,7 +82,7 @@ export async function readSalesInvoice(tx: DbExecutor, invoiceId: number): Promi
     const quantity = fin(row.quantity);
     const issued = { unitPrice: fin(row.unitPrice ?? 0), discount: fin(row.discount ?? 0) };
     return {
-      id: row.id, itemId: row.itemId, itemCode: row.itemCode, itemName: row.itemName, unit: row.unit ?? '', quantity, issued, entered: writtenAmounts(row),
+      id: row.id, itemId: row.itemId, itemCode: row.itemCode, itemName: row.itemName, unit: row.unit ?? '', quantity, issued, entered: writtenAmounts(row), discountPercent: row.discountPercent,
       now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       // to the four decimals of every stored amount, so that a price put back leaves nothing
       gross: quantity.multiply(issued.unitPrice).round(4).add(sumOf(own.map(c => fin(c.grossAmount)))),

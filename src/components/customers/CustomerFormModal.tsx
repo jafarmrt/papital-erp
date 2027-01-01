@@ -4,6 +4,7 @@ import { IranianPhoneInput, BankCardInput, ShebaInput } from '../common';
 import { getIranianBankFromCard, getIranianBankFromSheba, formatPersianNumber } from '../../utils';
 import { emailError } from '../../lib/customers/contactChannels';
 import { CustomerRunningAccountField } from './CustomerRunningAccountField';
+import { CustomerDiscountPercentField } from './CustomerDiscountPercentField';
 import { CustomerPaymentDaysField } from './CustomerPaymentDaysField';
 import type { PartyRunningAccount } from '../../lib/accounting/runningAccount';
 import { CustomerChannelFields } from './CustomerChannelFields';
@@ -72,6 +73,8 @@ export interface CustomerPartyForm {
   runningAccount: PartyRunningAccount;
   /** v12: after how many days a sales invoice of this customer is to be paid, as typed; '' for none */
   paymentDays: string;
+  /** v12: the percent discount its new invoices start with, as typed; '' for none */
+  discountPercent: string;
 }
 
 interface CustomerFormModalProps {
@@ -248,7 +251,10 @@ export function CustomerFormModal({
             </div>
 
             {form.partyType !== 'supplier' && (
-              <CustomerPaymentDaysField value={form.paymentDays} onChange={paymentDays => setForm(prev => ({ ...prev, paymentDays }))} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <CustomerPaymentDaysField value={form.paymentDays} onChange={paymentDays => setForm(prev => ({ ...prev, paymentDays }))} />
+                <CustomerDiscountPercentField value={form.discountPercent} onChange={discountPercent => setForm(prev => ({ ...prev, discountPercent }))} />
+              </div>
             )}
 
             {form.partyType !== 'supplier' && (

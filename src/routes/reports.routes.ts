@@ -15,6 +15,7 @@ import {
 } from '../lib/reports/agingReport.js';
 import { LEDGER_CHECK_VOIDED_LIMIT } from '../lib/reports/ledgerCheck.js';
 import { REPORT_COMPARE_MODES, REPORT_PERIOD_UNITS, presetRange } from '../lib/reports/reportPeriods.js';
+import { NO_SELLER_FILTER } from '../lib/reports/saleSeller.js';
 import {
   SALES_CHANNELS, SALES_DIMENSIONS, SALES_REPORT_DEFAULT_LIMIT, SALES_REPORT_EXPORT_LIMIT, SALES_REPORT_MAX_LIMIT,
 } from '../lib/reports/salesReport.js';
@@ -46,6 +47,9 @@ const pageNumber = z.string().regex(/^[1-9]\d{0,5}$/, 'شماره صفحه عد�
 const reportCurrency = z.string().regex(/^(all|[A-Za-z]{3,5})$/, 'ارز گزارش «all» یا کد ارز است');
 const normalizeCurrency = (value: string | undefined) => (value ? (value.toLowerCase() === 'all' ? 'all' : value.toUpperCase()) : 'all');
 
+/** v12: one seller, or the sales that name none */
+const salesSellerInput = z.union([z.literal(NO_SELLER_FILTER), numericIdString]);
+
 const salesQuerySchema = z.object({
   query: z.object({
     from: storageDateParam,
@@ -59,6 +63,7 @@ const salesQuerySchema = z.object({
     projectId: numericIdString.optional(),
     category: z.string().max(200).optional(),
     channel: z.enum(SALES_CHANNELS).optional(),
+    sellerId: salesSellerInput.optional(),
     compare: z.enum(REPORT_COMPARE_MODES).optional(),
     page: pageNumber.optional(),
     limit: pageNumber.optional(),
@@ -87,6 +92,7 @@ router.get('/reports/sales', requirePermission(SALES_REPORT_PERMISSION), validat
     projectId: optionalId(query.projectId),
     category: query.category === undefined ? null : query.category,
     channel: query.channel ?? null,
+    sellerId: query.sellerId ?? null,
     compare: query.compare ?? 'none',
     page: exportAll ? 1 : Number(query.page ?? 1),
     limit,
@@ -168,6 +174,7 @@ const salesChartsQuerySchema = z.object({
     projectId: numericIdString.optional(),
     category: z.string().max(200).optional(),
     channel: z.enum(SALES_CHANNELS).optional(),
+    sellerId: salesSellerInput.optional(),
   }).strict(),
 });
 
@@ -186,6 +193,7 @@ router.get('/reports/sales/charts', requirePermission(SALES_REPORT_PERMISSION), 
     projectId: optionalId(query.projectId),
     category: query.category === undefined ? null : query.category,
     channel: query.channel ?? null,
+    sellerId: query.sellerId ?? null,
   }));
 }));
 

@@ -19,8 +19,8 @@ import { renderWithQuery } from './helpers/queryWrapper';
 const sheet: SalesCorrectionSheet = {
   documentId: 7, refNumber: 'S-7', date: '2026-11-01', partyName: 'فروشگاه نمونه', currency: 'IRR', version: 3, earliestDate: '2026-11-01',
   lines: [
-    { documentItemId: 11, itemId: 1, itemCode: 'A-1', itemName: 'گردنبند', unit: 'عدد', quantity: 10, returned: 2, sold: 10, issuedUnitPrice: 1_000_000, issuedDiscount: 0, unitPrice: 1_000_000, discount: 0 },
-    { documentItemId: 12, itemId: 2, itemCode: 'A-2', itemName: 'دستبند', unit: 'عدد', quantity: 1, returned: 0, sold: 1, issuedUnitPrice: 500_000, issuedDiscount: 0, unitPrice: 400_000, discount: 0 },
+    { documentItemId: 11, itemId: 1, itemCode: 'A-1', itemName: 'گردنبند', unit: 'عدد', quantity: 10, returned: 2, sold: 10, issuedUnitPrice: 1_000_000, issuedDiscount: 0, unitPrice: 1_000_000, discount: 0, discountPercent: null },
+    { documentItemId: 12, itemId: 2, itemCode: 'A-2', itemName: 'دستبند', unit: 'عدد', quantity: 1, returned: 0, sold: 1, issuedUnitPrice: 500_000, issuedDiscount: 0, unitPrice: 400_000, discount: 0, discountPercent: null },
   ],
   corrections: [{
     id: 4, date: '2026-11-10', reason: 'توافق قبلی', amount: -100_000, vatAmount: 0, voucherId: 9, voucherNumber: 19, voucherStatus: 'draft', createdByName: 'کاربر', createdAt: '2026-11-10T08:00:00Z',

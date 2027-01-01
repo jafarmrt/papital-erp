@@ -38,6 +38,7 @@ export interface SalesChartFilters {
   projectId?: number | null;
   category?: string | null;
   channel?: SalesChannel | null;
+  sellerId?: string | null;
 }
 
 export interface SalesChartParams extends SalesChartFilters {

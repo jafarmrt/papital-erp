@@ -14,6 +14,8 @@ import { formatPersianDate } from '../utils/dateUtils.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { priceListMatcher } from '../lib/items/excelPriceColumns.js';
 import { NotFoundError, ValidationError } from '../errors/customErrors.js';
+import { lowestListPrices } from '../services/items/lowestListPrice.js';
+import type { LowestListPrice } from '../lib/invoices/underListPrice.js';
 import { listPricingPage, salePricesOf } from '../services/items/pricingPage.js';
 import { PRICING_PAGE_MAX_LIMIT, PRICING_PAGE_SIZE, PRICING_PRICE_FILTERS } from '../lib/items/pricingPage.js';
 import { idempotency, idempotentTransaction } from '../middleware/idempotency.js';
@@ -120,6 +122,17 @@ const salePricesSchema = z.object({ query: z.object({ ids: pickListIdsString }) 
 router.get('/items/prices/for-items', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(salePricesSchema), asyncHandler(async (req, res) => {
   const { ids } = req.query as unknown as { ids: number[] };
   res.json(await salePricesOf(ids));
+}));
+
+const lowestPricesSchema = z.object({
+  query: z.object({ ids: pickListIdsString, date: storageDateParam, currency: z.string().regex(/^[A-Za-z]{3,5}$/, 'کد ارز نامعتبر است').optional() }),
+});
+
+// GET /items/prices/lowest?ids=&date=&currency= (v12 evaluation): the lowest list price of a day, for the notice of the invoice form
+router.get('/items/prices/lowest', authorizePermission(...READ_PERMISSIONS.itemSalePrices), validate(lowestPricesSchema), asyncHandler(async (req, res) => {
+  const { ids, date, currency } = req.query as unknown as { ids: number[]; date?: string; currency?: string };
+  const lowest = await lowestListPrices(orm, ids, date, currency ?? 'IRR');
+  res.json([...lowest].map(([itemId, price]): LowestListPrice => ({ itemId, price })));
 }));
 
 const salePriceOptionsSchema = z.object({ params: z.object({ id: numericIdString }), query: z.object({ date: storageDateParam }) });

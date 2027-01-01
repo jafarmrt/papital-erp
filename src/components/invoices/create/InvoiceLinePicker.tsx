@@ -13,6 +13,8 @@ import { INVOICE_FIELD, INVOICE_LABEL, INVOICE_NUMBER_FIELD } from './invoiceFor
 import { RialEquivalent } from '../../common/RialEquivalent';
 import { isRialCurrency } from '../../../lib/rialDisplay';
 import { amountDecimalsOf } from '../../../lib/currencyScale';
+import type { LineDiscountKind } from '../../../lib/invoices/invoiceDiscount';
+import { LineDiscountField } from './LineDiscountField';
 
 /** متن‌هایی که آزمون‌ها می‌خوانند */
 export const INVOICE_LINE_TEXT = {
@@ -42,6 +44,10 @@ interface InvoiceLinePickerProps {
   onUnitPriceChange: (value: Amount) => void;
   discount: Amount;
   onDiscountChange: (value: Amount) => void;
+  discountKind: LineDiscountKind;
+  onDiscountKindChange: (kind: LineDiscountKind) => void;
+  /** v12: the percent of the whole invoice, which a line without a discount of its own takes */
+  invoicePercent: number | null;
   onAdd: () => void;
 }
 
@@ -64,7 +70,7 @@ const amountOf = (text: string): Amount => (text ? Number(text) : '');
 export function InvoiceLinePicker(props: InvoiceLinePickerProps) {
   const id = useId();
   const { location, status, editingDocId, warehouses, currency, selectedItem, onItemSelect, prices, date,
-    quantity, onQuantityChange, unitPrice, onUnitPriceChange, discount, onDiscountChange, onAdd } = props;
+    quantity, onQuantityChange, unitPrice, onUnitPriceChange, discount, onDiscountChange, discountKind, onDiscountKindChange, invoicePercent, onAdd } = props;
   // v12 (request 25): lists with no price on the day of the document are offered at today's price, and the form says so
   const missingDay = selectedItem ? prices.filter(p => p.forDay === false) : [];
   const currencyLabel = formatCurrencyLabel(currency);
@@ -119,19 +125,16 @@ export function InvoiceLinePicker(props: InvoiceLinePickerProps) {
         <label htmlFor="invoice-line-quantity" className={INVOICE_LABEL}>تعداد</label>
         <DecimalInput id="invoice-line-quantity" min="0" step="any" value={quantity} onValueChange={v => onQuantityChange(amountOf(v))} className={INVOICE_NUMBER_FIELD} />
       </div>
-      <div className="col-span-1 sm:col-span-2 lg:col-span-3">
+      <div className="col-span-1 sm:col-span-2 lg:col-span-2">
         <div className="flex flex-wrap items-baseline">
           <label htmlFor="invoice-line-unit-price" className={INVOICE_LABEL}>مبلغ واحد ({currencyLabel})</label>
           {isRial && <RialEquivalent inline id="invoice-line-unit-price-equivalent" value={unitPrice} />}
         </div>
         <DecimalInput id="invoice-line-unit-price" aria-describedby={isRial ? 'invoice-line-unit-price-equivalent' : undefined} min="0" value={unitPrice} onValueChange={v => onUnitPriceChange(amountOf(v))} className={INVOICE_NUMBER_FIELD} />
       </div>
-      <div className="col-span-1 sm:col-span-2 lg:col-span-2">
-        <div className="flex flex-wrap items-baseline">
-          <label htmlFor="invoice-line-discount" className={INVOICE_LABEL}>تخفیف ردیف ({currencyLabel})</label>
-          {isRial && <RialEquivalent inline id="invoice-line-discount-equivalent" value={discount} />}
-        </div>
-        <DecimalInput id="invoice-line-discount" aria-describedby={isRial ? 'invoice-line-discount-equivalent' : undefined} min="0" value={discount} onValueChange={v => onDiscountChange(amountOf(v))} className={INVOICE_NUMBER_FIELD} />
+      <div className="col-span-1 sm:col-span-2 lg:col-span-3">
+        <LineDiscountField kind={discountKind} onKindChange={onDiscountKindChange} value={discount} onChange={onDiscountChange}
+          quantity={quantity} unitPrice={unitPrice} currency={currency} invoicePercent={invoicePercent} />
       </div>
       <div className="col-span-1 sm:col-span-6 lg:col-span-2">
         <button type="button" title={INVOICE_LINE_TEXT.shortcut} onClick={(e) => { if (!refuseInvalidDecimalInputs(e.currentTarget)) onAdd(); }}

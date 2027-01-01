@@ -5,7 +5,7 @@ import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { useAskBeforeClose, useCloseOfForm } from '../../../hooks/useAskBeforeClose';
 import { useSalesCorrection } from '../../../hooks/invoices/useSalesCorrection';
 import { SALES_CORRECTION_LABEL, type SalesCorrectionPreview, type SalesCorrectionSheet } from '../../../lib/documents/salesCorrection';
-import { backToIssuedPrices, draftOfSalesSheet, salesCorrectionBlock, salesCorrectionInput, type SalesCorrectionDraft } from '../../../lib/documents/salesCorrectionForm';
+import { backToIssuedPrices, draftOfSalesSheet, salesCorrectionBlock, salesCorrectionInput, withLineField, type SalesCorrectionDraft } from '../../../lib/documents/salesCorrectionForm';
 import { docAmountFormatOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { errorMessageOf, formatPersianCode, formatPersianDate, getTodayIsoDate } from '../../../utils';
 import { ErrorStateView } from '../../common/ErrorStateView';
@@ -93,7 +93,7 @@ function CorrectionForm({ sheet, correction, onClose, closeRef, onRecorded }: Co
       </p>
       <SalesCorrectionTools sheet={sheet} draft={draft} disabled={busy} onApply={change} />
       <SalesCorrectionLines sheet={sheet} lines={draft.lines} amounts={amounts} disabled={busy}
-        onChange={(id, part) => change({ ...draft, lines: draft.lines.map(l => (l.documentItemId === id ? { ...l, ...part } : l)) })} />
+        onChange={(id, field, amount) => change(withLineField(sheet, draft, id, field, amount))} />
       {sheet.corrections.length > 0 && (
         <button type="button" disabled={busy} onClick={() => change(backToIssuedPrices(sheet, draft))}
           className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer disabled:opacity-50">برگرداندن قیمت‌ها به قیمت اول فاکتور</button>

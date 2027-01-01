@@ -43,6 +43,10 @@ export const documents = pgTable('documents', {
   // yet stamped, '' trade receivables, 'colleague' / 'partner' the colleague's running account (src/lib/accounting/runningAccount.ts)
   runningAccount: text('running_account'),
   runningAccountPersonnelId: integer('running_account_personnel_id').references(baseRelations.personnelId),
+  /** The personnel who made the sale of a sales invoice or proforma; NULL when none was named (src/services/documents/documentSeller.ts) */
+  sellerPersonnelId: integer('seller_personnel_id').references(baseRelations.personnelId),
+  /** The percent discount of the whole invoice, for its lines without one of their own; the money is on the lines (src/lib/transactions/discountPercent.ts) */
+  discountPercent: numeric('discount_percent', { precision: 7, scale: 4, mode: 'number' }),
   buyerName: text('buyer_name').default(''),
   buyerCity: text('buyer_city').default(''),
   buyerPhone: text('buyer_phone').default(''),
@@ -73,6 +77,7 @@ export const documents = pgTable('documents', {
 }, (table) => ({
   chk_conversion_extra_cost: check('chk_documents_conversion_extra_cost',
     sql`${table.conversionExtraCost} >= 0 AND (${table.conversionExtraCost} = 0 OR ${table.type} = 'conversion')`),
+  chk_discount_percent: check('chk_documents_discount_percent', sql`${table.discountPercent} BETWEEN 0 AND 100`),
   chk_void_counted_on: check('chk_documents_void_counted_on',
     sql`${table.voidCountedOn} IS NULL OR (${table.isDeleted} = 1 AND erp_date_text_ok(${table.voidCountedOn}, 'iso'::text))`),
   chk_void_counted_online: check('chk_documents_void_counted_online', sql`${table.voidCountedOnline} IN (0, 1)`),
@@ -98,6 +103,7 @@ export const documents = pgTable('documents', {
   idx_documents_running_account_personnel_id: index('idx_documents_running_account_personnel_id').on(table.runningAccountPersonnelId).where(sql`${table.runningAccountPersonnelId} IS NOT NULL`),
   // v9.0.449 (TD-614): an index leading with each foreign key column (migration 0094)
   idx_documents_crm_lead_id: index('idx_documents_crm_lead_id').on(table.crmLeadId).where(sql`${table.crmLeadId} IS NOT NULL`),
+  idx_documents_seller_personnel_id: index('idx_documents_seller_personnel_id').on(table.sellerPersonnelId).where(sql`${table.sellerPersonnelId} IS NOT NULL`),
   idx_documents_recipient_personnel_id: index('idx_documents_recipient_personnel_id').on(table.recipientPersonnelId).where(sql`${table.recipientPersonnelId} IS NOT NULL`),
 }));
 registerColumnRef('documents.id', () => documents.id);
@@ -133,6 +139,8 @@ export const documentItems = pgTable('document_items', {
   quantity: numeric('quantity', { precision: 18, scale: 4, mode: 'number' }).notNull(),
   unitPrice: unitPriceNumeric('unit_price').default(sql`0`),
   discount: moneyNumeric('discount').default(sql`0`),
+  /** The percent `discount` was made from; NULL for an amount written by hand (src/lib/transactions/discountPercent.ts) */
+  discountPercent: numeric('discount_percent', { precision: 7, scale: 4, mode: 'number' }),
   location: text('location').default('main'),
   isDeleted: integer('is_deleted').default(0),
   // v12: the user confirmed that this zero-price line of a receipt or purchase is donated goods (incomingLineCost.ts)
@@ -150,6 +158,7 @@ export const documentItems = pgTable('document_items', {
   chk_entered_unit: check('chk_document_items_entered_unit', sql`(${table.enteredUnit} IS NULL AND ${table.enteredQuantity} IS NULL AND ${table.enteredRatio} IS NULL) OR (${table.enteredUnit} IS NOT NULL AND btrim(${table.enteredUnit}) <> '' AND ${table.enteredQuantity} IS NOT NULL AND ${table.enteredQuantity} >= 0 AND ${table.enteredRatio} IS NOT NULL AND ${table.enteredRatio} > 0)`),
   chk_conversion_side: check('chk_document_items_conversion_side', sql`${table.conversionSide} IS NULL OR ${table.conversionSide} IN ('out', 'in')`),
   chk_void_counted: check('chk_document_items_void_counted', sql`${table.voidCounted} IN (0, 1)`),
+  chk_discount_percent: check('chk_document_items_discount_percent', sql`${table.discountPercent} BETWEEN 0 AND 100`),
   chk_donated: check('chk_document_items_donated', sql`${table.donated} IN (0, 1)`),
   idx_doc_id: index('doc_items_doc_id').on(table.documentId),
   idx_item_id: index('doc_items_item_id').on(table.itemId),

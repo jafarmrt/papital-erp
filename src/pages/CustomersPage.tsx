@@ -37,6 +37,7 @@ import { CustomerTagsWindow } from '../components/customers/CustomerTagsWindow';
 import { useCustomerTagsQuery } from '../hooks/queries/useCustomerTagQueries';
 import { ListStateRow } from '../components/common/ListState';
 import { PAYMENT_DAYS_ERROR, readPaymentDays } from '../lib/customers/paymentDays';
+import { DISCOUNT_PERCENT_ERROR, readDiscountPercent } from '../lib/transactions/discountPercent';
 import { readStateOf } from '../lib/readState';
 
 export default function CustomersPage({ user }: { user: User }) {
@@ -126,6 +127,7 @@ export default function CustomersPage({ user }: { user: User }) {
     personnelId: '' as number | '',
     runningAccount: '' as PartyRunningAccount,
     paymentDays: '',
+    discountPercent: '',
     bankInfo: {
       bankName: '',
       accountNumber: '',
@@ -209,6 +211,11 @@ export default function CustomersPage({ user }: { user: User }) {
       toast.error(PAYMENT_DAYS_ERROR);
       return;
     }
+    const discountPercent = form.partyType === 'supplier' ? null : readDiscountPercent(form.discountPercent);
+    if (discountPercent === 'invalid') {
+      toast.error(DISCOUNT_PERCENT_ERROR);
+      return;
+    }
 
     const activeContacts = contacts
       .filter(c => c.name.trim() || c.phone.trim() || c.email.trim())
@@ -227,6 +234,7 @@ export default function CustomersPage({ user }: { user: User }) {
       personnelId: form.partyType !== 'supplier' && form.runningAccount && form.personnelId ? form.personnelId : null,
       runningAccount: form.partyType !== 'supplier' ? form.runningAccount : '',
       paymentDays,
+      discountPercent,
       bankInfo: form.bankInfo,
       contacts: activeContacts,
       // the fields the duplicate check, the orders and the sales files read say what the contact people say
@@ -260,6 +268,7 @@ export default function CustomersPage({ user }: { user: User }) {
       personnelId: '',
       runningAccount: '',
       paymentDays: '',
+      discountPercent: '',
       bankInfo: {
         bankName: '',
         accountNumber: '',
@@ -292,6 +301,7 @@ export default function CustomersPage({ user }: { user: User }) {
       personnelId: c.personnelId ?? '',
       runningAccount: (c.runningAccount ?? '') as PartyRunningAccount,
       paymentDays: c.paymentDays === null || c.paymentDays === undefined ? '' : String(c.paymentDays),
+      discountPercent: c.discountPercent === null || c.discountPercent === undefined ? '' : String(c.discountPercent),
       bankInfo: {
         bankName: rawBank.bankName || '',
         accountNumber: rawBank.accountNumber || '',

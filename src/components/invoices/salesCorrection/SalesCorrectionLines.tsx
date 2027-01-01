@@ -10,7 +10,7 @@ interface SalesCorrectionLinesProps {
   lines: SalesLineDraft[];
   amounts: DocAmountFormat;
   disabled: boolean;
-  onChange: (documentItemId: number, change: Partial<SalesLineDraft>) => void;
+  onChange: (documentItemId: number, field: 'unitPrice' | 'discount', amount: number) => void;
 }
 
 /** v12 request 9: the lines of the invoice with the price now, the price it was issued with, and the fields for the right one */
@@ -27,7 +27,7 @@ export function SalesCorrectionLines({ sheet, lines, amounts, disabled, onChange
           <div>
             <label htmlFor={id} className="block mb-1 text-[11px] font-bold text-slate-600">{label}<span className="sr-only"> {line.itemName}</span></label>
             <FinancialAmountInput id={id} value={own[key]} currency={sheet.currency} variant="compact" disabled={disabled}
-              onChange={amount => onChange(line.documentItemId, { [key]: amount })} />
+              onChange={amount => onChange(line.documentItemId, key, amount)} />
           </div>
         );
         return (
@@ -44,7 +44,7 @@ export function SalesCorrectionLines({ sheet, lines, amounts, disabled, onChange
               )}
             </div>
             {field('unitPrice', `sales-correction-price-${line.documentItemId}`, `قیمت درست هر ${line.enteredUnit ?? 'واحد'}`)}
-            {field('discount', `sales-correction-discount-${line.documentItemId}`, 'تخفیف درست کل ردیف')}
+            {field('discount', `sales-correction-discount-${line.documentItemId}`, `تخفیف درست کل ردیف${own.discountPercent ? ` (${formatPersianNumber(own.discountPercent)}٪)` : ''}`)}
           </li>
         );
       })}

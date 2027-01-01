@@ -7,7 +7,7 @@ import { correctedInvoice } from '../../lib/invoices/correctedInvoice';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 
 const line = (documentItemId: number, quantity: number, unitPrice: number, discount = 0, issuedUnitPrice = unitPrice) => ({
-  documentItemId, itemId: documentItemId, itemCode: `B-${documentItemId}`, itemName: 'bead', unit: 'piece', quantity, returned: 0, sold: quantity, issuedUnitPrice, issuedDiscount: 0, unitPrice, discount,
+  documentItemId, itemId: documentItemId, itemCode: `B-${documentItemId}`, itemName: 'bead', unit: 'piece', quantity, returned: 0, sold: quantity, issuedUnitPrice, issuedDiscount: 0, unitPrice, discount, discountPercent: null,
 });
 const sheetOf = (currency: string, lines: SalesCorrectionSheet['lines']): SalesCorrectionSheet => ({
   documentId: 7, refNumber: 'S-7', date: '2026-11-01', partyName: 'buyer', currency, version: 3, earliestDate: '2026-11-01', lines, corrections: [],
@@ -47,7 +47,7 @@ describe('the form of a sales price correction', () => {
   });
 
   it('goes back to the prices of the issue', () => {
-    expect(backToIssuedPrices(sheet, draft).lines[1]).toEqual({ documentItemId: 2, unitPrice: 60_000, discount: 0 });
+    expect(backToIssuedPrices(sheet, draft).lines[1]).toEqual({ documentItemId: 2, unitPrice: 60_000, discount: 0, discountPercent: null });
   });
 
   it('says what is missing', () => {

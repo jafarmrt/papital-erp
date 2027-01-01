@@ -6,7 +6,7 @@ import type { SalesInvoiceState, SalesLineState } from '../../services/documents
 
 const RIAL: InvoiceVat = { percent: 0, issued: fin(0), currency: 'IRR' };
 const line = (id: number, quantity: number, unitPrice: number, discount = 0, more: Partial<SalesLineState> = {}): SalesLineState => ({
-  id, itemId: id, itemCode: `B-${id}`, itemName: 'bead', unit: 'piece', quantity: fin(quantity), entered: null,
+  id, itemId: id, itemCode: `B-${id}`, itemName: 'bead', unit: 'piece', quantity: fin(quantity), entered: null, discountPercent: null,
   issued: { unitPrice: fin(unitPrice), discount: fin(discount) }, now: { unitPrice: fin(unitPrice), discount: fin(discount) },
   gross: fin(quantity).multiply(unitPrice), discount: fin(discount), ...more,
 });

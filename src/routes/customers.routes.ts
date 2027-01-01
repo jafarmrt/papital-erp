@@ -22,6 +22,7 @@ import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { partyRowsForUser } from '../services/customers/partyBankInfoAccess.js';
 import { customerListConditions, listCustomerPicks } from '../services/customers/customerPickList.js';
 import { customerTagNames, setCustomerTags, tagsByCustomer } from '../services/customers/customerTags.service.js';
+import { CUSTOMER_DISCOUNT_PERCENT_LABEL, DISCOUNT_PERCENT_ERROR, readDiscountPercent } from '../lib/transactions/discountPercent.js';
 import { PAYMENT_DAYS_ERROR, PAYMENT_DAYS_LABEL, PAYMENT_DAYS_MAX } from '../lib/customers/paymentDays.js';
 import { CUSTOMER_TAGS_PER_PARTY_MAX } from '../lib/customers/customerTags.js';
 
@@ -100,6 +101,9 @@ const bankInfoSchema = z.object({
 /** v12: after how many days its sales invoices are to be paid; null for none, not sent for no change */
 const paymentDaysInput = z.number(PAYMENT_DAYS_ERROR).int(PAYMENT_DAYS_ERROR).min(0, PAYMENT_DAYS_ERROR).max(PAYMENT_DAYS_MAX, PAYMENT_DAYS_ERROR).nullable().optional();
 
+/** v12: the percent discount the invoice form proposes for it; null for none, not sent for no change */
+const discountPercentInput = z.number(DISCOUNT_PERCENT_ERROR).refine(percent => readDiscountPercent(percent) !== 'invalid', DISCOUNT_PERCENT_ERROR).nullable().optional();
+
 const customerSchema = z.object({
   name: z.string().min(1, 'نام طرف حساب الزامی است').max(150),
   contactName: z.string().max(100).optional().default(''),
@@ -120,6 +124,7 @@ const customerSchema = z.object({
   personnelId: z.coerce.number().int().positive('همکار معتبر نیست').max(2147483647).nullable().optional(),
   runningAccount: z.enum(['', 'colleague', 'partner']).nullable().optional(),
   paymentDays: paymentDaysInput,
+  discountPercent: discountPercentInput,
   ...contactChannelFields,
 });
 
@@ -169,6 +174,7 @@ const customerPatchSchema = z.object({
   personnelId: z.coerce.number().int().positive('همکار معتبر نیست').max(2147483647).nullable().optional(),
   runningAccount: z.enum(['', 'colleague', 'partner']).nullable().optional(),
   paymentDays: paymentDaysInput,
+  discountPercent: discountPercentInput,
   ...contactChannelFields,
 });
 
@@ -264,6 +270,7 @@ router.get('/customers/export-excel', authorizePermission(...READ_PERMISSIONS.cu
       'نوع طرف حساب': pType,
       'دسته تامین': c.supplierCategory || '',
       [PAYMENT_DAYS_LABEL]: c.paymentDays ?? '',
+      [CUSTOMER_DISCOUNT_PERCENT_LABEL]: c.discountPercent ?? '',
       'کشور': c.country || 'ایران',
       'استان': c.province || '',
       'شهر': c.city || '',
@@ -359,6 +366,7 @@ router.post('/customers', authorizePermission('customers.manage'), validate(crea
       personnelId: req.body.personnelId,
       runningAccount: req.body.runningAccount,
       paymentDays: req.body.paymentDays,
+      discountPercent: req.body.discountPercent,
     }, tx);
     const tagNames = tagIds === undefined ? [] : (await setCustomerTags(tx, row.id, tagIds, req.user?.id ?? null)).after;
 
@@ -411,6 +419,7 @@ router.put('/customers/:id', authorizePermission('customers.manage'), validate(u
       personnelId: req.body.personnelId,
       runningAccount: req.body.runningAccount,
       paymentDays: req.body.paymentDays,
+      discountPercent: req.body.discountPercent,
       version: req.body.version,
       expectedVersion: req.body.expectedVersion
     }, tx);

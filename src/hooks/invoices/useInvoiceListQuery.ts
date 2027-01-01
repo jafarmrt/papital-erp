@@ -18,6 +18,7 @@ export function useInvoiceListQuery() {
   const [endDate, setEndDate] = useState<string>('');
   const [filterType, setFilterType] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterSeller, setFilterSeller] = useState<string>('');
   const [pageSize, setPageSize] = useState(50);
 
   // v9.0.402 (TD-828): a link may open the list searched by a document number (`/invoices?search=1001`, the reserved items
@@ -30,7 +31,7 @@ export function useInvoiceListQuery() {
 
   // TD-235 (بند ۵): صفحه به کلید فیلترها گره خورده است؛ با تغییر فیلتر یا جستجو همان رندر صفحه ۱ را می‌خواهد
   // (پیش‌تر یک effect پس از رندر صفحه را ۱ می‌کرد و در این فاصله یک درخواست اضافه با صفحه قبلی می‌رفت).
-  const filterKey = JSON.stringify([debouncedSearchQuery, filterType, filterStatus, startDate, endDate, pageSize]);
+  const filterKey = JSON.stringify([debouncedSearchQuery, filterType, filterStatus, filterSeller, startDate, endDate, pageSize]);
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
   const page = pageState.key === filterKey ? pageState.page : 1;
   const setPage = useCallback((next: SetStateAction<number>) => {
@@ -52,6 +53,7 @@ export function useInvoiceListQuery() {
     status: typeFilter.status,
     overdue: typeFilter.overdue,
     awaitingApproval: typeFilter.awaitingApproval,
+    sellerId: filterSeller || undefined,
     startDate: extractDateString(startDate) || undefined,
     endDate: extractDateString(endDate) || undefined,
   };
@@ -73,13 +75,14 @@ export function useInvoiceListQuery() {
   }, [result]);
   const totalItems = result?.total || safeDocs.length;
 
-  const hasActiveFilters = Boolean(startDate || endDate || search || filterType !== 'all' || filterStatus !== 'all');
+  const hasActiveFilters = Boolean(startDate || endDate || search || filterType !== 'all' || filterStatus !== 'all' || filterSeller);
   const clearFilters = () => {
     setStartDate('');
     setEndDate('');
     clearSearch();
     setFilterType('all');
     setFilterStatus('all');
+    setFilterSeller('');
   };
 
   return {
@@ -88,6 +91,7 @@ export function useInvoiceListQuery() {
     endDate, setEndDate,
     filterType, setFilterType,
     filterStatus, setFilterStatus,
+    filterSeller, setFilterSeller,
     page, setPage,
     pageSize, setPageSize,
     safeDocs, totalItems, totalPages, loading,

@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { isoToJalaliDate } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
+import { DocumentSellerFilter } from '../../documents/DocumentSellerFilter';
 import type { InvoiceListQueryState } from '../../../hooks/invoices/useInvoiceListQuery';
 import { CONVERSION_TITLE, CONVERSION_TYPE } from '../../../lib/documents/itemConversion';
 import { OVERDUE_FILTER, SALES_PROFORMA_FILTER } from '../../../lib/invoices/invoiceListDocuments';
@@ -13,7 +14,7 @@ import { OVERDUE_DOCUMENT_TYPES, OVERDUE_LABEL } from '../../../lib/transactions
 /** TD-080 (بخش ۳): نوار فیلتر لیست اسناد (جستجو، نوع، وضعیت، بازه تاریخ، پاک کردن شرط‌های جستجو) */
 export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) {
   const {
-    search, setSearch, filterType, setFilterType, filterStatus, setFilterStatus,
+    search, setSearch, filterType, setFilterType, filterStatus, setFilterStatus, filterSeller, setFilterSeller,
     startDate, setStartDate, endDate, setEndDate, hasActiveFilters, clearFilters,
   } = query;
   // v12: the server finds the overdue documents whose amounts the reader sees (`unpaidReadableBy`)
@@ -63,6 +64,9 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         <option value={AWAITING_APPROVAL_FILTER}>{INVOICE_AWAITING_LABEL} (فاکتور فروش)</option>
         <option value={OVERDUE_FILTER}>{OVERDUE_LABEL} (با ماندهٔ تسویه‌نشده)</option>
       </select>
+
+      <DocumentSellerFilter value={filterSeller} onChange={setFilterSeller}
+        className="text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 font-medium max-w-48" />
 
       {/* Date Pickers */}
       <div className="flex gap-2 items-center flex-wrap">

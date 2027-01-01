@@ -74,6 +74,8 @@ export const READ_PERMISSIONS = {
   documentCosts: ['products.view'],
   /** پرونده یک سند و پیوست‌هایش: بخش اسناد و کارتابل تأیید (`workflow.view`) */
   documentRecord: ['documents.view', 'documents.create', 'documents.edit', 'workflow.view'],
+  /** v12: names of the sellers on sales documents (`/documents/sellers`): the filters of the document list and of the sales report */
+  documentSellers: ['documents.view', 'documents.create', 'documents.edit', 'reports.sales'],
   /**
    * شماره بعدی سند (`/documents/next-ref`): فرم‌هایی که سند ثبت می‌کنند — فاکتور و حواله، رسید و حواله انبار، انبارگردانی
    * و انتقال بین انبارها (v9.0.277، B16-04: `documents.finalize` که صفحه ورود و خروج انبار را باز می‌کند)
@@ -109,6 +111,8 @@ export const READ_PERMISSIONS = {
   itemPrices: ['products.view', 'products.edit_price'],
   /** فهرست قیمت فروش یک کالا (`/items/:id/prices`): صفحه قیمت‌گذاری و فرم فاکتور و حواله که قیمت را از آن پیشنهاد می‌کند */
   itemSalePrices: ['products.view', 'products.edit_price', 'documents.create', 'documents.edit'],
+  /** v12: the lines of a sales document under the list price (`/documents/:id/under-list-price`): who reads sale prices, and who approves the document */
+  documentUnderList: ['products.view', 'products.edit_price', 'documents.create', 'documents.edit', 'documents.finalize', 'workflow.approve'],
   personnel: [
     'personnel.view', 'personnel.manage', 'piecework.view', 'projects.view', 'accounting.view', 'crm.view',
     'documents.view', 'documents.create', 'warehouse.in',
