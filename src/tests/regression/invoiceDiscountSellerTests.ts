@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { crmLeads, personnel } from '../../db/schema.js';
 import type { UnderListNotice } from '../../lib/invoices/underListPrice.js';
+import { NO_SELLER_LABEL } from '../../lib/reports/saleSeller.js';
 import type { SalesReport } from '../../lib/reports/salesReport.js';
 import { ItemPricingService } from '../../services/items/itemPricing.service.js';
 import { closeDocumentWorkflow } from '../fixtures/documentWorkflow.js';
@@ -217,12 +218,12 @@ async function sellerCase(h: Harness, wrong: string[]): Promise<string> {
   const sums = [`${one.name}:2:101000`, `${two.name}:2:65000`].sort().join(' | ');
   expectEqual(wrong, 'the report by seller', text(await report('groupBy=seller')), sums);
   const plain = await sale(9_000);
-  expectEqual(wrong, 'a sale without a seller', text(await report('groupBy=seller&sellerId=none')), 'بی فروشنده:1:9000');
+  expectEqual(wrong, 'a sale without a seller', text(await report('groupBy=seller&sellerId=none')), `${NO_SELLER_LABEL}:1:9000`);
   expectEqual(wrong, 'the sales of one seller by goods', (await report(`groupBy=item&sellerId=${one.id}`)).totals.netAfterReturns.replace(/\.0+$/, ''), '101000');
   expectEqual(wrong, 'the ledger line of a filtered report', (await report(`sellerId=${one.id}`)).ledgerUnavailable, 'filtered');
   const moved = await h.put(`/api/documents/${named}/seller`, { sellerPersonnelId: two.id, version: await docVersion(h, named) });
   if (moved.status !== 200) wrong.push(`moving the sale answered ${brief(moved)}, expected 200`);
-  expectEqual(wrong, 'the report after the sale moved, its return too', text(await report('groupBy=seller')), [`${one.name}:1:1000`, `${two.name}:3:165000`, 'بی فروشنده:1:9000'].sort().join(' | '));
+  expectEqual(wrong, 'the report after the sale moved, its return too', text(await report('groupBy=seller')), [`${one.name}:1:1000`, `${two.name}:3:165000`, `${NO_SELLER_LABEL}:1:9000`].sort().join(' | '));
   const charts = await h.get(`/api/reports/sales/charts?from=${f.today}&to=${f.today}&partyId=${buyer.id}&sellerId=none`);
   expectEqual(wrong, 'the charts of a seller filter', `${charts.status} ${Number((charts.body as { total?: string }).total)}`, '200 9000');
 
