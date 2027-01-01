@@ -216,7 +216,7 @@ export function CRMInteractionModal({
                   id={`${fieldId}-title`}
                   type="text"
                   required
-                  placeholder="مثلاً: تماس جهت بررسی قیمت کاشی‌ها"
+                  placeholder="مثلاً: تماس برای قیمت گردنبندهای فیروزه"
                   value={activityForm.title}
                   onChange={(e) => setActivityForm({ ...activityForm, title: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 focus:bg-white transition-all"

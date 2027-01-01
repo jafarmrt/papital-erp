@@ -19,8 +19,8 @@ describe('proforma state from a sales lead (OBS-R2-30)', () => {
   });
 
   it('is what the sales leads page sends to the proforma form', () => {
-    const page = readFileSync(join(__dirname, '../../pages/CRMPage.tsx'), 'utf8');
-    expect(page).toContain('leadProformaState(lead, res.customer)');
+    const page = readFileSync(join(__dirname, '../../hooks/crm/useLeadProformaIssue.ts'), 'utf8');
+    expect(page).toContain('leadProformaState(lead, res.customer, picked.lines)');
     expect(page).not.toMatch(/buyerAddress:[^\n]*lead\.notes/);
   });
 });

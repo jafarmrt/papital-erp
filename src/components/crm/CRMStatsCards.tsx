@@ -1,10 +1,37 @@
-import { Target, Plus, Briefcase, TrendingUp, CheckCircle2, Clock } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Target, Plus, Briefcase, TrendingUp, CheckCircle2, Clock, type LucideIcon } from 'lucide-react';
 import { UNKNOWN_NUMBER, knownCount } from '../../lib/readState';
 import type { CrmStats } from '../../lib/crm/leadCurrencyTotals';
 import { CurrencyTotalsLines } from './CurrencyTotals';
 
-/** whose follow-ups the card counts; nothing until the server says it */
+/** whose follow-ups the card counts, and of which files; nothing until the server says it */
 const FOLLOWUPS_OF = { mine: ' شما', all: ' همه همکاران' };
+const FILTERED_FOLLOWUPS_OF = { mine: ' شما در این پرونده‌ها', all: ' این پرونده‌ها' };
+const followupsOf = (stats: Partial<CrmStats>) =>
+  (stats.pendingFollowupsScope ? (stats.filtered ? FILTERED_FOLLOWUPS_OF : FOLLOWUPS_OF)[stats.pendingFollowupsScope] : '');
+
+interface StatCardProps {
+  icon: LucideIcon;
+  iconClass: string;
+  label: string;
+  /** takes the whole row while two cards stand in one */
+  wide?: boolean;
+  children: ReactNode;
+}
+
+function StatCard({ icon: Icon, iconClass, label, wide = false, children }: StatCardProps) {
+  return (
+    <div className={`bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 sm:p-3.5 flex items-center gap-3 min-w-0 ${wide ? 'col-span-2 xl:col-span-1' : ''}`}>
+      <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>
+        <Icon size={20} />
+      </div>
+      <div className="min-w-0">
+        <p className="text-[11px] text-slate-400">{label}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 interface CRMStatsCardsProps {
   stats: Partial<CrmStats>;
@@ -44,50 +71,26 @@ export function CRMStatsCards({ stats, known, onOpenLeadModal }: CRMStatsCardsPr
         </div>
       </div>
 
-      {/* Stats Cards Row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-800/80">
-        <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3.5 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-            <Briefcase size={20} />
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400">فرصت‌های فعال</p>
-            <p className="text-lg font-black text-white">{knownCount({ known }, stats?.activeLeadsCount || 0)} مورد</p>
-          </div>
-        </div>
-
-        <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3.5 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-            <TrendingUp size={20} />
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400">ارزش کل قیف فروش</p>
-            {known
-              ? <CurrencyTotalsLines totals={pipeline} className="text-lg font-black text-amber-300" labelClassName="text-[10px] text-slate-400 font-normal" />
-              : <p className="text-lg font-black text-amber-300">{UNKNOWN_NUMBER}</p>}
-          </div>
-        </div>
-
-        <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3.5 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-            <CheckCircle2 size={20} />
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400">معاملات بسته شده (موفق)</p>
-            <p className="text-lg font-black text-emerald-400">{knownCount({ known }, stats?.wonLeadsCount || 0)} مورد</p>
-          </div>
-        </div>
-
-        <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3.5 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
-            <Clock size={20} />
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400">پیگیری امروز و معوق{stats?.pendingFollowupsScope ? FOLLOWUPS_OF[stats.pendingFollowupsScope] : ''}</p>
-            <p className="text-lg font-black text-rose-300">{knownCount({ known }, stats?.pendingFollowupsCount || 0)} کار</p>
-          </div>
-        </div>
+      {/* Stats Cards Row. v12 evaluation: the value takes the whole row until the screen is wide, so a long amount fits */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-800/80">
+        <StatCard icon={TrendingUp} iconClass="bg-amber-500/20 text-amber-400" label="ارزش کل قیف فروش" wide>
+          {known
+            ? <CurrencyTotalsLines totals={pipeline} className="text-base sm:text-lg font-black text-amber-300" labelClassName="text-[10px] text-slate-400 font-normal" />
+            : <p className="text-lg font-black text-amber-300">{UNKNOWN_NUMBER}</p>}
+        </StatCard>
+        <StatCard icon={Briefcase} iconClass="bg-blue-500/20 text-blue-400" label="فرصت‌های فعال">
+          <p className="text-lg font-black text-white">{knownCount({ known }, stats?.activeLeadsCount || 0)} مورد</p>
+        </StatCard>
+        <StatCard icon={CheckCircle2} iconClass="bg-emerald-500/20 text-emerald-400" label="معاملات بسته شده (موفق)">
+          <p className="text-lg font-black text-emerald-400">{knownCount({ known }, stats?.wonLeadsCount || 0)} مورد</p>
+        </StatCard>
+        <StatCard icon={Clock} iconClass="bg-rose-500/20 text-rose-400" label={`پیگیری امروز و معوق${followupsOf(stats)}`} wide>
+          <p className="text-lg font-black text-rose-300">{knownCount({ known }, stats?.pendingFollowupsCount || 0)} کار</p>
+        </StatCard>
       </div>
+      {known && stats.filtered && (
+        <p className="text-[11px] text-slate-300 mt-3" role="status">این چهار عدد فقط از پرونده‌هایی است که با شرط‌های جست‌وجوی صفحه پیدا می‌شوند.</p>
+      )}
     </div>
   );
 }
