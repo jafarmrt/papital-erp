@@ -101,7 +101,7 @@ export async function listProcurementOrders(
   const lines = await db.select().from(documentItems).where(and(
     inArray(documentItems.documentId, pageRows.map(row => row.doc.id)),
     eq(documentItems.isDeleted, 0),
-  ));
+  )).orderBy(documentItems.id);
   const itemIds = [...new Set(lines.map(line => line.itemId))];
   const catalog = itemIds.length === 0 ? [] : await db.select({ id: items.id, code: items.code, name: items.name, unit: items.unit })
     .from(items).where(inArray(items.id, itemIds));
