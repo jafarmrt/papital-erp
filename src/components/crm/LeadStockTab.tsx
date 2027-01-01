@@ -77,7 +77,7 @@ export function LeadStockTab({ currency, picks, onPick, onIssue }: LeadStockTabP
     loading: loading || serverSearch.isFetching,
     error: itemsRead.error ?? warehousesRead.error ?? serverSearch.error,
     known: itemsRead.data !== undefined && warehousesRead.data !== undefined,
-    retry: () => Promise.all([itemsQuery.refetch(), warehousesQuery.refetch()]),
+    retry: () => Promise.all([itemsQuery, warehousesQuery, serverSearch].filter(query => query.isError).map(query => query.refetch())),
   };
 
   const pricesRead = useItemSalePricesQuery(shown.map(item => Number(item.id)), mayPrice && !loading);
