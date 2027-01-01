@@ -253,7 +253,7 @@ export function SearchableSelect({
         onKeyDown={onButtonKeyDown}
         className={cn(
           "w-full bg-white border border-slate-200 rounded-xl shadow-2xs text-xs px-3 py-2 flex items-center justify-between focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800",
-          disabled && "bg-slate-100 text-slate-400 cursor-not-allowed border-slate-200",
+          disabled && "bg-slate-100 text-slate-600 cursor-not-allowed border-slate-200",
           className
         )}
       >

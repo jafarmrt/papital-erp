@@ -151,7 +151,7 @@ export default function InventoryStatusPage() {
                   <span className="text-xs font-sans text-slate-500 font-normal mr-1">{rial.label}</span>
                 </h3>
               </div>
-              <div className="mt-4 pt-3 border-t flex justify-between items-center text-xs text-slate-400">
+              <div className="mt-4 pt-3 border-t flex justify-between items-center text-xs text-slate-500">
                 <span className="flex items-center gap-1">بر پایه میانگین موزون بها</span>
                 <span className="text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full text-[10px]">ارزش زنده</span>
               </div>
@@ -171,7 +171,7 @@ export default function InventoryStatusPage() {
                   {stats ? `${formatPersianNumber(stats.totalProducts)} محصول / ${formatPersianNumber(stats.totalMaterials)} مواد اولیه` : '-'}
                 </h3>
               </div>
-              <div className="mt-4 pt-3 border-t flex justify-between items-center text-xs text-slate-400">
+              <div className="mt-4 pt-3 border-t flex justify-between items-center text-xs text-slate-500">
                 <span className="flex items-center gap-1">پایگاه‌داده انبار</span>
                 <span className="text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full text-[10px]">فعال</span>
               </div>

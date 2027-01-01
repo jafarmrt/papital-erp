@@ -163,7 +163,7 @@ export default function InventoryRebuildModal({
                       <div key={idx} className="p-2.5 flex items-center justify-between hover:bg-slate-50">
                         <div>
                           <span className="font-bold text-slate-800">{d.itemName}</span>
-                          <span className="font-mono text-slate-400 mr-2">(<CodeText value={d.itemCode} />)</span>
+                          <span className="font-mono text-slate-500 mr-2">(<CodeText value={d.itemCode} />)</span>
                         </div>
                         <div className="flex items-center gap-3 font-mono">
                           <span className="text-slate-500">قبل: {d.beforeStock}</span>

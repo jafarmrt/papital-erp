@@ -522,7 +522,7 @@ export function SplitOrderModal({
                         <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
                         <td className="p-2.5">
                           <span className="font-bold text-slate-900 block">{item.itemName}</span>
-                          <span className="text-[11px] text-slate-400 font-mono"><CodeText value={item.itemCode} fallback="فاقد کد" /></span>
+                          <span className="text-[11px] text-slate-500 font-mono"><CodeText value={item.itemCode} fallback="فاقد کد" /></span>
                         </td>
                         <td className="p-2.5 text-center font-bold text-slate-600">{item.unit || 'عدد'}</td>
                         <td className="p-2.5 text-center font-mono font-bold text-slate-800">
@@ -761,7 +761,7 @@ export function SplitOrderModal({
                                 <td className="p-2 text-center font-mono text-slate-500">{formatPersianNumber(itIdx + 1)}</td>
                                 <td className="p-2">
                                   <span className="font-bold text-slate-900 block">{it.itemName}</span>
-                                  <span className="text-[11px] text-slate-400 font-mono"><CodeText value={it.itemCode} /></span>
+                                  <span className="text-[11px] text-slate-500 font-mono"><CodeText value={it.itemCode} /></span>
                                 </td>
                                 <td className="p-2 text-center font-bold text-slate-600">{it.unit}</td>
                                 <td className="p-2 text-center">

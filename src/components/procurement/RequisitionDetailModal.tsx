@@ -199,7 +199,7 @@ export function RequisitionDetailModal({
                   ? 'bg-amber-100/70 border-amber-300 text-amber-950 font-black ring-2 ring-amber-400/30'
                   : (isOrderedStage || isReceivedStage)
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-white border-slate-200 text-slate-400'
+                    : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
                   isPendingStage
@@ -222,7 +222,7 @@ export function RequisitionDetailModal({
                   ? 'bg-sky-100/70 border-sky-300 text-sky-950 font-black ring-2 ring-sky-400/30'
                   : isReceivedStage
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-white border-slate-200 text-slate-400'
+                    : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
                   isOrderedStage
@@ -243,7 +243,7 @@ export function RequisitionDetailModal({
               <div className={`p-2.5 rounded-xl border flex items-center gap-2 ${
                 isReceivedStage
                   ? 'bg-emerald-100/70 border-emerald-300 text-emerald-950 font-black ring-2 ring-emerald-400/30'
-                  : 'bg-white border-slate-200 text-slate-400'
+                  : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
                   isReceivedStage

@@ -28,7 +28,7 @@ export function ProtectedRoute({
   if (!permissionsLoaded) {
     return (
       <div className="flex items-center justify-center min-h-[50vh]">
-        <div className="flex flex-col items-center gap-3 text-slate-400">
+        <div className="flex flex-col items-center gap-3 text-slate-500">
           <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
           <span className="text-xs font-semibold">در حال بررسی سطوح دسترسی...</span>
         </div>

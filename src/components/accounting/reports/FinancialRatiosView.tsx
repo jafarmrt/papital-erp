@@ -46,7 +46,7 @@ const BIG = 'text-2xl font-black font-mono';
 const NEUTRAL = 'text-slate-900 dark:text-white';
 const AMOUNT = `text-lg font-bold font-mono ${NEUTRAL}`;
 const INDIGO = 'text-indigo-600 dark:text-indigo-400';
-const EMERALD = 'text-emerald-600 dark:text-emerald-400';
+const EMERALD = 'text-emerald-700 dark:text-emerald-400';
 
 /** v9.0.119 (TD-575): پیش از رسیدن داده یا پس از خطا هیچ عدد، امتیاز یا وضعیتی ساخته نمی‌شود */
 const NO_VALUE = '—';

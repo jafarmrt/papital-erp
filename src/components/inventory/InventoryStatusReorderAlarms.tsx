@@ -74,7 +74,7 @@ export function ReorderAlarmBanner({ alarms, onOpen }: AlarmProps) {
       </div>
 
       <div className="p-4 bg-rose-50/20 divide-y divide-rose-100">
-        <div className="text-xs font-bold text-slate-500 mb-2 flex justify-between items-center">
+        <div className="text-xs font-bold text-slate-600 mb-2 flex justify-between items-center">
           <span>پیش‌نمایش مهم‌ترین اقلام دارای کسری ({formatPersianNumber(Math.min(3, alarms.length))} مورد از {count} مورد):</span>
           <button onClick={onOpen} className="text-rose-600 hover:underline font-bold text-xs">
             مشاهده همه موارد ←

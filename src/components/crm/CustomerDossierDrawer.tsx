@@ -424,7 +424,7 @@ export function CustomerDossierDrawer({
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-200/60">
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-200/60">
                       <span>ثبت‌کننده: {act.loggedBy || 'فروشنده'}</span>
                       {act.nextFollowUpDate && (
                         <span className="font-bold text-amber-800 bg-amber-100/60 px-2 py-0.5 rounded-md">

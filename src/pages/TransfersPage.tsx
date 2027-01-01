@@ -414,7 +414,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                       </button>
                     </>
                   ) : (
-                    <div className="text-center p-6 text-slate-400 space-y-2">
+                    <div className="text-center p-6 text-slate-600 space-y-2">
                       <ImageIcon size={32} className="mx-auto opacity-40 text-slate-400" />
                       <p className="text-[11px] font-medium">تصویر ترنسفر بارگذاری نشده است</p>
                       {designAccess.canSave && (

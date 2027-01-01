@@ -49,9 +49,14 @@ export interface PaleTextGap {
 
 const hasLetters = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
-/** whether the element itself shows words: text of its own or a value in braces that is not an element */
+/** a colour of its own, so the child does not take the one of the element around it */
+const OWN_COLOR = /(?<![\w:-])text-(\w+-\d{2,3}|white|black|inherit|current)/;
+
+/** whether the element shows words in its own colour: text, a value in braces, a code, or a child that has no colour */
 function showsText(element: ts.JsxElement): boolean {
   return element.children.some(child => {
+    if (ts.isJsxSelfClosingElement(child)) return child.tagName.getText() === 'CodeText';
+    if (ts.isJsxElement(child)) return !OWN_COLOR.test(child.openingElement.attributes.getText()) && showsText(child);
     if (ts.isJsxText(child)) return hasLetters(child.text);
     if (!ts.isJsxExpression(child) || !child.expression) return false;
     let found = false;

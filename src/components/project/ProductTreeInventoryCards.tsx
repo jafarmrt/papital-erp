@@ -347,7 +347,7 @@ export function ProductTreeInventoryCards({
 
                             {/* Materials Table or Empty State */}
                             {materials.length === 0 ? (
-                              <div className="py-4 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg bg-white">
+                              <div className="py-4 text-center text-slate-500 text-xs border border-dashed border-slate-200 rounded-lg bg-white">
                                 <span>ماده اولیه‌ای برای این مرحله تعریف نشده است.</span>
                                 {handleOpenAddMaterialModal && (
                                   <button

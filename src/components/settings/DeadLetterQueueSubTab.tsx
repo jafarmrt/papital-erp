@@ -600,7 +600,7 @@ export function DeadLetterQueueSubTab() {
                             </div>
 
                             {item.resolvedAt && (
-                              <div className="mt-3 text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                              <div className="mt-3 text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>حل‌شده در تاریخ {formatPersianDate(item.resolvedAt)}: {item.resolutionNotes}</span>
                               </div>

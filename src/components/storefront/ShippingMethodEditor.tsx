@@ -97,7 +97,7 @@ export function ShippingMethodEditor({ method, onClose }: { method: ShippingMeth
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-xs text-slate-500">
+                <tr className="text-xs text-slate-600">
                   <th className="p-1 text-start font-bold">استان</th>
                   <th className="p-1 text-start font-bold">سقف وزن (گرم)</th>
                   <th className="p-1 text-start font-bold">نرخ (ریال)</th>

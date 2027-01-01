@@ -4,7 +4,7 @@ import { formatPersianNumber } from '../../utils';
 
 /** What a Kardex row does and how much of the item it moves, the same in the list of movements and in the Kardex of an item */
 const LOOK: Record<KardexMoveKind, { badge: string; amount: string; Icon: typeof Equal; short: string }> = {
-  in: { badge: 'bg-emerald-100 text-emerald-800', amount: 'text-emerald-600', Icon: ArrowDownRight, short: 'ورود' },
+  in: { badge: 'bg-emerald-100 text-emerald-800', amount: 'text-emerald-700', Icon: ArrowDownRight, short: 'ورود' },
   out: { badge: 'bg-rose-100 text-rose-800', amount: 'text-rose-600', Icon: ArrowUpRight, short: 'خروج' },
   value: { badge: 'bg-amber-100 text-amber-900', amount: 'text-amber-800', Icon: Equal, short: 'اصلاح بها' },
 };

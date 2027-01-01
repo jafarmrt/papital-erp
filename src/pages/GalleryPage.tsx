@@ -105,7 +105,7 @@ export default function GalleryPage({ user }: { user: User }) {
               </button>
               <div className="p-3 bg-white flex flex-col gap-1 border-t">
                 <div className="font-bold text-sm text-slate-800 line-clamp-1" title={item.name}>{item.name}</div>
-                <div className="font-mono text-xs text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded mr-auto select-all"><CodeText value={item.code} /></div>
+                <div className="font-mono text-xs text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded mr-auto select-all"><CodeText value={item.code} /></div>
                 <div className="text-[10px] text-slate-500">{item.category || 'بدون دسته'}</div>
                 {/* V10-2.3: badge موجودی + میانگین موزون بهای تمام‌شده (WAC) */}
                 <div className="flex items-center justify-between gap-1.5 mt-0.5">

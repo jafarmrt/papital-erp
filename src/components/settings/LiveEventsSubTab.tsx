@@ -118,7 +118,7 @@ export function LiveEventsSubTab({ canManage }: { canManage: boolean }) {
           <span className="text-[11px] text-slate-500">
             گذرگاه زنده فقط {formatPersianNumber(LIVE_EVENT_BUFFER_SIZE)} رویداد آخر را نگه می‌دارد؛ همه رویدادهای ثبت‌شده در «صف ارسال رویداد» صفحه‌به‌صفحه دیده می‌شوند.
           </span>
-          <span className="text-[11px] text-slate-400 flex items-center gap-1">
+          <span className="text-[11px] text-slate-500 flex items-center gap-1">
             <Clock className="w-3 h-3" />
             <span>به‌روزرسانی خودکار هر {toPersianDigits(DOMAIN_EVENTS_REFRESH_MS / 1000)} ثانیه</span>
           </span>

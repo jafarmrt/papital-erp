@@ -97,7 +97,7 @@ export function ProgressSummary({ ticks, canEdit }: { ticks: ProductProgressTick
                   <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
                     <div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
                   </div>
-                  <div className="flex items-center justify-between mt-1 text-[9px] text-slate-400">
+                  <div className="flex items-center justify-between mt-1 text-[9px] text-slate-500">
                     {canEdit ? (
                       <button
                         onClick={() => setStageForAllSkus(s.stage_order, 'completed')}

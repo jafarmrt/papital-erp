@@ -326,7 +326,7 @@ export function PieceworkTasksTab({
                             <button
                               onClick={() => onRestoreTask(task)}
                               title="بازیابی عنوان به لیست فعال"
-                              className="p-1.5 text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-bold text-xs"
+                              className="p-1.5 text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950/40 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-bold text-xs"
                             >
                               <RotateCcw size={14} />
                               <span>بازیابی</span>

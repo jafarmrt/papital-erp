@@ -66,7 +66,7 @@ export function AllocationTable({ list, canConsumeAllocation, canReleaseAllocati
                   </td>
                   <td className="py-3 px-4">
                     <div className="font-bold text-slate-900">{alloc.itemName}</div>
-                    <div className="text-[11px] text-slate-400 font-mono"><CodeText value={alloc.itemCode} /></div>
+                    <div className="text-[11px] text-slate-500 font-mono"><CodeText value={alloc.itemCode} /></div>
                   </td>
                   <td className="py-3 px-3 text-center">
                     <span className="font-bold text-slate-800 font-mono text-sm">

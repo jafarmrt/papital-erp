@@ -204,7 +204,7 @@ export function GlobalInventoryControlSection({
 
                 {/* Items Table or Empty State */}
                 {items.length === 0 ? (
-                  <div className="py-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                  <div className="py-6 text-center text-slate-500 text-xs border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
                     <span>ماده مصرفی عمومی برای این بخش ثبت نشده است.</span>
                     {handleOpenAddMaterialModal && (
                       <button

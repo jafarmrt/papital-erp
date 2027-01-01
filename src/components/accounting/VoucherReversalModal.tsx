@@ -127,7 +127,7 @@ export function VoucherReversalModal({
                 <FileText className="w-3.5 h-3.5 text-indigo-500" />
                 <span>علت ابطال و صدور سند برگشتی (الزامی)</span>
               </label>
-              <span className="text-[11px] text-slate-400 flex items-center gap-1">
+              <span className="text-[11px] text-slate-500 flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-500" />
                 <span>انتخاب سریع با یک کلیک:</span>
               </span>
@@ -176,7 +176,7 @@ export function VoucherReversalModal({
             <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden text-xs">
               <table className="w-full text-right border-collapse">
                 <thead>
-                  <tr className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] border-b border-slate-200 dark:border-slate-700">
+                  <tr className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] border-b border-slate-200 dark:border-slate-700">
                     <th className="py-2 px-2.5">عنوان حساب</th>
                     <th className="py-2 px-2.5 text-left text-rose-600 dark:text-rose-400">بدهکار قبلی ← بستانکار جدید</th>
                     <th className="py-2 px-2.5 text-left text-emerald-700 dark:text-emerald-400">بستانکار قبلی ← بدهکار جدید</th>

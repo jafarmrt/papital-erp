@@ -692,7 +692,7 @@ export function AccountExplorerTab({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-slate-700 dark:text-slate-300">
               {transactions.length === 0 ? (
                 <ListStateRow colSpan={10} read={ledgerRead} failedTitle="گردش حساب از سرور خوانده نشد" empty={(
-                  <div className="py-12 text-center text-slate-400">
+                  <div className="py-12 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <Search className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                       <span>{hasLedgerFilter

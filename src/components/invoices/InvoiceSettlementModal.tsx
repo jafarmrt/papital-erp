@@ -393,7 +393,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
               </p>
             )}
             {settledUnits > remainingAmount && remainingAmount > 0 && (
-              <p className="text-[11px] text-amber-600 mt-1 flex items-center gap-1">
+              <p className="text-[11px] text-amber-700 mt-1 flex items-center gap-1">
                 <AlertCircle size={12} />
                 <span>توجه: مبلغ وارد شده بیش از مانده فاکتور است و مابه‌التفاوت به عنوان بستانکاری طرف‌حساب منظور می‌گردد.</span>
               </p>

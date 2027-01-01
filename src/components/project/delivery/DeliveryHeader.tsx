@@ -27,7 +27,7 @@ function MarkCompletedBox({ delivery }: { delivery: ProjectDelivery }) {
             ? 'bg-emerald-50 border-emerald-200 cursor-default text-emerald-800'
             : matrix.allCompleted
             ? 'bg-amber-50/80 border-amber-200/80 cursor-pointer hover:bg-amber-100/70 text-slate-800'
-            : 'bg-slate-100 border-slate-200 cursor-not-allowed opacity-80 text-slate-500'
+            : 'bg-slate-100 border-slate-200 cursor-not-allowed opacity-80 text-slate-600'
         }`}
         title={
           alreadyCompleted

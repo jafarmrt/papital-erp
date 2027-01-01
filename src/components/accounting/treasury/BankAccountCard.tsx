@@ -92,7 +92,7 @@ export const BankAccountCard: React.FC<BankAccountCardProps> = React.memo(({
                 <h4 className="font-bold text-slate-900 dark:text-white text-sm">
                   {bank.title}
                 </h4>
-                <span className="text-[11px] font-mono text-slate-500 bg-slate-100 dark:bg-slate-700/60 px-1.5 py-0.5 rounded">
+                <span className="text-[11px] font-mono text-slate-600 bg-slate-100 dark:bg-slate-700/60 px-1.5 py-0.5 rounded">
                   <CodeText value={bank.code} />
                 </span>
               </div>

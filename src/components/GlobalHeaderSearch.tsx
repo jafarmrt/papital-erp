@@ -140,7 +140,7 @@ export default function GlobalHeaderSearch() {
             <GlobalSearchResultList results={results} loading={loading} onSelect={hit => void handleSelectResult(hit)} />
           </div>
 
-          <div className="p-2 bg-slate-100 border-t text-[11px] text-slate-500 flex justify-between items-center px-4">
+          <div className="p-2 bg-slate-100 border-t text-[11px] text-slate-600 flex justify-between items-center px-4">
             <span>کلیک روی هر مورد برای انتقال مستقیم</span>
             <span className="font-mono text-[10px] text-slate-600">ESC برای بستن</span>
           </div>

@@ -36,7 +36,7 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
                 <td className="p-2 font-bold text-slate-900">
                   {line.itemName}
                   {line.itemCode && (
-                    <span className="text-[10px] text-slate-400 font-mono mr-1.5">(<CodeText value={line.itemCode} />)</span>
+                    <span className="text-[10px] text-slate-500 font-mono mr-1.5">(<CodeText value={line.itemCode} />)</span>
                   )}
                 </td>
                 <td className="p-2 text-center font-mono font-bold text-slate-800">

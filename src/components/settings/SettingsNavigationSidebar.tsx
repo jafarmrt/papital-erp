@@ -202,7 +202,7 @@ export function SettingsNavigationSidebar({
       </div>
 
       {/* Footer Info */}
-      <div className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-[11px] text-slate-500">
         <span>مجموع بخش‌ها: {formatPersianNumber(totalMatchingTabs)} سربرگ</span>
         <span>پیکربندی یکپارچه سامانه</span>
       </div>

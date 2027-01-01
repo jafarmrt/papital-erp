@@ -10,6 +10,11 @@ describe('v12 evaluation: no text is paler than it can be read', () => {
     expect(gaps('<b className={ok ? "text-emerald-600" : "text-slate-900"}>{sum}</b>')).toEqual(['text-emerald-600 text-emerald-700']);
   });
 
+  it('a child without a colour of its own shows its words in the colour around it', () => {
+    expect(gaps('<div className="text-slate-400"><span className="flex">پایگاه‌داده</span></div>')).toEqual(['text-slate-400 text-slate-500']);
+    expect(gaps('<div className="text-slate-400"><Icon /><span className="text-slate-700">پایگاه‌داده</span></div>')).toEqual([]);
+  });
+
   it('an icon keeps its tint and a text on a dark surface stays light', () => {
     expect(gaps('<span className="text-amber-500"><Star /></span>')).toEqual([]);
     expect(gaps('<div className="bg-slate-900"><p className="text-slate-400">نسخه</p></div>')).toEqual([]);

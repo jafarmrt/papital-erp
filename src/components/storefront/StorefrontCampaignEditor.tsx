@@ -106,7 +106,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, blocks 
         <div>
           <label htmlFor={`${id}-slug`} className={label}>نشانی لاتین</label>
           <input id={`${id}-slug`} dir="ltr" className={field} value={form.slug} onChange={e => set('slug', e.target.value.toLowerCase())} placeholder="yalda" aria-describedby={`${id}-slug-hint`} />
-          <p id={`${id}-slug-hint`} className="mt-1 text-xs text-slate-500"><bdi dir="ltr">/campaigns/{form.slug.trim() || 'yalda'}</bdi></p>
+          <p id={`${id}-slug-hint`} className="mt-1 text-xs text-slate-600"><bdi dir="ltr">/campaigns/{form.slug.trim() || 'yalda'}</bdi></p>
         </div>
         <div className="md:col-span-2">
           <label htmlFor={`${id}-summary`} className={label}>{`خلاصه (در فهرست‌ها و نتیجهٔ جست‌وجو؛ ${formatPersianNumber(form.summary.length)} از ${formatPersianNumber(CAMPAIGN_SUMMARY_MAX)})`}</label>

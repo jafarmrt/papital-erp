@@ -103,7 +103,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
 
   if (!ticks.data) {
     return (
-      <div className="flex flex-col items-center justify-center py-10 text-slate-400 gap-2">
+      <div className="flex flex-col items-center justify-center py-10 text-slate-500 gap-2">
         <RefreshCw className="w-6 h-6 animate-spin text-amber-500" />
         <span>در حال محاسبه پیشرفت تفکیکی کد کالاها...</span>
       </div>
@@ -112,7 +112,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
 
   if (products.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-10 text-slate-400 gap-2 text-center">
+      <div className="flex flex-col items-center justify-center py-10 text-slate-500 gap-2 text-center">
         <Package className="w-8 h-8 text-slate-300" />
         <p className="font-bold text-slate-600">هیچ کد کالایی به این پروژه پیوند نخورده است</p>
         <p className="text-[11px]">در فرم ویرایش پروژه، ردیف‌های «کد کالا» را با کالای انبار و تیراژ هدف تعریف کنید تا پیشرفت تفکیکی فعال شود.</p>
@@ -239,7 +239,7 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
                         <div className="flex items-center gap-1.5">
                           <span><CodeText value={p.item_code} fallback={<span className="text-red-600 font-bold">بدون کد!</span>} /></span>
                           {p.customer_code && (
-                            <span className="text-[9px] font-mono text-slate-500 bg-slate-100 px-1 py-0.2 rounded border border-slate-200" title="کد مشتری">
+                            <span className="text-[9px] font-mono text-slate-600 bg-slate-100 px-1 py-0.2 rounded border border-slate-200" title="کد مشتری">
                               <CodeText value={p.customer_code} />
                             </span>
                           )}

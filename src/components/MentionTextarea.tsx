@@ -186,7 +186,7 @@ export function MentionTextarea({
       />
 
       {hintText && (
-        <div className="flex items-center justify-between mt-1 text-[10px] text-slate-400 px-1">
+        <div className="flex items-center justify-between mt-1 text-[10px] text-slate-500 px-1">
           <span className="flex items-center gap-1">
             <AtSign size={11} className="text-blue-500" />
             {hintText}

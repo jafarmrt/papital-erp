@@ -215,7 +215,7 @@ export const PieceworkRateHistoryModal: React.FC<PieceworkRateHistoryModalProps>
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+            <div className="flex flex-col items-center justify-center py-16 text-gray-500">
               <RefreshCw className="w-8 h-8 animate-spin text-amber-500 mb-3" />
               <p className="text-sm">در حال بارگذاری تاریخچه نرخ‌ها...</p>
             </div>

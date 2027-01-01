@@ -174,7 +174,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                     <span>مجموع خروج از انبار:</span>
                     <strong className="text-rose-900 text-sm font-mono">{formatPersianNumber(data.summary?.totalOut ?? 0)} {data.item?.unit || ''}</strong>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>تعداد کل تراکنش‌ها:</span>
                     <span className="text-slate-700 font-mono">{formatPersianNumber(data.summary?.transactionCount ?? 0)} سند</span>
                   </div>
@@ -188,11 +188,11 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                       {formatPersianNumber(data.summary?.netBalance ?? 0)} {data.item?.unit || ''}
                     </strong>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>موجودی ثبت‌شده کالا:</span>
                     <span className="text-slate-700 font-mono font-medium">{formatPersianNumber(data.item?.currentStock ?? 0)} {data.item?.unit || ''}</span>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>وضعیت انطباق:</span>
                     {Math.abs((data.summary?.netBalance ?? 0) - (data.item?.currentStock ?? 0)) < 0.0001 ? (
                       <span className="text-emerald-700 font-bold flex items-center gap-1">
@@ -210,7 +210,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                     <span>میانگین موزون بها:</span>
                     <strong className="text-amber-950 font-mono">{rial.amount(data.item?.weightedAverageCost)}</strong>
                   </div>
-                  <div className="flex justify-between items-center text-slate-500">
+                  <div className="flex justify-between items-center text-slate-600">
                     <span>ارزش موجودی:</span>
                     <strong className="text-slate-800 font-mono text-sm">{rial.amount(data.summary?.valuation)}</strong>
                   </div>

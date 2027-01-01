@@ -71,7 +71,7 @@ export function OldOpeningsStep() {
       {withdrawable.length > 0 && (
         <div className="max-h-56 overflow-auto">
           <table className="w-full text-[11px]">
-            <thead><tr className="text-slate-500"><th className="w-6"></th><th className="text-right">کالا</th><th className="text-right">مقدار</th><th className="text-right">ارزش (ریال)</th><th className="text-right">تاریخ</th><th className="text-right">سند</th></tr></thead>
+            <thead><tr className="text-slate-600"><th className="w-6"></th><th className="text-right">کالا</th><th className="text-right">مقدار</th><th className="text-right">ارزش (ریال)</th><th className="text-right">تاریخ</th><th className="text-right">سند</th></tr></thead>
             <tbody>
               {withdrawable.map(i => (
                 <tr key={i.itemId}>

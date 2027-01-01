@@ -513,7 +513,7 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
                           key={p.id}
                           className={`px-2.5 py-1 rounded-xl text-[10px] font-mono border flex items-center gap-1.5 transition-all ${
                             isSkippedAssembly
-                              ? 'bg-slate-50 text-slate-400 border-slate-200 line-through'
+                              ? 'bg-slate-50 text-slate-500 border-slate-200 line-through'
                               : 'bg-amber-50/70 text-amber-950 border-amber-200/90 font-semibold'
                           }`}
                         >

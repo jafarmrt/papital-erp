@@ -78,7 +78,7 @@ export function ReorderItemsSection({
 
       {/* Table of Items */}
       {loading ? (
-        <div className="p-10 text-center text-slate-400 space-y-2">
+        <div className="p-10 text-center text-slate-500 space-y-2">
           <RefreshCw className={`animate-spin mx-auto ${theme.loadingSpinner}`} size={24} />
           <p className="text-xs">{theme.loadingText}</p>
         </div>

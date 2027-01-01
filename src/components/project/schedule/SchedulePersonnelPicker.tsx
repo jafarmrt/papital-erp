@@ -117,7 +117,7 @@ export function SchedulePersonnelPicker({ personnelList, onPick, onClose }: Sche
         </div>
 
         {/* Modal Footer */}
-        <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-slate-500 text-[11px]">
+        <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-slate-600 text-[11px]">
           <span>مجموع پرسنل فعال: {toPersianDigits(personnelList.length)} نفر</span>
           <button
             type="button"

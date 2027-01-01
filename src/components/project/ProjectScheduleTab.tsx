@@ -107,7 +107,7 @@ export default function ProjectScheduleTab({ project, onUpdate, onDirtyChange, o
       {/* Breakdown per Stage */}
       <div className="space-y-5">
         {plan.stages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-slate-400 gap-1.5 text-center">
+          <div className="flex flex-col items-center justify-center py-10 text-slate-500 gap-1.5 text-center">
             <Users className="w-7 h-7 text-slate-300" />
             <p className="font-bold text-slate-600">هیچ مرحله‌ای برای تقسیم کار وجود ندارد</p>
             <p className="text-[11px]">ابتدا مراحل پروژه را تعریف کنید (از مراحل پیش‌فرض پروژه‌ها در تنظیمات یا با «افزودن مرحله» در زبانه «مشخصات و مراحل»).</p>

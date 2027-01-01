@@ -318,7 +318,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
                 <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   فایل‌ها را به اینجا بکشید یا برای انتخاب <span className="text-indigo-600 dark:text-indigo-400 underline">کلیک کنید</span>
                 </p>
-                <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+                <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500">
                   <span>پشتیبانی از تصویر، PDF و اکسل</span>
                   <span>•</span>
                   <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
@@ -390,7 +390,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
                       className="w-full text-xs font-bold text-slate-800 dark:text-slate-200 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 rounded px-1 py-0.5 outline-none transition-all"
                     />
                   )}
-                  <div className="text-[10px] text-slate-400 truncate flex items-center gap-1.5 mt-0.5">
+                  <div className="text-[10px] text-slate-500 truncate flex items-center gap-1.5 mt-0.5">
                     <span className="truncate">{att.name}</span>
                     <span>•</span>
                     <span dir="ltr">{formatFileSize(att.size)}</span>

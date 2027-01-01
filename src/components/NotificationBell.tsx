@@ -110,7 +110,7 @@ export default function NotificationBell() {
             {loading ? (
               <div className="p-8 text-center text-xs text-slate-500">در حال دریافت اعلان‌ها...</div>
             ) : notifications.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+              <div className="p-8 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
                 <Bell className="w-8 h-8 text-slate-300 stroke-1" />
                 <p>هیچ اعلانی یافت نشد</p>
               </div>
