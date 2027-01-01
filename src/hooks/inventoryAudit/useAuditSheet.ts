@@ -3,15 +3,20 @@ import type { User } from '../../types';
 import { errorMessageOf, formatPersianCode } from '../../utils';
 import {
   auditCategories,
+  bookStockMoved,
   buildAuditPayload,
+  countOnRow,
   filterAuditItems,
   invalidAuditCounts,
+  reviewRowsOf,
   summarizeAudit,
   withPhysicalStock,
   type AuditedItemsMap,
   type AuditItemRow,
   type AuditSummary,
 } from '../../lib/inventoryAudit/auditSheet';
+import { AUDIT_SHEET_PAGE_SIZE } from '../../lib/inventoryAudit/auditSheetPage';
+import type { AuditSheetSource } from './useAuditSheetPage';
 import { useInventoryAuditSave } from './useInventoryAuditSave';
 
 /** کد خطای ۴۰۹ سرور وقتی موجودی دفتری برگه پس از بارگذاری تغییر کرده است (TD-480، ت۷ الف) */
@@ -20,9 +25,13 @@ const STALE_BOOK_STOCK_CODE = 'AUDIT_BOOK_STOCK_CHANGED';
 /**
  * برگه شمارش انبارگردانی: مقادیر شمارش‌شده، خلاصه تایید و ثبت نهایی.
  * اقلام از کش React Query می‌آیند و مقدار شمارش‌شده هر کالا روی آن‌ها سوار می‌شود؛ تایپ در برگه دیگر درخواستی به سرور نمی‌فرستد.
+ *
+ * v12: the count is blind and has two steps. While counting, the sheet shows a page of items without their book stock. «پایان
+ * شمارش» reads the book stock of the counted items again and opens the review: the differences, and the items that moved since
+ * they were counted, whose count is typed again or confirmed before the document is recorded.
  */
 interface AuditSheetDeps {
-  serverItems: AuditItemRow[];
+  source: AuditSheetSource;
   /** کد انبار شمارش */
   selectedLocation: string;
   /** نام انبار شمارش برای متن‌ها */
@@ -30,14 +39,16 @@ interface AuditSheetDeps {
   nextRef: string;
   user: User | null | undefined;
   onLocationChange: (code: string) => void;
-  reloadItems: () => void;
 }
 
-export function useAuditSheet({ serverItems, selectedLocation, locationLabel, nextRef, user, onLocationChange, reloadItems }: AuditSheetDeps) {
+export function useAuditSheet({ source, selectedLocation, locationLabel, nextRef, user, onLocationChange }: AuditSheetDeps) {
+  const { search, category } = source;
   const [notes, setNotes] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
   const [auditedItemsMap, setAuditedItemsMap] = useState<AuditedItemsMap>({});
+  /** the counted items with the book stock of the end of the count; null while counting */
+  const [review, setReview] = useState<AuditItemRow[] | null>(null);
+  const [reviewPage, setReviewPage] = useState(1);
+  const [finishing, setFinishing] = useState(false);
   // V10-3.4: خلاصه شمارش برای مودال تایید پیش از ثبت نهایی انبارگردانی
   const [pendingAuditSummary, setPendingAuditSummary] = useState<AuditSummary | null>(null);
   // v9.0.56 (TD-484): انبار تازه‌ای که کاربر انتخاب کرده و منتظر تأیید پاک شدن شمارش‌های برگه است
@@ -49,11 +60,34 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
   // v12 (request 7): the unit a count is typed in is chosen before the count too, so it is kept beside the counted items
   const [countUnits, setCountUnits] = useState<Record<number, string>>({});
   const items = useMemo(
-    () => withPhysicalStock(serverItems, auditedItemsMap).map(i => (countUnits[i.id] ? { ...i, enteredUnit: countUnits[i.id] } : i)),
-    [serverItems, auditedItemsMap, countUnits],
+    () => withPhysicalStock(review ?? source.rows, auditedItemsMap).map(i => (countUnits[i.id] ? { ...i, enteredUnit: countUnits[i.id] } : i)),
+    [review, source.rows, auditedItemsMap, countUnits],
   );
-  const categories = useMemo(() => auditCategories(items), [items]);
-  const filteredItems = useMemo(() => filterAuditItems(items, categoryFilter, searchQuery), [items, categoryFilter, searchQuery]);
+  const reviewed = useMemo(() => (review ? filterAuditItems(items, category, search) : []), [review, items, category, search]);
+  const reviewPages = Math.max(1, Math.ceil(reviewed.length / AUDIT_SHEET_PAGE_SIZE));
+  const shownReviewPage = Math.min(reviewPage, reviewPages);
+
+  /** item id → the book stock its count was typed beside, for the counted items that moved since */
+  const movedItems = useMemo(() => {
+    const moved: Record<number, number> = {};
+    for (const row of review ?? []) {
+      const counted = auditedItemsMap[row.id];
+      if (counted && bookStockMoved(counted, row)) moved[row.id] = counted.system_stock_computed;
+    }
+    return moved;
+  }, [review, auditedItemsMap]);
+
+  const clearFilters = () => {
+    source.setSearch('');
+    source.setCategory('');
+  };
+
+  const clearCounts = () => {
+    setAuditedItemsMap({});
+    setCountUnits({});
+    setPendingAuditSummary(null);
+    setReview(null);
+  };
 
   const handlePhysicalChange = (itemId: number, value: string) => {
     const targetItem = items.find(i => i.id === itemId);
@@ -74,19 +108,60 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
     setAuditedItemsMap(prev => (prev[itemId] ? { ...prev, [itemId]: { ...prev[itemId], enteredUnit: enteredUnit || undefined } } : prev));
   };
 
-  const handleApplyCurrentStockAsPhysical = () => {
-    setCountUnits({});
-    const updatedMap = { ...auditedItemsMap };
-    items.forEach(i => {
-      updatedMap[i.id] = { ...i, physical_stock: String(i.system_stock_computed), enteredUnit: undefined };
-    });
-    setAuditedItemsMap(updatedMap);
+  /** The count of an item that moved since is right for the book stock of now */
+  const handleConfirmMoved = (itemId: number) => {
+    const row = review?.find(r => r.id === itemId);
+    if (!row) return;
+    setAuditedItemsMap(prev => (prev[itemId] ? { ...prev, [itemId]: countOnRow(prev[itemId], row) } : prev));
+  };
+
+  /** The counted items, or null with its reason when there is none or one is not a number */
+  const countedList = (counted: AuditedItemsMap) => {
+    const list = Object.values(counted);
+    if (list.length === 0) {
+      setErrorMsg('هیچ کالایی جهت ثبت انبارگردانی مقداردهی نشده است.');
+      return null;
+    }
+    // v10.0.19 (D-11): شماری که عدد نیست هرگز صفر شمرده و ثبت نمی‌شود
+    const invalid = invalidAuditCounts(list);
+    if (invalid.length > 0) {
+      setErrorMsg(`شمار این کالاها عدد نیست: ${invalid.map(i => i.name || i.code).join('، ')}`);
+      return null;
+    }
+    return list;
+  };
+
+  const readReview = async (counted: AuditedItemsMap) => {
+    setFinishing(true);
+    try {
+      const fresh = await source.readRows(Object.keys(counted).map(Number));
+      setReview(reviewRowsOf(counted, fresh));
+      setReviewPage(1);
+      clearFilters();
+      return true;
+    } catch (err: unknown) {
+      setErrorMsg(errorMessageOf(err) || 'موجودی دفتری کالاهای شمرده‌شده خوانده نشد؛ دوباره تلاش کنید.');
+      return false;
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  const handleFinishCount = () => {
+    setSuccessMsg(null);
+    if (!countedList(auditedItemsMap)) return;
+    setErrorMsg(null);
+    void readReview(auditedItemsMap);
+  };
+
+  const handleBackToCount = () => {
+    setReview(null);
+    setErrorMsg(null);
+    clearFilters();
   };
 
   const switchLocation = (code: string) => {
-    setAuditedItemsMap({});
-    setCountUnits({});
-    setPendingAuditSummary(null);
+    clearCounts();
     setErrorMsg(null);
     setSuccessMsg(null);
     onLocationChange(code);
@@ -110,19 +185,16 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
   };
 
   const handleSubmitAudit = () => {
-    const auditedList = Object.values(auditedItemsMap);
-    if (auditedList.length === 0) {
-      setErrorMsg('هیچ کالایی جهت ثبت انبارگردانی مقداردهی نشده است.');
+    if (!review) return;
+    const list = countedList(auditedItemsMap);
+    if (!list) return;
+    if (Object.keys(movedItems).length > 0) {
+      setErrorMsg('موجودی دفتری بعضی کالاها در طول شمارش تغییر کرده است. شمار آن‌ها را دوباره بنویسید یا تأیید کنید.');
       return;
     }
-    // v10.0.19 (D-11): شماری که عدد نیست هرگز صفر شمرده و ثبت نمی‌شود
-    const invalid = invalidAuditCounts(auditedList);
-    if (invalid.length > 0) {
-      setErrorMsg(`شمار این کالاها عدد نیست: ${invalid.map(i => i.name || i.code).join('، ')}`);
-      return;
-    }
+    setErrorMsg(null);
     // V10-3.4: نمایش مودال تایید — ثبت واقعی فقط پس از تایید کاربر
-    setPendingAuditSummary(summarizeAudit(auditedList));
+    setPendingAuditSummary(summarizeAudit(list));
   };
 
   /** V10-3.4: اجرای ثبت نهایی پس از تایید در مودال خلاصه */
@@ -135,18 +207,17 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
       onSuccess: (created) => {
         // v9.0.327 (TD-783): شماره‌ای که سرور ذخیره کرد، نه شماره پیشنهادی برگه
         setSuccessMsg(`سند انبارگردانی با شماره ${formatPersianCode(created?.refNumber || nextRef)} با موفقیت ثبت و موجودی انبار به‌روزرسانی شد.`);
-        setPendingAuditSummary(null);
-        setAuditedItemsMap({});
-        setCountUnits({});
+        clearCounts();
+        clearFilters();
         setNotes('');
       },
       onError: (err) => {
         setErrorMsg(errorMessageOf(err) || 'خطا در ثبت سند انبارگردانی');
-        // ت۷ الف: موجودی دفتری پس از بارگذاری تغییر کرده؛ مودال بسته و برگه با موجودی تازه دوباره خوانده می‌شود
+        // ت۷ الف: موجودی دفتری پس از بارگذاری تغییر کرده؛ مودال بسته و موجودی تازه کالاهای شمرده‌شده دوباره خوانده می‌شود
         // (شمارش‌های واردشده می‌مانند تا کاربر آن‌ها را با موجودی تازه بسنجد)
         if ((err as { code?: unknown } | null)?.code === STALE_BOOK_STOCK_CODE) {
           setPendingAuditSummary(null);
-          reloadItems();
+          void readReview(auditedItemsMap);
         }
       },
     });
@@ -155,13 +226,19 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
   return {
     notes,
     setNotes,
-    searchQuery,
-    setSearchQuery,
-    categoryFilter,
-    setCategoryFilter,
-    categories,
-    filteredItems,
+    searchQuery: search,
+    setSearchQuery: source.setSearch,
+    categoryFilter: category,
+    setCategoryFilter: source.setCategory,
+    categories: review ? auditCategories(items) : source.categories,
+    reviewing: review !== null,
+    filteredItems: review ? reviewed.slice((shownReviewPage - 1) * AUDIT_SHEET_PAGE_SIZE, shownReviewPage * AUDIT_SHEET_PAGE_SIZE) : items,
+    pager: review
+      ? { page: shownReviewPage, totalPages: reviewPages, total: reviewed.length, limit: AUDIT_SHEET_PAGE_SIZE, onPage: setReviewPage }
+      : source.pager,
     auditedItemsMap,
+    movedItems,
+    finishing,
     submitting: saveMutation.isPending,
     errorMsg,
     successMsg,
@@ -173,7 +250,9 @@ export function useAuditSheet({ serverItems, selectedLocation, locationLabel, ne
     cancelLocationChange: () => setPendingLocation(null),
     handlePhysicalChange,
     handleCountUnitChange,
-    handleApplyCurrentStockAsPhysical,
+    handleConfirmMoved,
+    handleFinishCount,
+    handleBackToCount,
     handleSubmitAudit,
     confirmSubmitAudit,
   };

@@ -14,6 +14,7 @@ import { buildAuditPayload, summarizeAudit } from '../../lib/inventoryAudit/audi
 import { enteredText, priceInMainUnit, priceInSecondUnit, quantityInMainUnit, ratioFrom, ratioReading, ratioText, secondUnitProblem, turnedApart } from '../../lib/units/secondUnit';
 import type { Item, User } from '../../types';
 import { QueryWrapper } from './helpers/queryWrapper';
+import { sheetSource } from './helpers/sheetSource';
 
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({}), useHasPermission: () => false, useHasAnyPermission: () => false }));
 vi.mock('react-hot-toast', () => {
@@ -205,14 +206,17 @@ describe('a count in the second unit', () => {
     expect(buildAuditPayload([agreed], { location: 'WH1', notes: '', user: null }).items).toEqual([{ itemId: 3, system_stock: 3.3333, physical_stock: 100, quantity: 100, location: 'WH1', enteredUnit: 'دانه', enteredRatio: '30' }]);
   });
 
-  it('the unit can be chosen before the count, and copying the book stock goes back to the main unit', () => {
-    const { result } = renderHook(() => useAuditSheet({ serverItems: [row], selectedLocation: 'WH1', locationLabel: 'WH', nextRef: '1', user: null, onLocationChange: vi.fn(), reloadItems: vi.fn() }), { wrapper: QueryWrapper });
+  it('the unit can be chosen before the count and is kept in the review', async () => {
+    const { result } = renderHook(() => useAuditSheet({ source: sheetSource([row]), selectedLocation: 'WH1', locationLabel: 'WH', nextRef: '1', user: null, onLocationChange: vi.fn() }), { wrapper: QueryWrapper });
     act(() => result.current.handleCountUnitChange(3, 'دانه'));
     expect(result.current.auditedItemsMap).toEqual({});
     act(() => result.current.handlePhysicalChange(3, '100'));
     expect(result.current.auditedItemsMap[3]).toMatchObject({ physical_stock: '100', enteredUnit: 'دانه' });
-    act(() => result.current.handleApplyCurrentStockAsPhysical());
-    expect(result.current.filteredItems[0]).toMatchObject({ physical_stock: '3.3333', enteredUnit: undefined });
+    act(() => result.current.handleFinishCount());
+    await waitFor(() => expect(result.current.reviewing).toBe(true));
+    expect(result.current.filteredItems[0]).toMatchObject({ physical_stock: '100', enteredUnit: 'دانه', system_stock_computed: 3.3333 });
+    act(() => result.current.handleSubmitAudit());
+    expect(result.current.pendingAuditSummary).toMatchObject({ matched: 1, surplus: 0, shortage: 0 });
   });
 });
 

@@ -3,6 +3,7 @@ import { itemWarehouseStocks, warehouses } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { ValidationError, InsufficientStockError } from '../../errors/customErrors.js';
 import type { DbExecutor } from '../../db/drizzle.js';
+import { formatPersianNumber } from '../../utils/persianNumber.js';
 
 export type DbClient = DbExecutor;
 
@@ -96,7 +97,7 @@ export class ItemWarehouseStockService {
       // دیتابیسی chk_iws_current_stock_non_negative)؛ پیام خوانا به‌جای خطای ۵۰۰ نقض قید.
       if (previousLocationStock < qty) {
         throw new InsufficientStockError(
-          `موجودی کافی در انبار «${warehouse.name}» (${warehouse.code}) نیست. موجودی فعلی: ${previousLocationStock}، درخواست کسر: ${qty}`
+          `موجودی کافی در انبار «${warehouse.name || warehouse.code}» نیست. موجودی فعلی: ${formatPersianNumber(previousLocationStock, 4)}، درخواست کسر: ${formatPersianNumber(qty, 4)}`
         );
       }
       newLocationStock = fin(previousLocationStock).subtract(qty).round(4).toNumber();

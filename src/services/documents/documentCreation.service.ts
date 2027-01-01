@@ -1,7 +1,7 @@
 import { eq, and, inArray } from 'drizzle-orm';
 import { assertProjectNotCancelled } from '../accounting/projectCancelledGuard.js';
 import { type DbExecutor } from '../../db/drizzle.js';
-import { documents, documentItems, items, productionProjects } from '../../db/schema.js';
+import { documents, documentItems, items, productionProjects, warehouses } from '../../db/schema.js';
 import { resolveJalaliFiscalYear } from '../../lib/businessClock.js';
 import { requireDocumentTimestamp, resolveDocumentTimestamp } from '../../lib/storageDate.js';
 import { checkOccVersion, nextVersion, OptimisticLockError } from '../../lib/occHelper.js';
@@ -602,6 +602,7 @@ export class DocumentCreationService {
         const counted = await countsInMainUnit(tx, docLines, line => line.physical_stock,
           line => auditStockMap.get(Number(line.itemId))?.byCode[resolveWh(line.location || docLocation || '')] ?? 0);
 
+        const warehouseNames = new Map((await tx.select({ code: warehouses.code, name: warehouses.name }).from(warehouses)).map(w => [w.code, w.name]));
         // v9.0.324 (TD-777): هر ردیف شمارش دارد و هر (کالا، انبار) یک ردیف؛ پیش از هر گردش انبار
         assertStockCountLines(docLines.map(line => {
           const target = auditItemMap.get(Number(line.itemId));
@@ -610,6 +611,7 @@ export class DocumentCreationService {
             code: target?.code ?? String(line.itemId),
             name: target?.name ?? String(line.itemId),
             location: resolveWh(line.location || docLocation || ''),
+            locationName: warehouseNames.get(resolveWh(line.location || docLocation || '')),
             physical: line.physical_stock,
           };
         }));
