@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useDepreciation, useMakeDepreciation, useVoidDepreciation } from '../../../hooks/accounting/useFixedAssetQueries';
 import { useRialDisplay } from '../../../hooks/useAppCurrency';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { FIXED_ASSET_TEXT_MAX, type DepreciationRun, type FixedAssetSetup } from '../../../lib/accounting/fixedAssets';
 import { readStateOf } from '../../../lib/readState';
-import { errorMessageOf, formatPersianCode, formatPersianNumber, jalaliMonthLabel } from '../../../utils';
+import { errorMessageOf, formatPersianNumber, jalaliMonthLabel } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { ListPager } from '../../common/ListPager';
 import { ListState, ListStateRow } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
@@ -38,7 +40,7 @@ export const DepreciationPanel: React.FC<{ setup?: FixedAssetSetup }> = ({ setup
       <section aria-label="ماه‌های بی سند" className={`${cardClass} space-y-3`}>
         <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
           اول هر ماه، سند استهلاک ماه قبل خودکار به‌صورت پیش‌نویس ساخته می‌شود تا حسابدار تأییدش کند. ماه‌هایی که جا مانده، با دکمهٔ زیر یک‌جا ساخته می‌شود.
-          {expense && <> هزینه‌اش در حساب «{formatPersianCode(expense.code)} {expense.name}» می‌نشیند و به بهای محصول اضافه نمی‌شود.</>}
+          {expense && <> هزینه‌اش در حساب «<CodeText value={expense.code} /> {expense.name}» می‌نشیند و به بهای محصول اضافه نمی‌شود.</>}
         </p>
         {setup && !expense && <FormError text="سرفصل «هزینه استهلاک» پیدا نشد؛ آن را در تنظیمات، «نگاشت حساب‌ها» تعیین کنید." />}
         {pending.length === 0 ? <ListState read={readStateOf(query)} empty="همهٔ ماه‌های تمام‌شده سند استهلاک دارند." className="text-xs" /> : (
@@ -94,6 +96,7 @@ const VoidRunModal: React.FC<{ run: DepreciationRun; onClose: () => void }> = ({
   const [includeLater, setIncludeLater] = useState(false);
   const [error, setError] = useState('');
   const mutation = useVoidDepreciation();
+  const close = useAskBeforeClose(onClose, { reason, includeLater });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reason.trim()) { setError('دلیل لغو را بنویسید.'); return; }
@@ -106,10 +109,10 @@ const VoidRunModal: React.FC<{ run: DepreciationRun; onClose: () => void }> = ({
     }
   };
   return (
-    <Modal isOpen onClose={onClose} size="md" title={`لغو استهلاک ${jalaliMonthLabel(run.month)}`} closeOnEscape={!mutation.isPending}
+    <Modal isOpen onClose={close} size="md" title={`لغو استهلاک ${jalaliMonthLabel(run.month)}`} closeOnEscape={!mutation.isPending}
       footer={(
         <div className="flex justify-end gap-2 w-full">
-          <button type="button" onClick={onClose} disabled={mutation.isPending} className={plainClass}>انصراف</button>
+          <button type="button" onClick={close} disabled={mutation.isPending} className={plainClass}>انصراف</button>
           <button type="submit" form="void-depreciation-form" disabled={mutation.isPending} className="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white rounded-xl disabled:opacity-50">لغو سند</button>
         </div>
       )}>

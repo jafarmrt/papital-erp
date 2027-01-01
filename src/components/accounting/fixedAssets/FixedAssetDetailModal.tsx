@@ -5,9 +5,9 @@ import { useFixedAsset, useUndoFixedAsset, useUpdateFixedAsset } from '../../../
 import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { FIXED_ASSET_TEXT_MAX, fixedAssetLifeProblem, usefulLifeText, type FixedAssetDetail } from '../../../lib/accounting/fixedAssets';
-import { readStateOf } from '../../../lib/readState';
+import { readStateOf, type ReadState } from '../../../lib/readState';
 import { errorMessageOf, formatPersianDate, jalaliMonthLabel } from '../../../utils';
-import { ReadGate } from '../../common/ListState';
+import { ListState, ReadGate } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
 import { FixedAssetDisposeModal } from './FixedAssetDisposeModal';
 import { FormError, LifeField, VoucherNumber, fieldClass, headClass, labelClass, lifeMonthsOf, lifeTextOf, plainClass, primaryClass } from './fixedAssetParts';
@@ -21,6 +21,7 @@ export const FixedAssetDetailModal: React.FC<{ id: number; accountName: (groupId
   const [isDisposing, setIsDisposing] = useState(false);
   const close = useAskBeforeClose(onClose, typed);
   const asset = query.data;
+  const read = readStateOf(query);
   return (
     <>
       <Modal isOpen onClose={close} size="xl" title={asset?.name ?? 'دارایی ثابت'} subtitle={asset?.groupName} icon={<Factory className="w-5 h-5 text-indigo-600" />} closeOnBackdropClick={false}
@@ -30,13 +31,13 @@ export const FixedAssetDetailModal: React.FC<{ id: number; accountName: (groupId
             <button type="button" onClick={close} className={plainClass}>بستن</button>
           </div>
         )}>
-        <ReadGate read={readStateOf(query)} failedTitle="این دارایی از سرور خوانده نشد">
+        <ReadGate read={read} failedTitle="این دارایی از سرور خوانده نشد">
           {asset && (
             <div className="space-y-6">
               <Figures asset={asset} />
               <EditForm key={asset.version} asset={asset} onTyped={setTyped} />
               <Vouchers asset={asset} />
-              <Months asset={asset} />
+              <Months asset={asset} read={read} />
               <UndoForm key={`undo-${asset.version}`} asset={asset} onDone={asset.status === 'active' ? onClose : () => setTyped(null)} />
             </div>
           )}
@@ -134,12 +135,12 @@ const Vouchers: React.FC<{ asset: FixedAssetDetail }> = ({ asset }) => {
   );
 };
 
-const Months: React.FC<{ asset: FixedAssetDetail }> = ({ asset }) => {
+const Months: React.FC<{ asset: FixedAssetDetail; read: ReadState }> = ({ asset, read }) => {
   const rial = useRialDisplay();
   return (
     <section aria-label="استهلاک ثبت‌شده" className="space-y-2">
       <h3 className={labelClass}>استهلاک ثبت‌شده</h3>
-      {asset.months.length === 0 ? <p className="text-xs text-slate-500 dark:text-slate-400">هنوز سند استهلاکی برای این دارایی ساخته نشده است.</p> : (
+      {asset.months.length === 0 ? <ListState read={read} empty="هنوز سند استهلاکی برای این دارایی ساخته نشده است." className="text-xs" /> : (
         <div className="max-h-60 overflow-auto border border-slate-200 dark:border-slate-700 rounded-xl">
           <table className="w-full text-[11px] text-right">
             <thead className={headClass}><tr><th className="p-2">ماه</th><th className="p-2">مبلغ</th><th className="p-2">سند</th></tr></thead>

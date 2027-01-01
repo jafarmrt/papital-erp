@@ -6,7 +6,8 @@ import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { DEFAULT_FIXED_ASSET_MIN_COST, FIXED_ASSET_TEXT_MAX, fixedAssetLifeProblem, usefulLifeText, type FixedAssetAccountOption, type FixedAssetGroup, type FixedAssetSetup } from '../../../lib/accounting/fixedAssets';
 import type { ReadState } from '../../../lib/readState';
-import { errorMessageOf, formatPersianCode, formatPersianNumber } from '../../../utils';
+import { codeInText, errorMessageOf, formatPersianNumber } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../../common/DecimalInput';
 import { ListStateRow } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
@@ -36,8 +37,8 @@ export const FixedAssetGroupsPanel: React.FC<{ setup?: FixedAssetSetup; read: Re
                 <td className="p-2.5 font-bold">{g.name}{!g.isActive && <span className="block text-[11px] font-normal">کنار گذاشته‌شده</span>}</td>
                 <td className="p-2.5 whitespace-nowrap">{usefulLifeText(g.usefulLifeMonths)}</td>
                 <td className="p-2.5 whitespace-nowrap">{g.minCost > 0 ? rial.amount(g.minCost) : 'هر مبلغ'}</td>
-                <td className="p-2.5">{formatPersianCode(g.assetAccountCode)} {g.assetAccountName}</td>
-                <td className="p-2.5">{formatPersianCode(g.accumulatedAccountCode)} {g.accumulatedAccountName}</td>
+                <td className="p-2.5"><CodeText value={g.assetAccountCode} /> {g.assetAccountName}</td>
+                <td className="p-2.5"><CodeText value={g.accumulatedAccountCode} /> {g.accumulatedAccountName}</td>
                 <td className="p-2.5">{formatPersianNumber(g.assetCount)}</td>
                 <td className="p-2.5 text-end"><button type="button" aria-label={`ویرایش گروه ${g.name}`} onClick={() => setEditing(g)} className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">ویرایش</button></td>
               </tr>
@@ -55,7 +56,7 @@ const AccountSelect: React.FC<{ id: string; label: string; options: FixedAssetAc
     <label htmlFor={id} className={labelClass}>{label} *</label>
     <select id={id} value={value ?? ''} disabled={disabled} onChange={e => onChange(e.target.value ? Number(e.target.value) : null)} className={`${fieldClass} disabled:opacity-60`}>
       <option value="">انتخاب حساب</option>
-      {options.map(a => <option key={a.id} value={a.id}>{formatPersianCode(a.code)} {a.name}</option>)}
+      {options.map(a => <option key={a.id} value={a.id}>{codeInText(a.code)} {a.name}</option>)}
     </select>
   </div>
 );
