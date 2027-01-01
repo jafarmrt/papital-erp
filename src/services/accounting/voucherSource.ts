@@ -55,6 +55,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'cost') THEN 'purchase_cost'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'opening') THEN 'opening_correction'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id) THEN 'purchase_correction'
+             WHEN EXISTS (SELECT 1 FROM sales_corrections s WHERE s.voucher_id = x.id) THEN 'sales_correction'
              WHEN ${STOCK_VALUE_SQL} THEN 'stock_value'
            END AS kind
       FROM chain c
@@ -67,6 +68,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
         OR EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id)
         OR EXISTS (SELECT 1 FROM credit_purchases p WHERE p.voucher_id = x.id)
         OR EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id)
+        OR EXISTS (SELECT 1 FROM sales_corrections s WHERE s.voucher_id = x.id)
         OR ${STOCK_VALUE_SQL}
      ORDER BY c.voucher_id, c.depth`);
   for (const row of res.rows as Array<{ voucher_id: number | string; kind: string | null }>) {

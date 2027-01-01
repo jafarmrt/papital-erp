@@ -33,14 +33,17 @@ export function useOpenProformasQuery(page: number) {
   });
 }
 
-/** قیمت‌های تعریف‌شده یک کالا؛ خطا مثل قبل یک بار با پیام فارسی اعلام می‌شود */
-export function useItemPricesQuery(itemId: string) {
+/**
+ * قیمت‌های تعریف‌شده یک کالا؛ خطا مثل قبل یک بار با پیام فارسی اعلام می‌شود.
+ * v12 (request 25): the prices in force on the day of the document (ISO); a change of the day only reads other options.
+ */
+export function useItemPricesQuery(itemId: string, date: string) {
   return useQuery<ItemPrice[]>({
-    queryKey: QUERY_KEYS.prices.byItem(itemId ? Number(itemId) : null),
+    queryKey: QUERY_KEYS.prices.byItem(itemId ? Number(itemId) : null, date),
     enabled: Boolean(itemId),
     queryFn: async ({ signal }) => {
       try {
-        const res = await fetchJson<unknown>(`/items/${itemId}/prices`, { signal });
+        const res = await fetchJson<unknown>(`/items/${itemId}/prices${date ? `?date=${encodeURIComponent(date)}` : ''}`, { signal });
         return Array.isArray(res) ? (res as ItemPrice[]) : [];
       } catch (err: unknown) {
         if (!signal.aborted) {

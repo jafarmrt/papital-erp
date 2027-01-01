@@ -25,7 +25,7 @@ export const QUERY_KEYS = {
     /** 10.3 (ARCH review finding 3): an item's earlier codes, under its detail key so its code change refreshes them */
     codeHistory: (id: number) => ['items', 'detail', id, 'code-history'] as const,
     /** 10.3: the stock of the item a stock window picked, read again whenever a stock change invalidates `items` */
-    pickedStock: (id: number) => ['items', 'picked-stock', id] as const,
+    pickedStocks: (ids: readonly number[]) => ['items', 'picked-stocks', ids.join(',')] as const,
   },
 
   // Transfers
@@ -245,6 +245,8 @@ export const QUERY_KEYS = {
     auditItems: (location: string) => ['inventory', 'audit-items', location] as const,
     /** 10.3 (ARCH review finding 3): one page of the material allocation list; under inventory, so a stock change refreshes it */
     allocations: (params: object) => ['inventory', 'allocations', params] as const,
+    /** v12 (request 10): what a warehouse holds, for a transfer of all of it */
+    transferGoods: (warehouse: string) => ['inventory', 'transfer-goods', warehouse] as const,
   },
 
   // V9 Phase 5.1 — Activity / Audit Logs
@@ -280,7 +282,9 @@ export const QUERY_KEYS = {
   // V9 Phase 5.1 — Item Pricing
   prices: {
     all: ['prices'] as const,
-    byItem: (itemId?: number | null) => ['prices', 'by-item', itemId ?? 'none'] as const,
+    /** the prices of an item for the day of a document; without a day, today's */
+    byItem: (itemId?: number | null, day?: string) => ['prices', 'by-item', itemId ?? 'none', day || 'today'] as const,
+    forItems: (ids: readonly number[]) => ['prices', 'for-items', ids.join(',')] as const,
   },
 
   // v10.1.8 (D-03): گزارش‌های مدیریتی؛ پارامترهای هر گزارش بخشی از کلیدند

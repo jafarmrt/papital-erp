@@ -5,6 +5,7 @@ import { accountCardPageCount, accountCardRows } from '../../../lib/accounting/a
 import { ListPager } from '../../common/ListPager';
 import { ListStateRow } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
+import { DraftRowMark } from './IncludeDraftsToggle';
 
 const LEVEL_LABELS: Record<string, string> = { group: 'گروه', general: 'کل', subsidiary: 'معین', detailed: 'تفصیلی' };
 
@@ -120,6 +121,7 @@ export function LedgerView({
                       </td>
                       <td className="py-2 px-4 border-l border-slate-200 dark:border-slate-700">
                         {item.description}
+                        {item.isDraft && <DraftRowMark />}
                         {rollsUp && !item.isOpening && item.accountCode && (
                           <div className="text-[10px] text-slate-400 mt-0.5"><CodeText value={item.accountCode} /> - {item.accountName}</div>
                         )}

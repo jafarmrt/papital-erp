@@ -4,8 +4,11 @@ import { Target, Clock, CheckCircle2, ArrowLeft, Sparkles, Search, X } from 'luc
 import { toPersianDigits, formatPersianPrice, getTodayJalaliDate, isoToJalaliDate } from '../../utils';
 import { CRMLead, CRMActivity } from '../../types';
 import { searchMatches } from '../../lib/search/searchText';
+import { followupListAddress, type FollowupScope } from '../../lib/crm/followupAddress';
 import { knownCount, type ReadState } from '../../lib/readState';
 import { ListState } from '../common/ListState';
+
+const NONE_OF_MINE = 'خودتان پیگیری معوق یا برای امروز ندارید.';
 
 interface CRMTasksWidgetProps {
   leads: CRMLead[];
@@ -15,6 +18,11 @@ interface CRMTasksWidgetProps {
   dueCount?: number;
   /** شمار همه پیگیری‌های باز (سرور) */
   openCount?: number;
+  /** v12: whose follow-ups these are */
+  scope?: FollowupScope;
+  /** the due ones of everyone; only for a reader who may see them, who may then change the scope */
+  everyoneDueCount?: number;
+  onScopeChange?: (scope: FollowupScope) => void;
   loading?: boolean;
   followupsRead: ReadState;
   leadsRead: ReadState;
@@ -27,6 +35,9 @@ export function CRMTasksWidget({
   activities = [],
   dueCount,
   openCount,
+  scope = 'mine',
+  everyoneDueCount,
+  onScopeChange,
   loading = false,
   followupsRead,
   leadsRead,
@@ -73,6 +84,7 @@ export function CRMTasksWidget({
   // v9.0.14 (TD-428): شمارها از سرور؛ فهرست فقط صفحه اول پیگیری‌های باز است
   const dueTotal = Math.max(dueCount ?? 0, todayAndOverdueFollowups.length);
   const openTotal = Math.max(openCount ?? 0, pendingFollowups.length);
+  const colleaguesDue = scope === 'mine' ? Math.max(0, (everyoneDueCount ?? 0) - dueTotal) : 0;
   const totalCountForTab =
     activeFilter === 'today_overdue'
       ? dueTotal
@@ -97,11 +109,27 @@ export function CRMTasksWidget({
                 </span>
               )}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">پیگیری مشتریان، تماس‌ها و جلسات کاری برنامه‌ریزی‌شده</p>
+            <p className="text-xs text-slate-500 mt-0.5">{scope === 'mine' ? 'تماس‌ها و جلسه‌هایی که خودتان مسئول آن‌هایید' : 'تماس‌ها و جلسه‌های همه همکاران'}</p>
+            {dueTotal > 0 && colleaguesDue > 0 && <p className="text-xs text-amber-700 mt-0.5">همکارانتان هم {toPersianDigits(colleaguesDue)} پیگیری معوق یا برای امروز دارند.</p>}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+          {(everyoneDueCount !== undefined || scope === 'all') && onScopeChange && (
+            <div role="group" aria-label="پیگیری‌های چه کسی" className="flex rounded-xl border border-slate-200 overflow-hidden text-xs font-bold">
+              {([['mine', 'خودم'], ['all', 'همه همکاران']] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={scope === value}
+                  onClick={() => { onScopeChange(value); setSearchQuery(''); }}
+                  className={`px-2.5 py-1.5 ${scope === value ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             onClick={() => navigate('/crm')}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold transition-colors"
@@ -114,59 +142,26 @@ export function CRMTasksWidget({
 
       {/* Filter Tabs */}
       <div className="flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl mb-2.5 text-xs font-semibold">
-        <button
-          onClick={() => {
-            setActiveFilter('today_overdue');
-            setSearchQuery('');
-          }}
-          className={`flex-1 py-1.5 px-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-            activeFilter === 'today_overdue'
-              ? 'bg-white text-slate-900 shadow-xs font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Clock size={13} className={activeFilter === 'today_overdue' ? 'text-rose-500' : ''} />
-          <span>امروز و معوق</span>
-          <span className="text-[11px] px-1.5 py-0.2 bg-slate-200/80 rounded-full">
-            {knownCount(followupsRead, dueTotal)}
-          </span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveFilter('all_pending');
-            setSearchQuery('');
-          }}
-          className={`flex-1 py-1.5 px-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-            activeFilter === 'all_pending'
-              ? 'bg-white text-slate-900 shadow-xs font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Target size={13} className={activeFilter === 'all_pending' ? 'text-blue-500' : ''} />
-          <span>همه پیگیری‌ها</span>
-          <span className="text-[11px] px-1.5 py-0.2 bg-slate-200/80 rounded-full">
-            {knownCount(followupsRead, openTotal)}
-          </span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveFilter('won_deals');
-            setSearchQuery('');
-          }}
-          className={`flex-1 py-1.5 px-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-            activeFilter === 'won_deals'
-              ? 'bg-white text-slate-900 shadow-xs font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Sparkles size={13} className={activeFilter === 'won_deals' ? 'text-emerald-500' : ''} />
-          <span>معاملات موفق</span>
-          <span className="text-[11px] px-1.5 py-0.2 bg-slate-200/80 rounded-full">
-            {knownCount(leadsRead, wonLeads.length)}
-          </span>
-        </button>
+        {([
+          { key: 'today_overdue', label: 'امروز و معوق', icon: Clock, color: 'text-rose-500', count: knownCount(followupsRead, dueTotal) },
+          { key: 'all_pending', label: 'همه پیگیری‌ها', icon: Target, color: 'text-blue-500', count: knownCount(followupsRead, openTotal) },
+          { key: 'won_deals', label: 'معاملات موفق', icon: Sparkles, color: 'text-emerald-500', count: knownCount(leadsRead, wonLeads.length) },
+        ] as const).map(({ key, label, icon: Icon, color, count }) => (
+          <button
+            key={key}
+            onClick={() => {
+              setActiveFilter(key);
+              setSearchQuery('');
+            }}
+            className={`flex-1 py-1.5 px-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+              activeFilter === key ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Icon size={13} className={activeFilter === key ? color : ''} />
+            <span>{label}</span>
+            <span className="text-[11px] px-1.5 py-0.2 bg-slate-200/80 rounded-full">{count}</span>
+          </button>
+        ))}
       </div>
 
       {/* Search Bar when items > 3 */}
@@ -200,17 +195,21 @@ export function CRMTasksWidget({
             ))}
           </div>
         ) : activeFilter === 'today_overdue' && todayAndOverdueFollowups.length === 0 ? (
-          <ListState read={followupsRead} failedTitle="پیگیری‌ها از سرور خوانده نشد" empty={(
+          <ListState read={followupsRead} failedTitle="پیگیری‌ها از سرور خوانده نشد" empty={colleaguesDue > 0 ? (
+            <div className="text-center py-8 px-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900">
+              <p className="font-bold">{NONE_OF_MINE}</p>
+              <p className="mt-1">همکارانتان {toPersianDigits(colleaguesDue)} پیگیری معوق یا برای امروز دارند؛ «همه همکاران» را بزنید.</p>
+            </div>
+          ) : (
             <div className="text-center py-8 px-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl">
               <div className="w-10 h-10 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2">
                 <CheckCircle2 size={20} />
               </div>
-              <p className="text-xs font-bold text-emerald-800">هیچ پیگیری معوق یا فوری برای امروز ندارید!</p>
-              <p className="text-[11px] text-emerald-600 mt-1">همه تماس‌ها و پیگیری‌ها به‌موقع انجام شده‌اند. خدا قوت! 🌟</p>
+              <p className="text-xs font-bold text-emerald-800">{scope === 'mine' ? NONE_OF_MINE : 'هیچ همکاری پیگیری معوق یا برای امروز ندارد.'}</p>
             </div>
           )} />
         ) : activeFilter === 'all_pending' && pendingFollowups.length === 0 ? (
-          <ListState read={followupsRead} failedTitle="پیگیری‌ها از سرور خوانده نشد" empty="هیچ پیگیری بازی ثبت نشده است." />
+          <ListState read={followupsRead} failedTitle="پیگیری‌ها از سرور خوانده نشد" empty={scope === 'mine' ? 'خودتان پیگیری بازی ندارید.' : 'هیچ پیگیری بازی ثبت نشده است.'} />
         ) : activeFilter === 'won_deals' && wonLeads.length === 0 ? (
           <ListState read={leadsRead} failedTitle="پرونده‌های فروش از سرور خوانده نشد" empty="هنوز معامله موفقی ثبت نشده است." />
         ) : displayedItems.length === 0 && searchQuery ? (
@@ -308,7 +307,7 @@ export function CRMTasksWidget({
             نمایش {toPersianDigits(displayedItems.length)} از {toPersianDigits(totalCountForTab)} مورد
           </span>
           <button
-            onClick={() => navigate('/crm')}
+            onClick={() => navigate(activeFilter === 'won_deals' ? '/crm' : followupListAddress({ dueOnly: activeFilter === 'today_overdue', scope }))}
             className="text-rose-600 hover:text-rose-800 font-bold flex items-center gap-1"
           >
             <span>مدیریت کامل در ارتباط با مشتری</span>

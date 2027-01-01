@@ -15,6 +15,8 @@ interface SearchContextValue {
   clearSearch: () => void;
   /** Sets the filter the page at `path` opens with; the route change to that path keeps it. */
   setSearchForNavigation: (query: string, path: string) => void;
+  /** How many times a global search hit opened a list; a list resets its other filters on a new one, so they never hide the hit. */
+  searchHits: number;
   /** Called on every route change: clears the filter unless it was set for the new path. */
   resetForRoute: (pathname: string) => void;
 }
@@ -25,6 +27,7 @@ const SearchContext = createContext<SearchContextValue>({
   setSearchQuery: () => {},
   clearSearch: () => {},
   setSearchForNavigation: () => {},
+  searchHits: 0,
   resetForRoute: () => {},
 });
 
@@ -37,6 +40,7 @@ export function pathnameOf(path: string): string {
 export function SearchProvider({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [searchHits, setSearchHits] = useState(0);
   const carryToPathRef = useRef<string | null>(null);
 
   // Debounce search query updates with 350ms delay
@@ -60,6 +64,7 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
     carryToPathRef.current = pathnameOf(path);
     setSearchQuery(query);
     setDebouncedSearchQuery(query);
+    setSearchHits(count => count + 1);
   }, []);
 
   const resetForRoute = useCallback((pathname: string) => {
@@ -79,6 +84,7 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
         setSearchQuery,
         clearSearch,
         setSearchForNavigation,
+        searchHits,
         resetForRoute,
       }}
     >

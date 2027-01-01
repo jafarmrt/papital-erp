@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SearchProvider } from '../../SearchContext';
 import { usePersonnel } from '../../hooks/usePersonnel';
 import {
   PERSONNEL_ACTIVE_PICK_URL, PERSONNEL_PICK_CAP_NOTICE, PERSONNEL_PICK_CAP_TOAST_ID, PERSONNEL_PICK_LIMIT, PERSONNEL_PICK_URL,
@@ -40,7 +41,8 @@ function answer(url: string) {
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  // v12: the page filter is the one the header shares
+  return <SearchProvider><QueryClientProvider client={client}>{children}</QueryClientProvider></SearchProvider>;
 }
 
 afterEach(() => { cleanup(); fetchJson.mockReset(); toastFn.mockReset(); resetPersonnelPickNotice(); });

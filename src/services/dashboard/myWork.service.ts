@@ -1,6 +1,7 @@
 import { orm } from '../../db/drizzle.js';
 import { voucherListAddress } from '../../lib/accounting/voucherList.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { followupListAddress } from '../../lib/crm/followupAddress.js';
 import { DUE_CHEQUE_DAYS_AHEAD, MY_WORK_ROWS, type MyWorkKey, type MyWorkRow } from '../../lib/dashboard/myWork.js';
 import { requisitionListAddress } from '../../lib/procurement/procurementLists.js';
 import { chequeListAddress, UNSETTLED_CHEQUES_FILTER } from '../../lib/treasury/chequeList.js';
@@ -8,6 +9,7 @@ import { canReportTask, WORKSHOP_TO_REPORT_PATH } from '../../lib/workshop/works
 import { logger } from '../../middleware/logger.js';
 import { countOpenChequesDueBy } from '../accounting/treasury/dueCheques.js';
 import { VoucherService } from '../accounting/voucher.service.js';
+import { countDueFollowups } from '../crm/crmFollowups.js';
 import { listReorderAlerts } from '../items/reorderAlerts.service.js';
 import { countRequisitions } from '../procurement/requisitionList.js';
 import { WorkflowEngineService } from '../workflow/workflowEngineService.js';
@@ -15,7 +17,7 @@ import { findLinkedPersonnel, workshopUserOf } from '../workshop/workshopAccess.
 import { listMyTasks } from '../workshop/workshopTasks.js';
 
 export interface MyWorkUser { id: number; role: string }
-type Counted = { count: number; path: string };
+type Counted = Pick<MyWorkRow, 'path' | 'toSend'> & { count: number };
 
 function daysAfter(isoDay: string, days: number): string {
   const day = new Date(`${isoDay}T00:00:00Z`);
@@ -25,10 +27,11 @@ function daysAfter(isoDay: string, days: number): string {
 
 /** Each number is read by the rule of the list its address opens; null: the row does not concern this user */
 export const COUNTS: Record<MyWorkKey, (user: MyWorkUser) => Promise<Counted | null>> = {
-  approvals: async user => ({
-    count: (await WorkflowEngineService.getTaskStats({ userId: user.id, userRole: user.role })).pendingCount,
-    path: '/approval-inbox',
-  }),
+  approvals: async user => {
+    const { pendingCount, toSendCount } = await WorkflowEngineService.getTaskStats({ userId: user.id, userRole: user.role });
+    return { count: pendingCount, path: '/approval-inbox', ...(toSendCount ? { toSend: toSendCount } : {}) };
+  },
+  due_followups: async user => ({ count: await countDueFollowups(user.id), path: followupListAddress({ dueOnly: true, scope: 'mine' }) }),
   draft_vouchers: async () => ({
     count: (await VoucherService.getJournalVouchers({ status: 'draft', limit: 1 })).total,
     path: voucherListAddress({ status: 'draft' }),

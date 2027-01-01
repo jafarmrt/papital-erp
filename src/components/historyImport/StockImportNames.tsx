@@ -65,7 +65,7 @@ export function StockImportNames({ names, mapping, warehouses, suppliers, custom
 
   return (
     <div className="space-y-5">
-      {section('انبار', 'هر نام ستون «انبار» به یک انبار برنامه وصل شود؛ خانهٔ خالی یعنی انبار پیش‌فرض.', names.warehouses, name => (
+      {section('انبار', 'هر نام ستون «انبار» و «انبار مقصد» به یک انبار برنامه وصل شود. خانهٔ خالی «انبار» یعنی انبار پیش‌فرض و در فاکتور یعنی «انبار فروش»؛ «انبار مقصد» در ردیف «انتقال» خالی نمی‌ماند.', names.warehouses, name => (
         <select aria-label={`انبار ${name}`} className={SELECT_CLASS} value={encodeWarehouse(mapping.warehouses[name])} onChange={e => setWarehouse(name, e.target.value)}>
           <option value="">انتخاب کنید</option>
           <option value="skip">کنار گذاشته شود</option>
@@ -100,7 +100,7 @@ export function StockImportNames({ names, mapping, warehouses, suppliers, custom
       )}
       {names.customers.length + unissued.length > 0 || Object.keys(mapping.customers ?? {}).length > 0 ? (
         <label className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
-          <span className="text-xs text-slate-700 dark:text-slate-200">انبار فروش (کالای فاکتورهای فروش از این انبار خارج می‌شود و مرجوعیِ بی انبار به آن برمی‌گردد)</span>
+          <span className="text-xs text-slate-700 dark:text-slate-200">انبار فروش (کالای فاکتوری که در ستون «انبار» انباری ندارد از این انبار خارج می‌شود و مرجوعیِ بی انبار به آن برمی‌گردد)</span>
           <select aria-label="انبار فروش" className={SELECT_CLASS} value={mapping.salesWarehouse ?? ''}
             onChange={e => onChange({ ...mapping, salesWarehouse: e.target.value || null })}>
             <option value="">انبار پیش‌فرض</option>

@@ -94,7 +94,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const [quantity, setQuantity] = useState<number | ''>('');
   const [unitPrice, setUnitPrice] = useState<number | ''>('');
   const [discount, setDiscount] = useState<number | ''>(0);
-  const itemPricesQuery = useItemPricesQuery(selectedItem);
+  const itemPricesQuery = useItemPricesQuery(selectedItem, date);
   const itemPrices = selectedItem ? (itemPricesQuery.data ?? []) : [];
 
   const [docItems, setDocItems] = useState<InvoiceDocItem[]>([]);
@@ -535,7 +535,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
             aside={docItems.length > 0 && <span className="text-[11px] text-slate-500">{formatPersianNumber(docItems.length)} ردیف</span>}>
             <InvoiceLinePicker
               location={location} status={status} editingDocId={editingDocId} warehouses={warehouses} currency={currency}
-              selectedItem={selectedItem} onItemSelect={handleItemSelect} prices={priceOptions}
+              selectedItem={selectedItem} onItemSelect={handleItemSelect} prices={priceOptions} date={date}
               quantity={quantity} onQuantityChange={setQuantity} unitPrice={unitPrice} onUnitPriceChange={setUnitPrice}
               discount={discount} onDiscountChange={setDiscount} onAdd={handleAddItem}
             />

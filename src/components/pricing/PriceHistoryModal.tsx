@@ -1,20 +1,25 @@
-import { History, Filter, X, RefreshCw, Clock, Tag } from 'lucide-react';
-import { cn, formatPersianPrice, formatPersianNumber, formatCurrencyLabel } from '../../utils';
+import { History, Filter, X, RefreshCw } from 'lucide-react';
+import { cn, formatPersianNumber } from '../../utils';
 import { CodeText } from '../common/CodeText';
-import { priceHistoryRegisteredAt } from '../../lib/items/priceHistory';
+import type { PriceHistoryRow } from '../../lib/items/priceTimeline';
 import { DialogLayer } from '../common/DialogLayer';
-import { amountDecimalsOf } from '../../lib/currencyScale';
+import { PriceHistoryEntry } from './PriceHistoryEntry';
 
 interface PriceHistoryModalProps {
   historyItem: { id: number; name: string; code: string } | null;
   onClose: () => void;
-  historyData: any[];
+  /** every price the item ever had, the newest start day first (`GET /items/:id/prices/history`) */
+  historyData: PriceHistoryRow[];
   loadingHistory: boolean;
   strategyFilter: string;
   onStrategyFilterChange: (key: string) => void;
   getStrategyCanonicalKey: (title: string) => string | null | undefined;
   formatStrategyDisplayTitle: (title: string) => string;
-  formatPersianDateTime: (val: any) => string;
+  /** v12 (request 25): corrects a start day or withdraws a price, with `products.edit_price` */
+  canEdit: boolean;
+  correcting: boolean;
+  onCorrect: (row: PriceHistoryRow, effectiveFrom: string) => Promise<boolean>;
+  onWithdraw: (row: PriceHistoryRow) => Promise<boolean>;
 }
 
 /**
@@ -29,38 +34,26 @@ export function PriceHistoryModal({
   onStrategyFilterChange,
   getStrategyCanonicalKey,
   formatStrategyDisplayTitle,
-  formatPersianDateTime
+  canEdit,
+  correcting,
+  onCorrect,
+  onWithdraw,
 }: PriceHistoryModalProps) {
   if (!historyItem) return null;
 
-  const activeIdsByCanonical = new Set<number>();
-  const seenCanonical = new Set<string>();
-
-  if (Array.isArray(historyData)) {
-    historyData.forEach((h: any) => {
-      if (h.isDeleted !== 1 && h.is_deleted !== 1) {
-        const canKey = getStrategyCanonicalKey(h.title);
-        if (canKey && !seenCanonical.has(canKey)) {
-          seenCanonical.add(canKey);
-          activeIdsByCanonical.add(h.id);
-        }
-      }
-    });
-  }
-
-  const filteredHistory = historyData.filter((h: any) => {
+  const filteredHistory = historyData.filter(h => {
     if (strategyFilter === 'all') return true;
     return getStrategyCanonicalKey(h.title) === strategyFilter;
   });
 
   // Extract distinct strategies present in history
   const distinctStrategiesInHistory: string[] = Array.from(
-    new Set(historyData.map((h: any) => formatStrategyDisplayTitle(h.title)))
+    new Set(historyData.map(h => formatStrategyDisplayTitle(h.title)))
   );
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <DialogLayer onClose={onClose} />
+      <DialogLayer onClose={onClose} disabled={correcting} />
       <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in duration-150 flex flex-col max-h-[85vh]">
         {/* Modal Header */}
         <div className="p-4 bg-slate-900 text-white flex justify-between items-center shrink-0">
@@ -70,7 +63,7 @@ export function PriceHistoryModal({
             </div>
             <div>
               <h3 className="font-bold text-sm text-white">
-                تاریخچه سوابق تغییرات قیمت
+                تاریخچهٔ قیمت، به ترتیب تاریخ شروع
               </h3>
               <p className="text-[11px] text-slate-300 mt-0.5">
                 کالا: <strong className="text-indigo-200">{historyItem.name}</strong> (<CodeText value={historyItem.code} />)
@@ -102,7 +95,7 @@ export function PriceHistoryModal({
             </button>
             {distinctStrategiesInHistory.map(st => {
               const canKey = getStrategyCanonicalKey(st);
-              const count = historyData.filter((h: any) => getStrategyCanonicalKey(h.title) === canKey).length;
+              const count = historyData.filter(h => getStrategyCanonicalKey(h.title) === canKey).length;
               return (
                 <button
                   key={st}
@@ -133,47 +126,11 @@ export function PriceHistoryModal({
               هیچ سابقه قیمتی برای این کالا ثبت نشده است.
             </div>
           ) : (
-            filteredHistory.map((h: any, idx: number) => {
-              const isDeleted = h.is_deleted === 1 || h.isDeleted === 1;
-              const isActive = !isDeleted && activeIdsByCanonical.has(h.id);
-              const displayTitle = formatStrategyDisplayTitle(h.title);
-
-              return (
-                <div key={`ph-item-${h.id || idx}-${idx}`} className={cn(
-                  "p-3 rounded-xl border flex justify-between items-center text-xs transition-colors",
-                  isActive ? "bg-emerald-50/40 border-emerald-200" : isDeleted ? "bg-rose-50/30 border-rose-100 opacity-75" : "bg-slate-50 border-slate-200/80 hover:bg-slate-100/60"
-                )}>
-                  <div className="space-y-1">
-                    <div className="font-bold text-slate-800 flex items-center gap-2">
-                      <Tag size={13} className={isActive ? "text-emerald-600" : "text-blue-600"} />
-                      <span>سطح قیمت: <strong className="text-slate-900">{displayTitle}</strong></span>
-                      {isDeleted ? (
-                        <span className="text-[10px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-bold">حذف‌شده</span>
-                      ) : isActive ? (
-                        <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                          قیمت فعال جاری
-                        </span>
-                      ) : (
-                        <span className="text-[10px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">سابقه قبلی (جایگزین‌شده)</span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                      <Clock size={12} className="text-slate-400" />
-                      <span>زمان ثبت: <strong className="font-sans text-slate-700">{formatPersianDateTime(priceHistoryRegisteredAt(h))}</strong></span>
-                    </div>
-                  </div>
-                  <div className="text-left shrink-0">
-                    <div className={cn(
-                      "font-mono font-bold px-3 py-1 rounded-xl border text-xs",
-                      isActive ? "text-emerald-800 bg-emerald-100/80 border-emerald-300" : "text-blue-800 bg-blue-50/80 border-blue-200"
-                    )}>
-                      {formatPersianPrice(h.price, undefined, amountDecimalsOf(h.currency))} {formatCurrencyLabel(h.currency)}
-                    </div>
-                  </div>
-                </div>
-              );
-            })
+            <ul className="space-y-2.5">
+              {filteredHistory.map(row => (
+                <PriceHistoryEntry key={row.id} row={row} canEdit={canEdit} busy={correcting} onCorrect={onCorrect} onWithdraw={onWithdraw} />
+              ))}
+            </ul>
           )}
         </div>
 

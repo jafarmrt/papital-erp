@@ -4,7 +4,7 @@ import { items } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
 import { advanceItemCodeCounter } from './itemCodeCounter.js';
 import { guardItemIdentity } from './itemIdentity.js';
-import { itemAuditSnapshot, logItemImportChange, logItemImportSummary } from './itemExcelAudit.js';
+import { datedPriceSnapshots, itemAuditSnapshot, logItemImportChange, logItemImportSummary } from './itemExcelAudit.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { ItemOpeningService } from '../inventory/itemOpening.service.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
@@ -95,7 +95,8 @@ async function applyRow(ctx: ImportContext, plan: ItemRowPlan): Promise<void> {
   else if (plan.create) itemId = await createNewItem(ctx, plan, plan.create);
   else return;
   state.pricesCount += await saveRowPrices(tx, itemId, plan.prices);
-  await logItemImportChange(tx, ctx.actor, itemId, plan.rowNum, before, await itemAuditSnapshot(tx, itemId));
+  const dated = datedPriceSnapshots(plan.prices);
+  await logItemImportChange(tx, ctx.actor, itemId, plan.rowNum, before && { ...before, ...dated.before }, { ...await itemAuditSnapshot(tx, itemId), ...dated.after });
 }
 
 function movementOf(ctx: ImportContext, plan: ItemRowPlan, itemId: number) {
