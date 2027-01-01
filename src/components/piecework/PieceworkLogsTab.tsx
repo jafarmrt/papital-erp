@@ -9,6 +9,7 @@ import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
 import { PieceworkLogsPagination, type PieceworkLogsPaginationState } from './PieceworkLogsPagination';
 import { WorkLogImportModal } from '../historyImport/WorkLogImportModal';
 import { ListStateRow } from '../common/ListState';
+import { PieceworkLogsEmpty } from './PieceworkLogsEmpty';
 import type { ReadState } from '../../lib/readState';
 
 interface PieceworkLogsTabProps {
@@ -30,6 +31,8 @@ interface PieceworkLogsTabProps {
   onStartDateChange: (d: string) => void;
   endDateFilter: string;
   onEndDateChange: (d: string) => void;
+  /** takes the period off the list */
+  onShowAllMonths?: () => void;
   personnelSelectOptions: { value: string; label: string }[];
   projectSelectOptions: { value: string; label: string }[];
   onOpenAddModal: () => void;
@@ -54,6 +57,7 @@ export function PieceworkLogsTab({
   onStartDateChange,
   endDateFilter,
   onEndDateChange,
+  onShowAllMonths,
   personnelSelectOptions,
   projectSelectOptions,
   onOpenAddModal,
@@ -206,7 +210,12 @@ export function PieceworkLogsTab({
                   </td>
                 </tr>
               ) : logsList.length === 0 ? (
-                <ListStateRow colSpan={9} read={read} failedTitle="کارکردها از سرور خوانده نشد" empty="هیچ ردیف کارکردی با این فیلترها یافت نشد." />
+                <ListStateRow colSpan={9} read={read} failedTitle="کارکردها از سرور خوانده نشد" empty={(pagination?.total ?? 0) > 0 ? 'این صفحه ردیفی ندارد؛ به صفحهٔ قبل بروید.' : (
+                  <PieceworkLogsEmpty
+                    startDate={startDateFilter} endDate={endDateFilter} onShowAllMonths={onShowAllMonths}
+                    narrowed={String(selectedPersonnelFilter) !== 'all' || String(selectedProjectFilter) !== 'all' || statusFilter !== 'all' || searchQuery.trim() !== ''}
+                  />
+                )} />
               ) : (
                 logsList.map((log) => {
                   const isPending = log.status === 'pending';
