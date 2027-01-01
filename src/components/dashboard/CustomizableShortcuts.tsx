@@ -479,7 +479,7 @@ export function CustomizableShortcuts({ user, userPermissions }: CustomizableSho
                       </div>
                       <div className="truncate">
                         <p className="text-xs font-bold truncate">{s.title}</p>
-                        <p className="text-[11px] text-slate-500 truncate">{s.description}</p>
+                        <p className="text-[11px] text-slate-600 truncate">{s.description}</p>
                       </div>
                     </div>
 

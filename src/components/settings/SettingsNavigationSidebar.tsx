@@ -177,7 +177,7 @@ export function SettingsNavigationSidebar({
                             </div>
                             <p className={cn(
                               'text-[11px] truncate mt-0.5',
-                              isActive ? 'text-blue-700' : 'text-slate-500 group-hover:text-slate-500'
+                              isActive ? 'text-blue-700' : 'text-slate-600 group-hover:text-slate-500'
                             )}>
                               {tab.shortDesc}
                             </p>

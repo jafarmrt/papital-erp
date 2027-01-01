@@ -318,7 +318,7 @@ export const ModernPersianDropzone: React.FC<ModernPersianDropzoneProps> = ({
                 <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   فایل‌ها را به اینجا بکشید یا برای انتخاب <span className="text-indigo-600 dark:text-indigo-400 underline">کلیک کنید</span>
                 </p>
-                <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500">
+                <div className="flex items-center justify-center gap-2 text-[11px] text-slate-600">
                   <span>پشتیبانی از تصویر، PDF و اکسل</span>
                   <span>•</span>
                   <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">

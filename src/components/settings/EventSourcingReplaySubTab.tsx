@@ -131,7 +131,7 @@ export function EventSourcingReplaySubTab() {
       )}
 
       {/* Top Banner / Explanation */}
-      <div className="bg-gradient-to-r from-indigo-900/20 via-slate-900/30 to-purple-900/20 border border-indigo-200 dark:border-indigo-800/40 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-indigo-50 border border-indigo-200 dark:border-indigo-800/40 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="p-3 bg-indigo-600 text-white rounded-2xl shadow-md">
             <History className="w-6 h-6" />

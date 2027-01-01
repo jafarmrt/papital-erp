@@ -524,9 +524,9 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
                             </span>
                           )}
                           {isSkippedAssembly ? (
-                            <span className="text-slate-500 font-sans">(بدون مونتاژ)</span>
+                            <span className="text-slate-600 font-sans">(بدون مونتاژ)</span>
                           ) : hasSpecificDates ? (
-                            <span className="text-slate-500 text-[9px]">
+                            <span className="text-slate-600 text-[9px]">
                               [{pSched.startDate ? formatPersianDate(pSched.startDate) : '...'} تا {pSched.endDate ? formatPersianDate(pSched.endDate) : '...'}]
                             </span>
                           ) : null}

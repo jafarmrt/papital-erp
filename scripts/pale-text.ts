@@ -13,26 +13,29 @@ import ts from 'typescript';
 export const PALE_ROOTS = ['src/pages', 'src/components'];
 
 const PALE = /(?<![\w:-])text-(slate|gray|emerald|amber|teal|orange|green|yellow|cyan|lime|sky|red|rose|pink|fuchsia|purple|violet|indigo|blue)-(300|400|500|600)(?![\w/])/g;
-const DARK_SURFACE = /(?<![\w:-])(bg-(?:slate|gray|zinc|neutral|indigo|blue|purple|emerald|rose|red|amber|violet|teal|sky|cyan)-(?:600|700|800|900|950)|bg-black|bg-gradient|from-(?:\w+)-(?:600|700|800|900|950)|from-black)/;
+const DARK_SURFACE = /(?<![\w:-])(bg-(?:slate|gray|zinc|neutral|indigo|blue|purple|emerald|rose|red|amber|violet|teal|sky|cyan)-(?:600|700|800|900|950)(?!\/(?:5|[1-3][05])\b)|bg-black(?!\/(?:5|[1-3][05])\b)|bg-(?:gradient|linear)-(?!.*(?<![\w:-])from-(?:white|\w+-(?:50|100|200)))|from-(?:\w+)-(?:600|700|800|900|950)|from-black)/;
 /** the grey of a tab strip or a chip and the tint of a coloured card, on which `slate-500` is under 4.5 to 1 */
 const GREY_SURFACE = /(?<![\w:-])bg-(?:(?:slate|gray)-(?:100|200)|(?!slate|gray|white)\w+-(?:50|100|200))(?![\w])/;
 const LIGHT_SURFACE = /(?<![\w:-])bg-(white(?!\/(?:5|[1-4][05])\b)|\w+-(50|100|200))(?!\w)/;
 
 /** they stand in the dark side menu, whose background is in another file */
 const IN_THE_DARK_MENU = /(layout\/(AppVersionLabel|Sidebar\w*)|pwa\/InstallAppButton)\.tsx$/;
-/** a full tint; a faint one (`/20`) hardly changes the white behind it */
-const FULL_TINT = /(?<![\w:-])bg-(?:(?:slate|gray)-(?:100|200)|(?!slate|gray|white)\w+-(?:50|100|200))(?![\w/])/;
+/** a full tint (from `/60`); a faint one hardly changes the white behind it */
+const FULL_TINT = /(?<![\w:-])bg-(?:(?:slate|gray)-(?:100|200)|(?!slate|gray|white)\w+-(?:50|100|200))(?!\w|\/(?:5|[1-5][05])\b)/;
 
 /** the background of a page or a total row, on which a red 600 is already under 4.5 to 1 */
 const FAINT_SURFACE = /(?<![\w:-])bg-(?:slate|gray)-50(?!\w)/;
 const REDS = /^(red|rose|pink|fuchsia)$/;
 const DEEP = /^(purple|violet|indigo|blue)$/;
 
+/** a gradient that starts light */
+const LIGHT_GRADIENT = /(?<![\w:-])bg-(?:gradient|linear)-.*(?<![\w:-])from-\w+-(?:50|100|200)/;
+
 type Surface = 'dark' | 'grey' | 'faint' | 'light';
 
 function surfaceOf(classes: string): Surface | undefined {
   if (DARK_SURFACE.test(classes)) return 'dark';
-  if (GREY_SURFACE.test(classes)) return 'grey';
+  if (GREY_SURFACE.test(classes) || LIGHT_GRADIENT.test(classes)) return 'grey';
   if (FAINT_SURFACE.test(classes)) return 'faint';
   return LIGHT_SURFACE.test(classes) ? 'light' : undefined;
 }

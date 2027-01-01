@@ -296,7 +296,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
                   {toPersianDigits(docRef)}
                 </span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 طرف حساب: <strong className="text-slate-700">{partyName}</strong>
               </p>
             </div>

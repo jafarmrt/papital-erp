@@ -421,11 +421,11 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
                               <div>
                                 <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
                                   {p.title}
-                                  <span className="text-[10px] font-mono text-slate-500 font-normal">
+                                  <span className="text-[10px] font-mono text-slate-600 font-normal">
                                     ({p.key})
                                   </span>
                                 </div>
-                                <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
                                   {p.description}
                                 </div>
                                 {p.requires && p.requires.length > 0 && (

@@ -72,7 +72,7 @@ function PlanRow({ row, rial }: { row: TaskImportPlanRow; rial: RialDisplay }) {
   const changes = row.changes.filter(c => c.field !== 'title' || c.from !== null);
   return (
     <tr className={row.action === 'refused' ? 'bg-rose-50/60' : 'hover:bg-slate-50/70'}>
-      <td className="p-2.5 text-center text-slate-500 align-top">{formatPersianNumber(row.row)}</td>
+      <td className="p-2.5 text-center text-slate-600 align-top">{formatPersianNumber(row.row)}</td>
       <td className="p-2.5 text-slate-600 align-top">{row.code ? <CodeText value={row.code} /> : row.action === 'create' && 'خودکار'}</td>
       <td className="p-2.5 text-slate-900 font-bold align-top">{row.title || 'بی عنوان'}</td>
       <td className="p-2.5 align-top space-y-1">

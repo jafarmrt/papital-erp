@@ -111,7 +111,7 @@ export const ProjectReportView: React.FC<{ includeDrafts?: boolean }> = ({ inclu
                   <td className="p-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatPersianNumber(s.entriesCount)}</td>
                   <td className="p-3 text-center font-mono text-slate-700 dark:text-slate-300">{rial.number(s.totalDebit)}</td>
                   <td className="p-3 text-center font-mono text-slate-700 dark:text-slate-300">{rial.number(s.totalCredit)}</td>
-                  <td className={`p-3 text-center font-mono font-black ${s.balance >= 0 ? 'text-blue-700 dark:text-blue-400' : 'text-rose-600'}`}>
+                  <td className={`p-3 text-center font-mono font-black ${s.balance >= 0 ? 'text-blue-700 dark:text-blue-400' : 'text-rose-700'}`}>
                     {rial.amount(s.balance)}
                   </td>
                   <td className="p-3 text-center no-print">

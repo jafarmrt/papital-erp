@@ -200,7 +200,7 @@ export function DailyLogSummaryView({
                 <span className="text-xs font-bold text-indigo-900">مجموع کارکرد کل</span>
               </div>
               <p className="text-xl font-black text-slate-900">
-                {formatPersianNumber(summaryReportData.total_team_hours)} <span className="text-xs font-semibold text-slate-500">ساعت</span>
+                {formatPersianNumber(summaryReportData.total_team_hours)} <span className="text-xs font-semibold text-slate-600">ساعت</span>
               </p>
             </div>
 

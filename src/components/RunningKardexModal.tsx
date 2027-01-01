@@ -120,7 +120,7 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 ردیابی جریان مقداری و ریالی، مانده متوالی بعد از هر تراکنش و میانگین موزون بها
               </p>
             </div>

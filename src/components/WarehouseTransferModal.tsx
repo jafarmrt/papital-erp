@@ -196,7 +196,7 @@ export default function WarehouseTransferModal({
               <h3 className="font-bold text-slate-800 text-lg">
                 {TITLES[mode].title}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 {TITLES[mode].hint}
               </p>
             </div>

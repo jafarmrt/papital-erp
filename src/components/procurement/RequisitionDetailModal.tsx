@@ -254,7 +254,7 @@ export function RequisitionDetailModal({
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs truncate">۳. تحویل و ورود انبار</div>
-                  <div className="text-[10px] text-slate-500 truncate">تکمیل خرید و ثبت در کاردکس</div>
+                  <div className="text-[10px] text-slate-600 truncate">تکمیل خرید و ثبت در کاردکس</div>
                 </div>
               </div>
             </div>

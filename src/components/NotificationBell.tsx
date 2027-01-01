@@ -133,7 +133,7 @@ export default function NotificationBell() {
                         <span className={`font-bold truncate ${isUnread ? 'text-slate-900' : 'text-slate-700'}`}>
                           {notif.title}
                         </span>
-                        <span className="text-[10px] text-slate-500 shrink-0 mr-1">
+                        <span className="text-[10px] text-slate-600 shrink-0 mr-1">
                           {formatRelativeTime(notif.created_at || notif.createdAt)}
                         </span>
                       </div>
@@ -141,7 +141,7 @@ export default function NotificationBell() {
                         {notif.message}
                       </p>
                       {notif.sender_name && (
-                        <span className="text-[10px] text-slate-500 mt-1 inline-block">
+                        <span className="text-[10px] text-slate-600 mt-1 inline-block">
                           ارسال از: {notif.sender_name}
                         </span>
                       )}

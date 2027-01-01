@@ -47,6 +47,14 @@ describe('v12 evaluation: no text is paler than it can be read', () => {
     expect(gaps('<div className="bg-slate-900"><div className="bg-white/10"><b className="text-slate-300">{city}</b></div></div>')).toEqual([]);
   });
 
+  it('a faint dark tint and a light gradient are not dark, a strong conditional tint is a tint', () => {
+    expect(gaps('<pre className="bg-rose-950/20 text-rose-300">{trace}</pre>')).toEqual(['text-rose-300 text-rose-600']);
+    expect(gaps('<div className="bg-slate-900"><pre className="bg-rose-950/20 text-rose-300">{trace}</pre></div>')).toEqual([]);
+    expect(gaps('<div className="bg-gradient-to-l from-indigo-50 to-white"><p className="text-slate-500">{hint}</p></div>')).toEqual(['text-slate-500 text-slate-600']);
+    expect(gaps('<div className="bg-gradient-to-l from-indigo-700 to-slate-500"><p className="text-indigo-300">{hint}</p></div>')).toEqual([]);
+    expect(gaps('<li className={on ? "bg-emerald-100/70" : ""}><p className="text-slate-500">{hint}</p></li>')).toEqual(['text-slate-500 text-slate-600']);
+  });
+
   it('an icon keeps its tint and a text on a dark surface stays light', () => {
     expect(gaps('<span className="text-amber-500"><Star /></span>')).toEqual([]);
     expect(gaps('<div className="bg-slate-900"><p className="text-slate-400">نسخه</p></div>')).toEqual([]);

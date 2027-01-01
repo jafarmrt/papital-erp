@@ -34,7 +34,7 @@ function BirthdayRow({ birthday, highlighted }: { birthday: ColleagueBirthday; h
           <p className="text-sm font-bold text-slate-800 truncate">
             {birthday.isMine ? `${birthday.name} (شما)` : birthday.name}
           </p>
-          <p className="text-xs text-slate-500">{birthday.label}</p>
+          <p className="text-xs text-slate-600">{birthday.label}</p>
         </div>
         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${birthday.isToday ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'}`}>
           {daysAwayLabel(birthday.daysAway)}

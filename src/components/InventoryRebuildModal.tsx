@@ -88,7 +88,7 @@ export default function InventoryRebuildModal({
               <h3 className="font-bold text-slate-800 text-lg">
                 همگام‌سازی و بازسازی موجودی از روی کاردکس
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 محاسبه مجدد مانده کالاها در انبارها بر مبنای کاردکس؛ بهای میانگین تغییر نمی‌کند
               </p>
             </div>

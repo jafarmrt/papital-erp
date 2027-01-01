@@ -329,7 +329,7 @@ export function TrialBalanceView({
                           : 'text-slate-500 dark:text-slate-400 text-[11px] bg-slate-50/30'
                       }`}
                     >
-                      <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-slate-500 font-mono">
+                      <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-slate-600 font-mono">
                         {formatPersianNumber(idx + 1)}
                       </td>
                       <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono font-bold">

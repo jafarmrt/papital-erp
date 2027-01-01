@@ -91,7 +91,7 @@ export function DailyLogsMentionsWidget({
             <Clock size={14} className="text-blue-600" />
             <span>کارکرد ثبت‌شده امروز شما:</span>
             <span className="text-blue-700 font-extrabold">{stats ? toPersianDigits(todayHours) : UNKNOWN_NUMBER} ساعت</span>
-            <span className="text-[11px] text-slate-500 font-normal">از ۸ ساعت استاندارد</span>
+            <span className="text-[11px] text-slate-600 font-normal">از ۸ ساعت استاندارد</span>
           </div>
 
           {/* Progress Bar */}

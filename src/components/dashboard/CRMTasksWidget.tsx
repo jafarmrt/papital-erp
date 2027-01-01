@@ -289,7 +289,7 @@ export function CRMTasksWidget({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/60">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 pt-1 border-t border-slate-200/60">
                   <span className="truncate">
                     مشتری: {act.customerName || (act as any).leadCustomerName || '—'}
                   </span>

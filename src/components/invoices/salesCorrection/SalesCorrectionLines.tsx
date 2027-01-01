@@ -34,9 +34,9 @@ export function SalesCorrectionLines({ sheet, lines, amounts, disabled, onChange
           <li key={line.documentItemId} className={`grid gap-3 p-3 text-xs sm:grid-cols-[1.4fr_1fr_1fr] ${changed ? 'bg-amber-50/70' : ''}`}>
             <div className="leading-6">
               <span className="font-bold text-slate-800">{line.itemName}</span>{' '}
-              <span className="text-[11px] text-slate-500" dir="ltr"><CodeText value={line.itemCode} /></span>
+              <span className="text-[11px] text-slate-600" dir="ltr"><CodeText value={line.itemCode} /></span>
               <span className="block text-slate-600">{formatPersianNumber(line.enteredQuantity ?? line.quantity)} {line.enteredUnit ?? line.unit}{line.enteredUnit && ` (${formatPersianNumber(line.quantity, 4)} ${line.unit})`}، الان هر {line.enteredUnit ?? 'واحد'} {priceText(line.unitPrice, line.discount)}</span>
-              {corrected && <span className="block text-[11px] text-slate-500">قیمت اول فاکتور: {priceText(line.issuedUnitPrice, line.issuedDiscount)}</span>}
+              {corrected && <span className="block text-[11px] text-slate-600">قیمت اول فاکتور: {priceText(line.issuedUnitPrice, line.issuedDiscount)}</span>}
               {line.returned > 0 && (
                 <span className="block text-[11px] font-bold text-amber-800">
                   {formatPersianNumber(line.returned)} {line.unit} از این کالا برگشته است و تفاوت قیمت برای آن حساب نمی‌شود.

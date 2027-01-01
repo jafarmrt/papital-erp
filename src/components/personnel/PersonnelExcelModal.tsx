@@ -453,7 +453,7 @@ export function PersonnelExcelModal({
                   .XLSX
                 </span>
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 ورود دسته‌جمعی پرسنل جدید از فایل اکسل یا دریافت خروجی کامل بانک پرسنل
               </p>
             </div>

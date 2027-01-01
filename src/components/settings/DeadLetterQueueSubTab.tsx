@@ -593,7 +593,7 @@ export function DeadLetterQueueSubTab() {
 
                               <div>
                                 <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">ردیابی خطا:</div>
-                                <div className="text-[11px] font-mono bg-rose-950/20 border border-rose-900/40 text-rose-300 p-3 rounded-xl overflow-x-auto max-h-56 dir-ltr text-left">
+                                <div className="text-[11px] font-mono bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl overflow-x-auto max-h-56 dir-ltr text-left">
                                   {item.errorStack || item.failureReason || 'ردیابی ذخیره نشده است.'}
                                 </div>
                               </div>

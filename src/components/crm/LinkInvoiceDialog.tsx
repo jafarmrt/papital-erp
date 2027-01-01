@@ -124,7 +124,7 @@ function InvoiceChoice({ leadId, chosen, onChoose }: InvoiceChoiceProps) {
               <input type="radio" name="lead-invoice" checked={chosen?.id === invoice.id} onChange={() => onChoose(invoice)} />
               <span className="flex-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs">
                 <span className="font-bold text-slate-800">فاکتور {formatPersianCode(invoice.refNumber)}</span>
-                <span className="text-slate-500">{formatPersianDate(invoice.date)}</span>
+                <span className="text-slate-600">{formatPersianDate(invoice.date)}</span>
                 <span className="font-bold text-emerald-800">{rial.money(invoice.payableAmount, invoice.currency)}</span>
               </span>
             </label>

@@ -166,7 +166,7 @@ export function CustomerFormModal({
                   />
                   <Building2 size={18} className={form.partyType === 'customer' ? 'text-blue-600 mb-1' : 'text-slate-500 mb-1'} />
                   <span className="font-bold text-xs">مشتری و خریدار</span>
-                  <span className="text-[11px] text-slate-500 mt-0.5">صدور فاکتور و ارتباط با مشتری</span>
+                  <span className="text-[11px] text-slate-600 mt-0.5">صدور فاکتور و ارتباط با مشتری</span>
                 </label>
 
                 <label 
@@ -186,7 +186,7 @@ export function CustomerFormModal({
                   />
                   <Truck size={18} className={form.partyType === 'supplier' ? 'text-emerald-600 mb-1' : 'text-slate-500 mb-1'} />
                   <span className="font-bold text-xs">تامین‌کننده متریال</span>
-                  <span className="text-[11px] text-slate-500 mt-0.5">رسید خرید و تسویه</span>
+                  <span className="text-[11px] text-slate-600 mt-0.5">رسید خرید و تسویه</span>
                 </label>
 
                 <label 
@@ -206,7 +206,7 @@ export function CustomerFormModal({
                   />
                   <Users size={18} className={form.partyType === 'both' ? 'text-amber-600 mb-1' : 'text-slate-500 mb-1'} />
                   <span className="font-bold text-xs">هر دو (دوگانه)</span>
-                  <span className="text-[11px] text-slate-500 mt-0.5">خرید و فروش همزمان</span>
+                  <span className="text-[11px] text-slate-600 mt-0.5">خرید و فروش همزمان</span>
                 </label>
               </div>
             </div>
