@@ -3,6 +3,7 @@ import { resolveDocumentTimestamp } from '../../lib/storageDate.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { resolveJalaliFiscalYear } from '../../lib/businessClock.js';
 import { proformaInvoiceNote } from '../../lib/documents/proformaInvoiceNote.js';
+import { customerDueDate } from './documentDueDate.js';
 import { DocumentRefNumberService } from './documentRefNumber.service.js';
 
 export interface ProformaInvoiceTarget {
@@ -51,4 +52,9 @@ export async function finalizeDayTarget(
     ? `تاریخ سفارش ${isoToJalaliDate(orderDay)}${refNumber !== order.refNumber && order.refNumber ? ` با شماره ${order.refNumber}` : ''}`
     : '';
   return { date, refNumber, note };
+}
+
+/** v12: a document that becomes final keeps the due day it was given; without one, an invoice takes the payment days of its customer from its own day */
+export async function finalizedDueDate(tx: DbExecutor, doc: { dueDate: string | null; partyId: number | null }, targetType: string, finalDate: string): Promise<string | null> {
+  return doc.dueDate ?? customerDueDate(tx, targetType, doc.partyId, finalDate);
 }

@@ -36,6 +36,7 @@ import { CustomerTagChips, CustomerTagFilter } from '../components/customers/Cus
 import { CustomerTagsWindow } from '../components/customers/CustomerTagsWindow';
 import { useCustomerTagsQuery } from '../hooks/queries/useCustomerTagQueries';
 import { ListStateRow } from '../components/common/ListState';
+import { PAYMENT_DAYS_ERROR, readPaymentDays } from '../lib/customers/paymentDays';
 import { readStateOf } from '../lib/readState';
 
 export default function CustomersPage({ user }: { user: User }) {
@@ -124,6 +125,7 @@ export default function CustomersPage({ user }: { user: User }) {
     supplierCategory: '',
     personnelId: '' as number | '',
     runningAccount: '' as PartyRunningAccount,
+    paymentDays: '',
     bankInfo: {
       bankName: '',
       accountNumber: '',
@@ -202,6 +204,12 @@ export default function CustomersPage({ user }: { user: User }) {
       return;
     }
 
+    const paymentDays = form.partyType === 'supplier' ? null : readPaymentDays(form.paymentDays);
+    if (paymentDays === 'invalid') {
+      toast.error(PAYMENT_DAYS_ERROR);
+      return;
+    }
+
     const activeContacts = contacts
       .filter(c => c.name.trim() || c.phone.trim() || c.email.trim())
       .map(c => ({ ...c, phone: savedPhones.has(c.phone) ? c.phone : normalizePhoneNumber(c.phone) }));
@@ -218,6 +226,7 @@ export default function CustomersPage({ user }: { user: User }) {
       // v12 colleague sales: a supplier takes no link
       personnelId: form.partyType !== 'supplier' && form.runningAccount && form.personnelId ? form.personnelId : null,
       runningAccount: form.partyType !== 'supplier' ? form.runningAccount : '',
+      paymentDays,
       bankInfo: form.bankInfo,
       contacts: activeContacts,
       // the fields the duplicate check, the orders and the sales files read say what the contact people say
@@ -250,6 +259,7 @@ export default function CustomersPage({ user }: { user: User }) {
       supplierCategory: '',
       personnelId: '',
       runningAccount: '',
+      paymentDays: '',
       bankInfo: {
         bankName: '',
         accountNumber: '',
@@ -281,6 +291,7 @@ export default function CustomersPage({ user }: { user: User }) {
       supplierCategory: c.supplierCategory || c.supplier_category || '',
       personnelId: c.personnelId ?? '',
       runningAccount: (c.runningAccount ?? '') as PartyRunningAccount,
+      paymentDays: c.paymentDays === null || c.paymentDays === undefined ? '' : String(c.paymentDays),
       bankInfo: {
         bankName: rawBank.bankName || '',
         accountNumber: rawBank.accountNumber || '',

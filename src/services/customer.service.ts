@@ -49,6 +49,8 @@ export interface CreateCustomerInput {
   /** v12 colleague sales: the colleague or partner this party stands for, and the running account its invoices go to */
   personnelId?: number | null;
   runningAccount?: string | null;
+  /** v12: after how many days its sales invoices are to be paid; null for none, and a supplier has none */
+  paymentDays?: number | null;
 }
 
 /**
@@ -140,6 +142,7 @@ export class CustomerService {
         ...resolved.channels,
         personnelId: link.personnelId,
         runningAccount: link.runningAccount,
+        paymentDays: partyType === 'supplier' ? null : data.paymentDays ?? null,
         createdAt,
         isDeleted: 0,
         version: 1
@@ -207,6 +210,7 @@ export class CustomerService {
     const updatedData: Partial<typeof customers.$inferInsert> = {
       personnelId: link.personnelId,
       runningAccount: link.runningAccount,
+      paymentDays: partyType === 'supplier' ? null : data.paymentDays === undefined ? prevCust.paymentDays : data.paymentDays,
       name,
       contactName,
       country,

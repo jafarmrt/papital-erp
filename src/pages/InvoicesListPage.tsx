@@ -30,7 +30,7 @@ export default function InvoicesListPage() {
   return (
     <div className="space-y-5">
       {/* Top Quick KPI Cards */}
-      <InvoiceListKpiCards summaryMetrics={query.summaryMetrics} read={query.read} />
+      <InvoiceListKpiCards summaryMetrics={query.summaryMetrics} read={query.summaryRead} />
 
       {/* Main Document Table Container */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs flex flex-col min-h-[500px] overflow-hidden">

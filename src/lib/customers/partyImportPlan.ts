@@ -4,6 +4,7 @@ import { contactChannelErrors, normalizeContactChannels, type ContactChannelsInp
 import { phoneMatchKey } from '../search/phoneKey.js';
 import { customerNameKey, numberKey, partyPhoneKeys, phoneNumbersOf, unreadableNumber, type PartyIdentity, type PartyIndex, type PartyQuestion } from './partyMatch.js';
 import { newPartyContacts, partyContactsAfter, phoneAfterRow, type PartyContact } from './partyContacts.js';
+import { PAYMENT_DAYS_ERROR, PAYMENT_DAYS_LABEL, readPaymentDays } from './paymentDays.js';
 import type { PartyType } from './partyTypeCell.js';
 import { separateParty, sharedNumberLines, withoutSharedNumbers } from './separateParty.js';
 
@@ -46,6 +47,8 @@ export interface PartyImportRow {
   website: string;
   email: string;
   instagram: string;
+  /** «مهلت پرداخت (روز)» as the cell holds it */
+  paymentDays?: string;
   decision?: PartyImportDecision;
   /** the party the user saw when deciding; a decision about another party is not used */
   decisionPartyId?: number;
@@ -69,6 +72,7 @@ export interface PlannedParty extends PartyIdentity {
   email?: string | null;
   instagram?: string | null;
   personnelId?: number | null;
+  paymentDays?: number | null;
   sheetRow?: number;
 }
 
@@ -105,6 +109,8 @@ export interface PartyImportValues {
   email: string;
   instagram: string;
   partyType: string;
+  /** null for none; a supplier has none */
+  paymentDays: number | null;
   bankInfo: Record<string, unknown>;
   contacts: PartyContact[];
 }
@@ -116,6 +122,11 @@ export type PartyImportPlan<P> =
   | { action: 'error'; message: string };
 
 const text = (value: unknown): string => String(value ?? '').trim();
+/** The days the row writes, null for an empty cell; the row is refused before with any other text */
+const daysOf = (row: PartyImportRow): number | null => {
+  const days = readPaymentDays(row.paymentDays);
+  return days === 'invalid' ? null : days;
+};
 const inFile = (party: PlannedParty): string => `ردیف ${formatPersianNumber(party.sheetRow ?? 0)} همین فایل`;
 
 /** The party's values after the row: a filled cell replaces, an empty one keeps */
@@ -126,9 +137,11 @@ function updatedValues(party: PlannedParty, row: PartyImportRow, name: string, b
   const cells = { ...row, ...channels, name, phone: phoneAfterRow(party, row.phone), notes: [row.notes, ...kept].join('\n') };
   const values = Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key]) || (party[key] ?? '')]));
   const bank = Object.fromEntries(BANK_FIELDS.flatMap(([key]) => (text(row[key]) ? [[key, text(row[key])]] : [])));
+  const partyType = row.partyType ?? party.partyType ?? 'customer';
   return {
-    ...values as Omit<PartyImportValues, 'partyType' | 'bankInfo' | 'contacts'>,
-    partyType: row.partyType ?? party.partyType ?? 'customer',
+    ...values as Omit<PartyImportValues, 'partyType' | 'paymentDays' | 'bankInfo' | 'contacts'>,
+    partyType,
+    paymentDays: partyType === 'supplier' ? null : daysOf(row) ?? party.paymentDays ?? null,
     bankInfo: { ...((party.bankInfo as Record<string, unknown> | null) ?? {}), ...bank },
     contacts: partyContactsAfter(party, { contactName: values.contactName, phone: values.phone }),
   };
@@ -138,9 +151,10 @@ function newValues(row: PartyImportRow, over: { name: string; phone: string; not
   const channels = normalizeContactChannels(filledChannels(row));
   const cells = { ...row, website: '', email: '', instagram: '', ...channels, ...over };
   return {
-    ...Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key])])) as Omit<PartyImportValues, 'partyType' | 'bankInfo' | 'contacts'>,
+    ...Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key])])) as Omit<PartyImportValues, 'partyType' | 'paymentDays' | 'bankInfo' | 'contacts'>,
     country: text(row.country) || 'ایران',
     partyType: row.partyType ?? 'customer',
+    paymentDays: daysOf(row),
     bankInfo: Object.fromEntries(BANK_FIELDS.map(([key]) => [key, text(row[key])])),
     contacts: newPartyContacts(text(row.contactName), over.phone),
   };
@@ -157,13 +171,17 @@ function changesOf(party: PlannedParty, values: PartyImportValues): PartyImportC
   const pairs = [
     ...TEXT_FIELDS.map(([key, label]) => ({ label, from: shown(key, text(party[key])), to: shown(key, text(values[key])) })),
     { label: 'نوع', from: PARTY_TYPE_NAMES[party.partyType ?? 'customer'] ?? '', to: PARTY_TYPE_NAMES[values.partyType] ?? '' },
+    { label: PAYMENT_DAYS_LABEL, from: toPersianDigits(text(party.paymentDays)), to: toPersianDigits(text(values.paymentDays)) },
     ...BANK_FIELDS.map(([key, label]) => ({ label, from: shown(key, text(bank[key])), to: shown(key, text(values.bankInfo[key])) })),
   ];
   return pairs.filter(p => p.from !== p.to);
 }
 
+const SUPPLIER_PAYMENT_DAYS = `«${PAYMENT_DAYS_LABEL}» فقط برای مشتری است و این ردیف تأمین‌کننده است؛ آن خانه را خالی کنید.`;
+
 /** Why the row may not write this party, or null */
 function updateRefusal<P extends PlannedParty>(index: PartyIndex<P>, party: P, row: PartyImportRow, byId: boolean, values: PartyImportValues): string | null {
+  if (values.partyType === 'supplier' && daysOf(row) !== null) return SUPPLIER_PAYMENT_DAYS;
   const fileVersion = text(row.version) === '' ? undefined : Number(row.version);
   if (byId && fileVersion === undefined) {
     return `ردیف شناسه ${formatPersianNumber(party.id)} ستون «نسخه» ندارد؛ از فهرست خروجی تازه بگیرید و دوباره بارگذاری کنید.`;
@@ -249,6 +267,9 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
   // v10.1.15 (N-02 بخش ۱): راه ارتباط نادرست کل ردیف را رد می‌کند؛ خانه خالی یعنی «بی تغییر»
   const channelErrors = Object.values(contactChannelErrors(filledChannels(row)));
   if (channelErrors.length) return { action: 'error', message: channelErrors.join(' ') };
+
+  if (readPaymentDays(row.paymentDays) === 'invalid') return { action: 'error', message: PAYMENT_DAYS_ERROR };
+  if (row.partyType === 'supplier' && daysOf(row) !== null) return { action: 'error', message: SUPPLIER_PAYMENT_DAYS };
 
   if (row.phone.length > PHONE_CELL_MAX) return { action: 'error', message: `خانه تلفن بیش از ${formatPersianNumber(PHONE_CELL_MAX)} نویسه دارد؛ فقط شماره‌ها را در آن بنویسید.` };
 
