@@ -215,22 +215,39 @@ sudo bash scripts/move-service-user.sh --rollback
 
 ## بازیابی روی سرور تازه
 
-1. برنامه را با `install.sh` نصب کنید و rclone را مثل گام ۲ پیکربندی کنید، با **همان دو رمز crypt** (در گام ۴ و ۵ به جای `g`، `y` بزنید و رمز نگه‌داشته را وارد کنید).
+همهٔ دستورهای این بخش را روی سرور تازه و با root بزنید. نصب تازه سرویس را با کاربر `papital` اجرا می‌کند، پس `rclone` هم با همان کاربر کار می‌کند.
+
+1. برنامه را با `install.sh` نصب کنید. سپس rclone را مثل گام ۲ پیکربندی کنید (`sudo -u papital -H rclone config`)، با **همان دو رمز crypt** (در گام ۴ و ۵ به جای `g`، `y` بزنید و رمز نگه‌داشته را وارد کنید). اگر رونوشتی از `rclone.conf` سرور پیشین دارید، به جای پیکربندی همان را در `/var/lib/papital/.config/rclone/rclone.conf` بگذارید، با مالک `papital` و دسترسی `600`.
 2. آخرین رونوشت را بیاورید:
    ```bash
-   rclone lsf papital-crypt: --include "erp_daily_*" | sort | tail -4
-   mkdir -p /root/restore && rclone copy papital-crypt: /root/restore --include "erp_daily_<تاریخ_ساعت>*"
+   N=$(sudo -u papital -H rclone lsf papital-crypt: --files-only --max-depth 1 --include "erp_daily_*.dump.gz" | sort | tail -1)
+   N=${N%.dump.gz}; echo "$N"
+   sudo -u papital -H rclone copy papital-crypt: /var/backups/erp --max-depth 1 --include "$N*"
+   chmod 600 /var/backups/erp/erp_*; ls -lh /var/backups/erp
    ```
-   پشتیبان ماهانه یا سالانه را هم همین‌طور بیاورید، با `erp_monthly_` یا `erp_yearly_` به جای `erp_daily_`.
+   باید دست‌کم چهار فایل با همان نام ببینید (dump، manifest، uploads و env). پشتیبان ماهانه یا سالانه را هم همین‌طور بیاورید، با `erp_monthly_` یا `erp_yearly_` به جای `erp_daily_`.
 
-   اگر رونوشت‌های سرور در درایو پاک شده‌اند، از نسخهٔ دوم (گام ۵) بیاورید: در مرورگر یکی از پوشه‌های تاریخ‌دار `papital-erp-second-copy` را دانلود کنید و پرونده‌هایش را با همان نام‌های درهم در پوشه‌ای روی سرور بگذارید، مثلاً `/root/second-copy`. در `rclone config` یک remote از نوع `crypt` با نام `second` بسازید که `remote` آن همان مسیر است و دو رمزش همان دو رمز crypt. سپس `rclone copy second: /root/restore`.
-3. فایل `.env` قدیمی را جای `.env` تازه بگذارید (`cp /root/restore/erp_daily_….env /opt/papital-erp/.env`). اگر نشانی پایگاه‌داده تغییر کرده، فقط `DATABASE_URL` را درست کنید و `ERP_SECRETS_KEY` و `JWT_SECRET` را دست نزنید.
-4. فایل‌های پشتیبان را در `/var/backups/erp` بگذارید و بازیابی را طبق README («بازیابی از Backup») با `scripts/restore.sh` انجام دهید: نخست آزمایشی (drill) و سپس `apply`.
+   اگر رونوشت‌های سرور در درایو پاک شده‌اند، از نسخهٔ دوم (گام ۵) بیاورید: در مرورگر یکی از پوشه‌های تاریخ‌دار `papital-erp-second-copy` را دانلود کنید و پرونده‌هایش را با همان نام‌های درهم در پوشه‌ای روی سرور بگذارید که `papital` بخواند، مثلاً `/var/lib/papital/second-copy`. در `rclone config` یک remote از نوع `crypt` با نام `second` بسازید که `remote` آن همان مسیر است و دو رمزش همان دو رمز crypt. سپس دستورهای بالا را با `second:` به جای `papital-crypt:` بزنید.
+3. تنظیم‌های `.env` قدیمی را برگردانید، ولی خط `DATABASE_URL` سرور تازه را نگه دارید. `install.sh` برای پایگاه‌دادهٔ تازه رمز تازه‌ای ساخته است و با خط قدیمی، برنامه به آن وصل نمی‌شود. بقیه، از جمله `ERP_SECRETS_KEY` و `JWT_SECRET`، از فایل قدیمی می‌آیند:
+   ```bash
+   cd /opt/papital-erp
+   test -f /root/env-install || cp -p .env /root/env-install
+   test -s "/var/backups/erp/$N.env" && { grep -v '^DATABASE_URL=' "/var/backups/erp/$N.env"; grep '^DATABASE_URL=' /root/env-install; } > .env && echo "OK settings"
+   ```
+   اگر `OK settings` نیامد، ادامه ندهید.
+4. اطلاعات و پیوست‌ها را برگردانید. اسکریپت پیش از جایگزینی، پایگاه‌دادهٔ بازیابی‌شده را با manifest پشتیبان می‌سنجد:
+   ```bash
+   systemctl stop papital-erp
+   RESTORE_MODE=apply RESTORE_CONFIRM=yes bash scripts/restore.sh "/var/backups/erp/$N.dump.gz" papital_erp
+   systemctl start papital-erp
+   bash scripts/verify-startup.sh 3000 600
+   ```
+   در پایان کار، وقتی برنامه را دیدید و درست بود، دو رونوشت تنظیم‌ها را که کلید دارند پاک کنید: `rm -f /var/backups/erp/erp_*.env /root/env-install`
 5. اگر گام ۴ برقرار بوده، کتابخانه تصاویر را برگردانید و نسخه‌های سبک را دوباره بسازید:
    ```bash
    cd /opt/papital-erp && SVC_USER="$(systemctl show -p User --value papital-erp)" && SVC_USER="${SVC_USER:-root}"
-   sudo -u "$SVC_USER" bash scripts/restore-media.sh
-   sudo -u "$SVC_USER" npm run media:rebuild-light -- --apply
+   sudo -u "$SVC_USER" -H bash scripts/restore-media.sh
+   sudo -u "$SVC_USER" -H npm run media:rebuild-light -- --apply
    ```
    هر دو فرمان با کاربر سرویس اجرا می‌شوند، تا پرونده‌ها برای سرویس خواندنی بمانند؛ اسکریپت اگر با root برای نصبی با کاربر دیگر اجرا شود می‌ایستد و همین فرمان را می‌گوید. `scripts/restore-media.sh` (نسخهٔ ۱۱، O7) فقط پرونده‌هایی را که روی سرور نیستند از درایو می‌آورد، پس اجرای دوباره‌اش بی‌خطر است، و در پایان می‌سنجد همهٔ پرونده‌های درایو با همان اندازه رسیده‌اند. مثل ارسال، فقط remote رمزگذاری‌شده (crypt) را می‌پذیرد.
 
